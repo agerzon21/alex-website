@@ -376,7 +376,7 @@ async function invoice(id: string) {
   if (!plan?.project_id) return;
   const from = v.lines?.data?.find((l: Row) => l.period?.start)?.period.start ?? v.created, label = `${plan.what === 'care' ? 'Care plan' : 'Without the gerz.dev line'}, ${new Date(from * 1000).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })}`;
   // Whole dollars are the price, and what a taxed plan has above it is the tax.
-  const split = (cents: number) => { const net = Math.round((cents - (cents * plan.tax_cents) / plan.cents) / 100); return [net, plan.tax_cents ? Math.max(0, cents - net * 100) : 0]; };
+  const split = (cents: number) => { const net = Math.round((plan.tax_cents ? cents - (cents * plan.tax_cents) / plan.cents : cents) / 100); return [net, plan.tax_cents ? Math.max(0, cents - net * 100) : 0]; };
   if (v.status === 'paid') {
     if (!(v.amount_paid > 0)) return;
     const pi = ref(v.payments?.data?.find((x: Row) => x.status === 'paid')?.payment?.payment_intent), on = dayOf((v.status_transitions?.paid_at ?? v.created) * 1000);
