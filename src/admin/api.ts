@@ -4,7 +4,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   // A small change still arrives when the page is being closed.
   const text = body === undefined ? '' : JSON.stringify(body);
   try { r = await fetch(`/api/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: text, keepalive: text.length < 12_000 }); } catch { throw new ApiError(0, 'No connection. Check your internet and try again.'); }
-  const data = await r.json().catch(() => ({}));
+  const data = await r.json().catch(() => { if (r.ok) throw new ApiError(0, 'No connection. Check your internet and try again.'); return {}; }); // An answer that breaks off midway is no answer.
   if (r.status === 401 && path.startsWith('admin/')) dispatchEvent(new Event('signed-out'));
   if (!r.ok) throw new ApiError(r.status, data.error ?? 'Something went wrong.');
   return data;

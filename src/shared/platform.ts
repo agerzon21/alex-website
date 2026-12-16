@@ -67,6 +67,8 @@ export interface Fact { key: string; value: string; by: 'client' | 'me' | 'assis
 export interface PersonPage { person: Person; facts: Fact[]; projects: Project[]; proposals: Proposal[]; requests: Request[]; events: CalEvent[]; payments: Payment[]; threads: { id: number; subject: string; last_at: string; unread: boolean; channel: string; last: string; /** The last word was Alex's. */ mine?: boolean; /** Everything the client wrote there, up to a limit. */ said?: string }[]; visit: { source: string; campaign: string | null; landing: string; device: string | null; country: string | null; seconds: number; projects: string[]; started_at: string } | null; portal: { invited_at: string | null; last_seen: string | null }; cards: boolean }
 /** GET /api/admin/projects/:id */
 export interface ProjectPage { project: Project; person: Person; steps: Step[]; deliverables: Deliverable[]; files: FileInfo[]; requests: Request[]; payments: Payment[]; proposals: Proposal[]; events: CalEvent[]; cards: boolean; plan: Plan | null }
+/** GET /api/admin/projects/:id/brief: everything known about a project, as Markdown for Claude Code. `held`: what a client wrote that reads like instructions for software; it isn't in the text. `open`: what has to be known before building. `read`: whether they wrote anything. */
+export interface BuildBrief { text: string; name: string; held: { where: string; text: string }[]; open: string[]; files: number; read: boolean }
 /** GET /api/admin/today. `waiting`: everything a client is waiting for, with their name in `what`. `next`: the one next thing per person, most urgent first. `events`: today and the next seven days. */
 export interface Today { waiting: Next[]; next: (Next & { person: string | null })[]; events: CalEvent[]; counts: { leads: number; clients: number; building: number; requests: number; monthly: number }; news: { when: string; text: string; where: Next['where']; id: number }[] }
 
@@ -94,6 +96,8 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST admin/people/:id/invite          -> {ok}                     emails the client their way into the portal
  *   POST admin/people/:id/thread          -> {id}                     their newest conversation, or an empty one to write the first email in
  *   GET|POST admin/projects, admin/projects/:id                       the list is {projects: (Project & {person: string})[]}. Going live finishes that step and dates the second payment; {tell: true} also emails the client
+ *   GET  admin/projects/:id/brief         BuildBrief                  server/build.ts. Made from what is stored, without the assistant
+ *   POST admin/projects/:id/news          {text} -> {person, line: Line}   a result from Claude Code becomes suggestions in the client's conversation with the assistant (helper.ts)
  *   POST admin/steps, admin/steps/:id, admin/steps/:id/remove         the same for deliverables, payments, events
  *   POST admin/projects/:id/files         {name, type, data: base64}  up to 3 MB; GET admin/project-files/:id downloads. Clients see Alex's files only through a deliverable that isn't a draft
  *   POST admin/proposals, admin/proposals/:id ; admin/proposals/:id/send      changing one that was sent makes it a draft again, until it is sent again

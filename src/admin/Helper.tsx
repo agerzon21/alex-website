@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import type { Action, Estimate, HelperPage, Line, Memory, Offer, Scope } from '../shared/helper';
 import './helper.css';
 import { api } from './api';
-import type { PersonPage, Proposal } from '../shared/platform';
+import type { PersonPage, Proposal, Step } from '../shared/platform';
 import { BESIDE, getDesk, putReply, setDesk, useDesk } from './desk';
 import { unsure } from './Proposal';
-import { create, note, oops, patch, refresh, useData } from './store';
+import { change, create, note, oops, patch, refresh, useData } from './store';
 import { dayOf, shortDay, today } from './time';
 import { Area, Icon, useMedia } from './ui';
 import { go, type Where } from './where';
@@ -47,9 +47,16 @@ function Do({ a, done, person, press }: { a: Action; done: boolean; person: Help
   if (a.do === 'step') return card(`New step in ${a.project}`, <p>{a.title}{a.detail && <span className="soft"> {a.detail}</span>}<span className="hp-fine">{a.who === 'me' ? 'Your turn, only you see it' : `${name}'s turn, shown in their portal`}{a.due_on ? `, by ${shortDay(a.due_on)}` : ''}</span></p>, 'Add the step', async () => !!(await create('steps', { project_id: a.project_id, title: a.title, detail: a.detail, who: a.who, due_on: a.due_on, visible: a.who === 'client' })), 'Step added');
   if (a.do === 'event') return card(a.kind === 'call' ? 'Call' : 'Date', <p>{a.title}<span className="hp-fine">{shortDay(a.day)}{a.time ? `, ${clock(a.time)}` : ''}</span></p>, 'Put it in the calendar', async () => !!(await create('events', { ...(a.project_id ? { project_id: a.project_id } : { person_id: person?.id ?? null }), kind: a.kind, title: a.title, starts_at: a.time ? `${a.day}T${a.time}` : a.day, all_day: !a.time, visible: false })), 'In the calendar');
   if (a.do === 'proposal') return card('Proposal', <p>A first draft from what is known. {name} doesn't see it until you send it.</p>, 'Write the draft', async () => { await writeProposal(person!.id); return true; }, 'Draft written');
-  if (a.do === 'reply') return card('For your reply', <p className="hp-mail">{a.text}</p>, done ? 'Put it in again' : 'Put it into the reply', async () => { putReply(a.thread, a.text); return true; }, '', true);
+  if (a.do === 'reply') return card('For your reply', <p className="hp-mail">{a.text}</p>, done ? 'Put it in again' : 'Put it into the reply', async () => { putReply(a.thread || (await api<{ id: number }>(`admin/people/${person!.id}/thread`, {})).id, a.text); return true; }, '', true);
+  if (a.do === 'show') return card(`For ${name}`, <div className="hp-mail hp-show"><b>{a.title}</b><p>{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">{a.url}</a></div>, 'Save it as a draft', async () => !!(await create('deliverables', { project_id: a.project_id, title: a.title, note: a.note, kind: 'link', url: a.url, status: 'draft' }, `Saved under What ${name} gets. Only you see it until you press Show ${name}`)), 'Draft saved');
+  if (a.do === 'done') return card('Finished?', <p>{a.title}{a.seen && <span className="hp-fine">{name} sees it ticked off in their portal</span>}</p>, 'Tick it off', async () => !!(await change<Pick<Step, 'id' | 'done_at'>>('steps', { id: a.step_id, done_at: null }, { done_at: new Date().toISOString() }, `Done: ${a.title}`)), 'Ticked off');
+  if (a.do === 'request') return card('This request is finished, too', <p>{a.title}<span className="hp-fine">Press “It is live” there once it is published, and {name} gets an email</span></p>, 'Open the request', async () => { go(`requests/${a.request_id}`); return true; }, '', true);
   return card('Client', <p>{a.name}</p>, `Open ${given(a.name)}'s page`, async () => { go(`client/${a.person_id}`); return true; }, '', true);
 }
+
+/** Everything one line offers. `left`: Alex went to another page with it. */
+export const Offers = ({ l, person, left }: { l: Line; person: HelperPage['person']; left?: () => void }) => <>{l.offers.map((o, n) => o.type === 'memory' ? o.memory && <Remember key={n} line={l.id} n={n} memory={o.memory} person={person?.id ?? null} />
+  : <Do key={n} a={o.action} done={o.done} person={person} press={async (fn) => { try { if (await fn()) { if (!o.done) await answer(l.id, n, 'done', person?.id ?? null); if (['reply', 'open', 'proposal', 'request'].includes(o.action.do)) left?.(); } } catch (e) { oops(e); } }} />)}</>;
 
 const Guess = ({ e }: { e: Estimate }) => (
   <div className="hp-card hp-guess"><small>An estimate, not a price</small>
@@ -89,7 +96,7 @@ function Panel({ where, ready, close, sheet }: { where: Where; ready: any; close
         {d?.talk.map((l, i) => { const day = dayOf(l.created_at), fresh = i === 0 || dayOf(d.talk[i - 1].created_at) !== day; return (
           <div key={l.id} className={`hp-line hp-${l.who}`}>{fresh && <time>{day === today() ? 'Today' : shortDay(day)}</time>}<p className="hp-text">{l.text}</p>
             {l.estimate && <Guess e={l.estimate} />}
-            {l.offers.map((o, n) => o.type === 'memory' ? o.memory && <Remember key={n} line={l.id} n={n} memory={o.memory} person={person?.id ?? null} /> : <Do key={n} a={o.action} done={o.done} person={person} press={async (fn) => { try { if (await fn()) { if (!o.done) await answer(l.id, n, 'done', person?.id ?? null); if (sheet && ['reply', 'open', 'proposal'].includes(o.action.do)) close(); } } catch (e) { oops(e); } }} />)}</div>); })}
+            <Offers l={l} person={person} left={sheet ? close : undefined} /></div>); })}
         {waiting && <><div className="hp-line hp-me"><p className="hp-text">{busy.ask}</p></div><p className="hp-wait" role="status">Thinking…</p></>}
         {reply?.busy && <p className="hp-wait" role="status">Writing in the reply…</p>}
       </div>

@@ -2,6 +2,7 @@ import { agentReady, assist, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { backup } from './backup.js';
+import { brief, news } from './build.js';
 import { careRoute } from './care.js';
 import { one, q } from './db.js';
 import { helper } from './helper.js';
@@ -10,7 +11,7 @@ import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, re
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
-import { MAX_BODY } from './shapes.js';
+import { idOf, MAX_BODY } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -60,6 +61,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
+  if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 

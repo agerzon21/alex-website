@@ -3,6 +3,7 @@ import { PHASES, type Deliverable, type Payment, type Phase, type Plan, type Pro
 import { LAUNCH } from '../shared/parts';
 import { api, money } from './api';
 import { called, first, openAdd, writeTo } from './Add';
+import Build from './Build';
 import { Payments, Private } from './Client';
 import { Care } from './Care';
 import { Agenda } from './Dates';
@@ -21,11 +22,11 @@ export function PhaseLine({ phase, small = false, set }: { phase: Phase; small?:
 }
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-export default function ProjectView({ id }: { id: number }) {
+export default function ProjectView({ id, agent }: { id: number; agent: boolean }) {
   const { data: d, fail, again } = useData<ProjectPage>(`admin/projects/${id}`, 60_000), [pay, setPay] = useState<Payment | 'new' | null>(null), [give, setGive] = useState<Deliverable | 'new' | 'guide' | null>(null), [launch, setLaunch] = useState(false);
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   const p = d.project, who = d.person, name = first(who), steps = [...d.steps].sort((a, b) => a.sort - b.sort || a.id - b.id), open = steps.filter((s) => !s.done_at), mine = open.filter((s) => s.who === 'me').sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), theirs = open.filter((s) => s.who === 'client');
-  const ask = d.requests.find((r) => waits(r)), fix = d.deliverables.find((x) => x.status === 'changes'), at = PHASES.findIndex((x) => x.key === p.phase), then = at >= 0 ? PHASES[at + 1] : undefined;
+  const ask = d.requests.find((r) => waits(r)), fix = d.deliverables.find((x) => x.status === 'changes'), at = PHASES.findIndex((x) => x.key === p.phase), then = at >= 0 ? PHASES[at + 1] : undefined, active = !!then;
   const phase = (k: Phase) => k === 'live' && !p.live_on ? setLaunch(true) : change('projects', p, { phase: k }, k === 'live' ? `${p.name} is live` : `Now in ${phaseName(k).toLowerCase()}`);
   const tick = (s: Step, on: boolean) => on && LAUNCH.test(s.title) ? setLaunch(true) : change('steps', s, { done_at: on ? new Date().toISOString() : null }, on ? `Done: ${s.title}` : `Open again: ${s.title}`);
   const write = <button className="btn" onClick={() => writeTo(who)}>Write to {name}</button>, how = who.next?.where === 'project' && who.next.what.startsWith('Tell them how to pay') ? who.next.what.replace('Tell them', `Tell ${name}`) : '', shown = d.deliverables.find((x) => x.status === 'ready' && x.kind !== 'guide'), owed = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on && x.due_on < today()), first1 = open[0], later1 = p.phase === 'live' && !open.length ? d.payments.find((x) => !x.paid_on && !x.monthly && !x.due_on) : undefined;
@@ -54,9 +55,11 @@ export default function ProjectView({ id }: { id: number }) {
       {lead}
       <div className="three">
         <div className="col">
+          {active && <Build d={d} agent={agent} />}
           <Block title="Steps" className="stepsblock"><div className="sides">{([['me', 'You'], ['client', name]] as const).map(([side, l]) => <Steps key={side} who={side} title={l} project={p.id} list={steps.filter((s) => s.who === side)} next={Math.max(0, ...steps.map((s) => s.sort)) + 1} tick={tick} client={name} />)}</div></Block>
           <Block title={`What ${name} gets`} count={d.deliverables.length} act={<button className="txt" onClick={() => setGive('new')}>Add</button>}>{d.deliverables.length ? <ul className="rowlist gives">{d.deliverables.map((x) => <li key={x.id}><div><button className="rowtext" onClick={() => setGive(x)}><Icon n={x.kind} s={19} /><span><b>{x.title}</b><small className={x.status === 'changes' ? 'late' : ''}>{x.status === 'changes' ? `“${x.answer}”` : x.status === 'accepted' ? `Accepted ${x.answered_at ? since(x.answered_at) : ''}${x.answer ? `: “${x.answer}”` : ''}` : x.status === 'ready' ? `${name} can see it${x.kind === 'guide' ? '' : ', no answer yet'}` : 'Only you see it'}</small></span></button>{x.status === 'draft' || x.status === 'changes' ? <button className="btn small" onClick={() => hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name)}>{x.status === 'draft' ? `Show ${name}` : 'Ready again'}</button> : x.status === 'accepted' ? <span className="paid"><Icon n="check" s={18} /></span> : null}</div></li>)}</ul> : <p className="quiet-line">Links, files and instructions {name} should look at and accept.</p>}</Block>
           <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">{name} asks for changes on their page, and they show up here.</p>}</Block>
+          {!active && <Build d={d} agent={agent} />}
         </div>
         <div className="col">
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: who.id, project_id: p.id })}>Add event</button>}><div className="spans"><div><span>Start</span><DateField className="inline" label="Start" value={p.start_on} set={(start_on) => change('projects', p, { start_on }, 'Start changed')} /></div><div><span>Ready by</span><DateField className="inline" label="Ready by" value={p.due_on} set={(due_on) => change('projects', p, { due_on }, 'Date changed')} /></div><div><span>Live since</span><DateField className="inline" label="Live since" none="Not yet" value={p.live_on} set={(live_on) => change('projects', p, { live_on }, 'Date changed')} /></div></div>{p.due_on && p.phase !== 'live' && between(today(), p.due_on) >= 0 && <p className="soft">{between(today(), p.due_on) === 1 ? 'One day' : `${between(today(), p.due_on)} days`} left.</p>}{d.events.some((e) => !e.from && dayOf(e.starts_at) >= today()) && <Agenda events={d.events.filter((e) => !e.from)} from={today()} who={false} />}</Block>

@@ -14,7 +14,11 @@ export type Action =
   | { do: 'event'; project_id: number | null; title: string; kind: 'call' | 'other'; day: string; time: string | null }
   | { do: 'proposal' }
   | { do: 'reply'; thread: number; text: string }
-  | { do: 'open'; person_id: number; name: string };
+  | { do: 'open'; person_id: number; name: string }
+  // From a result of Claude Code (server/build.ts). `thread` of a reply is 0 when there is no conversation yet.
+  | { do: 'show'; project_id: number; title: string; note: string; url: string }
+  | { do: 'done'; step_id: number; title: string; /** Whether the client sees this step. */ seen: boolean }
+  | { do: 'request'; request_id: number; title: string };
 export type Offer = { type: 'memory'; memory: Memory | null } | { type: 'action'; action: Action; done: boolean };
 /** Always an estimate: without its reasons and what is still unknown it isn't shown. */
 export interface Estimate { size: string; cost: string; time: string; worth: string; reasons: string[]; unknown: string[] }
