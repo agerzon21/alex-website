@@ -143,16 +143,19 @@ const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }
   );
 };
 
-/** The logo's capsule: white half, striped half. */
-function capsule(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, night: number) {
-  c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.roundRect(-r, -r * 1.95, r * 2, r * 3.9, r); c.clip();
-  c.fillStyle = `rgba(10,119,132,${0.9 - night * 0.2})`; c.fillRect(-r, -r * 2, r * 2, r * 4);
-  c.fillStyle = '#fff'; c.fillRect(-r, -r * 2, r * 2, r * 1.95);
-  c.fillStyle = '#9fe0e2'; for (const b of [0.225, 0.875, 1.525]) c.fillRect(-r, r * b, r * 2, r * 0.4);
-  c.restore();
+/** The logo's capsule, drawn once at twice its size: the see-through body, and on it the white half and the stripes. Cutting out 22 turned shapes in every frame is too much for a simple phone. */
+function capsule(r: number) {
+  return [false, true].map((top) => {
+    const cv = document.createElement('canvas'), R = r * 2; cv.width = Math.ceil(R * 2) + 4; cv.height = Math.ceil(R * 3.9) + 4;
+    const c = cv.getContext('2d')!; c.translate(cv.width / 2, cv.height / 2); c.beginPath(); c.roundRect(-R, -R * 1.95, R * 2, R * 3.9, R); c.clip();
+    if (!top) { c.fillStyle = 'rgb(10,119,132)'; c.fillRect(-R, -R * 2, R * 2, R * 4); return cv; }
+    c.fillStyle = '#fff'; c.fillRect(-R, -R * 2, R * 2, R * 1.95);
+    c.fillStyle = '#9fe0e2'; for (const b of [0.225, 0.875, 1.525]) c.fillRect(-R, R * b, R * 2, R * 0.4);
+    return cv;
+  });
 }
 const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
-  const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer), caps = useRef(Array.from({ length: 22 }, () => ({ dx: 0, dy: 0 })));
+  const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer), caps = useRef(Array.from({ length: 22 }, () => ({ dx: 0, dy: 0, r: 0, art: [] as HTMLCanvasElement[] })));
   useLoop((t) => {
     const { c, w, h } = fit2d(cv.current!), p = trail(t), night = 0.5 - 0.5 * Math.cos(t * 0.3), mx = (d: number, n: number) => Math.round(lerp(d, n, night));
     const g = c.createLinearGradient(0, 0, 0, h);
@@ -167,8 +170,12 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
       q.dx = lerp(q.dx, ex / e * push, 0.12); q.dy = lerp(q.dy, ey / e * push, 0.12);
       // They float around the name, never behind it.
       const nx = (x - w / 2) / wide, keep = Math.abs(nx) < 1 ? tall * Math.sqrt(1 - nx * nx) : 0, off = y - line, clear = Math.abs(off) < keep ? line + (h * (0.1 + rnd(i + 40) * 0.84) < line ? -keep : keep) : y;
-      capsule(c, x + q.dx, clear + q.dy, h * (0.018 + rnd(i + 70) * 0.02), rnd(i + 9) * TAU + t * 0.15, night);
+      const r = h * (0.018 + rnd(i + 70) * 0.02), a = rnd(i + 9) * TAU + t * 0.15, cos = Math.cos(a) / 2, sin = Math.sin(a) / 2;
+      if (q.r !== r) { q.r = r; q.art = capsule(r); }
+      c.setTransform(cos, sin, -sin, cos, x + q.dx, clear + q.dy);
+      q.art.forEach((v, n) => { c.globalAlpha = n ? 1 : 0.9 - night * 0.2; c.drawImage(v, -v.width / 2, -v.height / 2); });
     });
+    c.globalAlpha = 1; c.setTransform(1, 0, 0, 1, 0, 0);
   }, running);
   return (
     <div className="helped"><canvas ref={cv} className="fill" />
@@ -238,11 +245,13 @@ const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
   const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer, 0.12, 0.05, panel && !isPhone() ? beside(Math.hypot(innerWidth, innerHeight) * 0.05, open) : 0.5);
   useLoop((t) => {
     const { c, w, h } = fit2d(cv.current!), p = trail(t), N = 13, R = Math.hypot(w, h) * 0.62, r0 = R / N;
+    const at = (i: number) => { const k = i / (N - 1); return { x: lerp(w / 2, p.x * w, k), y: lerp(h / 2, p.y * h, k), r: lerp(R, r0, k) * (1 + 0.012 * Math.sin(t * 1.4 - i * 0.6)) }; };
     for (let i = 0; i < N; i++) {
-      const k = i / (N - 1), x = lerp(w / 2, p.x * w, k), y = lerp(h / 2, p.y * h, k), r = lerp(R, r0, k) * (1 + 0.012 * Math.sin(t * 1.4 - i * 0.6));
+      // Only the ring that shows, not the whole circle under the next ones: several times less to paint.
+      const { x, y, r } = at(i), q = at(i + 1), wide = i < N - 1 ? Math.min(r, r - q.r + Math.hypot(q.x - x, q.y - y) + 3) : r;
       const g = c.createLinearGradient(x - r, 0, x + r, 0);
       if (i % 2) { g.addColorStop(0, '#f4f6f8'); g.addColorStop(0.5, '#a9b4c0'); g.addColorStop(1, '#f9fafb'); } else { g.addColorStop(0, '#0b76c6'); g.addColorStop(0.5, '#004f96'); g.addColorStop(1, '#0b76c6'); }
-      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      c.strokeStyle = g; c.lineWidth = wide; c.beginPath(); c.arc(x, y, r - wide / 2, 0, TAU); c.stroke();
     }
   }, running);
   return (

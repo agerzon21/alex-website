@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { isPhone, whileScrolling } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
-import About from './site/About';
-import Proof from './site/Proof';
-import Idea from './site/Idea';
-import Prices from './site/Prices';
+import AboutPart from './site/About';
+import ProofPart from './site/Proof';
+import IdeaPart from './site/Idea';
+import PricesPart from './site/Prices';
 import { did, saw, startTracking } from './site/track';
-import Foot from './site/Foot';
+import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
 import { OPENING } from './site/ads';
+
+/** Opening a project draws only the project again, not the whole page behind it. */
+const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart);
 
 /** Before the first paint in the browser; nothing while the site is built. */
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -51,7 +54,7 @@ export default function App() {
   const [from] = useState(() => typeof location === 'undefined' ? undefined : asProject(new URLSearchParams(location.search).get('from')));
   // The project looked at last is the one the phone in About shows.
   const [pack, setPack] = useState<string | null>(null);
-  const look = useCallback((id: ProjectId) => { setLast(id); saw(id); }, []);
+  const look = useCallback((id: ProjectId) => { startTransition(() => setLast(id)); saw(id); }, []);
   useEffect(startTracking, []);
   const [last, setLast] = useState<ProjectId>(PROJECTS[0].id);
   // Opening a project adds one step to the history, so the Back button closes it instead of leaving the site.
@@ -85,7 +88,8 @@ export default function App() {
     addEventListener('keydown', key); addEventListener('pointerdown', touch);
     return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', touch); };
   }, []);
-  const about = <About id={last} setId={setLast} />, prices = <Prices open={setOpen} choose={(name) => { setPack(name); did(`pack:${name.toLowerCase().replace(/ /g, '-')}`); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }} />;
+  const choose = useCallback((name: string) => { setPack(name); did(`pack:${name.toLowerCase().replace(/ /g, '-')}`); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }, []);
+  const about = <About id={last} setId={setLast} />, prices = <Prices open={setOpen} choose={choose} />;
   return (
     <>
       <Header />
