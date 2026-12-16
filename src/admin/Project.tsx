@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { PHASES, type Deliverable, type Payment, type Phase, type Plan, type ProjectPage, type Step } from '../shared/platform';
 import { LAUNCH, readyBy } from '../shared/parts';
-import { kindRate, plusTax, rateFor, whole } from '../shared/tax';
+import { careCents, kindRate, plusTax, rateFor, taxCents, whole } from '../shared/tax';
 import { api, money } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import Build from './Build';
@@ -112,12 +112,14 @@ function StepForm({ s, client, close }: { s: Step; client: string; close: () => 
 const METHODS = ['Card', 'Bank transfer', 'Zelle', 'Check', 'Cash'].map((v) => ({ v, label: v }));
 function PayForm({ pay, d, close }: { pay: Payment | null; d: ProjectPage; close: () => void }) {
   const [f, setF] = useState({ label: pay?.label ?? '', amount: pay?.amount ?? 0, due_on: pay ? pay.due_on : today(), paid_on: pay?.paid_on ?? null, method: pay?.method ?? '', monthly: pay?.monthly ?? false, taxed: pay ? pay.tax > 0 : null as boolean | null }), [busy, setBusy] = useState(false), fixed = !!pay && (pay.card || (pay.monthly && pay.state === 'failed')), usual = f.monthly ? rateFor(d.tax, d.person, 'care') : kindRate(d.tax, d.person, d.project.kind), plan = !pay && f.monthly ? d.plan : null, rate = pay?.tax_rate || plan?.by?.rate || usual, taxed = f.taxed ?? (!plan || !!plan.tax); // A new month of care has the tax the client chose it with.
+  // What they will pay. Not said while the hosting isn't known: sales tax is off again, and a taxed month gets another amount.
+  const hosting = plan?.by?.hosting ?? d.tax?.hosting, cents = pay?.tax && pay.amount === f.amount && pay.monthly === f.monthly ? pay.tax * 100 : !f.monthly ? taxCents(f.amount, rate) : hosting === undefined ? 0 : careCents(f.amount, rate, hosting);
   const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); const { taxed: _, ...own } = f, b: Partial<Payment> & { taxed?: boolean } = fixed ? { label: f.label.trim() || pay.label } : { ...own, ...(rate ? { taxed, tax_rate: rate } : {}), label: f.label.trim() || 'Payment', method: f.method || null }; if (pay ? await change('payments', { ...pay, taxed: pay.tax > 0 }, b, 'Saved') : await create('payments', { project_id: d.project.id, ...b }, `${b.label} is added`)) return close(); setBusy(false); };
   return <Sheet title={pay ? 'Payment' : 'New payment'} close={close}><form className="form" onSubmit={save}>
     <Field label="For what" wide={fixed}><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="Deposit" autoComplete="off" /></Field>{fixed ? <p className="said wide">{pay.card ? `${money(whole(pay))}, paid by card. To give money back, refund it in Stripe. It changes here by itself.` : `${money(whole(pay))}. Stripe collects this one every month and keeps trying. It changes here by itself.`}</p> : <><Field label="Amount" group><Dollars label="Amount" value={f.amount} set={(amount) => setF({ ...f, amount })} /></Field>
     <Field label="Due" group><DateField label="Due" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /></Field><Field label="Paid" group><DateField label="Paid" none="Not yet" value={f.paid_on} set={(paid_on) => setF({ ...f, paid_on })} /></Field>
     {f.paid_on && <Field label="How" group wide><Select label="How" value={f.method} items={METHODS} none="Not noted" set={(method) => setF({ ...f, method })} /></Field>}
-    <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch>{rate > 0 && <Switch on={taxed} set={(taxed) => setF({ ...f, taxed })}>Plus {rate}% sales tax{f.monthly && ', not on the hosting'}</Switch>}</div></>}
+    <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch>{rate > 0 && <Switch on={taxed} set={(taxed) => setF({ ...f, taxed })}>Plus {rate}% sales tax{f.monthly && ', not on the hosting'}{taxed && cents > 0 && `: ${money(whole({ amount: f.amount, tax: cents / 100 }))} together`}</Switch>}</div></>}
     <footer>{pay && !fixed && <button type="button" className="btn bad" onClick={() => { close(); remove('payments', pay.id, `Removed: ${pay.label}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy || !f.amount}>Save</button></footer></form></Sheet>;
 }
 /** Going live is one moment with several chores. This does them together: the address, the date of the second payment and the email. */
