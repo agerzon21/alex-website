@@ -7,9 +7,10 @@ export interface Project {
   weight: number;
   color: string;
   line: string;
+  /** Paragraphs, one per line. */
   about: string;
-  /** What it does, in a few words each. */
-  made: string[];
+  /** What it does, in a few words each. The two big projects have features.ts instead. */
+  made?: string[];
   /** [technology, what it is used for] */
   stack: [name: string, use: string][];
   /** Only numbers with a source; see docs/redesign/briefs. */
@@ -25,22 +26,20 @@ export const PROJECTS: Project[] = [
   {
     id: 'spysocial', name: 'SpySocial', weight: 3, color: '#f39a1d',
     line: 'A party game where one friend is the spy.',
-    about: 'Everyone sees the same secret place, except the spy. Ask questions, watch faces, then vote. Or draw a secret word together on one shared board. I built the app, the live rooms and the website.',
+    about: 'Everyone gets the same secret place, except one friend. Ask, answer, bluff, then vote. The second game does the same with a drawing.\nAround it is a whole product: live rooms, public tables, levels, items to collect, a membership, ten languages, a website and a shop. I built all of it. It is free to play on iPhone and Android, with no ads.',
     since: [2025.3, 'April 2025'],
-    made: ['Deals secret roles to 3 to 21 players', 'Keeps every phone in step, live', 'Runs two games: talking and drawing', 'Speaks ten languages'],
-    stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages']],
+    stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages'], ['Sentry', 'I hear about a crash right away'], ['OpenAI', 'translates the chat']],
     stats: [['2', 'games'], ['3 to 21', 'players'], ['251', 'places drawn'], ['10', 'languages'], ['5,300+', 'code updates']],
     url: 'https://www.spysocial.app', host: 'spysocial.app',
   },
   {
     id: 'vero', name: 'Vero Photography', weight: 3, color: '#6f7f4e',
     line: "A wedding photographer's website that also runs her business.",
-    about: "My wife's site. Visitors see her work through the back of a camera. Clients sign their contract, pay and collect their photos in a private portal. Behind it, one admin holds her bookings, messages and galleries.",
+    about: "My wife's website, and her whole office. Visitors see her work through the back of a camera and ask for a date. Clients sign their contract, pay and collect their photos in a private portal.\nBehind it, one place holds her bookings, messages, galleries and visitor numbers. An assistant sums up every conversation and drafts the reply. She edits it and sends it.",
     since: [2025.27, 'April 2025'],
-    made: ['Shows 357 photos, fast', 'Gives each client a private portal', 'Handles contracts and payments', 'Syncs with her Google Drive'],
-    stack: [['React', 'site, portal and admin in one'], ['Neon Postgres', 'bookings, payments, messages'], ['Google Drive', 'she keeps her own folders'], ['Stripe', 'card payments'], ['React PDF', 'the signed contracts'], ['Resend', 'email from her own domain']],
+    stack: [['React', 'site, portal and admin in one'], ['Neon Postgres', 'bookings, payments, messages'], ['Google Drive', 'she keeps her own folders'], ['Stripe', 'card payments'], ['React PDF', 'the signed contracts'], ['Resend', 'email from her own domain'], ['OpenAI', 'summaries and reply drafts'], ['Sharp', 'each photo in the right size']],
     stats: [['357', 'photos'], ['22', 'contracts signed online'], ['25', 'galleries delivered'], ['800+', 'code updates']],
-    note: 'Photography by Veronika Polbina.',
+    note: 'Photography by Veronika Polbina. The clients and numbers in the pictures are made up.',
     url: 'https://vero.photography', host: 'vero.photography',
   },
   {
@@ -48,7 +47,7 @@ export const PROJECTS: Project[] = [
     line: 'Low- and no-nicotine vapes, compared by price, ingredients and real use.',
     about: 'It clears the air: what is inside, what it costs and what two people who used it think. It sells nothing. The point is that adults know what they are buying. The plan for later: send vapes to a lab and publish what is really inside.',
     since: [2026.94, 'December 2026'],
-    made: ['Compares prices, shipping and fees included', 'Lists what the maker says is inside', 'Rates only what we have used ourselves', 'Shows what each state allows'],
+    made: ['Compares prices, shipping and fees included', 'Lists what the maker says is inside', 'Rates only what we have used ourselves', 'Grades the device and every flavor on its own', 'Shows what each state allows', 'Reads in nine languages'],
     stack: [['Next.js', 'fast pages and scheduled jobs'], ['Postgres', 'products, prices, ingredients'], ['Tailwind CSS', 'light and dark looks'], ['OpenAI', 'reads the photos of the box'], ['Vercel', 'hosting and photo storage'], ['Playwright', 'tests it the way a visitor would']],
     stats: [['6,327', 'flavors'], ['367', 'brands'], ['49', 'stores checked'], ['224', 'ingredients explained'], ['9', 'languages']],
     note: 'For adults 21 and over. Numbers from December 2026.',
@@ -59,7 +58,7 @@ export const PROJECTS: Project[] = [
     line: 'A private log of what you take and how you feel.',
     about: 'For anyone starting, changing or stopping a medication or supplement. It puts what you took and how you felt on the same days, so you and your doctor can see what changed and when.',
     since: [2026.94, 'December 2026'],
-    made: ['Logs a dose or a feeling in seconds', 'Compares the weeks before and after a change', 'Works offline, with no account', 'Prepares a report for your doctor'],
+    made: ['Logs a dose or a feeling in seconds', 'Compares the weeks before and after a change', 'Marks the day a dose really changed', 'Works offline, with no account', 'Prepares a report for your doctor', 'Keeps your log on your own device'],
     stack: [['React Native', 'web and phones from one codebase'], ['SQLite', 'the log lives on the device'], ['Supabase', 'optional sign-in and sync'], ['SVG charts', 'drawn for this app, not a library'], ['Service worker', 'opens without internet'], ['Zustand', 'screens that answer at once']],
     stats: [['0', 'trackers'], ['49', 'symptoms to pick from'], ['5', 'color themes'], ['4,500+', 'automated tests']],
     url: 'https://whathelped.app', host: 'whathelped.app',

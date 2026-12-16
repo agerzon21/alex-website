@@ -30,7 +30,7 @@ function Flat({ it, font }: { it: Item; font: string }) {
   const [k, x, y, w, h, fill, r] = it;
   return <><rect x={x} y={y} width={w} height={h} rx={r ?? 0} fill={fill} stroke={k === 'b' ? (it[7] as string | undefined) : undefined} strokeWidth={2} />{k === 'i' && <g fill="#fff" opacity={0.55}><circle cx={x + w * 0.68} cy={y + h * 0.36} r={w * 0.07} /><path d={`M${x + w * 0.1} ${y + h * 0.66}l${w * 0.26}-${h * 0.2} ${w * 0.18} ${h * 0.12} ${w * 0.14}-${h * 0.08} ${w * 0.22} ${h * 0.16}z`} /></g>}</>;
 }
-const Status = ({ c }: { c: string }) => <g fill={c} stroke="none"><text x={52} y={35} fontSize={17} fontWeight={650} fontFamily="system-ui,sans-serif" textAnchor="middle">9:41</text><path d="M313 35v-5h3.500v5zM318.500 35v-7.500h3.500V35zM324 35V25h3.500v10zM329.500 35V22.500h3.500V35z" /><rect x={342} y={23.5} width={24} height={12} rx={3.800} fill="none" stroke={c} strokeWidth={1.2} opacity={0.6} /><rect x={344} y={25.5} width={20} height={8} rx={2.200} /><path d="M367.500 27.500v4c1.600-.6 1.600-3.400 0-4z" opacity={0.6} /></g>;
+export const Status = ({ c }: { c: string }) => <g fill={c} stroke="none"><text x={52} y={35} fontSize={17} fontWeight={650} fontFamily="system-ui,sans-serif" textAnchor="middle">9:41</text><path d="M313 35v-5h3.500v5zM318.500 35v-7.500h3.500V35zM324 35V25h3.500v10zM329.500 35V22.500h3.500V35z" /><rect x={342} y={23.5} width={24} height={12} rx={3.800} fill="none" stroke={c} strokeWidth={1.2} opacity={0.6} /><rect x={344} y={25.5} width={20} height={8} rx={2.200} /><path d="M367.500 27.500v4c1.600-.6 1.600-3.400 0-4z" opacity={0.6} /></g>;
 
 const Drawn = memo(({ s, kind }: { s: Screen; kind: 'sketch' | 'design' }) => (
   <svg viewBox="0 0 402 874" preserveAspectRatio="none" className="fill" aria-hidden>

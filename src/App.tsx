@@ -8,6 +8,7 @@ import Idea from './site/Idea';
 import Prices from './site/Prices';
 import { saw, startTracking } from './site/track';
 import Foot from './site/Foot';
+import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 
 const asProject = (s: string | null | undefined) => PROJECTS.find((p) => p.id === s)?.id;
@@ -77,6 +78,7 @@ export default function App() {
         <Idea pack={pack} clearPack={() => setPack(null)} />
       </main>
       <Foot open={setOpen} />
+      <Nudge busy={!!open} />
     </>
   );
 }

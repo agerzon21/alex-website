@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
 import { isPhone, PHONE, type Pointer } from './loop';
+import { FEATURES } from './features';
 import { SCENES } from './scenes';
 import Panel from './Panel';
 import { HEADLINE } from './copy';
@@ -14,6 +15,9 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
   const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
+  /** The part of a big project on show, shared by its devices, the list in the details and the tour. Both begin with their best moment. */
+  const [parts, setParts] = useState<Partial<Record<ProjectId, number>>>({ spysocial: 1, vero: 0 }), [held, hold] = useState(false), [ask, setAsk] = useState<{ n: number } | null>(null);
+  const gos = useRef(Object.fromEntries(PROJECTS.map((p) => [p.id, (n: number) => setParts((was) => was[p.id] === n ? was : { ...was, [p.id]: n })])) as Record<ProjectId, (n: number) => void>);
 
   const forget = () => { clearTimeout(intent.current.timer); intent.current.id = null; };
   const focus = useCallback((id: ProjectId | null, wait = 900) => {
@@ -121,7 +125,8 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
     const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect();
     Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
   };
-  useEffect(() => setTab(0), [open, active]);
+  useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
+  const turn = (i: number) => { setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
   const shown = open ?? active, at = PROJECTS.findIndex((p) => p.id === shown), next = open && PROJECTS[(PROJECTS.findIndex((p) => p.id === open) + 1) % PROJECTS.length];
 
   return (
@@ -140,18 +145,18 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
               onPointerMove={move(i)} onPointerLeave={() => { pointers.current[i].current.on = false; }}
               onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
               onTouchEnd={(e) => { const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
-              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.spy-card')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} /></div>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={panel && !open && tab === 1} show={FEATURES[p.id] && { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
               {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">Full screen</span><span className="tap">Open</span></button>}
-              {panel && <Panel project={p} tab={tab} setTab={setTab} next={open ? next : null} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
+              {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={open ? next : null} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
             </article>
           );
         })}
       </div>
-      {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd> switch projects</p>}
-      {open === 'spysocial' && tab !== 1 && <button className="cta see-all" onClick={() => setTab(1)}>Everything it does<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd><span> switch projects</span></p>}
+      {open && FEATURES[open] && tab !== 1 && <button className="cta see-all" onClick={() => turn(1)}>Everything it does<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
     </section>
   );

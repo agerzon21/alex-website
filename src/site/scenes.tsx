@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import Log from './Log';
+import Devices from './Devices';
 import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
@@ -21,41 +22,38 @@ function useTrail(pointer: SceneProps['pointer'], ease = 0.09, wander = 0.07, re
   };
 }
 
-const FRONTS = [['vineyard', "Role card: you're a local at the Vineyard"], ['spy', "Role card: you're the spy"], ['kangaroo', 'Role card: your word is Kangaroo']];
-const Spy: FC<SceneProps> = ({ pointer, open, running, mini, tour }) => {
-  const root = useRef<HTMLDivElement>(null), light = useRef<HTMLDivElement>(null), card = useRef<HTMLSpanElement>(null), trail = useTrail(pointer);
+const FRONTS = ['vineyard', 'spy', 'kangaroo'];
+/** The role card alone, for the small worlds in the footer. */
+const Card: FC<{ running: boolean }> = ({ running }) => {
   const [turn, setTurn] = useState(1);
   useEffect(() => {
-    if (!running || open) return;
+    if (!running) return;
     const id = setInterval(() => setTurn((n) => n + 1), 5200);
     return () => clearInterval(id);
-  }, [running, open]);
-  useLoop((t) => {
-    const p = trail(t), { w, h } = sizeOf(root.current!), r = sizeOf(light.current!).w / 2, x = p.x * w - r, y = p.y * h - r;
-    light.current!.style.transform = `translate3d(${x}px,${y}px,0)`;
-    (light.current!.firstElementChild as HTMLElement).style.cssText = `width:${w}px;height:${h}px;transform:translate3d(${-x}px,${-y}px,0)`;
-    card.current!.style.transform = `rotateX(${(0.5 - p.y) * 9}deg) rotateY(${(p.x - 0.5) * 12}deg)`;
-  }, running);
+  }, [running]);
   // Odd turns show a front, even turns the back; the front changes while it faces away.
-  const front = Math.floor(turn / 2) % FRONTS.length, up = turn % 2 === 1;
-  const line = <><span>Trust</span><span>no one</span></>;
+  const front = Math.floor(turn / 2) % FRONTS.length;
+  return <div className="spy-card"><span><b className={turn % 2 ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map((f, i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span></div>;
+};
+/** Holds the part on show when nobody outside does, as in the window further down the page. */
+const useShow = (show: SceneProps['show'], first: number) => {
+  const [at, go] = useState(first), [held, hold] = useState(false);
+  return show ?? { at, go, held, hold, ask: null };
+};
+const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour, panel, show }) => {
+  const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.07, 0.12), s = useShow(show, 1), walk = open && tour && !isPhone();
+  useLoop((t) => {
+    const p = trail(t), el = root.current!.querySelector<HTMLElement>('.devs, .spy-card span');
+    if (el) el.style.transform = `rotateX(${(0.5 - p.y) * 6}deg) rotateY(${(p.x - 0.5) * 9}deg)`;
+  }, running);
   return (
-    <div className={`spy${tour && !isPhone() ? ' touring' : ''}`} ref={root}>
+    <div className="spy" ref={root}>
       <div className="spy-rays" />
-      <p className="spy-line" aria-hidden>{line}</p>
-      <div className="spy-light" ref={light} aria-hidden><div><p className="spy-line">{line}</p></div></div>
       <div className="spy-agents" aria-hidden>
         {['cyan', 'lilac', 'spy', 'lime', 'orange'].map((a) => <img key={a} src={`/worlds/agent-${a}.svg`} alt="" />)}
       </div>
-      {!mini && <div className="spy-more">
-        <figure className="board"><div><img src="/worlds/kangaroo.webp" alt="A kangaroo drawn by four players" loading="lazy" /></div><figcaption><b>Spy Sketch</b>One drawing, many hands, one faker</figcaption></figure>
-        <figure className="prize"><img src="/packs/item.webp" alt="An item card: Curtain Call" loading="lazy" /><figcaption><b>The Vault</b>Items you earn by playing</figcaption></figure>
-        <figure className="merch"><div><svg viewBox="0 0 200 216" aria-hidden><path d="M66 30c10 13 58 13 68 0l44 20 20 50-31 13-13-24v111H46V89l-13 24-31-13 20-50z" fill="#14161c" /></svg><img src="/packs/tee-back.svg" alt="A shirt that says: I was the spy" loading="lazy" /></div><figcaption><b>The shop</b>Shirts and hoodies</figcaption></figure>
-      </div>}
-      <button className="spy-card" tabIndex={open ? 0 : -1} onClick={() => setTurn((n) => n + 1)} aria-label={up ? `${FRONTS[front][1]}. Turn it over` : 'Reveal your role'}>
-        <span ref={card}><b className={up ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map(([f], i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span>
-      </button>
-      {open && tour && !isPhone() && <Tour />}
+      {mini ? !bare && <Card running={running} /> : !walk && <Devices id="spysocial" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || (active && !isPhone())} words={!!panel && !isPhone()} />}
+      {walk && <Tour id="spysocial" ask={s.ask} onAt={s.go} />}
       <img className="mark spy-mark" src="/worlds/spysocial.svg" alt="SpySocial" />
     </div>
   );
@@ -63,7 +61,8 @@ const Spy: FC<SceneProps> = ({ pointer, open, running, mini, tour }) => {
 
 /** Photos Veronika approved for this site; `x` is where the subject stands, in percent, so narrow windows frame it. */
 const ROLL = [{ n: 4, x: 44 }, { n: 1, x: 36 }, { n: 3, x: 30 }, { n: 2, x: 56 }, { n: 5, x: 46 }];
-const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
+const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo, show }) => {
+  const s = useShow(show, 0), walk = open && tour && !isPhone(), busy = walk || demo;
   const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05);
   const [n, setN] = useState(0), [shot, setShot] = useState(0), [ahead, setAhead] = useState(false);
   // The other photos load once the page has settled.
@@ -92,12 +91,15 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
     ))}</div>
   );
   return (
-    <div className="vero" ref={root} onClick={open ? shoot : undefined}>
+    <div className={`vero${busy ? ' busy' : ''}`} ref={root} onClick={open && !busy ? shoot : undefined}>
       {roll('vero-scene', 'A photo by Vero Photography')}
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
+      {!mini && <div className="vero-dim" />}
       <img className="mark vero-mark" src="/worlds/vero.svg" alt="Vero Photography" />
-      {panel && !mini && <button className="vero-cam" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
+      {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films words />}
+      {walk && <Tour id="vero" ask={s.ask} onAt={s.go} />}
+      {panel && !mini && !busy && <button className="vero-cam" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
     </div>
   );
 };

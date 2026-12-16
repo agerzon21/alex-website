@@ -1,0 +1,49 @@
+import type { ProjectId } from './projects';
+
+/**
+ * What the two big projects do, one part at a time. The list in the details, the devices beside it and the tour all read this.
+ * Facts and pictures come from docs/redesign/briefs; names and numbers inside the pictures are made up.
+ *
+ * A picture is a file in /play, or one of: `flip:<screen>:<card>` turns a role card over, `film:<name>` plays a recording,
+ * `then:<first>,<second>` shows two in a row, `roll:<name>` scrolls a long page.
+ */
+export interface Feature {
+  /** The short name in the list. */
+  name: string;
+  title: string;
+  text: string;
+  facts: string[];
+  /** On an iPhone, on an Android phone, in a browser window. */
+  ios?: string; droid?: string; web?: string;
+  /** Seconds on screen before the next one. */
+  s?: number;
+  /** The tour card's color. */
+  c: string; dark?: boolean;
+}
+
+export const FEATURES: Partial<Record<ProjectId, Feature[]>> = {
+  spysocial: [
+    { name: 'Rooms', title: 'A room in seconds', text: 'Friends join with a code, a link or a QR scan. Everyone plays on their own phone.', facts: ['3 to 21 players', 'iPhone and Android together'], ios: 'a-lobby', droid: 'b-lobby', c: '#fefaea' },
+    { name: 'Secret roles', title: 'One of them is the spy', text: 'Everyone gets the secret place, except one. Each phone only learns what its player may know.', facts: ['251 places, drawn for the game', 'Nothing to peek at'], ios: 'flip:a-table:local', droid: 'flip:b-table:spy', s: 5.5, c: '#ffcf5a' },
+    { name: 'Live rounds', title: 'Every phone in step', text: 'Turns, clock and chat match on every phone. Lose the signal, and you come back to the same game.', facts: ['Live on every phone', 'Drop out and rejoin'], ios: 'a-talk', droid: 'b-talk', c: '#2b1a10', dark: true },
+    { name: 'Voting', title: 'Vote, then find out', text: 'Everybody picks a suspect at the same time. Then the case is closed.', facts: ['Everyone votes at once', 'A reveal for every ending'], ios: 'a-vote', droid: 'film:caught', s: 7, c: '#d7263d', dark: true },
+    { name: 'Drawing game', title: 'A second game, drawn together', text: 'Everyone adds to one picture. The spy never saw the word and has to fake it.', facts: ['One board, live', 'Pens, shapes and undo'], ios: 'film:draw', droid: 'b-fake', s: 6.4, c: '#fefaea' },
+    { name: 'Play online', title: 'With friends or strangers', text: 'Find a public table of 4 or 8, or open a room of your own.', facts: ['A table at any time', 'Strangers only see a color'], ios: 'a-online', droid: 'b-private', c: '#4ea173', dark: true },
+    { name: 'Levels and items', title: 'Reasons to come back', text: 'Play to earn levels and sealed files. Each file hides an item for your agent, and files are never sold.', facts: ['Odds shown before you open', 'Outfits, borders and winning moves'], ios: 'a-win', droid: 'then:b-open,b-item', c: '#8c1550', dark: true },
+    { name: 'Ten languages', title: 'Same table, your language', text: 'Each player sees the game in their own language. Members also get their chat translated.', facts: ['From English to Arabic', 'Right to left included'], ios: 'a-es', droid: 'b-ru', c: '#f39a1d' },
+    { name: 'Safety', title: 'The part nobody sees', text: 'Chat filters, reports, and separate Play Online tables for teens and adults. It takes real work, so I built that too.', facts: ['Every player can be reported', 'A person reads the reports'], web: 'w-safety', ios: 'a-safety', c: '#3768d4', dark: true },
+    { name: 'Website and shop', title: 'More than an app', text: 'A website with news and guides, an archive of the rarest items, and a shop for the ones who got caught.', facts: ['In ten languages too', 'Shirts and hoodies'], web: 'roll:w-site', ios: 'a-shop', s: 10, c: '#fefaea' },
+  ],
+  vero: [
+    { name: 'The opening', title: 'It opens like a camera', text: 'Her photo fills the screen. Scroll, and it turns out you were looking through her camera.', facts: ['Made for her, not a template', 'Smooth on phones too'], web: 'film:vcam', s: 8.6, c: '#1d1a17', dark: true },
+    { name: 'Galleries', title: 'Her photos come first', text: 'She drops photos into a Google Drive folder, then picks which ones go public. Every screen gets the size it needs.', facts: ['357 photos in five galleries', 'She keeps her own folders'], web: 'vw-gallery', ios: 'va-gallery', c: '#fdf9f0' },
+    { name: 'Booking requests', title: 'From visitor to client', text: 'The form asks for the session, the date and the place, and says what it takes to reserve the day.', facts: ['Every request lands in her inbox', 'Packages with real prices'], web: 'vw-contact', ios: 'va-contact', c: '#f1e8d7' },
+    { name: 'Contracts', title: 'Signed with a finger', text: 'The right contract fills itself in from the booking. The client signs online, and both sides get the PDF.', facts: ['Six kinds of contract', 'A record of who signed and when'], web: 'film:sign', ios: 'va-contract', s: 9.2, c: '#fdf9f0' },
+    { name: 'Client portal', title: 'Always one clear next step', text: 'Contract, retainer, event, balance, photos. Couples see where they are, and can pay by card.', facts: ['One private page per client', 'Card payments through Stripe'], web: 'vw-portal', ios: 'va-portal', c: '#f1e8d7' },
+    { name: 'Photo delivery', title: 'The photos arrive there too', text: 'Clients mark their favorites, download everything and share a separate link with family.', facts: ['Hidden until she sends them', 'A link just for guests'], web: 'vw-photos', ios: 'va-photos', c: '#1d1a17', dark: true },
+    { name: 'One inbox', title: 'Every message in one place', text: 'Email, Instagram and the form arrive together. An assistant sums them up and drafts a reply. She edits it and sends it.', facts: ['Says what is still missing', 'Nothing goes out without her'], web: 'vw-inbox', c: '#fdf9f0' },
+    { name: 'All bookings', title: 'What needs her comes first', text: 'Every booking in one list: who still has to sign, who still has to pay, and whose photos are due.', facts: ['A list or a calendar', 'In English or Russian'], web: 'vw-clients', c: '#1d1a17', dark: true },
+    { name: 'One booking', title: 'One page per couple', text: 'Date, place, contract, payments and gallery belong together, so she types nothing twice.', facts: ['Every step at a glance', 'On her phone or her computer'], web: 'vw-booking', c: '#f1e8d7' },
+    { name: 'Visitors', title: 'She can see what works', text: 'How many people came, what they looked at, and how many of them booked.', facts: ['Plain numbers, no jargon', 'From first visit to booking'], web: 'vw-visits', c: '#fdf9f0' },
+  ],
+};

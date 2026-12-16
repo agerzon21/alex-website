@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 export interface Pointer { x: number; y: number; on: boolean }
-export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** SpySocial, full screen: the walk through the whole app is showing. */ tour?: boolean }
+export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** Only the background, behind the phone in About. */ bare?: boolean; /** Full screen, with the walk through the whole project showing. */ tour?: boolean; /** "What it does" is open beside the scene. */ demo?: boolean; /** The part of a big project on its devices; the list in the details shares it. */ show?: Show }
+export interface Show { at: number; go: (n: number) => void; held: boolean; hold: (on: boolean) => void; ask: { n: number } | null }
 
 /** The layout for phones, upright or sideways. Keep in step with the media query in site.css. */
 export const PHONE = '(max-width: 900px), (max-height: 500px)';

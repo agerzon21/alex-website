@@ -30,7 +30,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
         ))}
       </div>
       <div className="window" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        {seen && <div className="world" key={id} onClick={(e) => { if (!(e.target as Element).closest('.log,.spy-card')) open(id); }}><Scene pointer={pointer} active open={false} running={seen} /></div>}
+        {seen && <div className="world" key={id} onClick={(e) => { if (!(e.target as Element).closest('.log')) open(id); }}><Scene pointer={pointer} active open={false} running={seen} /></div>}
       </div>
     </section>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Project } from './projects';
 import { isPhone, reducedMotion } from './loop';
+import { FEATURES } from './features';
 import Tour from './Tour';
 
 /** Counts up to a figure such as "6,327" or "4,500+", keeping its formatting. */
@@ -25,7 +26,7 @@ function Count({ value }: { value: string }) {
 const TABS = ['Story', 'What it does', 'Built with'] as const;
 
 /** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
-export default function Panel({ project: p, tab, setTab, next, onNext, onFull }: { project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
+export default function Panel({ project: p, tab, setTab, next, onNext, onFull, part, held, pick }: { /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const tilt = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || reducedMotion()) return;
@@ -39,7 +40,8 @@ export default function Panel({ project: p, tab, setTab, next, onNext, onFull }:
     const i = (tab + step + 3) % 3; setTab(i);
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
-  const bodies = [<p>{p.about}</p>, next && p.id === 'spysocial' && isPhone() ? <Tour /> : <ul className="does">{p.made.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
+  const list = FEATURES[p.id];
+  const bodies = [p.about.split('\n').map((t) => <p key={t}>{t}</p>), list ? next && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
   return (
     <div className="details" data-p={p.id}>
       <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>

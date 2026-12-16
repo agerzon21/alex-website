@@ -45,7 +45,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
         <div className="before"><p>Where I've worked</p><ul>{[['sap', 'SAP'], ['optics', 'OpticsPlanet'], ['pvh', 'PVH'], ['rutgers', 'Rutgers University']].map(([f, n]) => <li key={f}><img src={`/images/companies/${f}.png`} alt={n} title={n} loading="lazy" /></li>)}</ul></div>
       </div>
       <div className="phone-side" ref={side} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        <div className="backdrop" aria-hidden><div className="world" key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini /></div></div>
+        <div className="backdrop" aria-hidden><div className="world" key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini bare /></div></div>
         <div className="drag" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); take(((e.clientX - r.left) / r.width) * 2.2 - 0.1); }}><Phone id={id} v={v} /></div>
         <div className="picker" role="group" aria-label="Choose a project">{PROJECTS.map((p) => <button key={p.id} aria-pressed={p.id === id} aria-label={p.name} title={p.name} onClick={() => setId(p.id)}><img src={`/worlds/${ICONS[p.id]}.svg`} alt="" /></button>)}</div>
       </div>
