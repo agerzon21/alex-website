@@ -29,6 +29,7 @@ for (const r of vercel.rewrites) {
 }
 routes.set('/', 'index.html')
 if (ads.size !== 4) bad('/build', `expected four versions (three campaigns and a general one), found ${ads.size}`)
+const LEGAL = ['/privacy', '/support'] // Plain files in public/, for clients rather than for search.
 const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
 const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [])
@@ -65,7 +66,7 @@ function common(name, at, p) {
   if (h1 !== 1) bad(name, `needs one h1, has ${h1}`)
   if (!/<html[^>]*\blang="[a-z-]+"/i.test(p.html)) bad(name, 'says no language')
   if (p.named('viewport').length !== 1) bad(name, 'has no viewport line for phones')
-  if (at !== '/privacy') {
+  if (!LEGAL.includes(at)) {
     if (!p.html.slice(0, p.html.search(/<body/i)).includes('window.early')) bad(name, 'lost early.js: links into the page and quick visitors at the forms need it')
     if (/(?:^|[},>])(?:html|:root|\*)\{[^}]*scroll-behavior:\s*smooth/.test(p.html)) bad(name, 'scrolls smoothly from the start, so Safari stops halfway. Use .glide (base.css)')
   }
@@ -123,7 +124,7 @@ if (!has('robots.txt') || !read('robots.txt').includes(`Sitemap: ${ORIGIN}/sitem
 else if (/^Disallow:\s*\/\s*$/m.test(read('robots.txt'))) bad('robots.txt', 'keeps every search engine out')
 const titles = new Map(), texts = new Map(), once = (seenIn, what, kind, name) => { if (seenIn.has(what)) bad(name, `has the same ${kind} as ${seenIn.get(what)}`); seenIn.set(what, name) }
 for (const [at, f] of open) {
-  const p = page(f), url = ORIGIN + at, [title = ''] = p.titles, said = p.named('description'), text = said[0] ?? '', legal = at === '/privacy'
+  const p = page(f), url = ORIGIN + at, [title = ''] = p.titles, said = p.named('description'), text = said[0] ?? '', legal = LEGAL.includes(at)
   common(at, at, p)
   if (p.noindex) bad(at, 'tells search engines to stay away')
   once(titles, title, 'title', at); once(texts, text, 'description', at)
@@ -158,7 +159,7 @@ for (const at of ['/admin', '/login', '/portal']) if (routes.has(at)) {
 }
 
 // Google bans e-cigarettes and crypto tokens on a page an ad leads to, also one click further.
-const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/login', '/examples/salon']
+const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/support', '/login', '/examples/salon']
 for (const f of ads) {
   const p = page(f), name = `/build (${f.replace(/^pages\/build-?|\.html$/g, '') || 'general'})`, hit = p.html.match(NEVER)
   common(name, '/build', p)

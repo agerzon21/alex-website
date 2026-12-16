@@ -10,7 +10,7 @@ const ours = (u: string) => { try { const { origin, search } = new URL(u); retur
 const ad = ours(location.href) || ours(document.referrer);
 if (ad) document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach((a) => {
   const to = new URL(a.href);
-  if (/^\/(login|privacy|work)\b/.test(to.pathname)) return;
+  if (/^\/(login|privacy|support|work)\b/.test(to.pathname)) return;
   if (to.pathname === '/') to.pathname = '/build';
   to.search = ad; a.href = to.href;
 });

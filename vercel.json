@@ -8,6 +8,7 @@
     { "source": "/api/:path*", "destination": "/api/index?path=:path*" },
     { "source": "/admin", "destination": "/admin/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
+    { "source": "/support", "destination": "/support/index.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Booking-sites" }], "destination": "/pages/build-booking-sites.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "App-ideas" }], "destination": "/pages/build-app-ideas.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "New-website" }], "destination": "/pages/build-new-website.html" },

@@ -13,7 +13,7 @@ const api = (): Plugin => ({
       if (/^\/build\/?($|\?)/.test(url)) { req.url = '/pages/build.html'; return next() }
       if (/^\/(login|portal)\/?($|\?)/.test(url)) { req.url = '/pages/portal.html'; return next() }
       if (/^\/examples\/salon\/?($|\?)/.test(url)) { req.url = '/pages/salon.html'; return next() }
-      if (url === '/privacy') { req.url = '/privacy/index.html'; return next() }
+      if (url === '/privacy' || url === '/support') { req.url = `${url}/index.html`; return next() }
       if (!url.startsWith('/api/')) return next()
       try {
         const chunks: Buffer[] = []

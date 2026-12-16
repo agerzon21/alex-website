@@ -42,7 +42,7 @@ export const prerender = (): Plugin => {
       // The reading pages look the same while developing. The home page starts empty there, as before.
       server.middlewares.use(async (req, res, next) => {
         const at = (req.url ?? '').split('?')[0].replace(/(.)\/$/, '$1')
-        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|examples)\b/.test(at)) return next()
+        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|support|examples)\b/.test(at)) return next()
         try {
           const s = await server.ssrLoadModule('/src/server.tsx') as Server
           if (at === '/sitemap.xml') { res.setHeader('content-type', 'application/xml'); return res.end(s.sitemap()) }
