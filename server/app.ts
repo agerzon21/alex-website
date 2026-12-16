@@ -75,7 +75,11 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   }
   if (a === 'threads' && n && !b) {
     if (post) {
-      if (['inbox', 'done', 'junk'].includes(body.folder)) await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
+      if (['inbox', 'done', 'junk'].includes(body.folder)) {
+        await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
+        // Junk is no idea, or every robot would make the ads look better than they are.
+        await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);
+      }
       if (typeof body.unread === 'boolean') await q(`UPDATE threads SET unread = $2 WHERE id = $1`, [n, body.unread]);
       return json({ ok: true });
     }

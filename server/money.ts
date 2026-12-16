@@ -1,4 +1,4 @@
-import { one, q, type Row } from './db.js';
+import { one, q, tx, type Row } from './db.js';
 import { MONTHLY } from './stripe.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
 
@@ -12,8 +12,14 @@ export async function takeAds(req: Request, url: URL) {
   // Two weeks at a time, in two statements instead of thousands. A row that comes twice counts once.
   const rows = (v: unknown, max: number, key: (r: Row) => string) => [...new Map((Array.isArray(v) ? v : []).filter((r) => r && day(r.day) && key(r)).slice(0, max).map((r: Row) => [`${r.day}|${key(r)}`, r])).values()];
   const days = rows(b.days, 2000, (r) => str(r.campaign, 120)), words = rows(b.words, 3000, (r) => str(r.words, 200) && `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`), of = (l: Row[], f: (r: Row) => unknown) => l.map(f);
-  if (days.length) await q(`INSERT INTO ads_days SELECT * FROM unnest($1::date[], $2::text[], $3::int[], $4::int[], $5::int[]) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents`, [of(days, (r) => r.day), of(days, (r) => str(r.campaign, 120)), of(days, (r) => n(r.clicks)), of(days, (r) => n(r.views)), of(days, (r) => n(r.cents))]);
-  if (words.length) await q(`INSERT INTO ads_words SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[]) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents`, [of(words, (r) => r.day), of(words, (r) => str(r.campaign, 120) || '-'), of(words, (r) => str(r.words, 200)), of(words, (r) => n(r.clicks)), of(words, (r) => n(r.cents))]);
+  // After a campaign got a new name, Google says everything again under that name. So what it no longer says about these days goes, or the money would count twice.
+  const old = (table: string, key: string, l: Row[], v: unknown[]) => q(`DELETE FROM ${table} a WHERE day BETWEEN (SELECT min(x) FROM unnest($1::date[]) x) AND (SELECT max(x) FROM unnest($1::date[]) x) AND NOT EXISTS (SELECT 1 FROM unnest($1::date[], $2::text[]) n(day, key) WHERE n.day = a.day AND n.key = ${key})`, [of(l, (r) => r.day), v]);
+  await tx(async () => {
+    if (days.length) await q(`INSERT INTO ads_days SELECT * FROM unnest($1::date[], $2::text[], $3::int[], $4::int[], $5::int[]) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents`, [of(days, (r) => r.day), of(days, (r) => str(r.campaign, 120)), of(days, (r) => n(r.clicks)), of(days, (r) => n(r.views)), of(days, (r) => n(r.cents))]);
+    if (words.length) await q(`INSERT INTO ads_words SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[]) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents`, [of(words, (r) => r.day), of(words, (r) => str(r.campaign, 120) || '-'), of(words, (r) => str(r.words, 200)), of(words, (r) => n(r.clicks)), of(words, (r) => n(r.cents))]);
+    if (days.length && b.days.length <= 2000) await old('ads_days', 'a.campaign', days, of(days, (r) => str(r.campaign, 120)));
+    if (words.length && b.words.length <= 3000) await old('ads_words', `a.campaign || '|' || a.words`, words, of(words, (r) => `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`));
+  });
   await q(`INSERT INTO settings VALUES ('ads_seen', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   return json({ ok: true });
 }

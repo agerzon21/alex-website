@@ -46,7 +46,7 @@ export async function track(req: Request) {
     WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null]);
   if (known) return done;
 
-  await limit(`t:${who(req)}`, 120, 600);
+  await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
     v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone)
       VALUES ($1, $2, EXISTS (SELECT 1 FROM old), $3, $4, $5, $6, $7, $8, $8, CASE WHEN $9 THEN COALESCE($6, '') ELSE (SELECT COALESCE(ad_from, campaign, '') FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1) END, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $23)

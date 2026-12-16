@@ -22,7 +22,8 @@ let page = { n: 1, path: '/', seconds: 0, depth: 0, steps: [] as [what: string, 
 let form = false, part: string | null = null, last: string | null = null, was: string | null = null, wait = 0, sent = '', beat = 0, moved = 0, scrolled = true, foot = false;
 const seen = new Set<string>(), projects = new Set<string>();
 
-const save = () => { const v = visit!; v.at = Date.now(); const text = [v.id, v.at, v.click, Math.round(v.seconds), v.pages].join('|'); put('sessionStorage', VISIT, text); if (!quiet) put('localStorage', VISIT, text); };
+/** The other tabs of this visit have pages of their own: the highest number counts, or two pages would end up under the same one. */
+const save = () => { const v = visit!, o = quiet ? null : recall('localStorage'); v.at = Date.now(); if (o?.id === v.id) v.pages = Math.max(v.pages, o.pages); const text = [v.id, v.at, v.click, Math.round(v.seconds), v.pages].join('|'); put('sessionStorage', VISIT, text); if (!quiet) put('localStorage', VISIT, text); };
 function send(gone = false) {
   if (!visit || mute) return;
   const body = JSON.stringify({ ...facts, visit: visit.id, seconds: Math.round(visit.seconds), last, form, seen: [...seen], projects: [...projects], gone, page: { ...page, seconds: Math.round(page.seconds), steps: page.steps.map(([w, s]) => [w, Math.round(s)]) } });
@@ -40,14 +41,15 @@ export const typing = (e?: { currentTarget: Element }) => { if (visit && !form) 
 /** Goes along with an idea. If the visit itself couldn't be counted, the server counts it then. */
 export const visitId = () => visit?.id;
 
-/** Starts a visit, or goes on with the one from the page before. Also when a page comes back: with the Back button, or the next morning in a tab left open (then the old visit is `over`). */
-function begin(over = false) {
+/** Starts a visit, or goes on with the one from the page before. Also when a page comes back: with the Back button, or the next morning in a tab left open (then the old visit is `over`, unless it went on in another tab). */
+function begin(over = false, back = false) {
   const now = Date.now(), p = new URLSearchParams(location.search), mine = recall('sessionStorage') ?? visit, ours = quiet ? null : recall('localStorage');
   if (!mine) put('sessionStorage', VISIT, '|');
   const raw = (p.get('gclid') ?? p.get('gbraid') ?? p.get('wbraid') ?? '').slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(p.get('utm_medium') ?? '');
-  // The same address again is a reload or a tab from last week, not another click. Google counted it once as well.
-  const click = raw || (paid ? `utm-${(p.get('utm_campaign') ?? '').replace(/[^\w-]/g, '')}` : ''), fresh = !!click && click !== mine?.click && !(raw && click === ours?.click);
-  const alive = (v: Visit | null) => (v && now - v.at < HALF_HOUR ? v : null), old = fresh || over ? null : alive(mine) ?? alive(ours);
+  back ||= ((performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? 'navigate') !== 'navigate';
+  // The same address again is a reload, the Back button or a tab from last week, not another click. Google counted it once as well.
+  const click = raw || (paid ? `utm-${(p.get('utm_campaign') ?? '').replace(/[^\w-]/g, '')}` : ''), fresh = !!click && click !== mine?.click && !(back && mine) && !(raw && click === ours?.click);
+  const alive = (v: Visit | null) => (v && now - v.at < HALF_HOUR ? v : null), old = fresh ? null : alive(over ? null : mine) ?? alive(ours);
   let visitor = quiet ? null : get('localStorage', VISITOR);
   if (!visitor && !quiet) { put('localStorage', VISITOR, id()); visitor = get('localStorage', VISITOR); }
   let inside = false; try { const r = new URL(document.referrer); inside = r.host === location.host && !/^\/(privacy|login|portal|admin)/.test(r.pathname); } catch { /* no page before this one */ }
@@ -55,10 +57,10 @@ function begin(over = false) {
   // Without storage every page would look like a new person. So only the first one counts, the one that was not reached from here.
   mute = get('sessionStorage', VISIT) === null ? (visit ? mute : inside || reload) : !old && !mine && !fresh && inside;
   visit = old ? { ...old, click: click || old.click, pages: Math.max(old.pages, ours?.id === old.id ? ours.pages : 0) + 1 } : { id: id(), at: now, click: click || (mine?.click ?? ''), seconds: 0, pages: 1 };
-  if (!old) { seen.clear(); projects.clear(); form = false; }
+  if (!old || old.id !== mine?.id) { seen.clear(); projects.clear(); form = false; }
   facts = { visitor, landing: location.pathname, referrer: document.referrer, from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), click: raw ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', paid, again: !!click && !fresh, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
-  // How the visit began goes along on every page of it, so it isn't lost with the first note.
-  if (old) try { facts = { ...facts, ...JSON.parse(get('sessionStorage', FACTS) ?? '{}'), visitor }; } catch { /* not ours */ } else put('sessionStorage', FACTS, JSON.stringify(facts));
+  // How the visit began goes along on every page of it, so it isn't lost with the first note. A visit from another tab began differently.
+  if (old && old.id === mine?.id) try { facts = { ...facts, ...JSON.parse(get('sessionStorage', FACTS) ?? '{}'), visitor }; } catch { /* not ours */ } else put('sessionStorage', FACTS, JSON.stringify(facts));
   page = { n: visit.pages, path: location.pathname, seconds: 0, depth: 0, steps: [] };
   last = was = null; scrolled = true; sent = ''; beat = moved = now; wait = 12;
   save(); send(document.hidden);
@@ -99,7 +101,7 @@ function start() {
   const leave = () => { if (Date.now() - moved < HALF_HOUR) save(); send(true); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else { awake(); beat = Date.now(); soon(3); } });
   addEventListener('pagehide', leave);
-  addEventListener('pageshow', (e) => { if (e.persisted) begin(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) begin(false, true); });
   addEventListener('click', (e) => {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (!a) return;
     if (a.protocol === 'mailto:') did('mail'); else if (a.protocol === 'tel:') did('tel'); else if (a.host && a.host !== location.host) did(`out:${a.host.replace(/^www\./, '')}`); else if (a.pathname === '/privacy') did('privacy');
