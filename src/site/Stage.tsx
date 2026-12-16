@@ -108,7 +108,8 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     if (!open) return;
     close.current?.focus({ preventScroll: true });
     // The button that opened it comes back with the closing, so it is looked up afterwards.
-    return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`open-${open}`)?.focus({ preventScroll: true }))); };
+    // Back to where they were, unless the focus has gone to the form by then: taking it from there would close an iPhone's keyboard again.
+    return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.activeElement?.matches('input, textarea')) document.getElementById(`open-${open}`)?.focus({ preventScroll: true }); })); };
   }, [open, focus]);
   useLayoutEffect(() => {
     if (!open) return;
