@@ -34,7 +34,9 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
     phone.current!.querySelectorAll('.wipe').forEach((el, i) => { const k = within(Math.min(1, v - i)); set(el, '--part', k); set(el.firstElementChild, '--part', k); });
     const edge = phone.current!.querySelector('.edge'); set(edge, '--part', v % 1); set(edge, 'opacity', +(v > 0.01 && v < 1.99 && Math.abs(v - 1) > 0.01));
     face.current!.querySelectorAll('img').forEach((img, i) => { if (i) set(img, 'opacity', Math.max(0, Math.min(1, (v - i) * 2.5 + 1.75))); });
-    [face, range, stops].forEach((el) => set(el.current, '--v', v / 2));
+    set(range.current, '--v', v / 2);
+    // The ring and the white box are ::after and ::before. Safari leaves those standing when a number that isn't handed down changes, so theirs is an ordinary one.
+    [face, stops].forEach((el) => set(el.current, '--at', v / 2));
     range.current!.value = String(v);
     setStep(Math.min(2, Math.round(v)));
   };
