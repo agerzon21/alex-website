@@ -1,3 +1,5 @@
+/* In Low Power Mode iPhones don't start the films by themselves and lay a play button over them. Nobody could tap it here, so only the first picture shows. */
+video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
 /* Scenes for the price section. --q is one percent of the frame's width, held back in wide, short frames so nothing runs into the text. --o is the space left over on each side. */
 .s{--q:min(1cqw,1.15cqh);--o:calc((100cqw - 100*var(--q))/2);position:absolute;inset:0;overflow:hidden;color:#fff;font-size:calc(calc(4.4*var(--q)));line-height:1.2}.s h4,.s p,.s ul,.s ol{margin:0;padding:0;list-style:none}.s .bg{position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover;translate:calc(var(--mx)*-1.2%) calc(var(--my)*-1%)}.s i{font-style:normal}
 .caret{display:inline-block;width:.09em;height:1em;margin-left:.08em;vertical-align:-.12em;background:currentColor;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:0}}
