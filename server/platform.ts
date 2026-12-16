@@ -1,0 +1,354 @@
+import { EMPTY, letterOf, type Letter } from '../src/shared/parts.js';
+import { QUOTE } from '../src/shared/platform.js';
+import { assistant, gather, personOf } from './assistant.js';
+import { one, q, type Row } from './db.js';
+import { forget } from './door.js';
+import { deliverableLetter, invitation, liveLetter, noteLetter, proposalLetter } from './letters.js';
+import { MailFail, sendEmail, tellClient } from './mail.js';
+import { bare, dayOf, nextPer, things, type Matter } from './next.js';
+import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, text, update, web, type Parse } from './shapes.js';
+import { beforePrice, cards, MONTHLY, plansOf } from './stripe.js';
+import { Fail, isEmail, json, str } from './util.js';
+
+const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
+const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
+/** Written by a person. Our automatic confirmation, bounces and answering machines don't count as contact. */
+const REAL = `NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true'`;
+/** The newest real message of a conversation, or our remark when somebody only asked for a price. */
+const LAST = `(SELECT COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') AS body, m.direction, m.status, m.created_at FROM messages m WHERE m.thread_id = t.id AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
+const ACTIVE = `('planning','design','building','review')`;
+
+/* ---------- Reading ---------- */
+/** Everything open for these people, or for everybody. What it means is decided in next.ts. */
+async function matters(ids: number[] | null): Promise<Matter[]> {
+  const rows = await q(`SELECT x.* FROM (
+      SELECT t.person_id::int, t.id::int, COALESCE(NULLIF(t.subject, ''), 'their message') AS title, m.created_at AS at, NULL::text AS due, (SELECT left(m.body, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' ELSE 'failed' END AS kind
+        FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (t.unread OR m.direction = 'in' OR m.status IN ('failed','bounced'))
+      UNION ALL SELECT p.person_id::int, r.id::int, r.title, r.created_at, NULL, NULL, CASE WHEN r.status = 'ready' THEN 'preview' WHEN r.level = 'flagged' THEN 'flagged' ELSE 'request' END
+        FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.status = 'new' OR (r.status = 'ready' AND r.approved_at IS NULL)
+      UNION ALL SELECT p.person_id::int, r.id::int, r.title, n.created_at, NULL, NULL, 'note'
+        FROM requests r JOIN projects p ON p.id = r.project_id JOIN LATERAL (SELECT who, created_at FROM request_notes WHERE request_id = r.id AND visible ORDER BY id DESC LIMIT 1) n ON n.who = 'client' WHERE r.status <> 'new' AND (r.done_at IS NULL OR n.created_at > r.done_at)
+      UNION ALL SELECT p.person_id::int, p.id::int, d.title, d.answered_at, NULL, NULL, 'changes' FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.status = 'changes'
+      UNION ALL SELECT p.person_id::int, p.id::int, s.title, NULL, s.due_on::text, NULL, CASE WHEN s.who = 'me' THEN 'mine' ELSE 'theirs' END
+        FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.done_at IS NULL AND p.phase NOT IN ('paused','ended') AND (s.due_on IS NOT NULL OR (s.who = 'me' AND s.id = (SELECT id FROM steps WHERE project_id = p.id AND done_at IS NULL ORDER BY sort, id LIMIT 1)))
+      UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.created_at, NULL, NULL, 'plan' FROM projects p WHERE p.phase IN ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM steps WHERE project_id = p.id AND done_at IS NULL)
+      UNION ALL SELECT p.person_id::int, p.id::int, p.name, NULL, p.due_on::text, NULL, 'project' FROM projects p WHERE p.due_on IS NOT NULL AND p.phase IN ${ACTIVE}
+      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL
+      UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
+      UNION ALL SELECT o.person_id::int, o.id::int, o.title, CASE WHEN o.status = 'sent' THEN GREATEST(o.sent_at, w.at) ELSE o.answered_at END, o.valid_until::text, NULL, o.status
+        FROM proposals o LEFT JOIN LATERAL (SELECT max(m.created_at) AS at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = o.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL}) w ON true
+        WHERE o.status IN ('draft','sent') OR (o.status = 'declined' AND COALESCE(w.at, o.sent_at) < o.answered_at)
+      UNION ALL SELECT h.id::int, COALESCE(c.thread, h.id)::int, '', COALESCE(c.at, h.created_at), NULL, NULL, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN 'hello' WHEN c.thread IS NULL THEN 'quiet' ELSE 'quiet_thread' END
+        FROM people h JOIN LATERAL (SELECT (SELECT id FROM threads WHERE person_id = h.id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) AS thread, GREATEST(
+            (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.status <> 'failed' AND ${REAL}),
+            (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now()), (SELECT max(sent_at) FROM proposals WHERE person_id = h.id),
+            (SELECT max(n.created_at) FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND n.visible)) AS at) c ON true
+        WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND ${SEEN('h')}
+    ) x WHERE $1::bigint[] IS NULL OR x.person_id = ANY($1::bigint[])`, [ids]);
+  return rows as Matter[];
+}
+/** People Alex works with: somebody who wrote (and not into junk), or whom Alex added, or who has a project or a proposal. A robot, or a second address somebody answered from, is none of these. */
+function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
+
+async function people(where: string, params: unknown[]): Promise<Row[]> {
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, v.source, v.campaign,
+      GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
+      (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
+      (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests
+    FROM people h LEFT JOIN visits v ON v.id = h.visit_id WHERE ${where} ORDER BY COALESCE(GREATEST(h.created_at, (SELECT max(last_at) FROM threads WHERE person_id = h.id)), h.created_at) DESC LIMIT 300`, params);
+  const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map();
+  return rows.map((r) => ({ ...r, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
+}
+export const person = async (id: number) => (await people('h.id = $1', [id]))[0] ?? gone('person');
+export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1 ORDER BY key`, [id]);
+const project = async (id: number) => (await one(`SELECT ${PROJECT} FROM projects p WHERE p.id = $1`, [id])) ?? gone('project');
+const YEARS = [new Date(Date.UTC(2000, 0)).toISOString(), new Date(Date.UTC(2100, 0)).toISOString()] as const;
+
+async function personPage(id: number) {
+  const p = await person(id);
+  const [f, projects, proposals, asked, events, payments, threads, visit, portal] = await Promise.all([
+    facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
+    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]),
+    q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
+    one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT invited_at, portal_seen AS last_seen FROM people WHERE id = $1`, [id]),
+  ]);
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards() };
+}
+async function projectPage(id: number) {
+  const p = await project(id);
+  const [who, steps, deliverables, files, asked, payments, proposals, events] = await Promise.all([
+    person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
+    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 ORDER BY o.id DESC`, [id]), calendar(...YEARS, { project: id }),
+  ]);
+  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), plan: (await plansOf([id])).get(id) ?? null };
+}
+async function today() {
+  const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(dayOf(+now + 8 * DAY)));
+  const [open, names, events, counts, news] = await Promise.all([
+    matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),
+    one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
+      (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests FROM people h`),
+    q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
+        SELECT m.created_at AS "when", CASE WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
+        UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client'
+        UNION ALL SELECT n.created_at, 'added a note to: ' || r.title, 'request', r.id::int, p.person_id FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE n.who = 'client'
+        UNION ALL SELECT o.answered_at, CASE o.status WHEN 'accepted' THEN 'accepted the proposal: ' ELSE 'said no to the proposal: ' END || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.status IN ('accepted','declined') AND o.answered_at IS NOT NULL
+        UNION ALL SELECT o.seen_at, 'opened the proposal: ' || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.seen_at IS NOT NULL AND o.status = 'sent'
+        UNION ALL SELECT d.answered_at, CASE d.status WHEN 'accepted' THEN 'approved: ' ELSE 'asked for changes in: ' END || d.title, 'project', p.id::int, p.person_id FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.status IN ('accepted','changes') AND d.answered_at IS NOT NULL
+        UNION ALL SELECT s.done_at, 'finished: ' || s.title, 'project', p.id::int, p.person_id FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.who = 'client' AND s.done_at IS NOT NULL
+        UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
+      ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
+  ]);
+  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now);
+  return { waiting: all.filter((t) => t.waiting).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: [...nextPer(open, now).values()].map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
+}
+/** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
+function range(url: URL): [string, string] {
+  const a = url.searchParams.get('from') ?? '', b = url.searchParams.get('to') ?? '', now = Date.now();
+  const from = a ? String(moment(a)) : String(moment(dayOf(now - 31 * DAY)));
+  return [from, b ? (isDay(b) ? String(moment(dayOf(Date.parse(`${b}T17:00:00Z`) + DAY))) : String(moment(b))) : String(moment(dayOf(now + 92 * DAY)))];
+}
+
+/* ---------- Writing ---------- */
+/** People's money comes from their projects, once they have one, so the Money page stays right. The monthly part counts from the day a project is live, which is when a care plan starts. */
+export async function syncMoney(personId: number) {
+  await q(`UPDATE people h SET one_time = s.once, monthly = s.monthly FROM (SELECT count(*) AS n, COALESCE(sum(one_time), 0)::int AS once,
+      COALESCE(sum(${MONTHLY()}), 0)::int AS monthly FROM projects WHERE person_id = $1) s WHERE h.id = $1 AND s.n > 0`, [personId]);
+}
+async function savePerson(id: number, b: Row) {
+  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars });
+  for (const k of ['one_time', 'monthly']) if (k in set && old.projects > 0) { if (set[k] !== old[k]) throw new Fail(409, 'This amount comes from the projects now. Change it there.'); delete set[k]; }
+  if ('email' in b) {
+    const email = str(b.email, 254).toLowerCase();
+    if (!isEmail(email)) no('That email address could not be read.');
+    if (email !== old.email) {
+      if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, 'Somebody else already has this address.');
+      // Whoever reads the old mailbox must not stay signed in.
+      await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
+      set.email = email;
+    }
+  }
+  await update('people', id, set);
+  if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
+  return person(id);
+}
+async function newPerson(b: Row) {
+  const email = str(b.email, 254).toLowerCase(), name = str(b.name, 100);
+  if (!name || !isEmail(email)) no('Add a name and a working email address.');
+  const r = await one(`INSERT INTO people AS h (email, name, phone, company, note, by_hand) VALUES ($1,$2,$3,$4,$5,true)
+    ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, phone = COALESCE(EXCLUDED.phone, h.phone), company = COALESCE(EXCLUDED.company, h.company), note = COALESCE(NULLIF(EXCLUDED.note, ''), h.note), by_hand = true WHERE NOT ${SEEN('h')} RETURNING h.id::int`, [email, name, str(b.phone, 40) || null, str(b.company, 120) || null, str(b.note, 4000)]);
+  if (!r) throw new Fail(409, 'This address is already in your list.');
+  return { id: r.id };
+}
+
+const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000) };
+async function saveProject(id: number, b: Row) {
+  const old = id ? await project(id) : null, set = pick(old ? b : { name: '', ...b }, PROJECT_RULES);
+  if (set.phase === 'live' && !set.live_on && !old?.live_on) set.live_on = dayOf();
+  if (old && 'monthly' in set && set.monthly !== old.monthly) await beforePrice(id);
+  if (old && set.care === true && !old.care) { set.self_at = null; set.line_at = null; } // Alex says so, whatever the client chose before.
+  if (old) await update('projects', id, set);
+  else {
+    const p = await person(idOf(String(b.person_id ?? '')));
+    // The first project takes over the amounts noted on the person, so nothing gets lost.
+    if (!p.projects) { set.one_time ??= p.one_time; if (!('monthly' in set) && p.monthly) { set.monthly = p.monthly; if (p.stage === 'won') set.care ??= true; } } // Somebody who pays every month already goes on doing so.
+    id = await insert('projects', { person_id: p.id, ...set });
+  }
+  const now = await project(id);
+  await syncMoney(now.person_id);
+  return now;
+}
+
+/** Steps, deliverables, payments and events are saved the same way: a list of known fields, each with its own check. */
+const done: Parse = (v) => (v === true ? new Date().toISOString() : v === false ? null : moment(v));
+const order: Parse = (v) => Math.min(100_000, Math.max(-100_000, Math.round(Number(v) || 0)));
+const ITEMS: Record<string, { noun: string; select: string; must: string[]; rules: Record<string, Parse> }> = {
+  steps: { noun: 'step', select: `SELECT ${STEP} FROM steps s WHERE s.id = $1`, must: ['title'], rules: { title: need(200, 'Say what has to happen.'), detail: text(4000), who: oneOf('me', 'client'), due_on: day, done_at: done, sort: order, visible: flag } },
+  deliverables: { noun: 'deliverable', select: `SELECT ${DELIVERABLE} FROM deliverables d WHERE d.id = $1`, must: ['title'], rules: { title: need(200, 'Give it a title.'), note: text(8000), kind: oneOf('link', 'file', 'guide'), url: web, file_id: (v) => (v == null ? null : idOf(String(v)) || no('That file is gone.')), status: oneOf('draft', 'ready', 'accepted', 'changes') } },
+  payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag } },
+  events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag } },
+};
+async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
+  const { noun, select, must, rules } = ITEMS[kind], old = id ? (await one(select, [id])) ?? gone(noun) : null;
+  const set: Row = pick(old ? b : { ...Object.fromEntries(must.map((k) => [k, undefined])), ...b }, rules);
+  let ready = false;
+  if (kind === 'events') {
+    if (b.project_id) { const p = await project(idOf(String(b.project_id))); set.project_id = p.id; set.person_id = p.person_id; } // An event about a project always belongs to that project's client.
+    else { if ('project_id' in b) set.project_id = null; if ('person_id' in b) { set.person_id = b.person_id == null ? null : (await person(idOf(String(b.person_id)))).id; if (old?.project_id && set.person_id !== old.person_id) set.project_id = null; } }
+    const start = set.starts_at ?? old?.starts_at, end = 'ends_at' in set ? set.ends_at : old?.ends_at;
+    if (end && +new Date(end) < +new Date(start)) no('The end is before the start.');
+  } else if (!old) set.project_id = (await project(idOf(String(b.project_id ?? '')))).id;
+  if (kind === 'steps' && !old && !('sort' in set)) set.sort = (await one(`SELECT COALESCE(max(sort), 0) + 1 AS n FROM steps WHERE project_id = $1`, [set.project_id]))!.n;
+  if (kind === 'deliverables') {
+    const all = { ...old, ...set }, status = set.status ?? old?.status ?? 'draft';
+    if (set.status && set.status !== old?.status && !['draft', 'ready'].includes(set.status)) no('Only the client can accept it or ask for changes.');
+    if (set.file_id && !(await one(`SELECT 1 FROM project_files WHERE id = $1 AND project_id = $2`, [set.file_id, all.project_id]))) no('That file is gone.');
+    if (status !== 'draft' && (all.kind ?? 'link') === 'link' && !all.url) no('Add the link first.');
+    if (status !== 'draft' && all.kind === 'file' && !all.file_id) no('Add the file first.');
+    if (status !== 'draft' && all.kind === 'guide' && !all.note) no('Write the instructions first.');
+    ready = set.status === 'ready' && old?.status !== 'ready';
+    if (ready) { set.answer = null; set.answered_at = null; }
+  }
+  if (old) await update(kind, id, set); else id = await insert(kind, set);
+  const row = (await one(select, [id]))!;
+  if (!ready) return row;
+  const p = await project(row.project_id), h = (await personOf(p.id))!;
+  return { ...row, emailed: await tellClient(h.email, deliverableLetter(h.name, p.name, row.title)) };
+}
+
+const PARTS = ['intro', 'needs', 'steps', 'without', 'after'] as const;
+const proposal = async (id: number) => (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [id])) ?? gone('proposal');
+const lines: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 20).map((x) => str(x, 400).replace(/\s+/g, ' ')).filter(Boolean));
+const items: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 40).map((x) => ({ text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number })).filter((x) => x.text));
+const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
+async function saveProposal(id: number, b: Row): Promise<Row> {
+  const old = id ? await proposal(id) : null;
+  if (old?.status === 'accepted') throw new Fail(409, 'This proposal was accepted, so it can no longer be changed. Write a new one.');
+  const set: Row = pick(old ? b : { title: '', ...b }, PROPOSAL_RULES);
+  if (set.items && !('one_time' in set)) set.one_time = JSON.parse(set.items).reduce((t: number, x: Row) => t + x.price, 0); // Without a total of its own, the price is the sum of its parts.
+  if (!old) set.person_id = (await person(idOf(String(b.person_id ?? '')))).id;
+  if ('project_id' in b) {
+    const p = b.project_id == null ? null : await project(idOf(String(b.project_id)));
+    if (p && p.person_id !== (old?.person_id ?? set.person_id)) no('That project belongs to somebody else.');
+    set.project_id = p?.id ?? null;
+  }
+  const all = { one_time: 0, deposit: 0, ...old, ...set };
+  if (all.deposit > all.one_time) no('The deposit is larger than the price.');
+  // A proposal that still has its parts inside `intro` gets its fields as soon as one of them, or the opening, is changed.
+  if (PARTS.some((k) => k in set)) {
+    const now = { ...(old ?? EMPTY), ...Object.fromEntries(PARTS.filter((k) => k in set).map((k) => [k, k === 'intro' || k === 'after' ? set[k] : JSON.parse(set[k])])) } as Letter, was = old ? letterOf(old as unknown as Letter) : EMPTY, folded = !!old && !old.needs.length && !old.steps.length && !old.without.length && !old.after;
+    const l = folded && !('intro' in set) ? { ...was, ...Object.fromEntries(PARTS.filter((k) => k in set).map((k) => [k, now[k]])) } : letterOf(now);
+    for (const k of PARTS) set[k] = typeof l[k] === 'string' ? l[k] : JSON.stringify(l[k]);
+  }
+  if (!old) return proposal(await insert('proposals', set));
+  // The client must never accept something other than what they read, so a change takes the proposal back until it is sent again.
+  if (Object.keys(set).length) {
+    const k = Object.keys(set), r = await one(`UPDATE proposals SET ${k.map((c, i) => `"${c}" = $${i + 2}`).join(', ')}, status = 'draft', seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' RETURNING id`, [id, ...Object.values(set)]);
+    if (!r) throw new Fail(409, 'This proposal was accepted a moment ago, so it can no longer be changed.');
+  } else if (b.status === 'declined') await q(`UPDATE proposals SET status = 'declined', answered_at = now() WHERE id = $1 AND status = 'sent'`, [id]);
+  else if (b.status === 'draft') await q(`UPDATE proposals SET status = 'draft', seen_at = NULL, answered_at = NULL WHERE id = $1 AND status IN ('sent','declined')`, [id]);
+  return proposal(id);
+}
+/** No answer from the email service. The email may still arrive, so what it announces has to stay. */
+const silent = (e: unknown) => e instanceof MailFail && e.code === 0;
+async function sendProposal(id: number) {
+  const o = await proposal(id), h = await person(o.person_id);
+  if (o.status === 'accepted') throw new Fail(409, 'This proposal was already accepted.');
+  if (o.status === 'sent' && Date.now() - +new Date(o.sent_at) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
+  if (!o.items.length) no('Add at least one line that says what the client gets.');
+  if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
+  if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
+  // Milliseconds only: the client sends this moment back when accepting, as proof of which version they read.
+  const sent = await one(`UPDATE proposals SET status = 'sent', sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at]);
+  if (!sent) throw new Fail(409, 'You sent this a moment ago.');
+  let emailed = true;
+  try { await sendEmail({ ...proposalLetter(h.name ?? '', o.title, !!o.weeks), to: h.email }); }
+  catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5 WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at]); throw e; } }
+  await q(`UPDATE people SET stage = 'quoted' WHERE id = $1 AND stage IN ('new','talking','lost')`, [h.id]);
+  if (!h.projects) await q(`UPDATE people SET one_time = $2 WHERE id = $1`, [h.id, o.one_time]);
+  return { ...(await proposal(id)), emailed };
+}
+
+const request = async (id: number) => (await one(`SELECT ${REQUEST} FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE r.id = $1`, [id])) ?? gone('request');
+/**
+ * Once a change is published. Tells the client, and only once. With a preview, only the version Alex approved may count as live;
+ * without one, it is a change made by hand, and the request says so.
+ */
+export async function goLive(id: number): Promise<boolean> {
+  const r = await one(`UPDATE requests SET status = 'live', done_at = now(), updated_at = now() WHERE id = $1 AND status <> 'live'
+    AND ((commit IS NULL AND preview_url IS NULL) OR (approved_at IS NOT NULL AND approved_commit IS NOT DISTINCT FROM commit)) RETURNING title, project_id, "by", commit IS NULL AND preview_url IS NULL AS hand`, [id]);
+  if (!r) { if ((await request(id)).status === 'live') return false; throw new Fail(409, 'Approve the preview first, so nothing else can go out.'); }
+  if (r.hand) await insert('request_notes', { request_id: id, who: 'system', text: 'Done by hand, without a preview.', visible: false });
+  if (r.by !== 'client') return false;
+  const h = (await personOf(Number(r.project_id)))!;
+  return tellClient(h.email, liveLetter(h.name, r.title));
+}
+async function saveRequest(id: number, b: Row) {
+  const old = await request(id), set: Row = pick(b, { title: need(200, 'Give the request a title.'), level: (v) => (v == null ? null : oneOf('simple', 'alex', 'flagged')(v)), status: oneOf(...STATUSES) }), status = set.status;
+  if (status === 'live') { const emailed = old.status === 'live' ? null : await goLive(id); delete set.status; await update('requests', id, set); return { ...(await request(id)), ...(emailed === null ? {} : { emailed }) }; }
+  if (status) { set.done_at = ['answered', 'declined'].includes(status) ? new Date().toISOString() : null; if (status !== old.status) { set.approved_at = null; set.approved_commit = null; } }
+  if (Object.keys(set).length) await update('requests', id, { ...set, updated_at: new Date().toISOString() });
+  return request(id);
+}
+/** Approves one exact version: the one Alex was looking at. A new preview or commit clears the approval again, in the database itself (see schema.ts), whoever saves it. */
+async function approve(id: number, b: Row) {
+  const seen = str(b.commit, 100), r = await one(`UPDATE requests SET approved_at = now(), approved_commit = commit, updated_at = now() WHERE id = $1 AND status = 'ready' AND approved_at IS NULL AND commit = $2 RETURNING id`, [id, seen]);
+  if (!r) {
+    const now = await request(id);
+    if (now.status !== 'ready' || (!now.commit && !now.preview_url)) throw new Fail(409, 'There is no preview to approve yet.');
+    throw new Fail(409, now.commit && now.commit === seen ? 'You already approved this one.' : 'This changed since you looked at it.');
+  }
+  await insert('request_notes', { request_id: id, who: 'system', text: 'Preview approved. It can be published now.', visible: false });
+  return request(id);
+}
+async function addNote(id: number, b: Row) {
+  const r = await request(id), words = str(b.text, 5000), visible = b.visible === true;
+  if (!words) no('Write something first.');
+  const note = await one(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1,'me',$2,$3) RETURNING id::int, who, text, visible, created_at`, [id, words, visible]);
+  await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
+  if (!visible) return note;
+  const h = (await personOf(r.project_id))!;
+  return { ...note, emailed: await tellClient(h.email, noteLetter(h.name, r.title, words)) };
+}
+async function invite(id: number) {
+  const h = await person(id), before = (await one(`SELECT invited_at FROM people WHERE id = $1`, [id]))!.invited_at;
+  if (before && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
+  await q(`UPDATE people SET invited_at = now() WHERE id = $1`, [id]);
+  try { await sendEmail({ ...invitation(h.name ?? ''), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2 WHERE id = $1`, [id, before]); throw e; }
+  return { ok: true, emailed: true };
+}
+async function saveFact(id: number, b: Row) {
+  const key = str(b.key, 40), value = str(b.value, 1000);
+  if (!QUOTE.some((x) => x.key === key)) no('That question is not on the list.');
+  await person(id);
+  if (value) await q(`INSERT INTO facts (person_id, key, value, "by") VALUES ($1,$2,$3,'me') ON CONFLICT (person_id, key) DO UPDATE SET value = EXCLUDED.value, "by" = 'me', updated_at = now()`, [id, key, value]);
+  else await q(`DELETE FROM facts WHERE person_id = $1 AND key = $2`, [id, key]);
+  return { facts: await facts(id) };
+}
+
+/** Every admin route of the platform. Gives null for anything that isn't one, and app.ts looks further. The owner was checked before. */
+export async function platform(req: Request, path: string, url: URL, body: Row): Promise<Response | null> {
+  const [a, b, c, more] = path.split('/'), id = idOf(b), post = req.method === 'POST';
+  if ((b && !id) || more || !Object.hasOwn(ROUTES, a)) return null;
+  const out = await (post ? write(a, id, c, body) : c ? null : read(a, id, url));
+  return out == null ? null : out instanceof Response ? out : json(out);
+}
+const ROUTES = { today: 1, people: 1, projects: 1, proposals: 1, requests: 1, events: 1, 'project-files': 1, steps: 1, deliverables: 1, payments: 1 };
+async function read(a: string, id: number, url: URL): Promise<unknown> {
+  if (a === 'today' && !id) return today();
+  if (a === 'people') {
+    if (id) return personPage(id);
+    const stage = url.searchParams.get('stage') ?? '', find = str(url.searchParams.get('find'), 100).replace(/[%_\\]/g, '\\$&');
+    return { people: await people(`($1 = '' OR h.stage = $1) AND CASE WHEN $2 = '' THEN ${SEEN('h')} ELSE concat_ws(' ', h.name, h.email, h.company, h.phone) ILIKE '%' || $2 || '%' END`, [STAGES.includes(stage) ? stage : '', find]) };
+  }
+  if (a === 'projects') return id ? projectPage(id) : { projects: await q(`SELECT ${PROJECT}, COALESCE(h.name, h.email) AS person FROM projects p JOIN people h ON h.id = p.person_id ORDER BY (p.phase IN ${ACTIVE}) DESC, (p.phase = 'live') DESC, p.due_on, p.id DESC LIMIT 500`) };
+  if (a === 'proposals') return id ? proposal(id) : { proposals: await q(`SELECT ${PROPOSAL} FROM proposals o ORDER BY o.id DESC LIMIT 300`) };
+  if (a === 'requests') {
+    if (id) return { request: await request(id), notes: await q(`SELECT id::int, who, text, visible, created_at FROM request_notes WHERE request_id = $1 ORDER BY id`, [id]) };
+    const s = url.searchParams.get('status') ?? '';
+    return { requests: await requests(`$1 = '' OR r.status = $1`, [STATUSES.includes(s) ? s : '']) };
+  }
+  if (a === 'events' && !id) return { events: await calendar(...range(url)) };
+  if (a === 'project-files' && id) return sendFile((await one(`SELECT name, type, encode(data, 'base64') AS b64 FROM project_files WHERE id = $1`, [id])) ?? gone('file'));
+  return null;
+}
+async function write(a: string, id: number, c: string | undefined, b: Row): Promise<unknown> {
+  if (a === 'people') {
+    if (!id) return newPerson(b);
+    if (!c) return savePerson(id, b);
+    if (c === 'facts') return saveFact(id, b);
+    if (c === 'invite') return invite(id);
+    if (['read', 'questions', 'proposal'].includes(c)) await person(id);
+    if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }
+    if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
+    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
+  }
+  if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
+  if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }
+  if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') return approve(id, b); }
+  if (Object.hasOwn(ITEMS, a)) {
+    if (!c) return saveItem(a, id, b);
+    if (c === 'remove' && id) return (await one(`DELETE FROM ${a} WHERE id = $1 RETURNING id`, [id])) ? { ok: true } : gone(ITEMS[a].noun);
+  }
+  return null;
+}

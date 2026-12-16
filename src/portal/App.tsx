@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PortalHome } from '../shared/platform';
+import Logo from '../site/Logo';
+import { ApiError, call, forget, onSignedOut, recall, remember } from './api';
+import { newMessages, newNotes, thing, turns } from './logic';
+import { Ctx, Icon, type IconName, type Portal } from './ui';
+import Agreement from './Agreement';
+import Change from './Change';
+import Changes from './Changes';
+import Help from './Help';
+import Home from './Home';
+import Messages from './Messages';
+import More from './More';
+import Offer from './Offer';
+import { Paid, PlanStarted } from './Pay';
+import Payments from './Payments';
+import SignIn from './SignIn';
+import Yours from './Yours';
+
+/** '#changes/12' is the page 'changes' with 12. */
+const where = () => { const [page, id] = location.hash.slice(1).split('/'); return { page: page || 'home', id: Number(id) || 0 }; };
+const WAIT = 6000;
+
+export default function App() {
+  const [home, setHome] = useState<PortalHome | null>(null), [err, setErr] = useState(''), [out, setOut] = useState<'' | 'new' | 'expired'>(recall('known') ? '' : 'new');
+  const [chosen, setChosen] = useState(Number(recall('project')) || 0), [at, setAt] = useState(where);
+  const [toast, setToast] = useState<{ key: number; text: string; bad?: boolean; undo?: () => void } | null>(null);
+  const homeRef = useRef(home); homeRef.current = home;
+  // Changes that wait for "Undo" to pass. They are laid over whatever the server says until they are saved.
+  const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; timer: number }[]>([]), [, redraw] = useState(0);
+
+  const reload = useCallback(async () => {
+    try { const h = await call<PortalHome>('home'); setHome(h); setErr(''); setOut(''); remember('known', '1'); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
+  }, []);
+  useEffect(() => { onSignedOut(() => { setErr(''); setOut(homeRef.current || recall('known') ? 'expired' : 'new'); }); reload(); }, [reload]);
+  useEffect(() => {
+    const go = () => { document.documentElement.dataset.moved = '1'; setAt(where()); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); };
+    addEventListener('hashchange', go);
+    return () => removeEventListener('hashchange', go);
+  }, []);
+  const signedIn = !!home && !out;
+  useEffect(() => {
+    if (!signedIn) return;
+    if (location.pathname !== '/portal') history.replaceState(null, '', `/portal${location.hash}`);
+    // News shows up by itself: when somebody comes back to the page, and every minute while they look at it.
+    const look = () => { if (!document.hidden) reload(); }, t = setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
+  }, [signedIn, reload]);
+
+  const say = useCallback((text: string, bad?: boolean, undo?: () => void) => setToast({ key: Date.now() + Math.random(), text, bad, undo }), []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? WAIT : toast.bad ? 8000 : 4000); return () => clearTimeout(t); }, [toast]);
+  const save = useCallback(async (key: number, last = false) => {
+    const w = waiting.current.find((x) => x.key === key); if (!w) return;
+    clearTimeout(w.timer);
+    try { await call(w.path, w.body, last); await reload(); } catch (e) { if ((e as ApiError).status !== 401) say(`That wasn't saved. ${(e as ApiError).message}`, true); } finally { waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); }
+  }, [reload, say]);
+  const later = useCallback<Portal['later']>((o) => {
+    const key = Date.now() + Math.random();
+    waiting.current.push({ key, path: o.path, body: o.body, show: o.show, timer: window.setTimeout(() => save(key), WAIT) });
+    redraw((n) => n + 1);
+    say(o.text, false, () => { const w = waiting.current.find((x) => x.key === key); if (w) clearTimeout(w.timer); waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); setToast(null); });
+  }, [save, say]);
+  useEffect(() => { const flush = () => waiting.current.forEach((w) => save(w.key, true)); addEventListener('pagehide', flush); return () => removeEventListener('pagehide', flush); }, [save]);
+
+  const seen = home && waiting.current.reduce((h, w) => w.show(h), home), project = seen?.projects.find((p) => p.id === chosen) ?? seen?.projects[0] ?? null;
+  const pick = useCallback((id: number) => { setChosen(id); remember('project', String(id)); }, []);
+  const signOut = useCallback(async () => {
+    await Promise.all(waiting.current.map((w) => save(w.key)));
+    try { await call('sign-out', {}); } catch (e) { if ((e as ApiError).status !== 401) return say((e as ApiError).message, true); }
+    forget(); setHome(null); setOut('new'); setToast(null); history.replaceState(null, '', '/login'); setAt(where()); scrollTo(0, 0);
+  }, [save, say]);
+  const portal = useMemo<Portal | null>(() => seen && { home: seen, project, pick, reload, later, say, signOut }, [seen, project, pick, reload, later, say, signOut]);
+
+  const tabs = useMemo<{ page: string; name: string; icon: IconName; n: number; wide?: boolean }[]>(() => {
+    if (!portal) return [];
+    const p = portal.project, has = !!p;
+    return [
+      { page: 'home', name: 'Home', icon: 'home', n: 0 },
+      ...(has ? [{ page: 'yours', name: p.kind === 'app' ? 'App' : p.kind === 'other' ? 'Project' : 'Website', icon: (p.kind === 'app' ? 'phone' : 'window') as IconName, n: p.deliverables.filter((d) => d.status === 'ready').length }, { page: 'changes', name: 'Changes', icon: 'pen' as IconName, n: p.requests.filter((r) => newNotes(r) && !(at.page === 'changes' && at.id === r.id)).length }] : []),
+      { page: 'messages', name: 'Messages', icon: 'chat', n: at.page === 'messages' ? 0 : newMessages(portal.home) },
+      ...(has ? [{ page: 'payments', name: 'Payments', icon: 'card' as IconName, n: 0, wide: true }] : []),
+      { page: 'help', name: 'Help', icon: 'help', n: 0, wide: true },
+    ];
+    // Reading something changes what counts as new, so the page is part of the sum.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portal, at]);
+
+  const { page, id } = at, p = portal?.project ?? null;
+  const request = portal?.home.projects.flatMap((x) => x.requests.map((r) => ({ r, x }))).find((x) => x.r.id === id), offer = portal?.home.proposals.find((x) => x.id === id) ?? (page === 'proposal' ? portal?.home.proposals[0] : undefined);
+  const paying = portal?.home.projects.flatMap((x) => x.payments.map((y) => ({ x, y }))).find((z) => z.y.id === id), planned = portal?.home.projects.find((x) => x.id === id);
+  const view = !portal ? null
+    : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} />
+    : page === 'yours' && p ? <Yours key={p.id} at={id} /> : page === 'changes' && request ? <Change key={id} r={request.r} p={request.x} /> : page === 'changes' && p ? <Changes key={p.id} />
+    : page === 'messages' ? <Messages /> : page === 'payments' && p ? <Payments /> : page === 'help' ? <Help /> : page === 'more' ? <More /> : page === 'proposal' && offer ? <Offer key={offer.id} o={offer} /> : <Home key={p?.id ?? 0} />;
+  const title = page === 'yours' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
+  const mine = portal ? turns(portal.home, p).length : 0;
+  useEffect(() => { document.title = !signedIn ? 'Sign in · gerz.dev' : `${title ?? (mine ? `(${mine}) Your project` : 'Your project')} · gerz.dev`; }, [signedIn, title, mine]);
+
+  if (out) return <SignIn key={out} expired={out === 'expired'} email={home?.me.email ?? ''} done={reload} />;
+  const here = page === 'paid' || page === 'plan' ? 'payments' : page === 'agreement' || page === 'proposal' && !tabs.some((t) => t.page === page) ? 'more' : page === 'home' || tabs.some((t) => t.page === page) || page === 'more' ? page : 'home';
+  const link = (t: (typeof tabs)[number], bar: boolean) => <a key={t.page} href={`#${t.page === 'home' ? '' : t.page}`} aria-current={(bar && t.page === 'more' ? ['more', 'payments', 'help'].includes(here) : here === t.page) ? 'page' : undefined}>{bar && <Icon n={t.icon} />}<span>{t.name}</span>{t.n > 0 && <i className="n">{t.n > 9 ? '9+' : t.n}<span className="sr"> new</span></i>}</a>;
+  return (
+    <div className="portal">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>('main h1')?.focus(); }}>Skip to the page</a>
+      <header className="head"><div className="wide">
+        <a className="logo" href="#" aria-label="gerz.dev, home"><Logo /></a>
+        {portal && <><nav aria-label="Main" className="links">{tabs.map((t) => link(t, false))}</nav>
+          <a className="who" href="#more" aria-current={here === 'more' ? 'page' : undefined} aria-label="You and your account"><span aria-hidden>{(portal.home.me.name ?? portal.home.me.email).trim().charAt(0).toUpperCase()}</span></a></>}
+      </div></header>
+      <main id="main">{portal ? <Ctx.Provider value={portal}>{err && <p className="off" role="status">{err}</p>}<div className="page" key={`${page}${id}${p?.id}`}>{view}</div></Ctx.Provider>
+        : err ? <div className="page"><div className="top"><div className="wide"><h1>I can't reach your project.</h1><p className="sub">{err}</p></div></div><div className="wide body"><p><button className="go" onClick={() => { setErr(''); reload(); }}><span>Try again</span><Icon n="arrow" /></button></p><p className="fine">If it stays like this, write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>.</p></div></div>
+        : <Bones />}</main>
+      {portal && <nav aria-label="Main" className="tabs">{[...tabs.filter((t) => !t.wide), { page: 'more', name: 'More', icon: 'more' as IconName, n: 0 }].map((t) => link(t, true))}</nav>}
+      <div className="toasts" role="status" aria-live="polite">{toast && <div key={toast.key} className={`toast${toast.bad ? ' bad' : ''}`}><span>{toast.text}</span>{toast.undo ? <button onClick={toast.undo}>Undo</button> : <button className="ic" onClick={() => setToast(null)} aria-label="Close"><Icon n="x" /></button>}</div>}</div>
+    </div>
+  );
+}
+/** The shape of the home page while it is on its way. */
+const Bones = () => <div className="bones" role="status"><span className="sr">One moment, your project is loading.</span><div className="top"><div className="wide"><i style={{ width: '38%' }} /><i className="big" style={{ width: '72%' }} /><i className="thin" /><i style={{ width: '55%' }} /></div></div><div className="wide body"><div className="sheet"><i style={{ width: '24%' }} /><i className="big" style={{ width: '64%' }} /><i /><i style={{ width: '80%' }} /><i className="btn" /></div><div className="sheet"><i style={{ width: '40%' }} /><i /><i style={{ width: '70%' }} /></div></div></div>;

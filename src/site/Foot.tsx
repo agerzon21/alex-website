@@ -22,7 +22,7 @@ export default function Foot({ open }: { open: (id: ProjectId) => void }) {
           </div>
         );
       })}</div>
-      <div className="foot-row"><a href="#work" className="big-name" aria-label="gerz.dev, to the top"><Logo /></a><nav aria-label="Contact"><a href={`mailto:${EMAIL}`}>Email</a><a href="https://linkedin.com/in/gerzon" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/agerzon21" target="_blank" rel="noopener">GitHub</a><a href="#start" className="cta">Tell me your idea<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a></nav><small>© {new Date().getFullYear()} Alex Gerzon. <a href="/privacy">Privacy</a></small></div>
+      <div className="foot-row"><a href="#work" className="big-name" aria-label="gerz.dev, to the top"><Logo /></a><nav aria-label="Contact"><a href={`mailto:${EMAIL}`}>Email</a><a href="https://linkedin.com/in/gerzon" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/agerzon21" target="_blank" rel="noopener">GitHub</a><a href="/login">Client login</a><a href="#start" className="cta">Tell me your idea<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a></nav><small>© {new Date().getFullYear()} Alex Gerzon. <a href="/privacy">Privacy</a></small></div>
     </footer>
   );
 }

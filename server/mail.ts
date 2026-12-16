@@ -1,25 +1,57 @@
-import { one, q, type Row } from './db.js';
-import { confirmation, FIRST_SUBJECT, notice, reply } from './letters.js';
-import { esc, Fail, isEmail, limit, same, sha, signedBySvix, str } from './util.js';
+import { one, q, tx, type Row } from './db.js';
+import { still, toText } from './html.js';
+import { later } from './later.js';
+import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, type Letter } from './letters.js';
+import { values, verified } from './sender.js';
+import { Fail, isEmail, limit, same, sha, signedBySvix, str, tally } from './util.js';
 
 const FROM = () => process.env.EMAIL_FROM ?? 'Alex Gerzon <alex@gerz.dev>';
 const RESEND = () => process.env.RESEND_URL ?? 'https://api.resend.com';
 /** Codes and notices don't come from alex@gerz.dev: mail from an address to itself tends to end up in spam. */
 const ROBOTS = /^(login|site)@gerz\.dev$/i;
 interface Outgoing { to: string; from?: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string>; key?: string }
+/** `code` is Resend's answer (0: none at all). `refused` means it won't take this address, so asking for another one helps. */
+export class MailFail extends Fail { constructor(message: string, public code: number, public refused = false) { super(code ? 502 : 504, message); } }
+/** Resend calls many things a validation error, a bad key or sender too. Only a complaint about the recipient counts. */
+const aboutThem = (code: number, message: string) => (code === 400 || code === 422) && /\bto\b[`'"]? field|recipient|address/i.test(message) && !/\bfrom\b|reply|api key|domain/i.test(message);
+/**
+ * How many emails may go out in a day, all together. Resend's free plan allows 100, and SpySocial uses the same account, so that is what we count on until we know more.
+ * Emails that strangers can cause stop first, then those of clients. What is left belongs to Alex's own emails and to codes for browsers that were signed in before: those never stop here.
+ */
+/** MAIL_A_DAY raises every share at once. */
+const A_DAY = () => Math.max(20, Number(process.env.MAIL_A_DAY) || 100), UP_TO = { form: 0.4, clients: 0.55, codes: 0.6 };
+const today = () => `mail:${new Date().toISOString().slice(0, 10)}`; // Resend's day begins at midnight in UTC.
+/** So many of a day's emails. */
+export const part = (share: number) => Math.round(A_DAY() * share);
+export const room = async (kind: keyof typeof UP_TO) => ((await one(`SELECT count FROM throttle WHERE key = $1 AND reset_at > now()`, [today()]))?.count ?? 0) < A_DAY() * UP_TO[kind];
 export async function sendEmail(m: Outgoing): Promise<string> {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Fail(503, "Sending isn't connected yet: the Resend key is missing.");
-  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) });
+  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject.replace(/\s+/g, ' ').trim(), text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) }).catch(() => { throw new MailFail("The email service didn't answer in time. The email may still arrive, so check before you send it again.", 0); });
   const body: any = await r.json().catch(() => ({}));
-  if (!r.ok || !body.id) throw new Fail(502, `The email service said: ${str(body.message, 200) || r.status}`);
+  if (r.ok) await tally(today(), 2 * 86_400).catch(() => {});
+  if (!r.ok || !body.id) throw new MailFail(`The email service said: ${str(body.message, 200) || r.status}`, r.status, aboutThem(r.status, str(body.message, 500)));
   return body.id;
 }
 /** Resend gives each email its own Message-ID. The client's reply will point at that one, so keep it. */
 async function realId(id: string) {
-  const r = await fetch(`${RESEND()}/emails/${id}`, { headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}` } }).catch(() => null);
+  const r = await fetch(`${RESEND()}/emails/${id}`, { headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(2500) }).catch(() => null);
   const b: any = r?.ok ? await r.json().catch(() => ({})) : {};
   return cleanId(b.message_id);
+}
+/** Sometimes that ID is only known a little later. Asks again a few times, after the answer is out. */
+async function keepId(message: number, delivery: string) {
+  for (const pause of [0, 2000, 6000, 12_000, 20_000]) {
+    await new Promise((ok) => setTimeout(ok, pause));
+    const id = await realId(delivery);
+    if (id) { await q(`UPDATE messages SET message_id = $2 WHERE id = $1 AND message_id IS NULL`, [message, id]); return; }
+  }
+}
+/** The net below that: an answer came in that points at an email we don't know, so look up the IDs still missing. */
+async function findIds() {
+  const rows = await q(`SELECT id, delivery_id FROM messages WHERE direction = 'out' AND message_id IS NULL AND delivery_id IS NOT NULL AND status <> 'failed' AND created_at > now() - interval '30 days' ORDER BY created_at DESC LIMIT 20`);
+  for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(async (m) => { const id = await realId(m.delivery_id); if (id) await q(`UPDATE messages SET message_id = $2 WHERE id = $1 AND message_id IS NULL`, [m.id, id]); }));
+  return rows.length > 0;
 }
 /**
  * Looks up what became of emails sent lately. Resend could report this by itself, but only for the whole account,
@@ -44,23 +76,21 @@ export async function confirmationStatus(id: string) {
   const now = m.status === 'sent' ? await fate(m) : m.status;
   return { status: now === 'delivered' ? 'delivered' : now === 'sent' ? 'sending' : 'failed' };
 }
-const cleanId = (v: unknown) => { const m = String(v ?? '').match(/<[^<>\s]+>/); return m ? m[0] : typeof v === 'string' && /^\S+@\S+$/.test(v.trim()) ? `<${v.trim()}>` : null; };
+const cleanId = (v: unknown) => { v = Array.isArray(v) ? v[0] : v; if (String(v ?? '').length > 1000) return null; const m = String(v ?? '').match(/<[^<>\s]+>/); return m ? m[0] : typeof v === 'string' && /^\S+@\S+$/.test(v.trim()) ? `<${v.trim()}>` : null; };
 
+/** Sent by a program: an answering machine, a bounce, a newsletter. */
+const AUTO = `COALESCE(headers->>'auto', '') = 'true'`;
+/** Until December 16, 2026, our own remarks stood in the client's text, and cut short in the subject. They are for Alex only. */
+const REMARK = '(Sent from the small card: wants to know what it would cost.)';
+const unremarked = (s: string) => { let n = REMARK.length; while (n && !s.endsWith(REMARK.slice(0, n))) n--; return s.slice(0, s.length - n).trimEnd().replace(/(^|: )No idea written yet\. Ask what they have in mind\.$/, ''); };
 export async function sendReply(threadId: number, text: string) {
-  const t = await one(`SELECT t.*, p.email, p.id AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [threadId]);
-  if (!t) throw new Fail(404, 'That conversation is gone.');
-  const twin = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'out' AND body = $2 AND status <> 'failed' AND created_at > now() - interval '15 minutes'`, [threadId, text]);
-  if (twin) throw new Fail(409, 'You already sent exactly this a moment ago.');
-  const ids = await q(`SELECT message_id FROM messages WHERE thread_id = $1 AND message_id LIKE '<%' ORDER BY created_at`, [threadId]);
-  const last = await one(`SELECT * FROM messages WHERE thread_id = $1 AND direction = 'in' ORDER BY created_at DESC LIMIT 1`, [threadId]);
-  const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
-  // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had.
-  const subject = robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(t.subject) ? t.subject : `Re: ${t.subject || 'your idea'}`, mail = reply(text, last), html = mail.html;
-  // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
-  const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending') RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null]))!;
+  // The conversation is held for a moment, so the same reply from two tabs is written down once. Sending comes after that.
+  const { t, m, mail, subject, html, refs } = await tx(() => prepared(threadId, text));
   try {
     const id = await sendEmail({ to: t.email, subject, text: mail.text, html, key: `gerz-${m.id}`, headers: refs.length ? { 'In-Reply-To': refs.at(-1)!, References: refs.slice(-12).join(' ') } : undefined });
-    await q(`UPDATE messages SET status = 'sent', delivery_id = $2, message_id = $3 WHERE id = $1`, [m.id, id, await realId(id)]);
+    const known = await realId(id);
+    await q(`UPDATE messages SET status = 'sent', delivery_id = $2, message_id = $3 WHERE id = $1`, [m.id, id, known]);
+    if (!known) await later(keepId(Number(m.id), id));
   } catch (e) {
     await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1`, [m.id, (e as Error).message]);
     throw e;
@@ -69,17 +99,65 @@ export async function sendReply(threadId: number, text: string) {
   await q(`UPDATE people SET stage = 'talking' WHERE id = $1 AND stage = 'new'`, [t.person]);
   return Number(m.id);
 }
+async function prepared(threadId: number, text: string) {
+  const t = await one(`SELECT t.*, p.email, p.id AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1 FOR UPDATE OF t`, [threadId]);
+  if (!t) throw new Fail(404, 'That conversation is gone.');
+  const twin = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'out' AND body = $2 AND status <> 'failed' AND created_at > now() - interval '15 minutes'`, [threadId, text]);
+  if (twin) throw new Fail(409, 'You already sent exactly this a moment ago.');
+  const ids = await q(`SELECT message_id FROM messages WHERE thread_id = $1 AND message_id LIKE '<%' AND NOT ${AUTO} ORDER BY created_at`, [threadId]);
+  const found = await one(`SELECT * FROM messages WHERE thread_id = $1 AND direction = 'in' AND NOT ${AUTO} ORDER BY created_at DESC LIMIT 1`, [threadId]), said = unremarked(found?.body ?? ''), last = said ? { ...found, body: said } : undefined, topic = unremarked(t.subject);
+  const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
+  // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had.
+  const subject = t.channel === 'portal' ? 'Alex answered your message' : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : `Re: ${topic || 'your idea'}`, mail = reply(text, last, t.channel === 'portal'), html = mail.html;
+  // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
+  const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending') RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null]))!;
+  return { t, m, mail, subject, html, refs: refs as string[] };
+}
+
+/** A code is worth nothing if it comes late, so when Resend is busy with other emails, it is asked again. */
+export async function sendCodeMail(m: Letter, to: string) {
+  for (let i = 0; ; i++) {
+    try { return await sendEmail({ ...m, to, from: 'gerz.dev <login@gerz.dev>' }); }
+    catch (e) { if (!(e instanceof MailFail) || e.code !== 429 || /quota/i.test(e.message) || i > 2) throw e; await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
+  }
+}
+/**
+ * Notices to Alex, with a share a day for the public form and one for clients, so a flood from outside can't silence a client, and neither uses up what sign-in codes need.
+ * The last one says that more is waiting. Everything is saved either way. The address is the last of ADMIN_EMAIL, the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
+ */
+const share = () => ({ form: part(0.15), clients: part(0.2), client: part(0.1) });
+export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'clients' | 'always', client?: number): Promise<boolean> {
+  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r });
+  try {
+    const SHARE = share();
+    if (from !== 'always') {
+      if (!(await room(from))) { console.error('notice not sent: the day\'s emails are nearly used up'); return false; }
+      const mine = client ? await tally(`notice:client:${client}`, 86_400) : 0;
+      if (mine > SHARE.client + 1) return false;
+      const n = mine > SHARE.client ? 0 : await tally(`notice:${from}`, 86_400);
+      if (n > SHARE[from] + 1) return false;
+      if (mine > SHARE.client || n > SHARE[from]) return !!(await send(moreWaiting(mine > SHARE.client ? 'one client' : from === 'form' ? 'the form on your website' : 'your clients')));
+    }
+    // An address Resend won't take can't be answered to either. Alex still has to hear about it.
+    await send(m, replyTo).catch((e) => { if (replyTo && (e.code === 400 || e.code === 422)) return send(m); throw e; });
+    return true;
+  } catch (e) { console.error('notice not sent:', (e as Error).message); return false; }
+}
+/** An email to a client about something that is already saved. Says whether it went out. */
+export const tellClient = (email: string, m: Letter) => sendEmail({ ...m, to: email }).then(() => true, (e) => { console.error('email to a client not sent:', e.message); return false; });
 
 /* ---------- Receiving ---------- */
-interface Incoming { fromName: string; from: string; to: string; subject: string; text: string; html: string; headers: Record<string, unknown>; messageId: string | null; inReplyTo: string | null; references: string[]; date: Date; files: { name: string; type: string; cid: string | null; data: Buffer }[] }
-const header = (h: Record<string, unknown>, name: string) => { const k = Object.keys(h).find((x) => x.toLowerCase() === name); const v = k ? h[k] : undefined; return Array.isArray(v) ? v.map(String).join(' ') : v == null ? '' : String(v); };
+interface Incoming { /** How far this email was checked on its way here, see sender.ts. */ sure: boolean; proof: unknown; fromName: string; from: string; to: string; subject: string; text: string; html: string; headers: Record<string, unknown>; messageId: string | null; inReplyTo: string | null; references: string[]; date: Date; files: { name: string; type: string; cid: string | null; data: Buffer }[] }
+const header = (h: Record<string, unknown>, name: string) => values(h, name).join(' ');
 const address = (v: any): { name: string; email: string } => {
-  if (Array.isArray(v)) return address(v[0]);
+  if (Array.isArray(v)) v = v[0];
   if (v && typeof v === 'object') return { name: str(v.name, 200), email: str(v.email ?? v.address, 254).toLowerCase() };
-  const s = String(v ?? ''), m = s.match(/^\s*"?([^"<]*)"?\s*<([^>]+)>/);
-  return m ? { name: m[1].trim(), email: m[2].trim().toLowerCase() } : { name: '', email: s.trim().toLowerCase() };
+  const s = str(v, 600), a = s.lastIndexOf('<'), z = a < 0 ? -1 : s.indexOf('>', a);
+  return z < 0 ? { name: '', email: s.toLowerCase() } : { name: str(s.slice(0, a).replace(/"/g, ''), 200), email: str(s.slice(a + 1, z), 254).toLowerCase() };
 };
-const toText = (html: string) => html.replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/\n{3,}/g, '\n\n').trim();
+/** Long enough for any real email, short enough for the database to search. */
+const words = (v: unknown, max = 100_000) => str(String(v ?? ''), max);
+const ids = (h: Record<string, unknown>) => (header(h, 'references').match(/<[^<>\s]+>/g) ?? []).slice(-50);
 /** What the person wrote this time, without the older emails below it. For the list, search and the agent. */
 export const fresh = (text: string) => {
   const cut = text.search(/^(On .{5,200}wrote:|-{2,} ?(Original|Forwarded) message ?-{2,}|From: .+\n(Sent|Date): |_{20,})/im);
@@ -89,11 +167,13 @@ export const fresh = (text: string) => {
 export async function fromImprovmx(req: Request, body: string): Promise<Incoming> {
   const want = process.env.INBOX_TOKEN;
   if (!want || !same(new URL(req.url).searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
-  const p: any = JSON.parse(body), h = p.headers && typeof p.headers === 'object' ? p.headers : {};
+  const p: any = JSON.parse(body) ?? {}, h = p.headers && typeof p.headers === 'object' ? p.headers : {}, path = address(p['return-path']).email;
   const files = [...(p.inlines ?? []), ...(p.attachments ?? [])].filter((f: any) => f?.content).map((f: any) => ({ name: str(f.name, 200) || 'file', type: str(f.type, 100) || 'application/octet-stream', cid: str(f.cid, 200).replace(/[<>]/g, '') || null, data: Buffer.from(String(f.content), 'base64') }));
   const from = address(p.from);
-  return { fromName: from.name, from: from.email, to: address(p.to).email, subject: str(p.subject, 500), text: String(p.text ?? ''), html: String(p.html ?? ''), headers: h, messageId: cleanId(p['message-id'] ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: header(h, 'references').match(/<[^<>\s]+>/g) ?? [], date: new Date(), files };
+  return { ...check(from.email, h, path, /(^|\.)improvmx\.com$/i), fromName: from.name, from: from.email, to: address(p.to).email, subject: str(p.subject, 500).replace(/\s+/g, ' '), text: words(p.text), html: words(p.html, 2_000_000), headers: h, messageId: cleanId(p['message-id'] ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
+/** The notes themselves are kept too: they show why an email was trusted or not. */
+const check = (from: string, h: Record<string, unknown>, path: string, service: RegExp) => ({ sure: verified(from, h, path, service), proof: { results: values(h, 'authentication-results').slice(0, 5).map((v) => v.slice(0, 600)), spf: values(h, 'received-spf').slice(0, 5).map((v) => v.slice(0, 600)), path } });
 export async function fromResend(req: Request, body: string): Promise<Incoming | null> {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   if (!secret || !signedBySvix(req, body, secret)) throw new Fail(401, 'Not allowed.');
@@ -102,57 +182,81 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
   if (state) { await q(`UPDATE messages SET status = $2, error = $3 WHERE delivery_id = $1`, [id, state, state === 'delivered' ? null : str(e.data?.bounce?.message, 300) || 'It did not arrive.']); return null; }
   if (e.type !== 'email.received' || !/^[\w-]+$/.test(id)) return null;
   const auth = { authorization: `Bearer ${process.env.RESEND_API_KEY}` };
-  const full: any = await (await fetch(`${RESEND()}/emails/receiving/${id}`, { headers: auth })).json(), list: any = await (await fetch(`${RESEND()}/emails/receiving/${id}/attachments`, { headers: auth })).json().catch(() => ({}));
+  const full: any = await (await fetch(`${RESEND()}/emails/receiving/${id}`, { headers: auth, signal: AbortSignal.timeout(8000) })).json(), list: any = await (await fetch(`${RESEND()}/emails/receiving/${id}/attachments`, { headers: auth, signal: AbortSignal.timeout(8000) })).json().catch(() => ({}));
   const files = [];
-  for (const f of (list.data ?? []).slice(0, 15)) { const r = await fetch(f.download_url).catch(() => null); if (r?.ok) files.push({ name: str(f.filename, 200) || 'file', type: str(f.content_type, 100), cid: str(f.content_id, 200).replace(/[<>]/g, '') || null, data: Buffer.from(await r.arrayBuffer()) }); }
+  for (const f of (list.data ?? []).slice(0, 15)) { const r = await fetch(f.download_url, { signal: AbortSignal.timeout(15_000) }).catch(() => null); if (r?.ok) files.push({ name: str(f.filename, 200) || 'file', type: str(f.content_type, 100), cid: str(f.content_id, 200).replace(/[<>]/g, '') || null, data: Buffer.from(await r.arrayBuffer()) }); }
   const from = address(full.from), h = full.headers ?? {};
-  return { fromName: from.name, from: from.email, to: address(full.to).email, subject: str(full.subject, 500), text: full.text ?? '', html: full.html ?? '', headers: h, messageId: cleanId(full.message_id ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: header(h, 'references').match(/<[^<>\s]+>/g) ?? [], date: new Date(), files };
+  return { ...check(from.email, h, address(header(h, 'return-path')).email, /(^|\.)(amazonses|amazonaws|resend)\.com$/i), fromName: from.name, from: from.email, to: address(full.to).email, subject: str(full.subject, 500).replace(/\s+/g, ' '), text: words(full.text), html: words(full.html, 2_000_000), headers: h, messageId: cleanId(full.message_id ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
 
-const person = async (email: string, name: string) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = COALESCE(NULLIF(people.name, ''), EXCLUDED.name) RETURNING *`, [email, name || null]))!;
+/** Finds or adds somebody. A missing name is only filled in when it is certain that they wrote it themselves. */
+const person = async (email: string, name: string, sure: boolean) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
+/** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. */
+async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
+  const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
+  return (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
+    ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel <> 'portal' AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
+    ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
+}
 export async function receive(m: Incoming) {
   if (!isEmail(m.from) || ROBOTS.test(m.from)) return;
   const id = m.messageId ?? `local-${sha(m.from + m.subject + m.text + m.html)}`;
   if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
-  const h = (n: string) => header(m.headers, n), auto = /auto-(replied|generated)/i.test(h('auto-submitted')) || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|notifications?)@/i.test(m.from) || /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
-  const p = await person(m.from, m.fromName), refs = [m.inReplyTo, ...m.references].filter(Boolean);
-  const bare = m.subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
-  // Same conversation if it answers one of our messages, even from another address; otherwise same sender and subject.
-  const t = (refs.length ? await one(`SELECT thread_id AS id FROM messages WHERE message_id = ANY($1) ORDER BY created_at DESC LIMIT 1`, [refs]) : undefined)
-    ?? (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
-    ?? (/^re:/i.test(m.subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
-    ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
-  const proof = h('authentication-results') + h('received-spf'), warning = /\b(spf|dkim|dmarc)=fail|^fail/i.test(proof) ? "This sender couldn't be verified. Be careful with links and payment requests." : null;
-  const text = m.text.trim() || toText(m.html);
-  const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, m.html || null, JSON.stringify({ text, auto }), id, m.inReplyTo, warning, m.date]);
-  if (!row) return;
-  for (const f of m.files.slice(0, 15)) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, f.data.length <= 4_000_000 ? f.data : null]);
-  await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
-  return Number(t.id);
+  const h = (n: string) => header(m.headers, n), auto = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|notifications?)@/i.test(m.from) || /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
+  const refs = [m.inReplyTo, ...m.references].filter(Boolean), answered = () => one(`SELECT m.thread_id AS id, p.email FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people p ON p.id = t.person_id WHERE m.message_id = ANY($1) AND (t.channel <> 'portal' OR m.direction = 'out') ORDER BY m.created_at DESC LIMIT 1`, [refs]);
+  // Same conversation if it answers one of our messages, even from another address. That address is then no new person, and neither is a robot's.
+  const known = refs.length ? (await answered()) ?? ((await findIds()) ? await answered() : undefined) : undefined;
+  const warning = m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", text = m.text || words(toText(m.html));
+  // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
+  return tx(async () => {
+    const t = known ?? (await ownThread(await person(m.from, m.fromName, m.sure), m.subject, auto));
+    if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, m.html || null, JSON.stringify({ text, auto, proof: m.proof, ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
+    if (!row) throw new Twice();
+    for (const f of m.files.slice(0, 15)) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, f.data.length <= 4_000_000 ? f.data : null]);
+    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
+    return Number(t.id);
+  }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
 }
+/** The same email arrived twice at the same moment. The second one leaves nothing behind. */
+class Twice extends Error {}
 /**
  * An idea sent from the website. It is saved first; then Alex gets a notice and the client a confirmation.
- * Neither email can make the form fail. `said` is what the client typed, without our own remarks, because they get it back.
+ * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
+ * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; idea: string; said: string; phone: string; visit: string | null }): Promise<string | null> {
-  const p = await person(o.email, o.name);
-  if (o.phone) await q(`UPDATE people SET phone = $2 WHERE id = $1`, [p.id, o.phone]);
-  if (o.visit) { await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [o.visit]); }
-  const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, `Your idea: ${o.idea.replace(/\s+/g, ' ').slice(0, 60)}`]))!;
-  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From your website',$4)`, [t.id, o.name, o.email, o.idea]);
-  // The last address is the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
-  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), mail = notice({ name: o.name, email: o.email, phone: o.phone, idea: o.idea, url: `https://www.gerz.dev/admin#${t.id}` });
-  const [, id] = await Promise.all([
-    sendEmail({ ...mail, to, from: 'gerz.dev <site@gerz.dev>', replyTo: o.email }).catch((e) => console.error('lead notice not sent:', e.message)),
-    confirm(Number(t.id), o).catch((e) => { console.error('confirmation not sent:', e.message); return null; }),
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; phone: string; visit: string | null }): Promise<{ mail: string | null; refused: boolean }> {
+  const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
+    // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
+    if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
+    // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
+    const busy = !!(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
+    const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign}.` : ''].filter(Boolean).join(' ');
+    if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
+    if (o.visit) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [o.visit]); }
+    const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea']))!;
+    await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
+    return { t, warning };
+  });
+  // Already here. The page only wants to know which email to follow, if it went out.
+  if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false };
+  const { t, warning } = made;
+  const mail = notice({ name: o.name, email: o.email, phone: o.phone, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const [, sent] = await Promise.all([
+    tellAlex(mail, o.email, 'form'),
+    confirm(Number(t.id), o).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
   ]);
-  return id;
+  return sent;
 }
+/** The mailbox behind an address: what follows a plus, and dots at Gmail, make no difference there. Only for counting; emails go to the address as typed. */
+export const mailbox = (email: string) => { const [, user, host] = email.toLowerCase().match(/^(.*)@([^@]*)$/) ?? ['', email, ''], gmail = /^(gmail|googlemail)\.com$/.test(host), bare = user.replace(/(?!^)\+.*$/, ''); return `${gmail ? bare.replace(/\./g, '') : bare}@${gmail ? 'gmail.com' : host}`; };
 async function confirm(threadId: number, o: { name: string; email: string; said: string }): Promise<string | null> {
-  // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a hundred.
-  await limit(`confirm:${sha(o.email)}`, 2, 86_400); await limit('confirm:all', 100, 86_400);
+  // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a seventh of the day's emails.
+  await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
+  if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
   const mail = confirmation(o.name, o.said), id = await sendEmail({ ...mail, to: o.email, headers: { 'Auto-Submitted': 'auto-generated' } });
-  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7)`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
+  const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
+  await later(keepId(Number(m!.id), id));
   return id;
 }
 
@@ -160,9 +264,10 @@ async function confirm(threadId: number, o: { name: string; email: string; said:
 export async function view(m: Row, pictures: boolean) {
   let html: string = m.html;
   const inline = await q(`SELECT cid, type, encode(data, 'base64') AS b64 FROM attachments WHERE message_id = $1 AND cid IS NOT NULL AND data IS NOT NULL`, [m.id]);
-  for (const f of inline) html = html.split(`cid:${f.cid}`).join(`data:${f.type};base64,${f.b64.replace(/\s/g, '')}`);
+  let room = 12_000_000; // One picture named a thousand times must not become a thousand pictures.
+  for (const f of inline) { const parts = html.split(`cid:${f.cid}`), data = `data:${/^image\/[\w.+-]+$/.test(f.type) ? f.type : 'image/png'};base64,${f.b64.replace(/\s/g, '')}`; room -= (parts.length - 1) * data.length; if (room > 0) html = parts.join(data); }
   const remote = /(src|background)\s*=\s*["']?https?:|url\(\s*["']?https?:/i.test(html);
-  html = html.replace(/<script[\s\S]*?(<\/script>|$)/gi, '').replace(/<(iframe|object|embed|base|meta|link)\b[^>]*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  html = still(html);
   const csp = `default-src 'none'; img-src data:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:`;
   return { remote, doc: `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><base target="_blank"><style>html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:2px;font:15px/1.55 -apple-system,'Segoe UI',Arial,sans-serif;color:#111;background:#fff;overflow-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>` };
 }

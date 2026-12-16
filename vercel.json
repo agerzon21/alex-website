@@ -7,10 +7,13 @@
     { "source": "/api/:path*", "destination": "/api/index?path=:path*" },
     { "source": "/admin", "destination": "/admin/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
-    { "source": "/build", "destination": "/pages/build.html" }
+    { "source": "/build", "destination": "/pages/build.html" },
+    { "source": "/login", "destination": "/pages/portal.html" },
+    { "source": "/portal", "destination": "/pages/portal.html" }
   ],
   "headers": [
     { "source": "/admin(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "X-Frame-Options", "value": "DENY" }, { "key": "Referrer-Policy", "value": "no-referrer" }] },
+    { "source": "/(login|portal)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "X-Frame-Options", "value": "DENY" }, { "key": "Referrer-Policy", "value": "no-referrer" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }] }
   ]
 }

@@ -21,6 +21,8 @@ export const RUNS: Package = {
   name: 'A website that runs your business', from: 1490, line: 'Bookings, contracts and payments, in one place.', example: 'vero', seen: 'The private side of Vero Photography, with made-up clients', care: 99,
   features: [f('Clients book and pay online', 'pay'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
 };
+/** Help with getting found on Google, done once (the page /seo). */
+export const SEO_ONCE = 350;
 /** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
 export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;

@@ -1,0 +1,236 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { PACKAGES, RUNS } from '../site/pricing';
+import type { Line, Memory } from '../shared/helper';
+import { letters } from '../shared/kit';
+import type { PersonPage } from '../shared/platform';
+import { api, money, STAGES, when } from './api';
+import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
+import { addTalk, Remember } from './Helper';
+import { pickedKind } from './Proposal';
+import { refresh, useData } from './store';
+import { useMedia } from './ui';
+
+type Any = any;
+const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+const age = (iso: string) => (Date.now() - +new Date(iso)) / 60_000;
+
+/** The email exactly as it was sent, in a locked frame that can show it but can't run anything. */
+function Rich({ id, sized }: { id: number; sized: () => void }) {
+  const [v, setV] = useState<Any>(null), [pictures, setPictures] = useState(false), [older, setOlder] = useState(false), [hasOlder, setHasOlder] = useState(false), [fail, setFail] = useState('');
+  const frame = useRef<HTMLIFrameElement>(null), watch = useRef<ResizeObserver>();
+  useEffect(() => { api(`admin/messages/${id}/view${pictures ? '?pictures=1' : ''}`).then(setV, (e) => setFail(e.message)); }, [id, pictures]);
+  const fit = useCallback(() => {
+    const d = frame.current?.contentDocument; if (!d?.body) return;
+    const old = d.querySelectorAll<HTMLElement>('.gmail_quote, blockquote[type=cite], #divRplyFwdMsg, #appendonsend, .yahoo_quoted, .moz-cite-prefix');
+    setHasOlder(old.length > 0 && (d.body.innerText.trim().length > 0));
+    old.forEach((e) => { e.style.display = older ? '' : 'none'; });
+    const size = () => { if (frame.current) frame.current.style.height = `${Math.max(40, d.body.scrollHeight + 6)}px`; sized(); };
+    size(); watch.current?.disconnect(); watch.current = new ResizeObserver(size); watch.current.observe(d.body);
+  }, [older, sized]);
+  useEffect(() => { fit(); return () => watch.current?.disconnect(); }, [fit]);
+  if (fail) return <p className="ib-warn">{fail}</p>;
+  if (!v) return <p className="ib-soft">Opening…</p>;
+  return <>
+    {v.remote && !pictures && !v.doc.includes('data: https:') && <button className="ib-link" onClick={() => setPictures(true)}>Show pictures</button>}
+    <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={v.doc} onLoad={fit} />
+    {hasOlder && <button className="ib-link" onClick={() => setOlder(!older)}>{older ? 'Hide earlier emails' : 'Show earlier emails'}</button>}
+  </>;
+}
+
+/** Only what is known: "Sent" means it left here, "Delivered" means their mail service took it. */
+function fate(m: Any): [string, boolean] {
+  if (m.status === 'delivered') return ['Delivered', false];
+  if (m.status === 'bounced') return ["Didn't arrive", true];
+  if (m.status === 'failed') return ['Not sent', true];
+  if (m.status === 'sending') return age(m.created_at) > 2 ? ['May not have been sent', true] : ['Sending', false];
+  return [age(m.created_at) > 4 * 1440 ? 'Sent, delivery unknown' : 'Sent, not delivered yet', false];
+}
+
+const PROJECTS: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
+function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => void }) {
+  const p = t.person, visit = t.visit, [open, setOpen] = useState(false), [fail, setFail] = useState('');
+  const save = (b: Any) => api(`admin/people/${p.id}`, b).then(() => { setFail(''); changed(); }, (e) => setFail(`Not saved. ${e.message}`));
+  const price = (k: 'one_time' | 'monthly', e: HTMLInputElement) => { const n = Math.round(Number(e.value.replace(/[$,\s]/g, '') || 0)); if (!(n >= 0)) { setFail('A price is a number, such as 1490.'); return; } e.value = n ? String(n) : ''; if (n !== p[k]) save({ [k]: n }); };
+  // The form on the site adds these two lines to the idea.
+  const idea = t.channel === 'site' ? t.messages.find((m: Any) => m.direction === 'in')?.body ?? '' : '', pack = idea.match(/^Package: (.+)$/m)?.[1], soon = idea.match(/^When: (.+)$/m)?.[1], known = [...PACKAGES, RUNS].find((x) => x.name === pack);
+  const chip = <span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([k]) => k === p.stage)![1]}</span>;
+  return (
+    <div className="ib-person">
+      {wide ? <h3>{p.name || p.email}</h3>
+        : <button className="ib-more" aria-expanded={open} onClick={() => setOpen(!open)}>{chip}{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span>{open ? 'Hide details' : 'Client details'}</span></button>}
+      {(wide || open) && <div className="ib-about">
+        <dl>
+          <div><dt>Email</dt><dd>{p.email}</dd></div>
+          {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{p.phone}</a></dd></div>}
+          {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
+          {soon && <div><dt>When</dt><dd>{soon}</dd></div>}
+          <div><dt>Came from</dt><dd>{visit ? <>{visit.source}{visit.campaign ? `, campaign "${visit.campaign}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : 'An email to you'}</dd></div>
+        </dl>
+        <div className="ib-fields">
+          <div className="ib-full" role="group" aria-label="Where are you with them?"><span>Where are you with them?</span><div className="ib-stages">{STAGES.map(([k, l]) => <button key={k} aria-pressed={p.stage === k} onClick={() => p.stage !== k && save({ stage: k })}>{l}</button>)}</div></div>
+          <label><span>Project, $</span><input inputMode="numeric" defaultValue={p.one_time || ''} placeholder="0" onBlur={(e) => price('one_time', e.target)} /></label>
+          <label><span>Every month, $</span><input inputMode="numeric" defaultValue={p.monthly || ''} placeholder="0" onBlur={(e) => price('monthly', e.target)} /></label>
+          <label className="ib-full"><span>Notes, which the assistant reads too</span><textarea rows={3} defaultValue={p.note} onBlur={(e) => e.target.value !== p.note && save({ note: e.target.value })} /></label>
+        </div>
+        {fail && <p className="ib-warn" role="alert">{fail}</p>}
+        <p className="ib-all"><a href={`#client/${p.id}`}>Everything about them</a></p>
+      </div>}
+    </div>
+  );
+}
+
+/** One sentence on what they want, and what is still open. Written once per email they send. */
+function Brief({ t, on }: { t: Any; on: boolean }) {
+  const last = [...t.messages].reverse().find((m: Any) => m.direction === 'in'), id = last ? String(last.id) : '';
+  const [b, setB] = useState<Any>(t.brief), [fail, setFail] = useState(false), asked = useRef('');
+  const get = useCallback(() => { setFail(false); api(`admin/threads/${t.id}/brief`, {}).then(setB, () => setFail(true)); }, [t.id]);
+  useEffect(() => { if (!on || !id || t.folder === 'junk' || b?.for === id || asked.current === id) return; asked.current = id; get(); }, [on, id, b, t.folder, get]);
+  if (!b?.summary && (!on || !id || t.folder === 'junk')) return null;
+  return (
+    <div className="ib-brief" aria-live="polite">
+      {fail ? <p className="ib-soft">No summary this time. <button className="ib-link" onClick={get}>Try again</button></p> : b?.for !== id ? <p className="ib-soft">Reading what they wrote…</p>
+        : <><p>{b.summary}</p>{b.missing.length > 0 && <p className="ib-soft"><b>Still to find out:</b> {b.missing.join(', ')}</p>}</>}
+    </div>
+  );
+}
+
+const CHANGES: [string, string][] = [
+  ['Shorter', 'Make it shorter, about half as long. Keep every answer, price and question that matters.'],
+  ['Warmer', 'Make it warmer and friendlier, without hype or flattery.'],
+  ['Simpler', 'Use simpler words and shorter sentences, so that someone who knows nothing about websites understands it.'],
+  ['More formal', 'Make it more formal and polished, but still from one person, not a company.'],
+  ['Fix my writing', 'Only fix spelling, grammar, punctuation and unclear sentences. Keep my words, tone, order and length.'],
+];
+interface Version { text: string; used: Any }
+/** Short texts for the moments that come back with every client. At most two that fit right now, the others on request, and only while nothing is written yet. */
+function Starters({ t, use }: { t: Any; use: (text: string) => void }) {
+  const { data } = useData<PersonPage>(`admin/people/${Number(t.person.id)}`), [all, setAll] = useState(false), list = data ? letters(data, t.messages, pickedKind(Number(t.person.id))) : [], fit = list.filter((x) => x.now).slice(0, 2);
+  return <div className="ib-changes" role="group" aria-label="Start with a ready text" style={{ minHeight: 58 }}>{(all ? list : fit).map((x) => <button key={x.key} onClick={() => use(x.text)}>{x.name}</button>)}{data && <button aria-expanded={all} style={{ background: 'none', textDecoration: 'underline', textUnderlineOffset: 4, textDecorationColor: '#9aa3b2' }} onClick={() => setAll(!all)}>{all ? 'Fewer' : fit.length ? 'More' : 'Ready texts'}</button>}</div>;
+}
+
+function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void> }) {
+  const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
+  // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
+  const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
+  const [now, setNow] = useState<Version>(() => ({ text: localStorage.getItem(key) ?? t.draft?.text ?? '', used: t.draft?.used ?? null }));
+  const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
+  const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
+  const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = p.name || p.email;
+  const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastFrom = own.filter((m: Any) => m.direction === 'in').at(-1)?.from_email?.toLowerCase();
+
+  useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
+  const put = (v: Version, b = back, f = fwd) => {
+    setNow(v); setBack(b); setFwd(f); setCheck(false);
+    try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
+  };
+  // `typed` is what Alex told the assistant in their own words; the quick buttons are not worth keeping.
+  const write = async (how: string, typed = false) => {
+    setBusy('write'); setFail(''); setCheck(false);
+    try { const d = await api(`admin/threads/${t.id}/draft`, { ask: how, text, typed }); put({ text: d.text, used: d.used }, text.trim() ? [...back, now].slice(-12) : back, []); setAsk(''); if (d.talk) { addTalk(person, d.talk); refresh(); } } catch (e) { setFail((e as Error).message); }
+    setBusy('');
+  };
+  // This client's assistant sees and changes the reply from its panel. While that is open beside the page, it is the only place to talk to it.
+  const { open } = useDesk(), beside = useMedia(BESIDE) && open, live = useRef({ write, put: (_: string) => {} });
+  live.current = { write, put: (x) => put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []) };
+  useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
+  useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
+  const question = () => { const q = ask.trim(); setAsk(''); if (q) askHelper(q); else setDesk({ open: true }); };
+  const review = () => { if (!text.trim() || busy || !ready.sending) return; shown.current = Date.now(); setFail(''); setCheck(true); };
+  const send = async () => {
+    if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
+    setBusy('send'); setFail('');
+    try {
+      const r = await api(`admin/threads/${t.id}/send`, { text });
+      setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned(r.learned ?? []); refresh(); clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
+      await sent();
+    } catch (e) { setFail((e as Error).message); await reload(); }
+    setCheck(false); setBusy('');
+  };
+  // Enter on a question asks it, so a question never changes the text.
+  const submit = (e: FormEvent) => { e.preventDefault(); if (busy || !ready.agent) return; if (isTalk(ask)) question(); else if (ask.trim() || !text.trim()) write(ask.trim(), !!ask.trim()); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); review(); } };
+  const lost = own.at(-1)?.direction === 'out' && /failed|bounced/.test(own.at(-1).status) ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
+  return (
+    <div className="ib-reply">
+      {learned.length > 0 && !beside && <div className="ib-learned">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
+      {lost && !text && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></p>}
+      {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
+      <div className={`ib-letter${busy === 'write' ? ' ib-writing' : ''}`}>
+        <div className="ib-to"><p>To <b>{name}</b>{p.name && <span>{p.email}</span>}</p><span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
+          {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
+        <textarea ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={keys} placeholder={`Write to ${name.split(' ')[0]}`} aria-label="Your reply" rows={3} />
+        {text.trim() && !check && <div className="ib-changes" role="group" aria-label="Change the text">{CHANGES.map(([l, how]) => <button key={l} disabled={off} onClick={() => write(how)}>{l}</button>)}</div>}
+        {!text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
+      </div>
+      {fail && <p className="ib-warn" role="alert">{fail}</p>}
+      {news && !check && <p className="ib-warn" role="status">They wrote again. <button className="ib-link" onClick={readNews}>Read it</button></p>}
+      {check ? (
+        <div className="ib-check" role="group" aria-label="Check before sending" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setCheck(false); box.current?.focus(); } }}>
+          <div><p>Send this to <b>{name}</b>{p.name && <> at <b>{p.email}</b></>}?</p>
+            {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
+            {lastFrom && lastFrom !== p.email.toLowerCase() && <p className="ib-warn">Their last email came from {lastFrom}, but this goes to {p.email}.</p>}
+            {gap && <p className="ib-warn">There is still a gap to fill in: {gap}</p>}
+            {notes.length > 0 && <p className="ib-soft">The assistant left you {notes.length === 1 ? 'a note' : `${notes.length} notes`} above.</p>}</div>
+          <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
+        </div>
+      ) : <>
+        <div className="ib-bar">{beside ? <span className="ib-alone">{!text.trim() && <button disabled={off} onClick={() => write('')}>{waiting ? 'Write a follow-up' : 'Write a draft'}</button>}</span> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
+          <button type="button" disabled={off || (!!text.trim() && !ask.trim())} onClick={() => write(ask.trim(), !!ask.trim())}>{text.trim() ? 'Change' : ask.trim() ? 'Write it' : waiting ? 'Write a follow-up' : 'Write a draft'}</button><button type="button" disabled={off} onClick={question}>Ask</button></form>}
+          <button className="ib-go" onClick={review} disabled={!text.trim() || !!busy || !ready.sending}>Send</button></div>
+      </>}
+      {(!ready.agent || !ready.sending) && <p className="ib-soft">{!ready.sending && 'Sending needs the Resend key. '}{!ready.agent && 'The assistant needs the OpenAI key.'}</p>}
+    </div>
+  );
+}
+
+export default function Thread({ id, back, changed, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
+  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false);
+  const last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
+  const show = useCallback(() => { if (pinned.current && last.current?.matches('.ib-mail ~ .ib-mail')) last.current.scrollIntoView({ block: 'start' }); }, []);
+  const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
+    const n = String(x.messages.filter((m: Any) => m.direction === 'in').at(-1)?.id ?? '');
+    if (newest.current !== null && n !== newest.current) setNews(true);
+    newest.current = n; setT(x); setFail(''); changed();
+  }, (e) => setFail(e.message)), [id]); // eslint-disable-line
+  useEffect(() => { load(); }, [load]);
+  // Opens at the start of the newest email and stays there while pictures load, until Alex scrolls.
+  const here = !!t, count = t?.messages.length;
+  useEffect(() => { if (!here) return; show(); const stop = () => { pinned.current = false; }, w = setTimeout(stop, 3000), on = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const; on.forEach((e) => addEventListener(e, stop, { passive: true })); return () => { clearTimeout(w); on.forEach((e) => removeEventListener(e, stop)); }; }, [here, count, show]);
+  // Something new came in, according to the list.
+  useEffect(() => { if (t && stamp && stamp !== t.last_at) load(); }, [stamp]); // eslint-disable-line
+  // An email that just left: look again until it has arrived.
+  useEffect(() => {
+    const m = t?.messages.filter((x: Any) => x.direction === 'out' && /^(sent|sending)$/.test(x.status)).at(-1); if (!m || age(m.created_at) > 15) return;
+    const w = setTimeout(load, age(m.created_at) < 0.5 ? 4000 : 20_000); return () => clearTimeout(w);
+  }, [t, load]);
+  const move = (folder: string) => api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); }, (e) => setFail(e.message));
+  if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = t.subject || '(no subject)';
+  return (
+    <section className="ib-thread">
+      <header><button className="ib-link ib-back" onClick={back}>Back</button><h2><span>{t.person.name || t.person.email}</span><em>{subject}</em></h2>
+        <div className="ib-tools">{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>To inbox</button>}{t.folder !== 'junk' && <button onClick={() => move('junk')}>Junk</button>}</div></header>
+      {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
+      <div className="ib-work">
+        <div className="ib-talk">
+          {!wide && person}
+          <div className="ib-mails" tabIndex={0} role="region" aria-label={`Messages with ${t.person.name || t.person.email}`}>
+            <p className="ib-title">{subject}</p>
+            {t.messages.map((m: Any) => { const [state, bad] = m.direction === 'out' ? fate(m) : ['', false], mark = state && <span className={`ib-sent${bad ? ' ib-bad' : ''}`} role="status">{state}</span>; return m.robot
+              ? <details key={m.id} className="ib-robot"><summary><span>Confirmation, sent automatically</span>{mark}</summary><p className="ib-plain">{m.body}</p></details>
+              : <article key={m.id} ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}`}>
+                <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email}</b><time>{when(m.created_at)}</time>{mark}</p>
+                {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && <p className="ib-warn">{m.error}</p>}
+                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : m.body && <p className="ib-plain">{m.body}</p>}{m.note && <p className="ib-soft">{m.note}</p>}
+                {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>too large to keep here, see Gmail</span></span>)}
+              </article>; })}
+          </div>
+          {!wide && brief}
+          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} sent={async () => { pinned.current = true; await load(); }} />
+        </div>
+        {wide && <aside className="ib-side" aria-label="About this client">{brief}{person}</aside>}
+      </div>
+    </section>
+  );
+}

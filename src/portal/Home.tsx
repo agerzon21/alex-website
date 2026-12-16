@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { PACKAGES } from '../site/pricing';
+import { bare, clock, daysTo, money, near, up, web } from './api';
+import { TurnCard, turnDue, turnName } from './cards';
+import { first, isLive, isOpen, late, newMessages, STATUS, thing, turns, type Proj } from './logic';
+import { Empty, Face, Go, Icon, Line, Row, Top, usePortal } from './ui';
+
+const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+
+/** One page that always says where the project is and what comes next. */
+export default function Home() {
+  const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main);
+  const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => t.kind !== 'offer' || t.offer.project_id === x.id).length })).filter((o) => o.n);
+  const who = first(home.me.name), next = p?.steps.filter((s) => s.who === 'me' && !s.done_at) ?? [], agreed = home.proposals.find((o) => o.status === 'accepted');
+  return <>
+    <Top title={`${hello()}${who ? `, ${who}` : ''}.`} sub={p ? undefined : main ? undefined : agreed ? "It's agreed. I'm setting up your project now." : 'This is where your project will live.'}>{p && <Line p={p} />}</Top>
+    <div className="wide body two">
+      <div>
+        {main ? <section className="sheet turn" key={main.key} aria-labelledby="turn"><p className="tag" id="turn"><b>Your turn</b>{turnDue(main) && <span>{turnDue(main)}</span>}</p><TurnCard t={main} /></section>
+          : live ? <section className="sheet turn" aria-labelledby="turn">{!rest.length && <p className="tag"><b>Nothing for you to do</b></p>}<div className="try"><h2 id="turn">Want something changed?</h2><p>New opening hours, another picture, a whole new page. Tell me in your own words.</p><div className="acts"><Go href="#changes">Ask for a change</Go></div></div></section>
+          : p ? <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try">{next[0] && p.phase !== 'paused' && p.phase !== 'ended' ? <><h2>I'm working on: {next[0].title}</h2>{next[0].detail && <p>{next[0].detail}</p>}{next[0].due_on && daysTo(next[0].due_on) >= 0 && <p>Planned for {near(next[0].due_on)}.</p>}</> : <><h2>{p.phase === 'paused' ? "We're taking a break." : p.phase === 'ended' ? 'All done.' : "I'm on it."}</h2><p>{p.phase === 'paused' || p.phase === 'ended' ? 'Write to me any time.' : "I'll email you as soon as I need you or there is something to see."}</p></>}</div></section>
+          : <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try"><h2>{agreed ? `Next: ${agreed.title}` : 'We are just getting started.'}</h2><p>{agreed ? "You'll see every step here, and I'll email you when it's your turn." : "Once we agree on what to build, you'll follow every step here: how it looks, what's ready to try, and what comes next."}</p></div></section>}
+        {main && live && <div className="rows"><Row href="#changes" icon="pen" title="Want something changed?" text="Tell me in your own words" /></div>}
+        {rest.length > 0 && <section className="group"><h2>{main ? 'After that' : 'Also open'}</h2><div className="rows">{rest.map((t) => <Row key={t.key} icon={t.kind === 'offer' ? 'offer' : t.kind === 'payment' ? 'card' : t.kind === 'step' ? 'check' : 'window'} title={turnName(t)} text={turnDue(t)} href={t.kind === 'payment' ? '#payments' : undefined} onClick={() => { setBig(t.key); scrollTo({ top: 0, behavior: 'smooth' }); }} />)}</div></section>}
+        {others.length > 0 && <section className="group"><h2>On your other projects</h2><div className="rows">{others.map(({ x, n }) => <Row key={x.id} icon={x.kind === 'app' ? 'phone' : 'window'} title={x.name} text={n === 1 ? 'One thing is waiting for you' : `${n} things are waiting for you`} dot onClick={() => { pick(x.id); scrollTo({ top: 0 }); }} />)}</div></section>}
+        {p && live && <Care p={p} />}
+        {p && <Plan p={p} />}
+        {!p && home.proposals.filter((o) => o.status !== 'sent' || late(o)).length > 0 && <section className="group"><h2>Your proposals</h2><div className="rows">{home.proposals.filter((o) => o.status !== 'sent' || late(o)).map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={o.status === 'accepted' ? 'Agreed' : o.status === 'declined' ? 'You said no' : 'This price has run out'} />)}</div></section>}
+      </div>
+      <aside><Latest />{p && <Dates p={p} />}{p && <Links p={p} />}</aside>
+    </div>
+  </>;
+}
+
+/** The latest word from Alex, with a face to it. */
+function Latest() {
+  const { home } = usePortal(), m = [...home.messages].reverse().find((x) => x.from === 'alex'), n = newMessages(home);
+  return <section className="note"><div className="by"><Face /><div><b>Alex</b><span>{m ? up(near(m.created_at)) : "I'll answer within a day"}</span></div>{n > 0 && <i className="n">{n} new</i>}</div>
+    <p>{m ? (m.text.length > 180 ? `${m.text.slice(0, 180).replace(/\s+\S*$/, '')}...` : m.text) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
+}
+function Dates({ p }: { p: Proj }) {
+  const soon = p.events.filter((e) => daysTo(e.starts_at) >= 0).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at)).slice(0, 4), end = p.due_on && !isLive(p) && daysTo(p.due_on) >= 0 && !soon.some((e) => e.kind === 'launch') ? p.due_on : null;
+  if (!soon.length && !end) return null;
+  return <section className="group"><h2>Coming up</h2><ul className="dates">{soon.map((e) => <Date1 key={e.id} on={e.starts_at} title={e.title} text={e.all_day ? '' : clock(e.starts_at)} link={web(e.link)} />)}{end && <Date1 on={end} title={`Your ${thing(p)} should be ready`} text="" link={null} />}</ul></section>;
+}
+const Date1 = ({ on, title, text, link }: { on: string; title: string; text: string; link: string | null }) => {
+  const d = new Date(/T/.test(on) ? on : `${on}T12:00`), n = daysTo(on);
+  return <li><time dateTime={on}><b>{d.getDate()}</b><span>{d.toLocaleDateString('en-US', { month: 'short' })}</span></time><div><b>{title}</b><span>{[n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'long' }), text].filter(Boolean).join(', ')}</span>{link && <a className="link" href={link} target="_blank" rel="noreferrer">Join the call</a>}</div></li>;
+};
+function Links({ p }: { p: Proj }) {
+  const url = web(p.url), admin = web(p.admin_url), pre = web(p.preview_url);
+  if (!(isLive(p) && (url || admin)) && !pre) return null;
+  return <section className="group"><h2>Quick links</h2><div className="rows">{isLive(p) && url && <Row out href={url} icon={p.kind === 'app' ? 'phone' : 'window'} title={bare(url)} text={`Your ${thing(p)}`} />}{isLive(p) && admin && <Row out href={admin} icon="gear" title="Your admin" text="Change things yourself" />}{!isLive(p) && pre && <Row out href={pre} icon="window" title="See it as it is today" text="Still being built, so expect loose ends" />}</div></section>;
+}
+/** What the monthly fee did. Only counts what really happened. */
+function Care({ p }: { p: Proj }) {
+  const plan = p.plan, choice = plan && plan.state === 'offer', late = plan?.state === 'late';
+  const done = p.requests.filter((r) => r.status === 'live'), open = p.requests.filter(isOpen);
+  return <section className="group"><h2>{p.care ? 'Your care plan' : p.requests.length ? 'Your changes' : 'Keeping it running'}</h2><div className="sheet care">
+    {p.care && <p>I keep your {thing(p)} running, updated and backed up. Small changes are included.{p.monthly > 0 && <> {money(p.monthly)} a month, and you can stop any month.</>}</p>}
+    {(p.care || p.requests.length > 0) && <dl><div><dd>{done.length}</dd><dt>{done.length === 1 ? 'change made' : 'changes made'}</dt></div><div><dd>{open.length}</dd><dt>in progress</dt></div>{p.live_on && <div><dd>{Math.max(1, -daysTo(p.live_on))}</dd><dt>{daysTo(p.live_on) >= -1 ? 'day live' : 'days live'}</dt></div>}</dl>}
+    {open[0] && <a className="link" href={`#changes/${open[0].id}`}>{open[0].title}: {STATUS[open[0].status].name.toLowerCase()}</a>}
+    {late && <p className="bad">Your card didn't go through. <a href="#payments">Change the card</a></p>}
+    {plan?.ends_on && ['ending', 'late'].includes(plan.state) && <p>It stops on {near(plan.ends_on)}.</p>}
+    {choice ? <><p>You can run it yourself for nothing, or leave hosting, updates, backups and small changes to me for {money(plan.amount)} a month. Stop any month.</p><a className="link" href="#payments">Choose what suits you</a></> : !p.care && plan ? <p>You run it yourself.{plan.state !== 'active' && <> If you'd rather leave that to me, it's {money(plan.amount)} a month, and you can stop any month. <a href="#payments">Have a look</a></>}</p> : !p.care && <p>You run it yourself. If you'd rather leave hosting, updates, backups and small changes to me, that starts at {money(PACKAGES[0].care)} a month. <a href="#help">What the care plan includes</a></p>}
+  </div></section>;
+}
+/** Every step, done and to come. Folded away once the project is live. */
+function Plan({ p }: { p: Proj }) {
+  const done = p.steps.filter((s) => s.done_at).sort((a, b) => +new Date(b.done_at!) - +new Date(a.done_at!)), todo = p.steps.filter((s) => !s.done_at), [all, setAll] = useState(false);
+  if (!p.steps.length) return isLive(p) || p.phase === 'paused' || p.phase === 'ended' ? null : <section className="group"><h2>The plan</h2><Empty icon="check" title="The steps will appear here."><p>As soon as I've planned them, you'll see what I do and what I need from you.</p></Empty></section>;
+  const shown = [...(all ? done : done.slice(0, 2))].reverse();
+  return <section className="group"><h2>{todo.length ? 'The plan' : 'What has been done'}</h2>{done.length > shown.length && <button className="link before" onClick={() => setAll(true)}>Show {done.length - shown.length} earlier</button>}<ol className="plan">
+    {shown.map((s) => <li key={s.id} className="done"><i aria-hidden><Icon n="check" /></i><div><b>{s.title}</b><span>Done {near(s.done_at!)}</span></div></li>)}
+    {todo.map((s, i) => <li key={s.id} className={i === 0 ? 'next' : ''}><i aria-hidden /><div><b>{s.title}</b><span>{s.who === 'client' ? 'You' : 'Alex'}{s.due_on && `, ${daysTo(s.due_on) < 0 ? 'was planned for' : 'by'} ${near(s.due_on)}`}</span></div></li>)}
+  </ol></section>;
+}

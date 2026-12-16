@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { letterOf, monthly } from '../shared/parts';
+import type { Proposal } from '../shared/platform';
+import { NO_CREDIT } from '../site/pricing';
+import { ApiError, call, day, money, setDraft, up, useDraft } from './api';
+import { first, late } from './logic';
+import { PayButton } from './Pay';
+import { Face, Go, Icon, Top, Words, usePortal } from './ui';
+
+/** The proposal, made to be read like a letter and understood without asking. */
+export default function Offer({ o }: { o: Proposal }) {
+  const { home, reload, say } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState(false);
+  // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
+  const [read, setRead] = useState(o.sent_at);
+  // Saying yes is about the price once. Anything monthly is their choice after launch.
+  const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), due = cards && o.project_id ? home.projects.find((x) => x.id === o.project_id)?.payments.find((x) => !x.paid_on && x.due_on) : undefined;
+  const rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.some((x) => x.price > 0), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
+  const answer = async (a: 'accepted' | 'declined') => {
+    if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
+    if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
+    if (a === 'accepted' && deal?.id !== known) { setKnown(deal?.id); return setErr('I changed the agreement while you had this open. Please read it once more, then accept.'); }
+    setBusy(true); setErr('');
+    try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); scrollTo({ top: 0, behavior: 'smooth' }); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { setErr((e as ApiError).message); if ((e as ApiError).status === 409) reload(); } finally { setBusy(false); }
+  };
+  const ask = () => setDraft('message', `About the proposal "${o.title}": `);
+  const start = o.deposit > 0 && cards ? `You pay the first part, ${money(o.deposit)}, by card, here on your page.` : o.deposit > 0 ? `I send you the details for the first part, ${money(o.deposit)}.` : 'I write to you with the first questions.';
+  const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${money(rest)} is due.` : 'It goes live when you say so.'];
+  // Once it's agreed, the steps stay below where they were read. Up here is only what happens right now.
+  const now = l.steps.length ? [start, 'Every step is on your page, and I email you when it is your turn.'] : usual;
+  const foot = <div><p className="soft meta">Proposal {o.number}{o.sent_at && `, sent ${day(o.sent_at)}`}{yes && o.accepted_name && `, accepted by ${o.accepted_name}`}{yes && o.agreement ? <>, together with <a href={`#agreement/${o.agreement}`}>version {o.agreement} of our agreement</a></> : null}.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></div>;
+  return <>
+    <Top back={['#', 'Home']} title={yes ? `Thank you${first(o.accepted_name ?? home.me.name) ? `, ${first(o.accepted_name ?? home.me.name)}` : ''}. Let's build it.` : o.title} sub={yes ? `You accepted "${o.title}"${o.answered_at ? ` on ${day(o.answered_at)}` : ''}.` : `A proposal for ${home.me.company || home.me.name || home.me.email}`}>
+      <dl className="price"><div><dd>{money(o.one_time)}</dd><dt>once</dt></div></dl>{!!o.weeks && !yes && <p className="sub">Ready in about {o.weeks === 1 ? 'a week' : `${o.weeks} weeks`}.</p>}
+    </Top>
+    <article className="wide body two even offer">
+      {!open && <div className="stay">{yes && <section className="sheet next-up"><h2>What happens now</h2><ol className="steps">{now.map((s) => <li key={s}><p>{s}</p></li>)}</ol><div className="acts">{due ? <><PayButton x={due} /><a className="calm" href="#">See your project</a></> : <Go href="#">See your project</Go>}</div></section>}
+      {old && <section className="sheet"><h2>This price was good until {day(o.valid_until!)}.</h2><p>Still interested? Tell me, and I'll send you a fresh proposal.</p><div className="acts"><Go href="#messages">Ask for a new proposal</Go></div></section>}
+      {o.status === 'declined' && <section className="sheet"><h2>You said no to this one.</h2><p>That's fine. If you change your mind, or want something smaller, write to me.</p><div className="acts"><Go href="#messages">Write to me</Go></div></section>}</div>}
+      <div className="first">{l.intro.trim() && <section className="letter"><Words text={l.intro} /><div className="by"><Face /><div><b>Alex Gerzon</b><span>I build your project, and I answer your messages</span></div></div></section>}
+      {o.items.length > 0 && <section className="group"><h2>What you get</h2><ul className="items">{o.items.map((x, i) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{x.price > 0 && <b>{money(x.price)}</b>}</li>)}{priced && sum === o.one_time && <li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li>}</ul></section>}
+      <section className="group"><h2>What it costs</h2><dl className="costs">
+        <div><dt>The whole project<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(o.one_time)}</dd></div>
+        {o.deposit > 0 && <div className="part"><dt>{rest > 0 ? 'The first part' : 'All of it'}<span>So that I can start</span></dt><dd>{money(o.deposit)}</dd></div>}
+        {o.deposit > 0 && rest > 0 && <div className="part"><dt>The rest<span>When it goes live. I'll tell you well before it's due.</span></dt><dd>{money(rest)}</dd></div>}
+      </dl>
+        {o.credit_line && <div className="credit"><div className="mock" aria-hidden><i /><i /><span>Made by gerz.dev<b /></span></div><p><b>One small line at the bottom.</b> The price includes a little "gerz.dev" line at the very end of your site. If you'd rather leave it out, that's {money(NO_CREDIT)} a month. {open ? "Tell me before you accept, and I'll change the proposal." : 'Just tell me.'}</p></div>}
+        {line > 0 && <p className="soft noline"><b>Without the gerz.dev line, as you asked.</b> That is {money(line)} a month. It starts when you turn it on after launch, not by accepting. If you don't, the small line at the end of your site comes back.</p>}
+      </section>
+      {l.needs.length > 0 && <section className="group"><h2>What I need from you</h2><ul className="points">{l.needs.map((x) => <li key={x}>{x}</li>)}</ul></section>}
+      {l.steps.length > 0 ? <section className="group"><h2>How it goes</h2><ol className="steps">{l.steps.map((x) => <li key={x}><p>{x}</p></li>)}</ol>{!!o.weeks && <p className="soft">Building takes about {o.weeks === 1 ? 'a week' : `${o.weeks} weeks`}. Quick answers from you help the most.</p>}</section>
+        : !yes && <section className="group"><h2>What happens next</h2><ol className="steps">{['You accept.', ...usual].map((x) => <li key={x}><p>{x}</p></li>)}</ol>{!!o.weeks && <p className="soft">Building takes about {o.weeks === 1 ? 'a week' : `${o.weeks} weeks`}. Quick answers from you help the most.</p>}</section>}
+      {l.without.length > 0 && <section className="group"><h2>Not included</h2><ul className="points">{l.without.map((x) => <li key={x}>{x}</li>)}</ul></section>}
+      {(care > 0 || l.after.trim()) && <section className="group later"><h2>After launch</h2>{l.after.trim() && <Words text={l.after} />}
+        {care > 0 && <><p>It belongs to you, and you choose what suits you. Not now, only once it's live:</p><ul className="points"><li><b>I'll run it myself: {money(0)}.</b> You pay companies such as the hosting directly.</li><li><b>Alex looks after it: {money(care)} a month.</b> Hosting, updates, backups and small changes{line > 0 && `, and no gerz.dev line`}. Stop any month.</li></ul></>}</section>}
+      {!open && foot}</div>
+      {open && <div className="stay"><section className="sheet accept" aria-labelledby="agree"><h2 id="agree">Shall we?</h2>
+        <p>By accepting, you agree to:</p><ul className="agree"><li>{o.title}, as described on this page</li><li>{money(o.one_time)} once{o.deposit > 0 && rest > 0 ? `: ${money(o.deposit)} to start and ${money(rest)} when it goes live` : o.deposit > 0 ? ', paid before I start' : ''}</li>{o.monthly > 0 && <li>Nothing monthly. You choose that after launch{line > 0 && `, also the ${money(line)} for leaving out the gerz.dev line`}</li>}{o.credit_line && <li>The small gerz.dev line at the bottom of your site</li>}{deal && <li><a href={`#agreement/${deal.id}`}>Our agreement</a>, version {deal.id} from {day(deal.created_at)}</li>}</ul>
+        <form noValidate onSubmit={(e) => { e.preventDefault(); answer('accepted'); }}><label htmlFor="sign">Your full name</label><input id="sign" autoComplete="name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby="sign-e sign-h" /><p className="err" id="sign-e" role="alert">{err}</p><p className="soft" id="sign-h">Typing your name counts as your signature. Nothing is charged now.{o.valid_until && ` This price is good until ${day(o.valid_until)}.`}</p>
+          <div className="acts"><Go type="submit" icon="check" busy={busy}>Accept the proposal</Go><a className="calm" href="#messages" onClick={ask}><Icon n="chat" />I have a question</a></div></form>
+        {no ? <div className="sure"><p>Are you sure you want to say no?</p><button className="calm" disabled={busy} onClick={() => answer('declined')}>Yes, say no</button><button className="link" onClick={() => setNo(false)}>Keep it open</button></div> : <button className="link faint" onClick={() => setNo(true)}>No, thank you</button>}
+      </section>{foot}</div>}
+    </article>
+  </>;
+}
+export const stateOf = (o: Proposal) => (o.status === 'accepted' ? 'Agreed' : o.status === 'declined' ? 'You said no' : late(o) ? 'This price has run out' : o.valid_until ? up(`good until ${day(o.valid_until)}`) : 'Waiting for your answer');

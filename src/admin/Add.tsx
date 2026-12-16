@@ -1,0 +1,116 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { CalEvent, Kind, Person, Project } from '../shared/platform';
+import { change, create, remove, useData } from './store';
+import { dayOf, local, moment, today } from './time';
+import { Area, DateField, Dollars, Field, Icon, Seg, Select, Sheet, Switch, TimeField } from './ui';
+import { go } from './where';
+
+export const KINDS: [Kind, string][] = [['website', 'Website'], ['business', 'Business site'], ['app', 'App'], ['other', 'Other']];
+export const EVENT_KINDS: [CalEvent['kind'], string][] = [['call', 'Call'], ['due', 'Deadline'], ['launch', 'Launch'], ['other', 'Other']];
+export type Asked = { what: 'client'; person?: Person } | { what: 'project'; project?: Project; person_id?: number } | { what: 'event'; event?: CalEvent; person_id?: number; project_id?: number; day?: string; min?: number; end?: number; kind?: CalEvent['kind'] };
+let show: (a: Asked | null) => void = () => {};
+/** Opens the form for something new, or for something that exists, from anywhere. */
+export const openAdd = (a: Asked) => show(a);
+export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || p.email;
+export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || p.email;
+
+export function Adding() {
+  const [asked, set] = useState<Asked | null>(null);
+  useEffect(() => { show = set; return () => { show = () => {}; }; }, []);
+  if (!asked) return null;
+  const close = () => set(null);
+  return asked.what === 'client' ? <ClientForm {...asked} close={close} /> : asked.what === 'project' ? <ProjectForm {...asked} close={close} /> : <EventForm {...asked} close={close} />;
+}
+function Foot({ left, save, busy, close }: { left?: ReactNode; save: string; busy: boolean; close: () => void }) {
+  return <footer>{left}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{save}</button></footer>;
+}
+const usePeople = () => useData<{ people: Person[] }>('admin/people').data?.people ?? [];
+const peopleItems = (l: Person[]) => l.map((p) => ({ v: String(p.id), label: called(p), hint: p.company ?? (p.name ? p.email : undefined) }));
+
+function ClientForm({ person, close }: { person?: Person; close: () => void }) {
+  const [f, setF] = useState({ name: person?.name ?? '', email: person?.email ?? '', phone: person?.phone ?? '', company: person?.company ?? '', note: '', one_time: person?.one_time ?? 0, monthly: person?.monthly ?? 0 }), [busy, setBusy] = useState(false);
+  const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    if (person) { const { note: _, one_time, monthly, ...own } = f, rest = person.projects ? own : { ...own, one_time, monthly }; if (await change('people', person, { ...rest, name: f.name.trim() || null, phone: f.phone.trim() || null, company: f.company.trim() || null }, 'Saved')) return close(); }
+    else { const { one_time: _, monthly: __, ...rest } = f, r = await create<{ id: number }>('people', rest, `${f.name || f.email} is added`); if (r) { close(); go(`client/${r.id}`); return; } }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={person ? 'Their details' : 'New client'} close={close}><form onSubmit={save} className="form">
+      <Field label="Name"><input value={f.name} onChange={put('name')} autoComplete="off" required={!person} data-first /></Field>
+      <Field label="Email"><input type="email" value={f.email} onChange={put('email')} autoComplete="off" required /></Field>
+      <Field label="Phone"><input type="tel" value={f.phone} onChange={put('phone')} autoComplete="off" /></Field>
+      <Field label="Company"><input value={f.company} onChange={put('company')} autoComplete="off" /></Field>
+      {person ? person.projects ? <p className="soft wide">Their price comes from {person.projects === 1 ? 'the project' : 'the projects'}.</p> : <><Field label="Project price" group><Dollars label="Project price" value={f.one_time} set={(n) => setF({ ...f, one_time: n })} /></Field><Field label="Every month" group><Dollars label="Every month" value={f.monthly} set={(n) => setF({ ...f, monthly: n })} /></Field></>
+        : <Field label="What you know so far" hint="Only you and the assistant see this." wide><Area value={f.note} onChange={put('note')} min={3} /></Field>}
+      <Foot save={person ? 'Save' : 'Add client'} busy={busy} close={close} />
+    </form></Sheet>
+  );
+}
+
+function ProjectForm({ project, person_id, close }: { project?: Project; person_id?: number; close: () => void }) {
+  const people = usePeople(), [busy, setBusy] = useState(false), [miss, setMiss] = useState('');
+  const [f, setF] = useState(() => ({ person_id: project?.person_id ?? person_id ?? 0, name: project?.name ?? '', kind: project?.kind ?? 'website' as Kind, summary: project?.summary ?? '', one_time: project?.one_time ?? 0, monthly: project?.monthly ?? 0, care: project?.care ?? true, start_on: project ? project.start_on : today(), due_on: project?.due_on ?? null, live_on: project?.live_on ?? null, url: project?.url ?? '', admin_url: project?.admin_url ?? '', preview_url: project?.preview_url ?? '', repo: project?.repo ?? '' }));
+  const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const address = (s: string) => { const t = s.trim(); return !t ? null : /^https?:\/\//i.test(t) ? t : `https://${t}`; };
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); if (!f.person_id) return setMiss('Choose who it is for.'); setBusy(true);
+    const links = { url: address(f.url), admin_url: address(f.admin_url), preview_url: address(f.preview_url), repo: address(f.repo) };
+    if (project) { const { person_id: _, ...rest } = f; if (await change('projects', project, { ...rest, ...links }, 'Saved')) return close(); }
+    else { const { live_on: _, url: _a, admin_url: _b, preview_url: _c, repo: _d, ...rest } = f, r = await create<{ id: number }>('projects', rest, `${f.name} is added`); if (r) { close(); go(`project/${r.id}`); return; } }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={project ? 'Project details' : 'New project'} close={close} wide={!!project}><form onSubmit={save} className="form">
+      {!project && <Field label="For whom" wide group><Select label="For whom" value={String(f.person_id)} items={peopleItems(people)} find="Find a client" none="Choose a client" set={(v) => { setF({ ...f, person_id: Number(v) }); setMiss(''); }} />{miss && <p className="warn" role="alert">{miss}</p>}</Field>}
+      <Field label="Name" wide><input value={f.name} onChange={put('name')} required autoComplete="off" data-first /></Field>
+      <Field label="What is it?" wide group><Seg label="What is it?" value={f.kind} items={KINDS} set={(kind) => setF({ ...f, kind })} className="full" /></Field>
+      <Field label="In one or two sentences" hint="The client sees this." wide><Area value={f.summary} onChange={put('summary')} /></Field>
+      <Field label="Price" group><Dollars label="Price" value={f.one_time} set={(n) => setF({ ...f, one_time: n })} /></Field>
+      <Field label="Every month" group><Dollars label="Every month" value={f.monthly} set={(n) => setF({ ...f, monthly: n })} /></Field>
+      <Field label="Start" group><DateField label="Start" value={f.start_on} set={(start_on) => setF({ ...f, start_on })} /></Field>
+      <Field label="Ready by" group><DateField label="Ready by" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /></Field>
+      {project && <>
+        <Field label="Live site"><input value={f.url} onChange={put('url')} inputMode="url" placeholder="theirsite.com" autoComplete="off" /></Field><Field label="Its admin"><input value={f.admin_url} onChange={put('admin_url')} inputMode="url" autoComplete="off" /></Field>
+        <Field label="Preview"><input value={f.preview_url} onChange={put('preview_url')} inputMode="url" autoComplete="off" /></Field><Field label="Code" hint="Never shown to them."><input value={f.repo} onChange={put('repo')} inputMode="url" autoComplete="off" /></Field>
+        <Field label="Went live" group><DateField label="Went live" value={f.live_on} set={(live_on) => setF({ ...f, live_on })} none="Not yet" /></Field></>}
+      <div className="f wide"><Switch on={f.care} set={(care) => setF({ ...f, care })}>You look after it every month</Switch></div>
+      <Foot save={project ? 'Save' : 'Add project'} busy={busy} close={close} />
+    </form></Sheet>
+  );
+}
+
+function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind, close }: Extract<Asked, { what: 'event' }> & { close: () => void }) {
+  const people = usePeople(), projects = useData<{ projects: Project[] }>('admin/projects').data?.projects ?? [], [busy, setBusy] = useState(false);
+  const [f, setF] = useState(() => {
+    const s = ev ? local(ev.starts_at.length === 10 ? moment(ev.starts_at, 600) : ev.starts_at) : { day: day ?? today(), min: min ?? nextHour(day) }, e = ev?.ends_at ? local(ev.ends_at) : null;
+    return { kind: ev?.kind ?? kind ?? 'call' as CalEvent['kind'], title: ev?.title ?? '', person_id: ev?.person_id ?? person_id ?? 0, project_id: ev?.project_id ?? project_id ?? 0, day: ev ? dayOf(ev.starts_at) : s.day, min: ev?.all_day ? 600 : s.min, end: ev?.all_day || (e && e.day !== s.day) ? s.min + 30 : e?.min ?? till ?? s.min + 30, last: ev?.all_day && ev.ends_at ? dayOf(ev.ends_at) : null as string | null, all: ev?.all_day ?? false, link: ev?.link ?? '', note: ev?.note ?? '', visible: ev?.visible ?? true };
+  });
+  const who = people.find((p) => p.id === f.person_id), theirs = projects.filter((p) => p.person_id === f.person_id), own = theirs.find((p) => p.id === f.project_id);
+  const auto = f.kind === 'call' ? (who ? `Call with ${first(who)}` : 'Call') : f.kind === 'launch' ? `${own?.name ?? 'Launch'}${own ? ' goes live' : ''}` : f.kind === 'due' ? 'Deadline' : '';
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    const b = { kind: f.kind, title: f.title.trim() || auto || 'Something', person_id: f.person_id || null, project_id: f.project_id || null, all_day: f.all, starts_at: moment(f.day, f.all ? 0 : f.min), ends_at: f.all ? (f.last && f.last > f.day ? moment(f.last, 0) : null) : moment(f.day, Math.max(f.end, f.min + 15)), link: f.link.trim() || null, note: f.note, visible: f.person_id ? f.visible : false };
+    if (ev ? await change('events', ev, b, 'Saved') : await create('events', b, `${b.title} is on the calendar`)) return close();
+    setBusy(false);
+  };
+  return (
+    <Sheet title={ev ? 'Change the event' : 'New event'} close={close}><form onSubmit={save} className="form">
+      <Field label="What" wide group><Seg label="What" value={f.kind} items={EVENT_KINDS} set={(k) => setF({ ...f, kind: k, all: ev ? f.all : k === 'due' || k === 'launch' })} className="full" /></Field>
+      <Field label="With whom" group wide={!theirs.length}><Select label="With whom" value={String(f.person_id)} items={[{ v: '0', label: 'Nobody' }, ...peopleItems(people)]} find="Find a client" set={(v) => { const p = projects.filter((x) => x.person_id === Number(v)); setF({ ...f, person_id: Number(v), project_id: p.length === 1 ? p[0].id : 0 }); }} /></Field>
+      {theirs.length > 0 && <Field label="Project" group><Select label="Project" value={String(f.project_id)} items={[{ v: '0', label: 'No project' }, ...theirs.map((p) => ({ v: String(p.id), label: p.name }))]} set={(v) => setF({ ...f, project_id: Number(v) })} /></Field>}
+      <Field label="Title" wide><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={auto || 'What is it?'} required={!auto} autoComplete="off" data-first /></Field>
+      <Field label="Day" group wide={false}><DateField label="Day" value={f.day} clear={false} set={(d) => d && setF({ ...f, day: d, last: f.last && f.last > d ? f.last : null })} /></Field>
+      {f.all ? <Field label="Until" group><DateField label="Until" value={f.last} none="The same day" set={(d) => setF({ ...f, last: d && d > f.day ? d : null })} /></Field>
+        : <div className="f times"><span>From and to</span><div><TimeField label="Starts" value={f.min} set={(m) => setF({ ...f, min: m, end: Math.min(1439, m + (f.end - f.min)) })} /><TimeField label="Ends" value={f.end} from={f.min} set={(m) => setF({ ...f, end: m })} /></div></div>}
+      <div className="f wide"><Switch on={f.all} set={(all) => setF({ ...f, all })}>All day</Switch></div>
+      {!f.all && <Field label="Link to join" wide><input value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} inputMode="url" placeholder="https://" autoComplete="off" /></Field>}
+      <Field label="Note" hint="Only for you." wide><Area value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+      {f.person_id > 0 && <div className="f wide"><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>{who ? first(who) : 'The client'} sees it in their portal</Switch></div>}
+      <Foot save={ev ? 'Save' : 'Add event'} busy={busy} close={close} left={ev && <button type="button" className="btn bad" onClick={() => { remove('events', ev.id, `${ev.title} is removed`); close(); }}><Icon n="trash" s={18} />Remove</button>} />
+    </form></Sheet>
+  );
+}
+/** The next full hour, but nobody calls a client at night. */
+const nextHour = (day?: string) => { const h = Math.floor(local(Date.now()).min / 60) + 1; return (day && day !== today()) || h < 9 || h > 20 ? 600 : h * 60; };

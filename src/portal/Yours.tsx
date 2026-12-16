@@ -1,0 +1,42 @@
+import { useState } from 'react';
+import { bare, bytes, fileUrl, near, web } from './api';
+import { linkOf, TryIt } from './cards';
+import { isLive, thing, type Deliv } from './logic';
+import { Empty, Go, Icon, Pick, Row, Top, Uploads, Words, usePortal, useUploads, type IconName } from './ui';
+
+/** Everything the client receives, and the files that go back and forth. */
+export default function Yours({ at }: { at: number }) {
+  const { project, reload } = usePortal(), p = project!, live = isLive(p), name = thing(p), up = useUploads(p.id, reload), [all, setAll] = useState(false);
+  const url = web(p.url), admin = web(p.admin_url), pre = web(p.preview_url), wait = p.deliverables.filter((d) => d.status === 'ready'), fix = p.deliverables.filter((d) => d.status === 'changes'), ok = p.deliverables.filter((d) => d.status === 'accepted');
+  const guides = ok.filter((d) => d.kind === 'guide'), got = ok.filter((d) => d.kind !== 'guide'), files = [...p.files].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)), shown = all ? files : files.slice(0, 6);
+  return <>
+    <Top title={live ? `Your ${name} is live.` : `Your ${name}`} sub={live ? (p.live_on ? `Since ${near(p.live_on)}. Here is how to change things.` : 'Here is how to change things.') : "What's ready to open, try and keep."} />
+    <div className="wide body two">
+      <div>
+        {live && <section className="sheet hand" aria-label="How to change things">
+          {url && <a className="address" href={url} target="_blank" rel="noreferrer"><span>{bare(url)}</span><Icon n="out" /></a>}
+          <ol>
+            {admin && <li><h3>Change it yourself</h3><p>Your admin is the place to change things by yourself, whenever you like.</p><a className="calm" href={admin} target="_blank" rel="noreferrer"><Icon n="gear" />Open your admin</a></li>}
+            <li><h3>{admin ? 'Or ask me' : 'Ask me'}</h3><p>Tell me in your own words what should be different, and I'll do it.</p><Go href="#changes">Ask for a change</Go></li>
+          </ol>
+        </section>}
+        {wait.length > 0 && <section className="group"><h2>{wait.length === 1 ? 'Ready for you to try' : `${wait.length} things are ready to try`}</h2>{wait.map((d, i) => <div className={`sheet${d.id === at ? ' lit' : ''}`} key={d.id}><TryIt d={d} p={p} quiet={i > 0} /></div>)}</section>}
+        {fix.length > 0 && <section className="group"><h2>I'm changing these</h2>{fix.map((d) => <div className="sheet" key={d.id}><h3>{d.title}</h3>{d.answer && <blockquote><b>You wrote{d.answered_at ? ` ${near(d.answered_at)}` : ''}</b><br />{d.answer}</blockquote>}<p>I'll show it to you again when it's ready.</p></div>)}</section>}
+        {guides.length > 0 && <section className="group"><h2>How things work</h2>{guides.map((d) => <details className="fold" key={d.id} open={d.id === at || undefined}><summary><span>{d.title}</span><Icon n="down" /></summary><Words text={d.note} />{linkOf(d) && <p><a className="link" href={linkOf(d)!} {...(d.file_id ? {} : { target: '_blank', rel: 'noreferrer' })}>{d.file_id ? 'Download it' : 'Open it'}</a></p>}</details>)}</section>}
+        {got.length > 0 && <section className="group"><h2>You approved</h2><div className="rows">{got.map((d) => <Got key={d.id} d={d} />)}</div></section>}
+        {!p.deliverables.length && !live && <Empty icon={p.kind === 'app' ? 'phone' : 'window'} title="Nothing to open yet."><p>The first thing to look at is usually the design. I'll email you the moment it's here.</p>{pre && <a className="link" href={pre} target="_blank" rel="noreferrer">See it as it is today</a>}</Empty>}
+        {p.deliverables.length > 0 && pre && !live && <div className="rows"><Row out href={pre} icon="window" title="See it as it is today" text="Still being built, so expect loose ends" /></div>}
+      </div>
+      <aside><section className="group files"><h2>Files</h2>
+        <Uploads up={up} />
+        {files.length ? <><ul>{shown.map((f) => <li key={f.id}><a href={fileUrl(f.id)}><Thumb id={f.id} type={f.type} /><span className="t"><b>{f.name}</b><span>{f.by === 'me' ? 'From Alex' : 'From you'}, {near(f.created_at)}, {bytes(f.size)}</span></span></a></li>)}</ul>{files.length > shown.length && <button className="link" onClick={() => setAll(true)}>Show all {files.length}</button>}</> : !up.list.length && <p className="soft">Your logo, photos, texts or a price list: everything you send me stays here.</p>}
+        <Pick onFiles={up.add}>Send me a file</Pick>
+      </section></aside>
+    </div>
+  </>;
+}
+const Got = ({ d }: { d: Deliv }) => { const href = linkOf(d), icon: IconName = d.kind === 'file' ? 'file' : 'window'; return href ? <Row out={!d.file_id} href={href} icon={icon} title={d.title} text={d.answered_at ? `Approved ${near(d.answered_at)}` : 'Approved'} /> : <div className="row"><Icon n={icon} /><span className="t"><b>{d.title}</b><span>Approved</span></span></div>; };
+export function Thumb({ id, type }: { id: number; type: string }) {
+  const [ok, setOk] = useState(/^image\//.test(type));
+  return <span className="thumb">{ok ? <img src={fileUrl(id)} alt="" loading="lazy" onError={() => setOk(false)} /> : <Icon n={/^image\//.test(type) ? 'image' : 'file'} />}</span>;
+}

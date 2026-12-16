@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { begin, starts, type Start } from '../shared/kit';
+import { letterOf, monthly, points, type Letter } from '../shared/parts';
+import type { Kind, PersonPage, Proposal } from '../shared/platform';
+import Logo from '../site/Logo';
+import { NO_CREDIT } from '../site/pricing';
+import { api, money } from './api';
+import { called, first } from './Add';
+import { create, note, oops, patch, refresh, useData } from './store';
+import { addDays, longDay, since, shortDay, today } from './time';
+import { Area, Block, DateField, Dollars, Field, Icon, PHONE, Seg, Switch, useMedia } from './ui';
+import { go } from './where';
+
+/** What the assistant was not sure about, until the page is closed. */
+export const unsure = new Map<number, string[]>();
+export const state = (p: Proposal) => (p.status === 'draft' ? 'draft' : p.status === 'accepted' ? `accepted${p.answered_at ? ` ${since(p.answered_at)}` : ''}` : p.status === 'declined' ? 'declined' : p.seen_at ? `seen ${since(p.seen_at)}` : `sent${p.sent_at ? ` ${since(p.sent_at)}` : ''}, not opened yet`);
+type Form = Pick<Proposal, 'title' | keyof Letter | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'weeks' | 'valid_until'>;
+const pick = (p: Proposal): Form => ({ title: p.title, ...letterOf(p), items: p.items, one_time: p.one_time, monthly: p.monthly, deposit: p.deposit, credit_line: p.credit_line, weeks: p.weeks, valid_until: p.valid_until });
+
+/** What Alex picked for "Questions for" on the client's page. */
+export const pickedKind = (person: number) => { try { return localStorage.getItem(`gerz.kind.${person}`) as Kind | null; } catch { return null; } };
+/** The written parts, in the order the client reads them. While Alex types, each is plain text with one point per line. */
+const FIELDS: [Exclude<keyof Letter, 'intro'>, string, string][] = [['needs', 'What you need from them', 'One point per line.'], ['steps', 'How it goes', 'One per line. Accepting makes these the steps of the project.'], ['without', 'Not included', 'One point per line.'], ['after', 'After launch', 'Only if there is more to say. Their choice between care and running it themselves is always there.']];
+type Texts = Record<(typeof FIELDS)[number][0], string>;
+const texts = (l: Letter): Texts => ({ needs: l.needs.join('\n'), steps: l.steps.join('\n'), without: l.without.join('\n'), after: l.after });
+
+/** Writing on the left, what the client will see on the right. Every change saves itself. A part shows its details once they are filled in or the part is being changed. */
+export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
+  const who = page.person, name = first(who), locked = p.status !== 'draft', [f, setF] = useState(() => ({ ...pick(p), items: p.items.length || locked ? p.items : [{ text: '', detail: '', price: 0 }] })), [doubts, setDoubts] = useState(unsure.get(p.id) ?? []), [st, setSt] = useState(''), [check, setCheck] = useState(false), [busy, setBusy] = useState(false), [side, setSide] = useState<'write' | 'look'>('write'), narrow = useMedia('(max-width:1050px)');
+  const [parts, setParts] = useState(() => texts(letterOf(p))), [more, setMore] = useState(false), [opened, setOpened] = useState<number[]>([]), phone = useMedia(PHONE), bare = !f.intro.trim() && f.one_time + f.monthly === 0 && !f.items.some((i) => i.text.trim() || i.detail.trim()), [choosing, setChoosing] = useState(!locked && bare);
+  const deal = useData<{ agreement: object | null }>('admin/agreement').data, extras = FIELDS.some(([k]) => parts[k].trim());
+  const waiting = useRef<Partial<Form>>({}), timer = useRef<ReturnType<typeof setTimeout>>(), v = locked ? pick(p) : f;
+  const save = useCallback(async () => {
+    clearTimeout(timer.current); const b = { ...waiting.current }; waiting.current = {}; if ('title' in b && !b.title?.trim()) delete b.title; if (!Object.keys(b).length) return true; setSt('Saving');
+    try { await api(`admin/proposals/${p.id}`, b); setSt('Saved'); patch((d, path) => (path === `admin/people/${p.person_id}` ? { ...d, proposals: d.proposals.map((x: Proposal) => (x.id === p.id ? { ...x, ...b } : x)) } : d)); return true; } catch (e) { waiting.current = { ...b, ...waiting.current }; setSt('Not saved'); oops(e); return false; }
+  }, [p.id, p.person_id]);
+  useEffect(() => { const leave = () => { save(); }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); save(); }; }, [save]);
+  const put = (b: Partial<Form>) => { setF((o) => ({ ...o, ...b })); waiting.current = { ...waiting.current, ...b }; setSt(''); setCheck(false); clearTimeout(timer.current); timer.current = setTimeout(save, 700); };
+  const items = (l: Proposal['items']) => { const before = f.items.reduce((t, i) => t + i.price, 0), sum = l.reduce((t, i) => t + i.price, 0), half = f.deposit === Math.round(f.one_time / 2); put({ items: l, ...(sum === before ? {} : { one_time: sum, ...(half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {}) }) }); };
+  const total = (one_time: number) => put({ one_time, deposit: f.deposit === Math.round(f.one_time / 2) ? Math.round(one_time / 2) : Math.min(f.deposit, one_time) });
+  const item = (i: number, b: Partial<Proposal['items'][number]>) => items(f.items.map((x, k) => (k === i ? { ...x, ...b } : x)));
+  // All of them go together, so an older proposal gets its fields at the first change.
+  const part = (b: Partial<Texts>) => { const n = { ...parts, ...b }; setParts(n); put({ intro: f.intro, needs: points(n.needs), steps: points(n.steps), without: points(n.without), after: n.after }); };
+  const start = (s: Start) => {
+    const was = f, old = parts, lines = doubts, b = begin(s, page), say = (l: string[]) => { setDoubts(l); if (l.length) unsure.set(p.id, l); else unsure.delete(p.id); };
+    put({ ...b.form, valid_until: f.valid_until ?? addDays(today(), 21) }); setParts(texts(b.form)); say(b.check); setChoosing(false); setMore(false); setOpened([]); scrollTo(0, 0);
+    if (!bare) note('The proposal was replaced', { undo: () => { put(was); setParts(old); say(lines); } });
+  };
+  const addExtras = () => { if (!extras) { const b = texts(begin(starts(page, pickedKind(who.id)).best, page).form); part({ without: b.without, needs: b.needs, steps: b.steps }); } setMore(true); };
+  const halves = /\bhalf\b/i.test(parts.steps) && f.deposit !== Math.round(f.one_time / 2);
+  const miss = [!f.title.trim() && 'a title', !f.items.some((i) => i.text.trim()) && 'at least one thing they get', f.one_time === 0 && 'a price'].filter(Boolean) as string[];
+  const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, {}); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { oops(e); } } setBusy(false); };
+  const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
+  const again = async () => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...pick(p), valid_until: addDays(today(), 21) }, 'A new draft with the same text'); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); };
+  const paper = <Paper p={{ ...p, ...v }} who={called(who)} deal={!!deal?.agreement} />;
+  return (
+    <main className="pg proposal">
+      <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
+      <header className="head"><div><h1>{locked ? 'Proposal' : 'Write the proposal'}</h1><p className="lead">{p.number}{locked ? `, ${state(p)}` : st ? <span role="status">, {st.toLowerCase()}</span> : ', draft'}{p.status === 'accepted' && p.accepted_name && ` by ${p.accepted_name}`}</p></div>
+        {locked ? <div className="actions">{p.status !== 'accepted' && <button className="btn" onClick={reopen}><Icon n="edit" s={18} />Change it</button>}<button className="btn" onClick={again}><Icon n="copy" s={18} />Copy to a new draft</button></div> : choosing ? null : <button className="go" disabled={miss.length > 0 || busy} onClick={() => setCheck(true)} title={miss.length ? `Still needs ${miss.join(', ')}` : undefined}>Send to {name}</button>}</header>
+      {check && <div className="second" role="group" aria-label="Check before sending"><div><h2>Send this to {called(who)}?</h2><p>An email goes to <b>{who.email}</b> with a link to read and accept it. {money(f.one_time)} once{f.deposit > 0 && `, ${money(f.deposit)} of it to start`}. {f.monthly > 0 && 'Accepting agrees to nothing monthly: they choose that after launch.'}</p></div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Keep writing</button><button className="go" autoFocus disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send now'}</button></div></div>}
+      {!locked && !choosing && doubts.length > 0 && <div className="doubts"><p><b>Check these before you send it</b><button className="txt" onClick={() => { unsure.delete(p.id); setDoubts([]); }}>Done</button></p><ul>{doubts.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {!locked && !choosing && miss.length > 0 && <p className="quiet-line">Still needs {miss.join(', ')}.</p>}
+      {locked ? <div className="papers">{paper}</div> : choosing ? <Starts page={page} start={start} keep={bare ? undefined : () => setChoosing(false)} /> : <>
+        {narrow && <Seg label="View" className="full" value={side} items={[['write', 'Write'], ['look', `What ${name} sees`]]} set={setSide} />}
+        <div className="pair">
+          {(!narrow || side === 'write') && <form className="form editor" onSubmit={(e) => e.preventDefault()}>
+            <Field label="Title" wide><input value={f.title} onChange={(e) => put({ title: e.target.value })} placeholder="A booking site for your studio" /></Field>
+            <Field label="Opening" hint="What changes for them, in their words." wide><Area value={f.intro} min={3} onChange={(e) => put({ ...(extras ? { needs: points(parts.needs), steps: points(parts.steps), without: points(parts.without), after: parts.after } : {}), intro: e.target.value })} /></Field>
+            <div className="f wide"><span>What they get</span><ul className="items">{f.items.map((x, i) => { const open = opened.includes(i); return <li key={i}><div className="itemtop" style={phone ? { flexWrap: 'wrap' } : undefined}>
+              <input value={x.text} style={phone ? { flex: '1 1 calc(100% - 52px)' } : undefined} onFocus={() => !open && setOpened([...opened, i])} onChange={(e) => item(i, { text: e.target.value })} placeholder="Part" aria-label={`Part ${i + 1}`} />
+              {(!phone || open || x.price > 0) && <div style={phone ? { order: 2 } : undefined}><Dollars label={`Price of part ${i + 1}`} value={x.price} set={(price) => item(i, { price })} /></div>}
+              <button type="button" className="ico" aria-label={`Remove part ${i + 1}`} onClick={() => { const before = f.items; setOpened([]); items(before.filter((_, k) => k !== i)); note('Part removed', { undo: () => items(before) }); }}><Icon n="x" s={18} /></button></div>
+              {(open || x.detail || !x.text) && <Area value={x.detail} min={1} onChange={(e) => item(i, { detail: e.target.value })} placeholder="What it means for them" aria-label={`Details of part ${i + 1}`} />}</li>; })}</ul><button type="button" className="txt" onClick={() => items([...f.items, { text: '', detail: '', price: 0 }])}>Add a part</button></div>
+            {more ? FIELDS.map(([k, label, hint]) => <Field key={k} label={label} hint={hint} wide><Area value={parts[k]} min={1} onChange={(e) => part({ [k]: e.target.value })} /></Field>)
+              : <div className="f wide"><button type="button" className="txt" onClick={addExtras}>{extras ? 'Change' : 'Add'} what you need, the steps and what isn't included</button></div>}
+            <Field label="Total, once" hint="The parts add up here." group><Dollars label="Total, once" value={f.one_time} set={total} /></Field>
+            <Field label="Care, a month" hint="Their choice, after launch." group><Dollars label="Care, a month" value={f.monthly} set={(monthly) => put({ monthly })} /></Field>
+            <Field label="To start" hint={halves ? 'The steps still say half.' : f.one_time ? `${Math.round((f.deposit / f.one_time) * 100)}% of ${money(f.one_time)}` : undefined} group><Dollars label="To start" value={f.deposit} set={(deposit) => put({ deposit: Math.min(deposit, f.one_time) })} /></Field>
+            <Field label="Weeks of work"><input inputMode="numeric" value={f.weeks ?? ''} placeholder="Not said" onChange={(e) => put({ weeks: Math.min(104, Number(e.target.value.replace(/\D/g, ''))) || null })} /></Field>
+            <Field label="Good until" group><DateField label="Good until" value={f.valid_until} set={(valid_until) => put({ valid_until })} /></Field>
+            <div className="f wide"><Switch on={f.credit_line} set={(on) => put({ credit_line: on, monthly: Math.max(0, f.monthly + (on ? -NO_CREDIT : NO_CREDIT)) })}>{!f.credit_line && f.monthly < NO_CREDIT ? 'No gerz.dev line in their footer, at no cost.' : <>The small gerz.dev line stays in their footer. Turn this off only if they asked: it's {money(NO_CREDIT)} more a month.</>}</Switch></div>
+            <div className="f wide"><button type="button" className="txt" onClick={() => { setChoosing(true); scrollTo(0, 0); }}>Start over</button></div>
+          </form>}
+          {(!narrow || side === 'look') && <div className="look">{!narrow && <p className="soft">What {name} sees</p>}{paper}</div>}
+        </div></>}
+    </main>
+  );
+}
+/** Where a new proposal begins: the one that fits what is known, then the others. One tap fills in everything. */
+function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => void; keep?: () => void }) {
+  const { best, why, rest } = starts(page, pickedKind(page.person.id)), row = (s: Start, line = s.line) => <li key={s.key}><div><button type="button" className="rowtext" onClick={() => start(s)}><span><b>{s.name}</b><small>{line}</small></span>{s.price > 0 && <em>{s.pack ? 'from ' : ''}{money(s.price)}</em>}</button></div></li>;
+  return <div className="papers"><div style={{ width: '100%', maxWidth: 760 }}><Block title="Start from" act={keep && <button className="txt" onClick={keep}>Keep what I have</button>}><ul className="rowlist">{row(best, `${why} ${best.line}`.trim())}{rest.map((s) => row(s))}</ul></Block></div></div>;
+}
+/** Their page, in the same order. */
+function Paper({ p, who, deal }: { p: Proposal; who: string; deal: boolean }) {
+  const parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit;
+  const list = (name: string, x: string[], numbers = false) => x.length > 0 && <div className="intro" style={{ marginTop: 20 }}><b>{name}</b>{x.map((t, k) => <span key={k} style={{ display: 'block', marginTop: 4, paddingLeft: '1.3em', textIndent: '-1.3em' }}><span style={{ display: 'inline-block', width: '1.3em', textIndent: 0 }}>{numbers ? `${k + 1}.` : '•'}</span>{t}</span>)}</div>;
+  return (
+    <article className="paper" aria-label="Preview"><p className="papertop"><Logo still /><span>Proposal {p.number}</span></p>
+      <h2>{p.title || 'Title'}</h2><p className="for">For {who}</p>{l.intro.trim() && <div className="intro">{l.intro.trim().split(/\n{2,}/).map((b, i) => <div key={i} style={i ? { marginTop: 12 } : undefined}>{b}</div>)}</div>}
+      {parts.length > 0 && <ul>{parts.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price ? money(i.price) : 'Included'}</em></li>)}</ul>}
+      <dl><div className="total"><dt>Total, once</dt><dd>{money(p.one_time)}</dd></div>{p.deposit > 0 && <div><dt>To start</dt><dd>{money(p.deposit)}</dd></div>}{p.deposit > 0 && rest > 0 && <div><dt>When it goes live</dt><dd>{money(rest)}</dd></div>}{p.weeks && <div><dt>Ready in about</dt><dd>{p.weeks} {p.weeks === 1 ? 'week' : 'weeks'}</dd></div>}</dl>
+      {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer.</p>}
+      {list('What I need from you', l.needs)}{list('How it goes', l.steps, true)}{list('Not included', l.without)}
+      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>They choose then: “I'll run it myself” for $0, or “Alex looks after it” for {money(care)} a month.</p>}{line > 0 && <p>They asked to leave out the gerz.dev line: {money(line)} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
+      {p.status === 'accepted' ? <p className="yes"><Icon n="check" />Accepted{p.accepted_name && ` by ${p.accepted_name}`}{p.answered_at && `, ${shortDay(p.answered_at.slice(0, 10))}`}</p> : <>{deal && <p className="fine">Together with your agreement.</p>}<p className="papergo" aria-hidden><span>Accept</span><span>Not for me</span></p></>}
+      {p.valid_until && p.status !== 'accepted' && <p className="fine">Good until {longDay(p.valid_until)}.</p>}
+    </article>
+  );
+}

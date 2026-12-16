@@ -1,0 +1,35 @@
+/** Parts of SCHEMA in schema.ts, for card payments (stripe.ts) and the agreement (agreement.ts). Kept free of imports, because the database needs it before anything else is loaded. */
+export const STRIPE_SCHEMA = `
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS link uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_pi text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_invoice text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_plan text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_seen timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS dispute_seen timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_cents int NOT NULL DEFAULT 0;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS dispute text CHECK (dispute IN ('open','lost'));
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS failed_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_link ON payments (link);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_invoice ON payments (stripe_invoice);
+CREATE INDEX IF NOT EXISTS payments_pi ON payments (stripe_pi);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS self_at timestamptz;
+CREATE TABLE IF NOT EXISTS stripe_customers (person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, live boolean NOT NULL, id text NOT NULL UNIQUE, email text NOT NULL, PRIMARY KEY (person_id, live));
+CREATE TABLE IF NOT EXISTS checkouts (
+  id text PRIMARY KEY, target text NOT NULL, what text NOT NULL CHECK (what IN ('pay','care','line')), payment_id bigint REFERENCES payments ON DELETE SET NULL, project_id bigint REFERENCES projects ON DELETE SET NULL,
+  cents int NOT NULL, url text NOT NULL, via text NOT NULL, status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','closed','odd')), pi text, waiting_since timestamptz, warned_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS checkouts_open ON checkouts (target) WHERE status = 'open';
+CREATE TABLE IF NOT EXISTS plans (
+  id text PRIMARY KEY, project_id bigint REFERENCES projects ON DELETE SET NULL, what text NOT NULL CHECK (what IN ('care','line')), cents int NOT NULL, status text NOT NULL,
+  renews_at timestamptz, ends_at timestamptz, ended_at timestamptz, failed_at timestamptz, was text, was_ending timestamptz, seen_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS plans_project ON plans (project_id);
+CREATE TABLE IF NOT EXISTS stripe_events (id text PRIMARY KEY, type text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+`;
+export const AGREEMENT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS agreements (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'agreements_fixed') THEN
+    CREATE OR REPLACE FUNCTION agreements_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''A published agreement can never be changed.''; END';
+    CREATE TRIGGER agreements_fixed BEFORE UPDATE OR DELETE ON agreements FOR EACH ROW EXECUTE FUNCTION agreements_fixed();
+  END IF;
+END $$;
+`;

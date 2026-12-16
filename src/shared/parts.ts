@@ -1,0 +1,46 @@
+import type { Proposal } from './platform.js';
+
+/** The written parts of a proposal. The server, the admin and the client's page all read them through `letterOf`. */
+export type Letter = Pick<Proposal, 'intro' | 'needs' | 'steps' | 'without' | 'after'>;
+export const EMPTY: Letter = { intro: '', needs: [], steps: [], without: [], after: '' };
+/** One point per line, without the dash or number somebody may have typed in front. */
+export const points = (s: string) => s.split('\n').map((x) => x.replace(/^\s*([-•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+
+/** For a short time on December 16, 2026, these parts stood inside `intro`, under headings. Such proposals are still shown, and accepted, as if they had fields. */
+const HEADS: Record<string, keyof Omit<Letter, 'intro'>> = { 'Not included:': 'without', 'What I need from you:': 'needs', 'How it goes:': 'steps', 'After launch:': 'after' };
+export function letterOf(p: Partial<Letter>): Letter {
+  const own = { ...EMPTY, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k in EMPTY && v != null)) } as Letter;
+  if (own.needs.length || own.steps.length || own.without.length || own.after.trim()) return own;
+  const out: Letter = { ...EMPTY }, rest: string[] = [], blocks = own.intro.split(/\n{2,}/);
+  for (let i = 0; i < blocks.length; i++) {
+    const k = HEADS[blocks[i].trim()], next = blocks[i + 1];
+    if (!k || out[k].length || !next) { rest.push(blocks[i]); continue; }
+    const l = points(next); i++;
+    if (k === 'after') out.after = l.join('\n'); else out[k] = l;
+  }
+  return { ...out, intro: rest.join('\n\n') };
+}
+
+/**
+ * What a proposal says about the time after launch. Accepting never includes any of it.
+ * `care`: the monthly price if Alex looks after it, 0 when there is none. `line`: what it costs a month to leave out the gerz.dev line, only for clients who asked for that;
+ * the care price then includes it. A proposal can also leave the line out for nothing, when there is no site to put it on.
+ */
+export function monthly(p: Pick<Proposal, 'monthly' | 'credit_line'>, noCredit: number): { care: number; line: number } {
+  const line = !p.credit_line && p.monthly >= noCredit ? noCredit : 0;
+  return { care: line && p.monthly <= noCredit ? 0 : p.monthly, line };
+}
+
+/** The steps of a new project, as they were agreed under "How it goes". The yes has just been said, so that one is done. What Alex needs from them comes right after it. */
+export interface FirstStep { who: 'me' | 'client'; title: string; detail: string; done: boolean; sort: number }
+export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][]): FirstStep[] {
+  const cut = (s: string, max: number) => [...s].slice(0, max).join('');
+  const list: Omit<FirstStep, 'sort'>[] = l.steps.map((s, i) => {
+    const m = s.match(/^(.*?[.!?])\s+(\S.*)$/), yes = /^you (say yes|accept|agree)\b/i.test(s);
+    return { who: /^(you(?!('ll)? (get|receive|see|hear|have)\b)|please|send me)\b/i.test(s) ? 'client' : 'me', title: cut((m?.[1] ?? s).replace(/([^.])\.$/, '$1'), 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
+  });
+  const needs = l.needs.map((x) => (l.needs.length > 1 ? `- ${x}` : x)).join('\n');
+  if (!list.length) for (const [i, [who, title, detail]] of usual.entries()) list.push({ who, title, detail: !i && needs ? cut(needs, 2000) : detail, done: false });
+  else if (needs) list.splice(list[0].done ? 1 : 0, 0, { who: 'client', title: 'Send me what I need from you', detail: cut(needs, 2000), done: false });
+  return list.map((s, i) => ({ ...s, sort: i + 1 }));
+}

@@ -1,6 +1,11 @@
+import { MEMORY } from './memory-tables.js';
+import { AGREEMENT_SCHEMA, STRIPE_SCHEMA } from './pay-tables.js';
+
 /** Safe to run on every start. */
 export const SCHEMA = `
-CREATE TABLE IF NOT EXISTS login_codes (id bigserial PRIMARY KEY, hash text NOT NULL, attempts int NOT NULL DEFAULT 0, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS sign_codes (id bigserial PRIMARY KEY, side text NOT NULL, subject text NOT NULL, browser text NOT NULL, hash text NOT NULL, device boolean NOT NULL DEFAULT false, attempts int NOT NULL DEFAULT 0, expires_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS sign_codes_browser ON sign_codes (side, subject, browser);
+CREATE TABLE IF NOT EXISTS devices (token_hash text NOT NULL, side text NOT NULL, subject text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, PRIMARY KEY (token_hash, side, subject));
 CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS throttle (key text PRIMARY KEY, count int NOT NULL, reset_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS people (
@@ -14,6 +19,7 @@ CREATE TABLE IF NOT EXISTS messages (
   from_name text, from_email text, to_email text, subject text NOT NULL DEFAULT '', body text NOT NULL DEFAULT '', html text, headers jsonb NOT NULL DEFAULT '{}',
   message_id text UNIQUE, in_reply_to text, status text NOT NULL DEFAULT 'received', error text, delivery_id text, warning text, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS messages_thread ON messages (thread_id, created_at);
+CREATE INDEX IF NOT EXISTS messages_key ON messages ((headers->>'key')) WHERE headers ? 'key';
 CREATE INDEX IF NOT EXISTS messages_search ON messages USING gin (to_tsvector('english', body));
 CREATE TABLE IF NOT EXISTS attachments (id bigserial PRIMARY KEY, message_id bigint NOT NULL REFERENCES messages ON DELETE CASCADE, name text NOT NULL, type text NOT NULL, size int NOT NULL, cid text, data bytea);
 CREATE TABLE IF NOT EXISTS knowledge (
@@ -38,4 +44,71 @@ CREATE TABLE IF NOT EXISTS ads_days (day date NOT NULL, campaign text NOT NULL, 
 CREATE TABLE IF NOT EXISTS ads_words (day date NOT NULL, campaign text NOT NULL, words text NOT NULL, clicks int NOT NULL, cents int NOT NULL, PRIMARY KEY (day, campaign, words));
 CREATE TABLE IF NOT EXISTS ai_use (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), what text NOT NULL, cents real NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
-`;
+ALTER TABLE threads ADD COLUMN IF NOT EXISTS brief jsonb;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS company text;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS invited_at timestamptz;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS portal_seen timestamptz;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS by_hand boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS threads_person ON threads (person_id);
+CREATE TABLE IF NOT EXISTS facts (
+  person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, key text NOT NULL, value text NOT NULL, "by" text NOT NULL DEFAULT 'me' CHECK ("by" IN ('client','me','assistant')),
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (person_id, key));
+CREATE TABLE IF NOT EXISTS projects (
+  id bigserial PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, name text NOT NULL, kind text NOT NULL DEFAULT 'website' CHECK (kind IN ('website','business','app','other')),
+  phase text NOT NULL DEFAULT 'planning' CHECK (phase IN ('planning','design','building','review','live','paused','ended')), summary text NOT NULL DEFAULT '', url text, admin_url text, preview_url text, repo text,
+  start_on date, due_on date, live_on date, one_time int NOT NULL DEFAULT 0, monthly int NOT NULL DEFAULT 0, care boolean NOT NULL DEFAULT false, private_note text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS projects_person ON projects (person_id);
+CREATE TABLE IF NOT EXISTS steps (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, title text NOT NULL, detail text NOT NULL DEFAULT '', who text NOT NULL DEFAULT 'me' CHECK (who IN ('me','client')),
+  due_on date, done_at timestamptz, sort int NOT NULL DEFAULT 0, visible boolean NOT NULL DEFAULT true);
+CREATE INDEX IF NOT EXISTS steps_project ON steps (project_id);
+CREATE TABLE IF NOT EXISTS project_files (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, name text NOT NULL, type text NOT NULL, size int NOT NULL, "by" text NOT NULL CHECK ("by" IN ('me','client')),
+  data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS project_files_project ON project_files (project_id);
+CREATE TABLE IF NOT EXISTS deliverables (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, title text NOT NULL, note text NOT NULL DEFAULT '', kind text NOT NULL DEFAULT 'link' CHECK (kind IN ('link','file','guide')),
+  url text, file_id bigint REFERENCES project_files ON DELETE SET NULL, status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','ready','accepted','changes')), answer text, answered_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS deliverables_project ON deliverables (project_id);
+CREATE TABLE IF NOT EXISTS proposals (
+  id bigserial PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, project_id bigint REFERENCES projects ON DELETE SET NULL, title text NOT NULL, intro text NOT NULL DEFAULT '', items jsonb NOT NULL DEFAULT '[]',
+  one_time int NOT NULL DEFAULT 0, monthly int NOT NULL DEFAULT 0, deposit int NOT NULL DEFAULT 0, credit_line boolean NOT NULL DEFAULT true, weeks int, valid_until date,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','accepted','declined')), sent_at timestamptz, seen_at timestamptz, answered_at timestamptz, accepted_name text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS proposals_person ON proposals (person_id);
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS needs jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS without jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS after text NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS line_at timestamptz;
+CREATE TABLE IF NOT EXISTS acceptances (proposal_id bigint PRIMARY KEY, person_id bigint NOT NULL, email text NOT NULL, name text NOT NULL, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'acceptances_fixed') THEN
+    CREATE OR REPLACE FUNCTION acceptances_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''An acceptance can never be changed.''; END';
+    CREATE TRIGGER acceptances_fixed BEFORE UPDATE OR DELETE ON acceptances FOR EACH ROW EXECUTE FUNCTION acceptances_fixed();
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS requests (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, title text NOT NULL, body text NOT NULL DEFAULT '', "by" text NOT NULL DEFAULT 'client' CHECK ("by" IN ('me','client')),
+  status text NOT NULL DEFAULT 'new' CHECK (status IN ('new','working','ready','live','answered','declined')), level text CHECK (level IN ('simple','alex','flagged')), reason text, plan text, changes text, preview_url text,
+  approved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), done_at timestamptz);
+CREATE INDEX IF NOT EXISTS requests_project ON requests (project_id);
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS commit text;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS approved_commit text;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'requests_new_preview') THEN
+    CREATE OR REPLACE FUNCTION requests_new_preview() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.commit IS DISTINCT FROM OLD.commit OR NEW.preview_url IS DISTINCT FROM OLD.preview_url THEN NEW.approved_at := NULL; NEW.approved_commit := NULL; END IF; RETURN NEW; END';
+    CREATE TRIGGER requests_new_preview BEFORE UPDATE ON requests FOR EACH ROW EXECUTE FUNCTION requests_new_preview();
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS request_notes (
+  id bigserial PRIMARY KEY, request_id bigint NOT NULL REFERENCES requests ON DELETE CASCADE, who text NOT NULL CHECK (who IN ('client','me','agent','system')), text text NOT NULL, visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS request_notes_request ON request_notes (request_id);
+CREATE TABLE IF NOT EXISTS events (
+  id bigserial PRIMARY KEY, person_id bigint REFERENCES people ON DELETE CASCADE, project_id bigint REFERENCES projects ON DELETE CASCADE, kind text NOT NULL DEFAULT 'call' CHECK (kind IN ('call','due','launch','other')), title text NOT NULL,
+  starts_at timestamptz NOT NULL, ends_at timestamptz, all_day boolean NOT NULL DEFAULT false, link text, note text NOT NULL DEFAULT '', visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS events_start ON events (starts_at);
+CREATE TABLE IF NOT EXISTS payments (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, label text NOT NULL, amount int NOT NULL CHECK (amount >= 0), due_on date, paid_on date, method text, monthly boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS payments_project ON payments (project_id);
+CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
+${MEMORY}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}`;

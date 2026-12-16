@@ -1,45 +1,99 @@
-import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
+import React, { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
 import '@fontsource-variable/archivo/wdth.css';
 import './admin.css';
+import type { Request } from '../shared/platform';
+import Logo from '../site/Logo';
 import { api, ApiError } from './api';
-import Inbox from './Inbox';
-import Money from './Money';
-import { Assistant, Clients, Visitors } from './Rest';
+import { Adding, openAdd } from './Add';
+import { useDesk } from './desk';
+import Helper, { HelperButton } from './Helper';
+import Palette from './Palette';
+import { split } from './split';
+import { forget, patch, undoLast, useData } from './store';
+import Today from './Today';
+import { Bones, Icon, Loading, Menu, Notes } from './ui';
+import { go, read, useWhere, waits, type Page } from './where';
 
-type Any = any;
-const TABS = [['inbox', 'Inbox'], ['clients', 'Clients'], ['visitors', 'Visitors'], ['money', 'Money'], ['assistant', 'Assistant']] as const;
+const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome));
+const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
+const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Rest').then((m) => m.Visitors)), Assistant = split(() => import('./Rest').then((m) => m.Assistant));
+const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, visitors: Visitors, assistant: Assistant };
+// The page in the address starts loading at once, the others as soon as it is quiet.
+PAGES[read().page]?.load().catch(() => {});
+
+const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['money', 'Money', 'money'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
+const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
+const Ribbon = () => <div className="ribbon" aria-hidden />;
 
 function SignIn({ done }: { done: () => void }) {
   const [email, setEmail] = useState(''), [code, setCode] = useState(''), [asked, setAsked] = useState(false), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
-  const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setFail(''); try { if (asked) { await api('sign-in', { code }); done(); } else { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setAsked(true); } } catch (x) { setFail((x as Error).message); } setBusy(false); };
+  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); done(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
+  const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setAsked(true); } catch (x) { setFail((x as Error).message); } setBusy(false); };
   return (
-    <main className="signin"><form onSubmit={go}><h1>gerz.dev</h1>
-      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} required /><p className="soft">Nothing after a minute? Look in spam.</p></> : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
+    <main className="signin"><Ribbon /><form onSubmit={send}><h1><Logo /></h1>
+      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
+        : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
       {fail && <p className="warn" role="alert">{fail}</p>}
-      <button className="go" disabled={busy}>{asked ? 'Sign in' : 'Send me a code'}</button>{asked && <button type="button" className="link" onClick={() => { setAsked(false); setCode(''); setFail(''); }}>Use another email</button>}
+      <button className="go" disabled={busy}>{asked ? 'Sign in' : 'Send me a code'}</button>
+      {asked && <p className="after">Nothing after a minute? Look in spam, or <button type="button" onClick={() => { setAsked(false); setCode(''); setFail(''); }}>use another email</button>.</p>}
     </form></main>
   );
 }
 
-function App() {
-  const [me, setMe] = useState<Any>(undefined), [tab, setTab] = useState<string>('inbox'), [unread, setUnread] = useState(0), [note, setNote] = useState<Any>(null), [fail, setFail] = useState('');
-  const check = useCallback(() => api('admin/me').then((m) => { setMe(m); setFail(''); try { localStorage.setItem('gerz.me', '1'); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) setMe(null); else setFail(e.message); }), []);
-  useEffect(() => { check(); }, [check]);
-  useEffect(() => { document.title = `${unread ? `(${unread}) ` : ''}Admin · gerz.dev`; }, [unread]);
-  useEffect(() => { const on = () => { if (location.hash) setTab('inbox'); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
-  useEffect(() => { if (!note || note.lessons?.length) return; const t = setTimeout(() => setNote(null), 3000); return () => clearTimeout(t); }, [note]);
-  if (me === undefined) return <main className="page"><p className={fail ? 'warn' : 'soft'}>{fail || 'Loading…'}</p></main>;
-  if (me === null) return <SignIn done={check} />;
-  const answer = async (l: Any, status: string) => { await api(`admin/knowledge/${l.id}`, { status }); setNote((n: Any) => { const rest = n.lessons.filter((x: Any) => x.id !== l.id); return rest.length ? { ...n, lessons: rest } : null; }); };
+function Desk({ me, signOut }: { me: any; signOut: () => void }) {
+  const w = useWhere(), [find, setFind] = useState(false), helper = useDesk().open;
+  const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
+  const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length };
+  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page, title = TABS.find(([k]) => k === tab)![1];
+  const heard = useCallback((n: number) => patch((d, p) => (p === THREADS && d.unread !== n ? { ...d, unread: n } : d)), []);
+  useEffect(() => { document.title = `${unread ? `(${unread}) ` : ''}${title} · gerz.dev`; }, [unread, title]);
+  useEffect(() => { scrollTo(0, 0); }, [w]);
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return; const typing = (e.target as HTMLElement).closest?.('input,textarea,[contenteditable]');
+      if (e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]:not(.palette)')) setFind((f) => !f); } else if (e.key === 'z' && !e.shiftKey && !typing && undoLast()) e.preventDefault();
+    };
+    addEventListener('keydown', keys); return () => removeEventListener('keydown', keys);
+  }, []);
+  useEffect(() => { const t = setTimeout(() => Object.values(PAGES).forEach((p) => p.load().catch(() => {})), 1200); return () => clearTimeout(t); }, []);
+  const adds = [{ v: 'client', label: 'Client', icon: 'clients' }, { v: 'event', label: 'Event', icon: 'calendar' }, { v: 'project', label: 'Project', icon: 'guide' }], add = (v: string) => openAdd({ what: v as 'client' });
+  const badge = (k: Page) => (count[k] ? <b className="n" aria-label={k === 'inbox' ? `${count[k]} unread` : `${count[k]} waiting for you`}>{count[k]}</b> : null);
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <>
-      <nav className="top"><a href="/" className="home">gerz.dev</a><div>{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}{k === 'inbox' && unread > 0 && <b>{unread}</b>}</button>)}</div><i aria-hidden /></nav>
-      {tab === 'inbox' && <Inbox ready={me} unread={setUnread} say={setNote} />}
-      {tab === 'money' && <Money />}{tab === 'clients' && <Clients />}{tab === 'visitors' && <Visitors />}
-      {tab === 'assistant' && <Assistant signOut={() => api('admin/sign-out', {}).then(() => setMe(null))} />}
-      {note && <div className="toast" role="status"><p>{note.text}{note.lessons?.length ? ' The assistant learned from your edit:' : ''}{note.lessons?.length > 0 && <button className="later" onClick={() => setNote(null)}>Later</button>}</p>{note.lessons?.map((l: Any) => <div key={l.id}><span>{l.text}</span>{l.status === 'proposed' ? <><button onClick={() => answer(l, 'active')}>True</button><button onClick={() => answer(l, 'off')}>Not true</button></> : <><button onClick={() => answer(l, 'active')}>Keep</button><button onClick={() => answer(l, 'off')}>Forget it</button></>}</div>)}</div>}
-    </>
+    <div className={`desk${helper ? ' helped' : ''}`}>
+      <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); const m = document.querySelector<HTMLElement>('.view h1, .view h2'); if (m) { m.tabIndex = -1; m.focus(); } }}>Skip to the page</a>
+      <aside className="rail">
+        <a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a>
+        <button className="railfind" onClick={() => setFind(true)} title="Search"><Icon n="search" s={22} /><span>Search</span><kbd>{mac ? '⌘' : 'Ctrl '}K</kbd></button>
+        <nav aria-label="Admin">{TABS.map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><Icon n={i} s={22} /><span>{l}</span>{badge(k)}</a>)}</nav>
+        <div className="railadd"><HelperButton className="railbtn" /><Menu items={adds} choose={add} label="Add" className="railbtn" right={false}><Icon n="plus" s={22} /><span>Add</span></Menu></div>
+        <Ribbon />
+      </aside>
+      <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
+      <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
+        {w.page === 'today' && <Today />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
+        {w.page === 'client' && w.id && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
+        {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
+        {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
+      </Suspense></div>
+      <Helper where={w} ready={me} />
+      <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
+        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label="More" items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined }))} choose={go}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
+      {find && <Palette close={() => setFind(false)} pages={TABS} />}
+      <Adding /><Notes />
+    </div>
   );
 }
+
+function App() {
+  const [me, setMe] = useState<any>(undefined), [fail, setFail] = useState('');
+  const check = useCallback(() => api('admin/me').then((m) => { setMe(m); setFail(''); try { localStorage.setItem('gerz.me', '1'); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) setMe(null); else setFail(e.message); }), []);
+  useEffect(() => { check(); const out = () => { forget(); setMe(null); }; addEventListener('signed-out', out); return () => removeEventListener('signed-out', out); }, [check]);
+  if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
+  if (me === null) return <SignIn done={check} />;
+  return <Desk me={me} signOut={() => api('admin/sign-out', {}).then(() => { forget(); setMe(null); })} />;
+}
+// Safari on a phone only shows a pressed button when somebody listens for touches.
+addEventListener('touchstart', () => {}, { passive: true });
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

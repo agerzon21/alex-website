@@ -11,10 +11,31 @@ const SITE = 'https://www.gerz.dev', SANS = "-apple-system,BlinkMacSystemFont,'S
 const COLORS = ['#f39a1d', '#6f7f4e', '#3a3580', '#0a7784', '#7a5cf0', '#58b82c', '#0069b8'], WIDTHS = [23, 23, 15, 15, 8, 8, 8];
 const ribbon = (h: number) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${COLORS.map((c, i) => `<td width="${WIDTHS[i]}%" height="${h}" bgcolor="${c}" style="background-color:${c};font-size:0;line-height:${h}px">&nbsp;</td>`).join('')}</tr></table>`;
 const lines = (s: string) => esc(s).replace(/\n/g, '<br>');
-/** What a stranger typed, safe to send back: no working addresses, and not endlessly long. */
-export const tame = (s: string, max = 1500) => { const t = s.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '(link)').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '(email)').replace(/([a-z0-9-])\.(?=[a-z]{2,10}\b)/g, '$1 (dot) ').replace(/\n{3,}/g, '\n\n').trim(); return t.length > max ? `${t.slice(0, max).trimEnd()}...` : t; };
+/**
+ * What a stranger typed, safe to send back: the same words, but nothing in it that a mail program would turn into a link. Every kind of address is caught:
+ * any ending, any case, numbers (185.10.2.3). Prices, times, "e.g." and files such as menu.pdf stay as they are, and so do sentences without a space after the dot: only the space is added.
+ */
+const DOT = '[.\u3002\uFF0E\uFF61]', PARTS = new RegExp(`(?<![\\p{L}\\p{N}_-])[\\p{L}\\p{N}_-]+(?:${DOT}[\\p{L}\\p{N}_-]+)+`, 'gu'), FILE = /^(pdf|jpe?g|png|gif|webp|svg|docx?|xlsx?|pptx?|csv|txt|html?|js|css|json|psd)$/i;
+function plainWord(w: string): string {
+  const end = w.match(/[.,;:!?)\]}"']*$/)![0], gone = (kind: string) => `(${kind})${end}`;
+  if (/[a-z][a-z0-9+.-]{0,20}:\/\/./i.test(w) || /(^|[^\p{L}\p{N}])www\d?[.\u3002\uFF0E\uFF61]./iu.test(w)) return gone('link');
+  if (/[^\s@]@[^\s@]+[.\u3002\uFF0E\uFF61][^\s@]/.test(w)) return gone('email');
+  let link = false;
+  const out = w.replace(PARTS, (d, at: number) => {
+    const part = d.split(new RegExp(DOT)), last = part.at(-1)!, rest = w.slice(at + d.length);
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(d)) { link = true; return d; }
+    if (!/^\p{L}[\p{L}\p{N}-]+$/u.test(last)) return d; // 3.50, 10.30am, e.g, Ph.D
+    if (/^(:\d+)?\/./.test(rest)) { link = true; return d; }
+    if (FILE.test(last)) return d;
+    return part.reduce((a, b, i) => a + (/[\p{Ll}\d]$/u.test(part[i - 1]) && /^\p{Lu}(\p{Ll}|$)/u.test(b) ? '. ' : ' (dot) ') + b);
+  });
+  return link ? gone('link') : out;
+}
+export const tame = (s: string, max = 1500) => { const t = s.slice(0, 6000).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\S+/g, plainWord).replace(/\n{3,}/g, '\n\n').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
+/** The first characters of a text, never half an emoji. */
+export const cut = (s: string, max: number) => [...s].slice(0, max).join('');
 /** A first name fit for a greeting, or nothing. */
-export const first = (name: string) => { const n = name.trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{M}'’-]/gu, '').slice(0, 24) ?? ''; return n.length > 1 ? n : ''; };
+export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{M}'’-]/gu, '') ?? '', 24); return n.length > 1 ? n : ''; };
 
 const page = (o: { label: string; body: string; foot: string }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>gerz.dev</title>
@@ -57,18 +78,19 @@ export function confirmation(name: string, idea: string): Letter {
 }
 /** Tells Alex about a new idea. */
 export function notice(o: { name: string; email: string; phone: string; idea: string; url: string }): Letter {
-  const contact = `${o.name}\n${o.email}${o.phone ? `\n${o.phone}` : ''}`;
+  const contact = `${o.name ? `${o.name}\n` : ''}${o.email}${o.phone ? `\n${o.phone}` : ''}`;
   return {
-    subject: `New idea from ${o.name.replace(/[\r\n]+/g, ' ').slice(0, 60)}`,
-    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`<b>${esc(o.name)}</b><br>${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + button('Answer in the admin', o.url), foot: 'They already got a confirmation and expect an answer within 24 hours. Replying to this email also reaches them, but the admin keeps the conversation together.' }),
+    subject: `New idea from ${cut((o.name || o.email).replace(/[\r\n]+/g, ' '), 60)}`,
+    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + button('Answer in the admin', o.url), foot: 'They already got a confirmation and expect an answer within 24 hours. Replying to this email also reaches them, but the admin keeps the conversation together.' }),
     text: `${contact}\n\n${o.idea}\n\nAnswer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours.`,
   };
 }
+const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;color:#10131c">${code}</td></tr></table>`;
 export function codeLetter(code: string): Letter {
   return {
     subject: `${code} is your gerz.dev code`,
-    html: page({ label: 'Sign in', body: h1('Your sign-in code') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;color:#10131c">${code}</td></tr></table>` + p('Type it on the sign-in page. It works once, for 10 minutes.', 'margin-bottom:0'), foot: "You asked for this code at www.gerz.dev/admin. If you didn't, you can ignore it: nobody can sign in without it." }),
-    text: `Your sign-in code is ${code}. It works once, for 10 minutes.\n\nYou asked for it at www.gerz.dev/admin. If you didn't, you can ignore this email.`,
+    html: page({ label: 'Sign in', body: h1('Your sign-in code') + digits(code) + p('Type it in the browser where you asked for it. It works once, for 10 minutes.', 'margin-bottom:0'), foot: "You asked for this code at www.gerz.dev/admin. If you didn't, you can ignore it: nobody can sign in without it." }),
+    text: `Your sign-in code is ${code}. Type it in the browser where you asked for it. It works once, for 10 minutes.\n\nYou asked for it at www.gerz.dev/admin. If you didn't, you can ignore this email.`,
   };
 }
 
@@ -83,11 +105,51 @@ const day = (m: Row) => new Date(m.created_at).toLocaleString('en-US', { dateSty
  * A reply Alex wrote. It looks like a letter from a person, because it is one: white, no box, and a signature with a face.
  * The earlier message sits below it, the way mail programs do it.
  */
-export function reply(text: string, before?: Row): { html: string; text: string } {
+export function reply(text: string, before?: Row, portal = false): { html: string; text: string } {
   const sign = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td style="font-size:0;line-height:0">${ribbon(4)}</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td valign="middle" style="font-family:${SANS};font-size:16px;line-height:22px"><b>Alex Gerzon</b><br>Apps, games and websites, from idea to launch<br><a href="${SITE}/?utm_source=email&amp;utm_medium=signature" style="color:#2b4fd8;text-decoration:none">gerz.dev</a></td></tr></table>`;
   const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(String(before.body).slice(0, 6000))}</blockquote></div>` : '';
   return {
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}}</style></head><body style="margin:0;padding:20px 16px"><div style="max-width:600px;font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${sign}${old}</div></body></html>`,
-    text: `${text.trim()}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${String(before.body).slice(0, 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}}</style></head><body style="margin:0;padding:20px 16px"><div style="max-width:600px;font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Open your page', LOGIN) : ''}${sign}${old}</div></body></html>`,
+    text: `${text.trim()}${portal ? `\n\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${String(before.body).slice(0, 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
   };
+}
+
+/* ---------- The client platform ---------- */
+const LOGIN = `${SITE}/login`, WHY = 'You get this email because you work with Alex Gerzon at gerz.dev. Questions? Just reply.';
+/** One line, for subjects and headings. */
+const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
+/** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button to the sign-in page. */
+function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; button: string }): Letter {
+  const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,';
+  return {
+    subject: o.subject,
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.quote ? box(lines(o.quote)) : '') + o.say.slice(1).map((x) => p(lines(x))).join('') + button(o.button, LOGIN) + me, foot: WHY }),
+    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${LOGIN}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
+  };
+}
+const NO_PASSWORD = 'There is no password. Type this email address, and you get a code to sign in.';
+export const invitation = (name: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your page', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', NO_PASSWORD], button: 'Open your page' });
+export const proposalLetter = (name: string, title: string, weeks = false): Letter => toClient({ subject: `Your proposal: ${line(title)}`, label: 'Your proposal', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, `Take your time with it. If anything is unclear, ask me before you decide.\n${NO_PASSWORD}`], quote: line(title, 200), button: 'Read the proposal' });
+export const deliverableLetter = (name: string, project: string, title: string): Letter => toClient({ subject: `Ready for you: ${line(title)}`, label: line(project, 40), name, title: 'Something new for you.', say: [`There is something new to look at for ${line(project)}:`, 'Have a look, then approve it or tell me what to change.'], quote: line(title, 200), button: 'Have a look' });
+export const noteLetter = (name: string, title: string, text: string): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your request', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'You can answer on your page.'], quote: text, button: 'Read and answer' });
+export const liveLetter = (name: string, title: string): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your request', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', 'If something looks wrong, tell me and I will fix it.'], quote: line(title, 200), button: 'Open your page' });
+export function clientCode(code: string): Letter {
+  return {
+    subject: `${code} is your gerz.dev code`,
+    html: page({ label: 'Sign in', body: h1('Your sign-in code') + digits(code) + p('Type it in the browser where you asked for it. It works once, for 10 minutes.') + button('Go to the sign-in page', LOGIN), foot: "You asked for this code at www.gerz.dev/login. If you didn't, you can ignore it: nobody can sign in without it. I will never ask you for it." }),
+    text: `Your sign-in code is ${code}. Type it in the browser where you asked for it. It works once, for 10 minutes.\n\nGo to the sign-in page: ${LOGIN}\n\nYou asked for it at www.gerz.dev/login. If you didn't, you can ignore this email: nobody can sign in without the code. I will never ask you for it.`,
+  };
+}
+/** Tells Alex what a client just did in their portal. */
+export function alert(o: { subject: string; title: string; name: string; email: string; text: string; url: string }): Letter {
+  return {
+    subject: line(o.subject, 110),
+    html: page({ label: 'Client portal', body: h1(o.title) + p(`<b>${esc(o.name)}</b><br>${esc(o.email)}`) + (o.text ? box(lines(o.text)) : '') + button('Open the admin', o.url), foot: 'Answer in the admin, so the client also sees it on their page.' }),
+    text: `${o.title}\n\n${o.name}\n${o.email}\n${o.text ? `\n${o.text}\n` : ''}\nOpen the admin: ${o.url}\n\nAnswer in the admin, so the client also sees it on their page.`,
+  };
+}
+/** The last notice of the day, when there were very many. */
+export function moreWaiting(who: string): Letter {
+  const say = `There was so much from ${who} today that I stop sending you emails about it until tomorrow. Nothing is lost: everything is in the admin.`, url = `${SITE}/admin`;
+  return { subject: 'More is waiting in the admin', html: page({ label: 'Many messages', body: h1('More is waiting.') + p(esc(say)) + button('Open the admin', url), foot: 'If this looks like spam, you can leave it there.' }), text: `${say}\n\nOpen the admin: ${url}\n\nIf this looks like spam, you can leave it there.` };
 }

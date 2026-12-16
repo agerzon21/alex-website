@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react';
+import { QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
+import { api, money, STAGES } from './api';
+import { called, first, KINDS, openAdd } from './Add';
+import { moveTo, worth } from './Clients';
+import { Agenda } from './Dates';
+import { putReply } from './desk';
+import { ClientMemory, writeProposal } from './Helper';
+import Editor, { state } from './Proposal';
+import { PhaseLine } from './Project';
+import { Lead, RequestRow } from './Requests';
+import { change, create, note, oops, patch, peek, refresh, useData } from './store';
+import { addDays, between, dayOf, due, shortDay, since, today } from './time';
+import { Area, Block, Bones, Icon, Loading, Seg, Select, STAGE_DOT, Trouble } from './ui';
+import { go, linkTo, VERB } from './where';
+
+const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
+
+export default function Client({ id, proposal }: { id: number; proposal: number | null }) {
+  const { data: d, fail, again } = useData<PersonPage>(`admin/people/${id}`);
+  if (!d) {
+    if (fail) return <Trouble text={fail} again={again} />;
+    const known = peek<{ people: Person[] }>('admin/people')?.people.find((p) => p.id === id);
+    return <Loading><a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a><header className="head"><h1>{known ? called(known) : ' '}</h1></header><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
+  }
+  const open = proposal && d.proposals.find((p) => p.id === proposal);
+  return open ? <Editor key={open.id} p={open} page={d} /> : <Page d={d} />;
+}
+
+/** What the questions are about. Until there is a project, Alex can say; this device remembers. */
+function useKind(d: PersonPage): [Kind, (k: Kind) => void] {
+  const key = `gerz.kind.${d.person.id}`, [k, set] = useState(() => { try { return localStorage.getItem(key) as Kind | null; } catch { return null; } });
+  return [k ?? d.projects[0]?.kind ?? 'business', (v) => { set(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } }];
+}
+
+function Page({ d }: { d: PersonPage }) {
+  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), box = useRef<HTMLDivElement>(null);
+  const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = need.filter((q) => q.must);
+  const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
+  const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
+  const askIt = () => run('ask', async () => { setLetter((await api<{ text: string }>(`admin/people/${p.id}/questions`, {})).text); requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); });
+  const draftIt = () => run('draft', () => writeProposal(p.id));
+  const invite = () => run('invite', async () => { await api(`admin/people/${p.id}/invite`, {}); note(`The invitation went to ${p.email}`); refresh(); });
+  const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
+
+  // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
+  const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
+  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : !lead ? null : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
+  const what = n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
+  const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + x.amount, 0);
+  return (
+    <main className="pg">
+      <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
+      <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}<a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button></p></div>
+        <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act ? act.to ? <a className="go" href={act.to}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>Plan something</button>}</Lead>
+      <div className="three">
+        <div className="col">
+          <Block title="What we know" id="facts" className="know" act={<span className="knowfor"><span>Questions for</span><Select label="Questions for" className="inline" value={kind} items={KINDS.map(([v, l]) => ({ v, label: v === 'other' ? 'something else' : v === 'app' ? 'an app' : `a ${l.toLowerCase()}` }))} set={(v) => setKind(v as Kind)} /></span>}>
+            <div className="assist"><button className="btn" disabled={!!busy || !thread} title={thread ? undefined : 'There is no conversation yet'} onClick={readIt}><Icon n="assistant" s={18} />{busy === 'read' ? 'Reading…' : 'Read the conversation'}</button><button className="btn" disabled={!!busy || !need.length} onClick={askIt}><Icon n="mail" s={18} />{busy === 'ask' ? 'Writing…' : 'Write my questions'}</button><button className="btn" disabled={!!busy} onClick={draftIt}><Icon n="guide" s={18} />{busy === 'draft' ? 'Writing…' : 'Draft a proposal'}</button></div>
+            <div ref={box}>{letter !== null && <div className="letter"><p><b>Your questions for {first(p)}</b><button className="ico" aria-label="Close" onClick={() => setLetter(null)}><Icon n="x" s={18} /></button></p><Area value={letter} onChange={(e) => setLetter(e.target.value)} aria-label="Your questions" /><div className="actions">{thread ? <button className="btn solid" onClick={() => putReply(Number(thread.id), letter)}>Continue in the conversation</button> : <a className="btn solid" href={`mailto:${p.email}?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(letter)}`}>Open in email</a>}<button className="btn" onClick={() => navigator.clipboard.writeText(letter).then(() => note('Copied'), () => note('Copying is blocked in this browser', { bad: true }))}><Icon n="copy" s={17} />Copy</button></div></div>}</div>
+            <Facts id={p.id} facts={d.facts} asks={asks} />
+          </Block>
+          <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>
+          <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Start an empty one</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>
+        </div>
+        <div className="col">
+          <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={t.unread ? 'fresh' : ''}><span><b>{t.subject || '(no subject)'}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <a href={`mailto:${p.email}`}>Write the first one</a></p>}</Block>
+          {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
+          <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
+          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}</Block>}
+        </div>
+        <div className="col last">
+          <Block title="Note" className="notebox"><Private text={p.note} hint="Only you and the assistant read this." save={(note) => change('people', p, { note })} /></Block>
+          <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
+          <Block title="Portal"><p>{d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p><button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button></Block>
+          <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Text only Alex sees, saved when they leave the box. */
+export function Private({ text, save, hint }: { text: string; save: (t: string) => Promise<boolean>; hint: string }) {
+  const [v, setV] = useState(text), [st, setSt] = useState(''), dirty = useRef(false), last = useRef(v); last.current = v;
+  useEffect(() => { if (!dirty.current) setV(text); }, [text]);
+  const send = useRef(save); send.current = save;
+  const put = async () => { if (!dirty.current) return; dirty.current = false; setSt('Saving'); setSt((await send.current(last.current)) ? 'Saved' : ''); };
+  useEffect(() => { if (!dirty.current) return; const t = setTimeout(put, 1200); return () => clearTimeout(t); }, [v]); // eslint-disable-line
+  useEffect(() => () => { if (dirty.current) { dirty.current = false; send.current(last.current); } }, []);
+  return <div className="private"><Area value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" /><p className="soft" role="status">{st || hint}</p></div>;
+}
+
+/** The heart of the page: each question Alex needs answered before naming a price, answered or not. */
+function Facts({ id, facts, asks }: { id: number; facts: Fact[]; asks: typeof QUOTE }) {
+  const [edit, setEdit] = useState<string | null>(null), [text, setText] = useState(''), [all, setAll] = useState(false);
+  const known = asks.filter((q) => facts.some((f) => f.key === q.key)), extra = facts.filter((f) => !asks.some((q) => q.key === f.key)), need = asks.filter((q) => !facts.some((f) => f.key === q.key)), must = need.filter((q) => q.must), nice = need.filter((q) => !q.must), total = asks.filter((q) => q.must).length;
+  const put = async (key: string, value: string, was: string, undo = true) => {
+    const path = `admin/people/${id}`, next = facts.filter((f) => f.key !== key); if (value) next.push({ key, value, by: 'me', updated_at: new Date().toISOString() });
+    patch((d, p) => (p === path ? { ...d, facts: next } : d));
+    try { await api(`${path}/facts`, { key, value }); if (undo && (was || !value)) note(value ? 'Changed' : 'Removed', { undo: () => put(key, was, value, false) }); refresh(); } catch (e) { patch((d, p) => (p === path ? { ...d, facts } : d)); oops(e); refresh(); }
+  };
+  const start = (key: string, v: string) => { setEdit(key); setText(v); }, done = (key: string, was: string) => { if (edit !== key) return; setEdit(null); const v = text.trim(); if (v !== was) put(key, v, was); };
+  const box = (key: string, was: string, name: string) => <Area autoFocus value={text} min={1} aria-label={name} onChange={(e) => setText(e.target.value)} onBlur={() => done(key, was)} onFocus={(e) => { const l = e.target.value.length; e.target.setSelectionRange(l, l); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(key, was); } if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); } }} />;
+  const open = (q: typeof QUOTE[number]) => <li key={q.key} className={q.must ? 'must' : ''}>{edit === q.key ? <div className="factedit"><b>{q.name}</b>{box(q.key, '', q.name)}</div> : <button onClick={() => start(q.key, '')} title={q.why}><b>{q.name}</b><span>{q.ask}</span></button>}</li>;
+  return (
+    <div className="facts">
+      <div><h3 className="hush">Known</h3>{known.length + extra.length === 0 ? <p className="quiet-line">Nothing yet. Let the assistant read the conversation, or fill in what you know yourself.</p> : <dl>{[...known.map((q) => ({ key: q.key, name: q.name })), ...extra.map((f) => ({ key: f.key, name: QUOTE.find((q) => q.key === f.key)?.name ?? f.key }))].map(({ key, name }) => { const f = facts.find((x) => x.key === key)!; return <div key={key}><dt>{name}</dt><dd>{edit === key ? box(key, f.value, name) : <button onClick={() => start(key, f.value)} title="Change">{f.value}</button>}{f.by === 'assistant' && edit !== key && <small>Read by the assistant</small>}</dd></div>; })}</dl>}</div>
+      <div className="need"><h3>What we still need <span>{must.length ? `${total - must.length} of ${total} known` : ''}</span></h3>
+        {must.length ? <ul>{must.map(open)}</ul> : <p className="enough"><Icon n="check" s={18} />Enough for a price.</p>}
+        {nice.length > 0 && <>{all && <ul>{nice.map(open)}</ul>}<button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `${nice.length} more that help`}</button></>}</div>
+    </div>
+  );
+}
+
+/** What became of a payment, in a few words. */
+const story = (x: Payment) => {
+  const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '';
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date'}${every}` };
+  const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
+  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${x.method.toLowerCase()}` : ''}${then ? `, ${then}` : ''}${every}` };
+};
+/** One click says it was paid, and can be taken back. With cards on, a link to pay it can be copied for an email. */
+export function Payments({ list, edit, cards }: { list: Payment[]; edit?: (p: Payment) => void; cards?: boolean }) {
+  const rows = [...list].sort((a, b) => Number(!!a.paid_on) - Number(!!b.paid_on) || (a.due_on ?? '9').localeCompare(b.due_on ?? '9'));
+  const copy = (x: Payment) => navigator.clipboard.writeText(`${location.origin}/api/pay/${x.link}`).then(() => note(`Copied. Whoever has this link can pay ${money(x.amount)} by card.`), () => note('Copying is blocked in this browser', { bad: true }));
+  return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(x.amount)}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
+}
+
+/** A proposal's own address: finds whose it is. */
+export function ProposalHome({ id }: { id: number }) {
+  const { data, fail, again } = useData<Proposal>(`admin/proposals/${id}`);
+  useEffect(() => { if (data) location.replace(`#client/${data.person_id}/proposal/${id}`); }, [data, id]);
+  return fail ? <Trouble text={fail} again={again} /> : <Loading><div className="pair"><Bones n={4} h={90} /><Bones n={1} h={520} /></div></Loading>;
+}

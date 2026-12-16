@@ -1,31 +1,78 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import { SCHEMA } from './schema.js';
 
 export type Row = Record<string, any>;
-interface Db { query(text: string, params?: unknown[]): Promise<{ rows: Row[] }>; exec(sql: string): Promise<unknown> }
+type Ask = (text: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+interface Db { query: Ask; together<T>(work: (ask: Ask) => Promise<T>): Promise<T> }
 let ready: Promise<Db> | null = null;
+/** The connection of the transaction we are in, if any. So everything called inside `tx` takes part in it by itself. */
+const inside = new AsyncLocalStorage<Ask>();
+
+/** One statement at a time. A DO block has semicolons of its own between its $$. */
+export const statements = (sql: string) => { const out: string[] = []; let part = ''; for (const x of sql.split(/(?<=;)\s*\n/)) { part += (part ? '\n' : '') + x; if ((part.match(/\$\$/g)?.length ?? 0) % 2 === 0) { if (part.trim()) out.push(part.trim()); part = ''; } } return part.trim() ? [...out, part.trim()] : out; };
+const VERSION = createHash('sha256').update(SCHEMA).digest('hex').slice(0, 24), LOCK = 7_103_202_612;
 
 /** Postgres in production (DATABASE_URL). On this Mac, a small Postgres that lives in .data and needs no account. */
 async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL;
-  let db: Db;
-  if (url) {
-    const { default: pg } = await import('pg');
-    const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3 });
-    db = { query: (t, p) => pool.query(t, p as any[]), exec: (t) => pool.query(t) };
-  } else {
+  if (!url) {
     if (process.env.VERCEL) throw new Error('DATABASE_URL is not set');
     const { PGlite } = await import('@electric-sql/pglite');
     const { mkdirSync } = await import('node:fs');
     const dir = process.env.DATA_DIR ?? '.data/pg';
     mkdirSync(dir, { recursive: true });
     const lite = new PGlite(dir);
-    db = { query: (t, p) => lite.query(t, p as any[]) as any, exec: (t) => lite.exec(t) };
+    await lite.exec(SCHEMA);
+    return { query: (t, p) => lite.query(t, p as any[]) as any, together: (work) => lite.transaction((t) => work((x, p) => t.query(x, p as any[]) as any)) as any };
   }
-  await db.exec(SCHEMA);
-  return db;
+  const { default: pg } = await import('pg');
+  const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3 });
+  // The database closes connections that rest, and Neon goes to sleep. The pool opens a new one; without a listener, Node would end the whole process.
+  pool.on('error', (e) => console.error('a resting database connection was closed:', e.message));
+  await prepare(() => pool.connect());
+  return {
+    query: (t, p) => pool.query(t, p as any[]),
+    async together(work) {
+      const c = await pool.connect(); let broken: Error | undefined;
+      const lost = (e: Error) => { broken = e; }; c.on('error', lost);
+      try { await c.query('BEGIN'); const r = await work((t, p) => c.query(t, p as any[])); await c.query('COMMIT'); return r; }
+      catch (e) { await c.query('ROLLBACK').catch((x) => { broken = x; }); throw e; }
+      finally { c.off('error', lost); c.release(broken); }
+    },
+  };
 }
+/**
+ * Brings the tables up to date, once per version of SCHEMA. Most starts only read that the version is right and change nothing.
+ * Otherwise one instance does it while the others wait. The lock belongs to a transaction, because behind Neon's pooler nothing else is certain to stay on one connection;
+ * the statements run beside it, each on its own, so they never hold several tables at once and can't end up waiting for a request that waits for them.
+ */
+async function prepare(connection: () => Promise<PoolClient>) {
+  const current = async (c: PoolClient) => c.query(`SELECT value #>> '{}' AS v FROM settings WHERE key = 'schema'`).then((r) => r.rows[0]?.v === VERSION, (e) => { if (e.code === '42P01') return false; throw e; }); // 42P01: there are no tables yet.
+  const c = await connection();
+  try {
+    if (await current(c)) return;
+    const guard = await connection();
+    try {
+      await guard.query('BEGIN'); await guard.query(`SELECT pg_advisory_xact_lock(${LOCK})`);
+      if (!(await current(c))) {
+        for (const s of statements(SCHEMA)) for (let i = 0; ; i++) {
+          try { await c.query(s); break; } catch (e: any) { if (!['40P01', '55P03', '23505', '42P07'].includes(e.code) || i > 4) throw e; await new Promise((ok) => setTimeout(ok, 100 * (i + 1))); } // An instance with older code may be doing the same without a lock.
+        }
+        await c.query(`INSERT INTO settings VALUES ('schema', to_jsonb($1::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [VERSION]);
+      }
+      await guard.query('COMMIT'); guard.release();
+    } catch (e) { guard.release(e as Error); throw e; }
+  } finally { c.release(); }
+}
+const db = () => (ready ??= connect().catch((e) => { ready = null; throw e; }));
 export async function q(text: string, params: unknown[] = []): Promise<Row[]> {
-  ready ??= connect().catch((e) => { ready = null; throw e; });
-  return (await (await ready).query(text, params)).rows;
+  return (await (inside.getStore() ?? (await db()).query)(text, params)).rows;
 }
 export const one = async (text: string, params: unknown[] = []): Promise<Row | undefined> => (await q(text, params))[0];
+/** Everything inside happens, or nothing. Keep it short, because others wait for the same rows: no emails, no other services, and nothing that goes on in the background afterwards. */
+export async function tx<T>(work: () => Promise<T>): Promise<T> {
+  if (inside.getStore()) return work();
+  return (await db()).together((ask) => inside.run(ask, work));
+}

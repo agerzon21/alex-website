@@ -1,0 +1,121 @@
+/**
+ * The contract between the server, Alex's admin (/admin) and the clients' portal (/portal, reached through /login).
+ * Server, admin and portal all import these types. Change a shape here first, then everywhere.
+ * Money is in whole dollars. Dates are 'YYYY-MM-DD', moments are ISO strings. IDs are numbers.
+ */
+export type Stage = 'new' | 'talking' | 'quoted' | 'won' | 'lost';
+export type Phase = 'planning' | 'design' | 'building' | 'review' | 'live' | 'paused' | 'ended';
+export const PHASES: { key: Phase; name: string; client: string }[] = [
+  { key: 'planning', name: 'Planning', client: 'We agree on what it does.' }, { key: 'design', name: 'Design', client: 'You see how it will look.' }, { key: 'building', name: 'Building', client: 'It gets built and tested.' },
+  { key: 'review', name: 'Your review', client: 'You try everything and tell me what to change.' }, { key: 'live', name: 'Live', client: 'It is out in the world.' },
+];
+export type Kind = 'website' | 'business' | 'app' | 'other';
+
+export interface Person { id: number; email: string; name: string | null; phone: string | null; company: string | null; stage: Stage; note: string; created_at: string; last_at: string | null; source: string | null; campaign: string | null; thread: number | null; unread: number; projects: number; open_requests: number; one_time: number; monthly: number; next: Next | null }
+/** The one thing to do next for somebody, worked out by the server. `urgent` means it is late or a client is waiting. */
+export interface Next { what: string; where: 'thread' | 'person' | 'project' | 'proposal' | 'request' | 'event'; id: number; due: string | null; urgent: boolean }
+export interface Project { id: number; person_id: number; name: string; kind: Kind; phase: Phase; summary: string; url: string | null; admin_url: string | null; preview_url: string | null; repo: string | null; start_on: string | null; due_on: string | null; live_on: string | null; one_time: number; monthly: number; care: boolean; private_note: string; created_at: string }
+/** Something that has to happen. `who` says whose turn it is; only `visible` ones show in the portal. */
+export interface Step { id: number; project_id: number; title: string; detail: string; who: 'me' | 'client'; due_on: string | null; done_at: string | null; sort: number; visible: boolean }
+/** What a client receives: a link, a file or written instructions. They accept it or ask for changes. */
+export interface Deliverable { id: number; project_id: number; title: string; note: string; kind: 'link' | 'file' | 'guide'; url: string | null; file_id: number | null; status: 'draft' | 'ready' | 'accepted' | 'changes'; answer: string | null; answered_at: string | null; created_at: string }
+export interface FileInfo { id: number; project_id: number; name: string; type: string; size: number; by: 'me' | 'client'; created_at: string }
+/**
+ * An offer with one fixed price. Accepting it agrees to `one_time` and nothing else: `monthly` is only what care would cost, and the client chooses after launch, on their page.
+ * With `credit_line` off and at least $10 in `monthly`, the client asked to leave out the gerz.dev line; that is said before they accept, and also starts only after launch (parts.ts, `monthly`).
+ * `needs`, `steps` and `without` are points, one sentence each. Read them through `letterOf` in parts.ts: the oldest proposals have them inside `intro`.
+ */
+export interface Proposal { id: number; person_id: number; project_id: number | null; number: string; title: string; /** The opening. */ intro: string; items: { text: string; detail: string; price: number }[]; /** What I need from you. */ needs: string[]; /** How it goes. */ steps: string[]; /** Not included. */ without: string[]; /** Anything else about the time after launch. */ after: string; one_time: number; monthly: number; deposit: number; credit_line: boolean; weeks: number | null; valid_until: string | null; status: 'draft' | 'sent' | 'accepted' | 'declined'; sent_at: string | null; seen_at: string | null; answered_at: string | null; accepted_name: string | null; /** The version of the agreement that was accepted with it. */ agreement?: number | null }
+/**
+ * A change a client asks for. new -> working -> ready (a preview waits for Alex) -> live (approved and published) | answered | declined.
+ * `level` is the assistant's judgment: simple, needs Alex, or flagged as risky or suspicious. Nothing reaches a client's site without Alex's approval.
+ */
+export interface Request { id: number; project_id: number; project: string; person: string; title: string; body: string; by: 'me' | 'client'; status: 'new' | 'working' | 'ready' | 'live' | 'answered' | 'declined'; level: 'simple' | 'alex' | 'flagged' | null; reason: string | null; plan: string | null; changes: string | null; preview_url: string | null; /** The exact version behind the preview. Approving names it, so nothing else can be published. */ commit: string | null; /** Set when Alex approves the preview. The status stays 'ready' until it is published. */ approved_at: string | null; created_at: string; updated_at: string; done_at: string | null }
+export interface RequestNote { id: number; who: 'client' | 'me' | 'agent' | 'system'; text: string; visible: boolean; created_at: string }
+export interface CalEvent { id: number; person_id: number | null; project_id: number | null; person: string | null; kind: 'call' | 'due' | 'launch' | 'other'; title: string; starts_at: string; ends_at: string | null; all_day: boolean; link: string | null; note: string; visible: boolean; /** Read from a project, step, proposal or payment, so it is changed there. */ from?: 'project' | 'step' | 'proposal' | 'payment' }
+export interface Payment { id: number; project_id: number; label: string; amount: number; due_on: string | null; paid_on: string | null; method: string | null; monthly: boolean; /** Whether something went wrong. 'part' and 'refunded': money went back. 'disputed': their bank is asking, 'lost': it took the money back. */ state: 'open' | 'failed' | 'paid' | 'part' | 'refunded' | 'disputed' | 'lost'; /** Dollars that went back. */ refunded: number; failed_on: string | null; /** Paid by card, so there is a receipt, and only Stripe can change it. */ card: boolean; /** Whoever has this can pay it without signing in: /api/pay/<link>. */ link: string }
+/** The monthly plan of a live project. 'offer': not chosen yet. 'self': they run it themselves. 'hand': chosen or paid without Stripe. The others follow the subscription in Stripe. `line` is what leaving out only the gerz.dev line costs, for those who asked for that. */
+export interface Plan { state: 'offer' | 'self' | 'hand' | 'active' | 'late' | 'ending' | 'ended'; what: 'care' | 'line'; amount: number; line: number | null; renews_on: string | null; ends_on: string | null; failed_on: string | null }
+/** One published version of the agreement. It never changes; a new text is a new version. */
+export interface Agreement { id: number; text: string; created_at: string }
+
+/**
+ * What Alex needs to know before naming a price. The assistant fills in what the conversation already says, and the page shows what is still missing.
+ * `for`: which kinds of project the question matters for. `why` is for Alex, `ask` is ready to send to a client.
+ */
+export const QUOTE: { key: string; name: string; ask: string; why: string; for: Kind[]; must: boolean }[] = [
+  { key: 'goal', name: 'Goal', ask: 'What should it change for you or your customers?', why: 'Everything else follows from this.', for: ['website', 'business', 'app', 'other'], must: true },
+  { key: 'audience', name: 'Who it is for', ask: 'Who will use it, and roughly how many people?', why: 'Decides phone or computer first, and the size of the system.', for: ['website', 'business', 'app', 'other'], must: true },
+  { key: 'now', name: 'What they use today', ask: 'What do you use for this today, and what bothers you about it?', why: 'Shows what must not get lost, and what has to be moved over.', for: ['website', 'business', 'app', 'other'], must: false },
+  { key: 'pages', name: 'Pages', ask: 'Which pages do you need? For example home, services, prices, about, contact.', why: 'The main cost of a simple site.', for: ['website', 'business'], must: true },
+  { key: 'content', name: 'Texts and pictures', ask: 'Do you already have texts, photos and a logo, or do you need help with those?', why: 'Missing content is the most common delay.', for: ['website', 'business', 'app'], must: true },
+  { key: 'booking', name: 'Booking', ask: 'What do people book, with whom, and what happens when they cancel?', why: 'Rules around booking cost more than the calendar itself.', for: ['business', 'app'], must: false },
+  { key: 'payments', name: 'Payments', ask: 'Should people pay online? Once, in advance, or every month?', why: 'Card payments add setup, testing and refunds.', for: ['business', 'app'], must: true },
+  { key: 'accounts', name: 'Accounts', ask: 'Do people need to sign in? What do they see there?', why: 'Sign-in means security, emails and support.', for: ['business', 'app'], must: true },
+  { key: 'admin', name: 'Who runs it', ask: 'Who changes things later, and what do they need to change themselves?', why: 'Decides whether the site needs its own admin.', for: ['website', 'business', 'app'], must: true },
+  { key: 'tools', name: 'Other tools', ask: 'Does it have to work with anything else, such as a calendar, a mailing list or a till?', why: 'Each connection is extra work and can break on its own.', for: ['business', 'app'], must: false },
+  { key: 'platforms', name: 'Phones', ask: 'iPhone, Android, or both? Is a website enough to start?', why: 'A website first is often cheaper and quicker.', for: ['app'], must: true },
+  { key: 'domain', name: 'Address', ask: 'Do you own a web address already? Where is it registered?', why: 'Needed for launch and for email.', for: ['website', 'business', 'app'], must: false },
+  { key: 'deadline', name: 'Date', ask: 'Is there a date it has to be ready for, and why that date?', why: 'A real deadline changes the plan; a wish does not.', for: ['website', 'business', 'app', 'other'], must: true },
+  { key: 'budget', name: 'Budget', ask: 'What budget do you have in mind, once and per month?', why: 'Saves both sides a proposal that cannot work.', for: ['website', 'business', 'app', 'other'], must: true },
+  { key: 'examples', name: 'Examples', ask: 'Which two or three sites or apps do you like, and what do you like about them?', why: 'The quickest way to agree on a look.', for: ['website', 'business', 'app'], must: false },
+  { key: 'decides', name: 'Who decides', ask: 'Who else has a say before you can start?', why: 'Avoids a second round with somebody new.', for: ['website', 'business', 'app', 'other'], must: false },
+];
+export interface Fact { key: string; value: string; by: 'client' | 'me' | 'assistant'; updated_at: string }
+
+/** GET /api/admin/people/:id */
+export interface PersonPage { person: Person; facts: Fact[]; projects: Project[]; proposals: Proposal[]; requests: Request[]; events: CalEvent[]; payments: Payment[]; threads: { id: number; subject: string; last_at: string; unread: boolean; channel: string; last: string }[]; visit: { source: string; campaign: string | null; landing: string; device: string | null; country: string | null; seconds: number; projects: string[]; started_at: string } | null; portal: { invited_at: string | null; last_seen: string | null }; cards: boolean }
+/** GET /api/admin/projects/:id */
+export interface ProjectPage { project: Project; person: Person; steps: Step[]; deliverables: Deliverable[]; files: FileInfo[]; requests: Request[]; payments: Payment[]; proposals: Proposal[]; events: CalEvent[]; cards: boolean; plan: Plan | null }
+/** GET /api/admin/today. `waiting`: everything a client is waiting for, with their name in `what`. `next`: the one next thing per person, most urgent first. `events`: today and the next seven days. */
+export interface Today { waiting: Next[]; next: (Next & { person: string | null })[]; events: CalEvent[]; counts: { leads: number; clients: number; building: number; requests: number; monthly: number }; news: { when: string; text: string; where: Next['where']; id: number }[] }
+
+/** GET /api/portal/home: everything a signed-in client may see, and nothing else. No private notes, no repo, no assistant remarks. */
+export interface PortalHome { me: { name: string | null; email: string; company: string | null }; projects: (Pick<Project, 'id' | 'name' | 'kind' | 'phase' | 'summary' | 'url' | 'admin_url' | 'preview_url' | 'due_on' | 'live_on' | 'monthly' | 'care'> & { steps: Pick<Step, 'id' | 'title' | 'detail' | 'who' | 'due_on' | 'done_at'>[]; deliverables: Omit<Deliverable, 'project_id'>[]; files: FileInfo[]; requests: PortalRequest[]; payments: Payment[]; events: Pick<CalEvent, 'id' | 'kind' | 'title' | 'starts_at' | 'ends_at' | 'all_day' | 'link'>[]; /** After launch: what they choose or have chosen. */ plan?: Plan | null })[]; proposals: Proposal[]; messages: PortalMessage[]; /** Whether they can pay by card here. */ cards?: boolean; /** The version that is accepted together with a proposal, once Alex has published one. */ agreement?: { id: number; created_at: string } }
+export interface PortalRequest { id: number; title: string; body: string; status: Request['status']; created_at: string; done_at: string | null; notes: { id: number; who: 'client' | 'me' | 'agent' | 'system'; text: string; created_at: string }[] }
+export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; created_at: string }
+
+/*
+ * Routes. POST bodies are JSON; a POST to a collection creates, a POST to an item changes only the fields it names. Errors are {error: 'A plain sentence.'}.
+ * Both answer with the saved item, unless noted. Where a client is told by email, the answer also has `emailed`; false means it is saved, but the email didn't go out.
+ *
+ * Admin, all behind the owner's sign-in:
+ *   GET  admin/today                      Today
+ *   GET  admin/people                     {people: Person[]}          ?stage= ?find=
+ *   POST admin/people                     {name, email, phone?, company?, note?} -> {id}
+ *   GET  admin/people/:id                 PersonPage
+ *   POST admin/people/:id                 Person fields
+ *   POST admin/people/:id/facts           {key, value}                an empty value removes it
+ *   POST admin/people/:id/read            -> {facts: Fact[]}          the assistant reads the conversations and fills in facts
+ *   POST admin/people/:id/questions       -> {text}                   a short email draft asking for what is still missing
+ *   POST admin/people/:id/invite          -> {ok}                     emails the client their way into the portal
+ *   GET|POST admin/projects, admin/projects/:id                       the list is {projects: (Project & {person: string})[]}
+ *   POST admin/steps, admin/steps/:id, admin/steps/:id/remove         the same for deliverables, payments, events
+ *   POST admin/projects/:id/files         {name, type, data: base64}  up to 3 MB; GET admin/project-files/:id downloads. Clients see Alex's files only through a deliverable that isn't a draft
+ *   POST admin/proposals, admin/proposals/:id ; admin/proposals/:id/send      changing one that was sent makes it a draft again, until it is sent again
+ *   POST admin/people/:id/proposal        -> Proposal & {unsure: string[]}   the assistant writes a first draft from the facts; prices only from src/site/pricing.ts
+ *   GET  admin/requests                   {requests: Request[]}       ?status=
+ *   GET  admin/requests/:id               {request: Request, notes: RequestNote[]}
+ *   POST admin/requests/:id               {status?, level?, title?}
+ *   POST admin/requests/:id/note          {text, visible}             a visible note is emailed to the client
+ *   POST admin/requests/:id/approve       {commit} must equal the request's current commit, otherwise 409 'This changed since you looked at it.'; publishing is done by the worker, then the client is told
+ *   GET  admin/events                     {events: CalEvent[]}        ?from= ?to=   includes dates of projects, steps, proposals and payments
+ *
+ * Portal:
+ *   POST portal/code {email}, portal/sign-in {email, code}, portal/sign-out   the answer is the same for unknown addresses
+ *   GET  portal/home                      PortalHome
+ *   POST portal/messages {text} ; portal/requests {project_id, title, body} ; portal/requests/:id/note {text}
+ *   POST portal/steps/:id/done ; portal/deliverables/:id {answer: 'accepted' | 'changes', note}
+ *   POST portal/proposals/:id {answer: 'accepted' | 'declined', name, sent_at}   sent_at exactly as it was shown, so nobody accepts a version they haven't seen
+ *   POST portal/projects/:id/files ; GET portal/files/:id
+ *   GET  portal/agreement/:id             Agreement                   with one published, accepting a proposal also needs {agreement: its id}
+ *
+ * Cards (server/stripe.ts), only while they are on:
+ *   POST portal/pay/:payment              -> {url}                    Stripe's page. Only Stripe's signed message marks it as paid
+ *   GET  portal/pay/:payment, portal/plan/:project   -> {state: 'paid' | 'waiting' | 'check' | 'open'}   after coming back
+ *   POST portal/plan/:project {choice: 'care' | 'line' | 'self'}   -> {url} or {ok}. Also without cards: then the choice is saved and Alex is told
+ *   POST portal/card/:project             -> {url}                    Stripe's page to change the card or stop the plan
+ *   GET  portal/receipt/:payment          leads to the receipt
+ *   GET|POST pay/:link                    a page to pay one payment without signing in ; POST stripe   Stripe's messages
+ *   GET|POST admin/agreement {text}       -> {agreement: Agreement | null, cards: string}   a POST publishes a new version
+ */

@@ -1,0 +1,62 @@
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ApiError, call, near, sendFile, useDraft } from './api';
+import { at, isLive, isOpen, newNotes, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
+import { Empty, Go, Grow, Icon, Pick, Top, usePortal } from './ui';
+
+/** The three dots are the part the client fills in; the cursor lands on them. */
+const EXAMPLES: [string, string][] = [['Opening hours', 'Change the opening hours to ...'], ['A price', 'Change the price of ... to ...'], ['A picture', 'Use this picture instead of ...'], ['Something new', 'Please add ...'], ["Something's wrong", "This doesn't work: ..."]];
+
+export default function Changes() {
+  const { project, reload, say } = usePortal(), p = project!, [text, setText] = useDraft(`change${p.id}`), [pics, setPics] = useState<{ file: File; url: string; name?: string }[]>([]);
+  const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [got, setGot] = useState(0), [full, setFull] = useState(false), list = useRef<HTMLElement>(null), all = useRef(pics); all.current = pics;
+  useEffect(() => () => all.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
+  const open = p.requests.filter(isOpen), past = p.requests.filter((r) => !isOpen(r)), live = isLive(p), early = at(p) >= 0 && at(p) < 2;
+  const use = (s: string) => {
+    const next = text.trim() ? `${text.trimEnd()}\n${s}` : s, i = next.length - s.length + s.indexOf('...'); // At once, while the tap still counts: phones only open the keyboard then.
+    flushSync(() => { setText(next); setErr(''); });
+    const t = document.getElementById('change') as HTMLTextAreaElement; t.focus(); t.setSelectionRange(i, i + 3);
+  };
+  const send = async () => {
+    if (!text.trim()) { setErr('Tell me what to change first. A few words are enough.'); return document.getElementById('change')?.focus(); }
+    setErr(''); setBusy('Sending');
+    try {
+      // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice.
+      const names: string[] = [];
+      for (const [i, x] of pics.entries()) {
+        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`)); x.name = name; }
+        names.push(x.name);
+      }
+      setBusy('Sending');
+      const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(text), body: withPictures(text.trim(), names) });
+      setText(''); pics.forEach((x) => URL.revokeObjectURL(x.url)); setPics([]); await reload(); setGot(r.id ?? -1); say("Got it. I'll answer within a day.");
+      requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(''); }
+  };
+  return <>
+    <Top title="What should I change?" sub={live ? 'Write it the way you would say it. Small or big, I read every one myself.' : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. I read every one myself.'} />
+    <div className="wide body two even">
+      <div><form className="sheet box" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <label htmlFor="change" className="sr">What should I change on {p.name}?</label>
+        <Grow id="change" rows={3} maxLength={5000} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={p.kind === 'app' || early ? 'Please add\u00a0...' : 'Change the opening hours to\u00a0...'} aria-invalid={!!err} aria-describedby="change-err" />
+        {pics.length > 0 && <ul className="pics">{pics.map((x) => <li key={x.url}><img src={x.url} alt={x.file.name} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><button type="button" className="ic" disabled={!!busy} aria-label={`Remove ${x.file.name}`} onClick={() => { URL.revokeObjectURL(x.url); setPics((l) => l.filter((y) => y !== x)); setErr(''); }}><Icon n="x" /></button></li>)}</ul>}
+        <p className="err" id="change-err" role="alert">{err}</p>
+        <div className="acts"><Pick images icon="image" onFiles={(f) => { setErr(''); setPics((l) => [...l, ...f.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 6)); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
+      </form>
+      <div className="chips" role="group" aria-label="Examples to start from"><span>For example</span>{EXAMPLES.slice(p.kind === 'app' ? 1 : 0).map(([n, s]) => <button key={n} type="button" onClick={() => use(s)}>{n}</button>)}</div></div>
+      <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}
+        {open.length > 0 && <ul className="reqs">{open.map((r) => <Req key={r.id} r={r} lit={r.id === got} />)}</ul>}
+        {!open.length && !past.length && <Empty icon="pen" title="Nothing asked for yet."><p>Each change shows up here, and you can follow it until it's on your {thing(p)}.</p></Empty>}</section>
+      {past.length > 0 && <section className="group">{open.length > 0 && <h2>Done</h2>}<ul className="reqs">{(full ? past : past.slice(0, 5)).map((r) => <Req key={r.id} r={r} />)}</ul>{!full && past.length > 5 && <button className="link" onClick={() => setFull(true)}>Show all {past.length}</button>}</section>}</div>
+    </div>
+  </>;
+}
+const Req = ({ r, lit }: { r: Proj['requests'][number]; lit?: boolean }) => (
+  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} small /><span>{STATUS[r.status].name}{r.done_at ? `, ${near(r.done_at)}` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a></li>
+);
+/** Four short lines: received, being worked on, being checked, live. */
+export function Track({ status, small }: { status: Proj['requests'][number]['status']; small?: boolean }) {
+  const s = STATUS[status]; if (s.step < 0) return null;
+  if (small) return <span className="track" aria-hidden>{TRACK.map((n, i) => <i key={n} className={i < s.step || s.step === 3 ? 'past' : i === s.step ? 'now' : ''} />)}</span>;
+  return <ol className="track big">{TRACK.map((n, i) => <li key={n} className={i < s.step || s.step === 3 ? 'past' : i === s.step ? 'now' : ''} aria-current={i === s.step ? 'step' : undefined}><i aria-hidden /><span>{n}</span></li>)}</ol>;
+}

@@ -1,4 +1,5 @@
 import { one, q, type Row } from './db.js';
+import { MONTHLY } from './stripe.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
 
 const TZ = 'America/New_York';
@@ -25,19 +26,26 @@ export async function ads(days: number) {
   return { rows, words, seen: seen?.value ?? null };
 }
 
-/** One month, in plain sums: clients and extra income in; tools, ads and the assistant out. */
+/**
+ * One month, in plain sums: clients and extra income in; tools, ads and the assistant out.
+ * Each client counts once. What was really paid, by card or marked by hand, beats what was agreed: as soon as a client has payments,
+ * their price no longer counts, and as soon as they have monthly ones, neither does their monthly amount. Refunds and lost disputes are taken off.
+ */
 export async function month(which: string) {
   const m = /^\d{4}-\d\d$/.test(which) ? which : new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7), a = `'${m}-01'::date`, z = `(${a} + interval '1 month')::date`;
-  const local = (c: string) => `(${c} AT TIME ZONE '${TZ}')::date`;
-  const [lines, clients, adRows, ai] = await Promise.all([
+  const local = (c: string) => `(${c} AT TIME ZONE '${TZ}')::date`, has = (monthly: boolean) => `EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND ${monthly ? '' : 'NOT '}y.monthly)`;
+  const [lines, paid, clients, adRows, ai] = await Promise.all([
     q(`SELECT * FROM money WHERE starts < ${z} AND (ends IS NULL OR ends >= ${a}) AND (repeats = 'month' OR (repeats = 'once' AND starts >= ${a}) OR (repeats = 'year' AND extract(month FROM starts) = extract(month FROM ${a}))) ORDER BY cents DESC, id`),
-    q(`SELECT id, COALESCE(name, email) AS name, CASE WHEN ${local('won_at')} >= ${a} THEN one_time ELSE 0 END AS once, monthly FROM people WHERE won_at IS NOT NULL AND ${local('won_at')} < ${z} AND (ended_at IS NULL OR ${local('ended_at')} >= ${a}) ORDER BY won_at`),
+    q(`SELECT COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, CASE WHEN y.dispute = 'lost' THEN 0 ELSE y.amount * 100 - y.refunded_cents END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
+    q(`SELECT h.id, COALESCE(h.name, h.email) AS name, CASE WHEN ${local('h.won_at')} >= ${a} AND NOT ${has(false)} THEN h.one_time ELSE 0 END AS once, CASE WHEN ${has(true)} THEN 0 ELSE c.monthly END AS monthly, c.monthly AS every FROM people h, LATERAL (SELECT COALESCE((SELECT sum(${MONTHLY()}) FROM projects WHERE person_id = h.id), h.monthly)::int AS monthly) c WHERE h.won_at IS NOT NULL AND ${local('h.won_at')} < ${z} AND (h.ended_at IS NULL OR ${local('h.ended_at')} >= ${a}) ORDER BY h.won_at`),
     one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_days WHERE day >= ${a} AND day < ${z}`), one(`SELECT COALESCE(sum(cents), 0)::real AS cents FROM ai_use WHERE ${local('at')} >= ${a} AND ${local('at')} < ${z}`),
   ]);
-  const income = [...clients.flatMap((c) => [...(c.once > 0 ? [{ label: `${c.name}, project`, cents: c.once * 100 }] : []), ...(c.monthly > 0 ? [{ label: `${c.name}, monthly care`, cents: c.monthly * 100, repeats: 'month' }] : [])]), ...lines.filter((l) => l.kind === 'in')];
+  const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
+  const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${y.method.toLowerCase()}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : ''].filter(Boolean).join(', ') }));
+  const income = [...real, ...clients.flatMap((c) => [...(c.once > 0 ? [{ label: `${c.name}, project`, cents: c.once * 100 }] : []), ...(c.monthly > 0 ? [{ label: `${c.name}, monthly care`, cents: c.monthly * 100, repeats: 'month' }] : [])]), ...lines.filter((l) => l.kind === 'in')];
   const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
   const sum = (l: Row[]): number => l.reduce((t, x) => t + Number(x.cents), 0);
-  return { month: m, income, costs, in: sum(income), out: sum(costs), every: clients.reduce((t, c) => t + c.monthly * 100, 0), empty: !(await one(`SELECT 1 FROM money LIMIT 1`)) };
+  return { month: m, income, costs, in: sum(income), out: sum(costs), every: clients.reduce((t, c) => t + c.every * 100, 0), empty: !(await one(`SELECT 1 FROM money LIMIT 1`)) };
 }
 export async function saveMoney(id: number | null, b: Record<string, any>) {
   if (id) { if (b.remove) await q(`DELETE FROM money WHERE id = $1`, [id]); else if (b.stop) await q(`UPDATE money SET ends = (now() AT TIME ZONE '${TZ}')::date WHERE id = $1`, [id]); return { ok: true }; }

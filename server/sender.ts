@@ -1,0 +1,25 @@
+type Headers = Record<string, unknown>;
+/** Every value of a header, however its name is spelled. */
+export const values = (h: Headers, name: string) => Object.entries(h).filter(([k]) => k.toLowerCase() === name).flatMap(([, v]) => (Array.isArray(v) ? v : [v])).filter((v) => v != null).slice(0, 20).map((v) => String(v).slice(0, 4000));
+const domain = (s: string) => s.slice(s.lastIndexOf('@') + 1).toLowerCase().replace(/[^a-z0-9.-]/g, '');
+/** The same domain, or one inside the other: bounces.example.com speaks for example.com. */
+const kin = (a: string, b: string) => !!a && !!b && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
+/** Remarks in brackets can hold text chosen by the sender. */
+const bare = (s: string) => { let out = '', deep = 0; for (const c of s) { if (c === '(') deep++; else if (c === ')') deep = Math.max(0, deep - 1); else if (!deep) out += c; } return out; };
+
+/**
+ * Whether an email really comes from the domain it names. Only what our own receiving service noted counts, because anybody can write such a line into their own email;
+ * two notes under its name mean that one is forged. ImprovMX adds one "Authentication-Results: mx1.improvmx.com; spf=... smtp.mailfrom=...; dkim=..." and one "Received-SPF".
+ */
+export function verified(from: string, h: Headers, path: string, service: RegExp): boolean {
+  const own = domain(from), notes = values(h, 'authentication-results').filter((v) => service.test(v.trimStart().split(/[\s;]/, 1)[0])), spf = values(h, 'received-spf').filter((v) => /\breceiver=([\w.-]+)/.test(v) && service.test(v.match(/\breceiver=([\w.-]+)/)![1].replace(/\.$/, '')));
+  if (notes.length > 1 || spf.length > 1 || /[()";\\\s]/.test(path)) return false; // The return address is repeated inside these notes, so it must not be able to imitate one.
+  if (!notes.length) return spf.length === 1 && /^\s*pass\b/i.test(spf[0]) && kin(domain(path), own);
+  if (/["\\]/.test(notes[0])) return false;
+  const found = bare(notes[0]).split(';').slice(1).map((p) => { const m = p.trim().match(/^(spf|dkim|dmarc)\s*=\s*([a-z]+)/i), of = (k: string) => domain(p.match(new RegExp(`\\b${k}\\s*=\\s*([^\\s;]+)`, 'i'))?.[1] ?? ''); return { how: m?.[1].toLowerCase(), pass: m?.[2].toLowerCase() === 'pass', of }; });
+  const all = (how: string) => found.filter((f) => f.how === how), dmarc = all('dmarc');
+  if (dmarc.length > 1 || all('spf').length > 1) return false;
+  if (dmarc.length) { const named = dmarc[0].of('header\\.from'); if (dmarc[0].pass) return !named || kin(named, own); }
+  // A DMARC result that isn't a pass ("none": the domain has no rule) leaves it to the other two.
+  return all('spf').some((f) => f.pass && kin(f.of('smtp\\.mailfrom') || domain(path), own)) || all('dkim').some((f) => f.pass && (kin(f.of('header\\.d'), own) || kin(f.of('header\\.i'), own)));
+}
