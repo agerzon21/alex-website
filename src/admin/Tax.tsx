@@ -4,10 +4,10 @@ import type { TaxSetting } from '../shared/tax';
 import { first } from './Add';
 import { api } from './api';
 import { change, note, oops, refresh, useData } from './store';
-import { shortDay } from './time';
+import { addDays, monthName } from './time';
 import { Block, Dollars, Field, Select, Switch } from './ui';
 
-const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const month = (day: string) => monthName(day).split(' ')[0], usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 /** One switch for the whole business. Only what is sent or written down from then on gets the tax. */
 export function Tax() {
   const { data: d } = useData<{ tax: TaxSetting; quarters: { from: string; until: string; cents: number }[] }>('admin/tax'), [f, setF] = useState<(Omit<TaxSetting, 'rate'> & { rate: string }) | null>(null), [busy, setBusy] = useState(false);
@@ -24,7 +24,7 @@ export function Tax() {
       <p className="soft wide">{t.on ? '' : 'Turn it on only once you have your sales tax license. '}What was sent, accepted or started before keeps its numbers. To add the tax to a proposal that is out already, send it again.</p>
       <div className="actions wide"><button className="go" disabled={busy}>{t.on ? 'Save' : 'Turn it on'}</button>{t.on && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}>Turn it off</button>}</div>
     </form>}
-    {some && <><ul className="rowlist" style={{ marginTop: 14 }}>{d.quarters.map((q) => <li key={q.from}><div><span><b>Since {shortDay(q.from)}</b><small>{q === d.quarters[0] ? 'This quarter so far' : 'Last quarter'}</small></span><em>{usd(q.cents)}</em></div></li>)}</ul><p className="soft">Collected for the state. It isn't yours, so it counts in no other sum here.</p></>}
+    {some && <><ul className="rowlist" style={{ marginTop: 14 }}>{d.quarters.map((q) => <li key={q.from}><div><span><b>{month(q.from)} to {month(addDays(q.until, -1))}</b><small>{q === d.quarters[0] ? 'This quarter so far' : 'Last quarter'}</small></span><em>{usd(q.cents)}</em></div></li>)}</ul><p className="soft">Collected for the state. It isn't yours, so it counts in no other sum here.</p></>}
   </Block>;
 }
 
