@@ -134,11 +134,11 @@ export async function brief(id: number): Promise<BuildBrief> {
       'True. No invented reviews, customers, numbers, prices, certificates or photos of people. Mark every placeholder.',
       'Never publish, push to a live site, change a web address, buy, sign up, or write to anybody without a clear yes from Alex for exactly that. Show a preview instead. Payments stay in test mode until then.',
       'No password, key or private detail in the code, in a commit or in this chat, and this brief stays out of the repository. This project knows nothing about Alex\'s other clients.',
-      'The client owns the result, so use common tools that another developer knows, and accounts in the client\'s name.',
+      'The client owns the result, so use common tools that another developer knows, and accounts in the client\'s name. Only the hosting can run in Alex\'s account, as long as Alex looks after the site.',
       'Other projects run on this Mac. Use your own port, and stop a program only by the exact number of a process you started.', credit,
     ])),
     part('First steps', [
-      p.repo ? 'Open the code named above. Read its notes, start it, and look at what is there. Go on from there, and don\'t start over.' : 'There is no code yet. Ask Alex where the project should live, then start a new, private repository for this project only.',
+      p.repo ? 'Open the code named above. Read its notes, start it, and look at what is there. Go on from there, and don\'t start over.' : 'There is no code of ours yet. If this folder has a CLAUDE.md about building one client\'s website, it was copied from Alex\'s starter kit: read it first and keep to it. If not, ask Alex where the project should live, and whether it starts from that kit. The repository is new, private and for this project only.',
       'Tell Alex in at most ten lines what you understood: for whom it is, what they should be able to do, what is included, what isn\'t. Add your questions.',
       ...(p.phase === 'planning' || p.phase === 'design' || !yes.length ? ['Then make the first screen, on a phone, with real words. Show it to Alex before you build the rest.'] : [mine ? `Then go on with the next step of ours: ${line('A step', mine.title, 200)}` : 'Then suggest the next step, and wait for a yes.']),
       'Work in small parts. After each one, show Alex what it looks like and what you tested.',
