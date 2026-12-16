@@ -42,5 +42,7 @@ export function sums(o: Pick<Proposal, 'one_time' | 'deposit'> & { tax?: OfferTa
 }
 /** "plus $1.74 sales tax", or nothing. */
 export const plusTax = (tax: number | undefined) => (tax ? ` plus $${tax.toFixed(2)} sales tax` : '');
+/** Why the tax on care is less than the rate says. Hosting has to be named by itself to stay untaxed. */
+export const untaxed = (dollars: number, rate: number, hosting: number) => (hosting && dollars > NO_CREDIT && careCents(dollars, rate, hosting) ? ` $${hosting} of the price is hosting, which isn't taxed.` : '');
 /** The sales tax on care, as a proposal fixed it, in dollars. */
 export const careTax = (dollars: number, t: OfferTax | null | undefined) => (t?.care ? careCents(dollars, t.care, t.hosting) / 100 : 0);

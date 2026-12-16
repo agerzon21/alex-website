@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
-import { plusTax, whole } from '../shared/tax';
-import { NO_CREDIT } from '../site/pricing';
+import { plusTax, untaxed, whole } from '../shared/tax';
 import { ApiError, call, day, money } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
@@ -91,6 +90,6 @@ export function PlanPart({ p }: { p: Proj }) {
   if (plan.state !== 'offer') return <section className="group"><h2>Keeping it running</h2><div className="sheet"><h3>You run it yourself.</h3><p>{plan.state === 'ended' && plan.ends_on ? `Your plan ended on ${day(plan.ends_on)}. ` : ''}It's all yours.{plan.amount > 0 && ` If you change your mind, I can look after it for ${price(plan)} a month: hosting, updates, backups and small changes. Stop any month.`}</p><div className="acts">{plan.amount > 0 && button('care', 'Let Alex look after it')}{plan.line && button('line', `Only without the line, ${bare(plan)} a month`)}</div></div></section>;
   return <section className="group"><h2>Who looks after it now?</h2><p className="soft lead">Your {w} is live. Both ways are fine, and you can change your mind later.</p><div className="ways">
     <div className="sheet"><h3>I'll run it myself</h3><p className="sum">{money(0)} <small>to me</small></p><p>I move the hosting to an account in your name, and you pay that company directly. You get everything you need, with a short guide.{plan.line && ` The small gerz.dev line comes back, or stays off for ${bare(plan)} a month.`}</p><div className="acts"><button className="calm" onClick={own}>I'll run it myself</button>{plan.line && button('line', `And without the line, ${bare(plan)} a month`)}</div></div>
-    {plan.amount > 0 && <div className="sheet"><h3>Alex looks after it</h3><p className="sum">{money(plan.amount)} <small>a month</small></p><p>Hosting, updates, backups and small changes. Stop any month.{plan.tax && ` Sales tax is ${money(plan.tax)} a month on top${plan.by?.hosting && plan.amount > NO_CREDIT ? ', and none on the hosting' : ''}.`}</p><div className="acts">{button('care', `Start for ${money(whole(plan))} a month`)}</div></div>}
+    {plan.amount > 0 && <div className="sheet"><h3>Alex looks after it</h3><p className="sum">{money(plan.amount)} <small>a month</small></p><p>Hosting, updates, backups and small changes. Stop any month.{plan.tax && ` Sales tax is ${money(plan.tax)} a month on top.${plan.by ? untaxed(plan.amount, plan.by.rate, plan.by.hosting) : ''}`}</p><div className="acts">{button('care', `Start for ${money(whole(plan))} a month`)}</div></div>}
   </div></section>;
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, points, type Letter } from '../shared/parts';
 import type { Kind, PersonPage, Proposal } from '../shared/platform';
-import { careTax, offerTax, plusTax, sums } from '../shared/tax';
+import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT } from '../site/pricing';
 import { api, money } from './api';
@@ -106,7 +106,7 @@ function Paper({ p, who, deal }: { p: Proposal; who: string; deal: boolean }) {
       <dl>{t.tax > 0 && <><div><dt>The whole project</dt><dd>{money(p.one_time)}</dd></div><div><dt>Sales tax, {t.rate}%</dt><dd>{money(t.tax)}</dd></div></>}<div className="total"><dt>Total, once</dt><dd>{money(t.total)}</dd></div>{p.deposit > 0 && <div><dt>{halves(p).first}, so that I can start</dt><dd>{money(t.first)}</dd></div>}{p.deposit > 0 && rest > 0 && <div><dt>{halves(p).second}, only when it goes live</dt><dd>{money(t.rest)}</dd></div>}{p.weeks && <div><dt>Ready in about</dt><dd>{p.weeks} {p.weeks === 1 ? 'week' : 'weeks'}</dd></div>}</dl>
       {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer.</p>}
       {list('What I need from you', l.needs)}{list('How it goes', l.steps, true)}{list('Not included', l.without)}
-      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me, or “Alex looks after it” for {money(care)}{extra} a month.</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
+      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me, or “Alex looks after it” for {money(care)}{extra} a month.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
       {p.status === 'accepted' ? <p className="yes"><Icon n="check" />Accepted{p.accepted_name && ` by ${p.accepted_name}`}{p.answered_at && `, ${shortDay(p.answered_at.slice(0, 10))}`}</p> : <>{deal && <p className="fine">Together with your agreement.</p>}<p className="papergo" aria-hidden><span>Accept the proposal</span><span>I have a question</span></p></>}
       {p.valid_until && p.status !== 'accepted' && <p className="fine">Good until {longDay(p.valid_until)}.</p>}
     </article>
