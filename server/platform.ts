@@ -169,10 +169,10 @@ async function saveProject(id: number, b: Row) {
   const h = (await personOf(id))!;
   return { ...now, emailed: await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && (await plansOf([id])).get(id)?.state === 'offer')) };
 }
-/** What going live settles by itself: its step is done and so is Alex's work before it, and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
+/** What going live settles by itself: its step is done and so is Alex's work before it (a note only Alex sees stays open), and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
 async function launched(id: number): Promise<{ label: string; amount: number; due: string } | null> {
-  const open = await q(`SELECT id, title, who FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
-  for (const s of open.slice(0, last + 1)) if (s.who === 'me' || JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
+  const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
+  for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
   const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
   const y = dated[0] ?? await one(`SELECT label, amount, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
   return y ? { label: y.label, amount: y.amount, due: named(y.due) } : null;
