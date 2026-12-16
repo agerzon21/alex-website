@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import Log from './Log';
+import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
-import { beside, fit2d, isPhone, panelEdge, lerp, reducedMotion, useLoop, type SceneProps } from './loop';
+import { beside, fit2d, isPhone, lerp, panelEdge, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
 import { createSmoke } from './smoke';
 
 const TAU = Math.PI * 2;
@@ -21,8 +22,8 @@ function useTrail(pointer: SceneProps['pointer'], ease = 0.09, wander = 0.07, re
 }
 
 const FRONTS = [['vineyard', "Role card: you're a local at the Vineyard"], ['spy', "Role card: you're the spy"], ['kangaroo', 'Role card: your word is Kangaroo']];
-const Spy: FC<SceneProps> = ({ pointer, open, running, mini }) => {
-  const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer);
+const Spy: FC<SceneProps> = ({ pointer, open, running, mini, tour }) => {
+  const root = useRef<HTMLDivElement>(null), light = useRef<HTMLDivElement>(null), card = useRef<HTMLSpanElement>(null), trail = useTrail(pointer);
   const [turn, setTurn] = useState(1);
   useEffect(() => {
     if (!running || open) return;
@@ -30,18 +31,19 @@ const Spy: FC<SceneProps> = ({ pointer, open, running, mini }) => {
     return () => clearInterval(id);
   }, [running, open]);
   useLoop((t) => {
-    const p = trail(t), s = root.current!.style;
-    s.setProperty('--x', `${p.x * 100}%`); s.setProperty('--y', `${p.y * 100}%`);
-    s.setProperty('--rx', `${(0.5 - p.y) * 9}deg`); s.setProperty('--ry', `${(p.x - 0.5) * 12}deg`);
+    const p = trail(t), { w, h } = sizeOf(root.current!), r = sizeOf(light.current!).w / 2, x = p.x * w - r, y = p.y * h - r;
+    light.current!.style.transform = `translate3d(${x}px,${y}px,0)`;
+    (light.current!.firstElementChild as HTMLElement).style.cssText = `width:${w}px;height:${h}px;transform:translate3d(${-x}px,${-y}px,0)`;
+    card.current!.style.transform = `rotateX(${(0.5 - p.y) * 9}deg) rotateY(${(p.x - 0.5) * 12}deg)`;
   }, running);
   // Odd turns show a front, even turns the back; the front changes while it faces away.
   const front = Math.floor(turn / 2) % FRONTS.length, up = turn % 2 === 1;
   const line = <><span>Trust</span><span>no one</span></>;
   return (
-    <div className="spy" ref={root}>
+    <div className={`spy${tour && !isPhone() ? ' touring' : ''}`} ref={root}>
       <div className="spy-rays" />
       <p className="spy-line" aria-hidden>{line}</p>
-      <div className="spy-light" aria-hidden><p className="spy-line">{line}</p></div>
+      <div className="spy-light" ref={light} aria-hidden><div><p className="spy-line">{line}</p></div></div>
       <div className="spy-agents" aria-hidden>
         {['cyan', 'lilac', 'spy', 'lime', 'orange'].map((a) => <img key={a} src={`/worlds/agent-${a}.svg`} alt="" />)}
       </div>
@@ -51,8 +53,9 @@ const Spy: FC<SceneProps> = ({ pointer, open, running, mini }) => {
         <figure className="merch"><div><svg viewBox="0 0 200 216" aria-hidden><path d="M66 30c10 13 58 13 68 0l44 20 20 50-31 13-13-24v111H46V89l-13 24-31-13 20-50z" fill="#14161c" /></svg><img src="/packs/tee-back.svg" alt="A shirt that says: I was the spy" loading="lazy" /></div><figcaption><b>The shop</b>Shirts and hoodies</figcaption></figure>
       </div>}
       <button className="spy-card" tabIndex={open ? 0 : -1} onClick={() => setTurn((n) => n + 1)} aria-label={up ? `${FRONTS[front][1]}. Turn it over` : 'Reveal your role'}>
-        <span><b className={up ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map(([f], i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span>
+        <span ref={card}><b className={up ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map(([f], i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span>
       </button>
+      {open && tour && !isPhone() && <Tour />}
       <img className="mark spy-mark" src="/worlds/spysocial.svg" alt="SpySocial" />
     </div>
   );
@@ -61,7 +64,7 @@ const Spy: FC<SceneProps> = ({ pointer, open, running, mini }) => {
 /** Photos Veronika approved for this site; `x` is where the subject stands, in percent, so narrow windows frame it. */
 const ROLL = [{ n: 4, x: 44 }, { n: 1, x: 36 }, { n: 3, x: 30 }, { n: 2, x: 56 }, { n: 5, x: 46 }];
 const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
-  const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05);
+  const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05);
   const [n, setN] = useState(0), [shot, setShot] = useState(0), [ahead, setAhead] = useState(false);
   // The other photos load once the page has settled.
   useEffect(() => { const id = setTimeout(() => setAhead(true), 2600); return () => clearTimeout(id); }, []);
@@ -71,14 +74,14 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
     return () => clearInterval(id);
   }, [running, open]);
   useLoop((t) => {
-    const p = trail(t), s = root.current!.style;
-    s.setProperty('--x', `${p.x * 100}%`); s.setProperty('--y', `${p.y * 100}%`);
+    const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2, fy = p.y * H - f.h / 2;
+    finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
+    sharp.current!.style.cssText = `width:${W}px;height:${H}px;transform:translate3d(${-fx}px,${-fy}px,0)`;
     // The camera's screen shows what the focus frame sees.
-    const view = lcd.current, strip = view && root.current!.parentElement!.parentElement!, frame = view && root.current!.querySelector<HTMLElement>('.vero-finder')!;
-    if (view && view.clientWidth) {
-      const z = view.clientWidth / frame!.clientWidth, w = strip!.clientWidth, h = root.current!.clientHeight, inner = view.firstElementChild as HTMLElement;
-      const x = p.x * root.current!.clientWidth - (root.current!.clientWidth - w) / 2, y = p.y * h;
-      inner.style.cssText = `width:${w}px;height:${h}px;transform:translate(${view.clientWidth / 2 - x * z}px,${view.clientHeight / 2 - y * z}px) scale(${z})`;
+    const view = lcd.current, v = view && sizeOf(view);
+    if (v?.w) {
+      const z = v.w / f.w, w = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w), x = p.x * W - (W - w) / 2, y = p.y * H;
+      (view!.firstElementChild as HTMLElement).style.cssText = `width:${w}px;height:${H}px;transform:translate3d(${v.w / 2 - x * z}px,${v.h / 2 - y * z}px,0) scale(${z})`;
     }
   }, running);
   const shoot = () => { setShot((s) => s + 1); setN((v) => (v + 1) % ROLL.length); };
@@ -91,8 +94,7 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
   return (
     <div className="vero" ref={root} onClick={open ? shoot : undefined}>
       {roll('vero-scene', 'A photo by Vero Photography')}
-      {roll('vero-scene vero-sharp', '')}
-      <div className="vero-finder" aria-hidden><i /><i /><i /><i /><b /></div>
+      <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
       <img className="mark vero-mark" src="/worlds/vero.svg" alt="Vero Photography" />
       {panel && !mini && <button className="vero-cam" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
@@ -149,7 +151,7 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, `rgb(${mx(60, 5)},${mx(158, 32)},${mx(170, 50)})`); g.addColorStop(1, `rgb(${mx(150, 10)},${mx(214, 88)},${mx(214, 100)})`);
     
-    const phone = isPhone(), px = h / cv.current!.clientHeight, line = mini ? 0 : phone ? (panel ? 94 : 46) * px : 38 * px + h * 0.07, tall = mini ? 0 : phone ? 48 * px : h * 0.13, wide = phone ? 125 * px : w * 0.24;
+    const phone = isPhone(), px = h / sizeOf(cv.current!).h, line = mini ? h * 0.13 : phone ? (panel ? 94 : 46) * px : 38 * px + h * 0.07, tall = mini ? active ? h * 0.13 : 0 : phone ? 48 * px : h * 0.13, wide = phone ? 125 * px : w * 0.24;
     c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.fillStyle = night > 0.5 ? '#e9f6ff' : '#ffd27a'; c.beginPath(); c.arc(w / 2 + Math.sin(t * 0.3) * w * 0.36, h * (0.3 + 0.08 * Math.cos(t * 0.3)), h * 0.055, 0, TAU); c.fill();
     caps.current.forEach((q, i) => {
@@ -175,8 +177,8 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
   const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null);
   const at = useRef({ x: 0, y: 0, vx: 0, tilt: 0, t: 0, size: 0, ready: false }), show = !!panel && !mini, { step, ui } = useHearts(show);
   useLoop((t) => {
-    const { c, w, h } = fit2d(cv.current!), k = w / cv.current!.clientWidth, W = w / k, H = h / k, d = at.current, dt = Math.min(0.05, Math.max(0.001, t - d.t)); d.t = t;
-    const seen = Math.min(W, root.current!.parentElement!.parentElement!.clientWidth || W), phone = isPhone(), L = show && !phone ? panelEdge(!!open) : (W - seen) / 2, R = (W + seen) / 2; d.size = dog.current!.offsetWidth;
+    const { c, w, h } = fit2d(cv.current!), k = w / sizeOf(cv.current!).w, W = w / k, H = h / k, d = at.current, dt = Math.min(0.05, Math.max(0.001, t - d.t)); d.t = t;
+    const seen = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w || W), phone = isPhone(), L = show && !phone ? panelEdge(!!open) : (W - seen) / 2, R = (W + seen) / 2; d.size = sizeOf(dog.current!).w;
     const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
     const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
     const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, gy = q.on ? q.y * H : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;
@@ -184,11 +186,17 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     d.x += (x - d.x) * e; d.y += (y - d.y) * e; d.ready = true;
     d.vx += ((d.x - px) / dt - d.vx) * (1 - Math.exp(-dt * 6)); d.tilt = Math.max(-18, Math.min(18, d.vx * 0.035));
     dog.current!.style.transform = `translate3d(${(d.x - r).toFixed(2)}px,${(d.y - r + Math.sin(t * 2) * H * 0.008).toFixed(2)}px,0) rotate(${d.tilt.toFixed(2)}deg)`;
-    c.clearRect(0, 0, w, h); step(c, k, dt, L, R, H, show ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? 108 : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 });
+    c.clearRect(0, 0, w, h);
+    // Three soft clouds, each one shape so its parts don't show through each other.
+    c.fillStyle = 'rgba(255,255,255,.1)';
+    for (const [y0, size, pace, from] of [[0.3, 1, 46, 0], [0.64, 0.7, 64, 30], [0.86, 1.2, 54, 18]]) {
+      const u = h * 0.6 * size, x0 = ((t + from) % pace) / pace * (w + u * 1.4) - u * 1.2, y1 = h * y0;
+      c.beginPath(); c.roundRect(x0, y1, u, u * 0.4, u * 0.2); c.moveTo(x0 + u * 0.62, y1 + u * 0.06); c.arc(x0 + u * 0.39, y1 + u * 0.06, u * 0.23, 0, TAU); c.moveTo(x0 + u * 0.84, y1 + u * 0.1); c.arc(x0 + u * 0.67, y1 + u * 0.1, u * 0.17, 0, TAU); c.fill();
+    }
+    step(c, k, dt, L, R, H, show ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? 108 : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 });
   }, running);
   return (
     <div className="grumpy" ref={root}>
-      <div className="clouds" aria-hidden><i /><i /><i /></div>
       <canvas ref={cv} className="fill" />
       <img ref={dog} className="grumpy-dog" src="/worlds/shiba.svg" alt="The GrumpyShib mascot, a flying Shiba in a cape" />
       <p className="mark grumpy-mark">GrumpyShib</p>

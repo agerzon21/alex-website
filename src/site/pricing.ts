@@ -12,8 +12,10 @@ export const PACKAGES: Package[] = [
     features: [f('Thousands of items, found in seconds', 'find'), f('Ratings and reviews', 'rate'), f('Complicated data made simple', 'simple'), f('Interactive maps and charts', 'map'), f('Many languages, light and dark', 'tongues'), f('Accounts, bookings or payments', 'pay')],
   },
   {
-    name: 'An app, and all around it', from: 3900, line: 'In the App Store, on Google Play, and on the web.', example: 'spysocial', seen: 'SpySocial', care: 149,
+    name: 'An app and everything around it', from: 3900, line: 'In the App Store, on Google Play, and on the web.', example: 'spysocial', seen: 'SpySocial', care: 149,
     features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table'), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop'), f('Rewards that bring people back', 'prize'), f('Store listing and review handled', 'stores')],
   },
 ];
+/** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
+export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;

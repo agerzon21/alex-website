@@ -15,12 +15,12 @@ export const Vape: FC = () => (
     <svg className="vape-in" viewBox="0 0 200 420">
       <path d="M64 84V48c0-19 12-34 30-34h12c18 0 30 15 30 34v36z" fill="#17143f" stroke="#c9c7f2" strokeWidth="5" /><rect x="22" y="76" width="156" height="330" rx="36" fill="#17143f" stroke="#c9c7f2" strokeWidth="5" />
       <path d="M100 18v84" stroke="#c9c7f2" strokeWidth="14" opacity=".35" />
-      <clipPath id="tank"><rect x="44" y="102" width="112" height="132" rx="18" /></clipPath><g clipPath="url(#tank)"><path className="liquid" d="M-80 132q18-12 36 0t36 0 36 0 36 0 36 0 36 0 36 0 36 0v120H-80z" fill="#7f79d6" /></g>
+      <clipPath id="tank"><rect x="44" y="102" width="112" height="132" rx="18" /></clipPath><g clipPath="url(#tank)"><path d="M-80 132q18-12 36 0t36 0 36 0 36 0 36 0 36 0 36 0 36 0v120H-80z" fill="#7f79d6" /></g>
       <rect x="44" y="102" width="112" height="132" rx="18" fill="none" stroke="#c9c7f2" strokeWidth="4" /><text x="100" y="206" textAnchor="middle" fontSize="92" fontWeight="750" fill="#fff">?</text>
       <path d="M62 252l10-8 10 16 10-16 10 16 10-16 10 16 10-16 6 8" fill="none" stroke="#ffb02e" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
       <rect x="58" y="284" width="84" height="98" rx="12" fill="none" stroke="#c9c7f2" strokeWidth="4" /><path d="M84 284v-7h32v7" fill="none" stroke="#c9c7f2" strokeWidth="4" /><path d="M106 300l-22 34h15l-6 30 24-37h-16z" fill="#ffb02e" />
     </svg>
-    <svg className="vape-out" viewBox="0 0 200 420"><Shell id="sh0" /></svg><i className="vape-scan" />
+    <div className="vape-out"><svg viewBox="0 0 200 420"><Shell id="sh0" /></svg></div><i className="vape-scan" />
   </div>
 );
 /** Smaller ones, drifting behind the smoke. */

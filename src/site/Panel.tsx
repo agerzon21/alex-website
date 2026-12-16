@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Project } from './projects';
-import { reducedMotion } from './loop';
+import { isPhone, reducedMotion } from './loop';
+import Tour from './Tour';
 
 /** Counts up to a figure such as "6,327" or "4,500+", keeping its formatting. */
 function Count({ value }: { value: string }) {
@@ -24,8 +25,8 @@ function Count({ value }: { value: string }) {
 const TABS = ['Story', 'What it does', 'Built with'] as const;
 
 /** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
-export default function Panel({ project: p, next, onNext, onFull }: { project: Project; next: Project | null; onNext: () => void; onFull: () => void }) {
-  const [tab, setTab] = useState(0), box = useRef<HTMLDivElement>(null);
+export default function Panel({ project: p, tab, setTab, next, onNext, onFull }: { project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   const tilt = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || reducedMotion()) return;
     const r = box.current!.getBoundingClientRect();
@@ -38,7 +39,7 @@ export default function Panel({ project: p, next, onNext, onFull }: { project: P
     const i = (tab + step + 3) % 3; setTab(i);
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
-  const bodies = [<p>{p.about}</p>, <ul className="does">{p.made.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
+  const bodies = [<p>{p.about}</p>, next && p.id === 'spysocial' && isPhone() ? <Tour /> : <ul className="does">{p.made.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
   return (
     <div className="details" data-p={p.id}>
       <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>

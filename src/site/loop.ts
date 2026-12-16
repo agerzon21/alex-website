@@ -1,11 +1,20 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 export interface Pointer { x: number; y: number; on: boolean }
-export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean }
+export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** SpySocial, full screen: the walk through the whole app is showing. */ tour?: boolean }
 
 /** The layout for phones, upright or sideways. Keep in step with the media query in site.css. */
 export const PHONE = '(max-width: 900px), (max-height: 500px)';
-export const isPhone = () => window.matchMedia(PHONE).matches;
+const phone = window.matchMedia(PHONE);
+export const isPhone = () => phone.matches;
+const sizes = new WeakMap<Element, { w: number; h: number }>();
+const ro = new ResizeObserver((es) => es.forEach(({ target: t }) => sizes.set(t, { w: (t as HTMLElement).offsetWidth, h: (t as HTMLElement).offsetHeight })));
+/** An element's size, kept up to date without asking the browser to lay out the page on every frame. */
+export function sizeOf(el: HTMLElement) {
+  let s = sizes.get(el);
+  if (!s) { s = { w: el.offsetWidth, h: el.offsetHeight }; sizes.set(el, s); ro.observe(el); }
+  return s;
+}
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Where the free space beside the open details begins, in pixels from the left of the screen. Follows --side, --gut and --pw in site.css. */
 export const panelEdge = (open: boolean) => {
@@ -37,7 +46,7 @@ export function useLoop(tick: (t: number) => void, running: boolean) {
 
 /** Matches a canvas's pixels to its box and returns its context. */
 export function fit2d(cv: HTMLCanvasElement) {
-  const k = Math.min(1.5, devicePixelRatio), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+  const s = sizeOf(cv), k = Math.min(1.5, devicePixelRatio, Math.sqrt(3.4e6 / Math.max(1, s.w * s.h))), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return { c: cv.getContext('2d')!, w, h };
 }

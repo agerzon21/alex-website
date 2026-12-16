@@ -35,9 +35,9 @@ function Community() {
   const [i, setI] = useState(0), [hi, setHi] = useState(false), dogs = [['Biscuit', 'Loves tennis balls', '#d99a4e', '#8a5426'], ['Olive', 'Scared of pigeons', '#4b4f5c', '#24262e'], ['Waffles', 'Will steal your sandwich', '#f1e3cc', '#b98a56']], [n, t, a, b] = dogs[i % 3];
   return <><div className="pal" key={i}><svg viewBox="0 0 120 100" aria-hidden><path d="M26 22q-18 4-16 34 2 16 14 12l8-26zM94 22q18 4 16 34-2 16-14 12l-8-26z" fill={b} /><path d="M60 12c24 0 36 16 36 40S80 94 60 94 24 76 24 52s12-40 36-40Z" fill={a} /><ellipse cx="60" cy="70" rx="18" ry="15" fill="#fff" opacity=".85" /><ellipse cx="60" cy="62" rx="8" ry="6" fill="#1b1c22" /><circle cx="44" cy="46" r="5" fill="#1b1c22" /><circle cx="76" cy="46" r="5" fill="#1b1c22" /><path d="M50 74q10 9 20 0" stroke="#1b1c22" strokeWidth="3" fill="none" strokeLinecap="round" />{hi && <path d="M54 77h12v8a6 6 0 0 1-12 0z" fill="#f2738c" />}</svg></div><p className="ask">{n}</p><p className="foot-note">{hi ? `${n} says hi back!` : t}</p><div className="two"><button onClick={() => { setI(i + 1); setHi(false); }}>Next dog</button><button className="cta" onClick={() => setHi(true)}>Say hi</button></div></>;
 }
-function Any({ idea }: { idea: string }) {
+function Any({ idea, launch }: { idea: string; launch: () => void }) {
   const [on, setOn] = useState([true, false, false]), L = ['Sketch the first screen', 'Build the part that matters', 'Show it to ten people'];
-  return <><p className="ask">{idea.trim() ? 'First three steps' : 'Start typing, and I start building'}</p>{L.map((l, i) => <button key={l} className="todo" role="checkbox" aria-checked={on[i]} onClick={() => setOn(on.map((v, k) => (k === i ? !v : v)))}><i />{l}</button>)}<p className="cta">{on.every(Boolean) ? "Let's launch" : `${on.filter(Boolean).length} of 3 done`}</p></>;
+  return <><p className="ask">{idea.trim() ? 'First three steps' : 'Start typing, and I start building'}</p>{L.map((l, i) => <button key={l} className="todo" role="checkbox" aria-checked={on[i]} onClick={() => setOn(on.map((v, k) => (k === i ? !v : v)))}><i />{l}</button>)}<button className="cta" onClick={() => { if (on.every(Boolean)) launch(); else { const next = on.indexOf(false); setOn(on.map((v, k) => v || k === next)); } }}>{on.every(Boolean) ? "Let's launch" : `${on.filter(Boolean).length} of 3 done`}</button></>;
 }
 
 const GLYPH: Record<Kind, JSX.Element> = {
@@ -49,6 +49,7 @@ const GLYPH: Record<Kind, JSX.Element> = {
 };
 const PLATE: Record<string, string> = { vero: '/packs/v0.webp', wellinhaled: '/worlds/i-wellinhaled.svg', spysocial: '/packs/p1.webp' };
 const OPENING = /^I'm interested in "[^"]*"\.\s*/;
+const START = "I'd like to build something that ";
 const SOON = ['As soon as possible', 'In a month or two', 'Just looking'];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
@@ -68,6 +69,24 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
     draw.current?.(t, q.x, q.y, q.c, q.beat);
     if (!reducedMotion()) phone.current!.style.transform = `perspective(1300px) rotateY(${(q.x - 0.72) * 22}deg) rotateX(${(0.5 - q.y) * 12}deg)`;
   }, seen);
+  const [played, setPlayed] = useState(false), [hint, setHint] = useState(''), typer = useRef(0);
+  useEffect(() => () => clearInterval(typer.current), []);
+  /** From playing with the phone to the form: writes the first words if the box is empty, otherwise goes to the next empty field. */
+  const launch = () => {
+    const form = root.current!.querySelector('form'); if (!form) return;
+    s.current.beat = 1;
+    const own = idea.replace(OPENING, '').trim(), box = form.querySelector<HTMLTextAreaElement>('#idea')!;
+    const next = own ? [...form.querySelectorAll<HTMLInputElement>('.send input[required]')].find((i) => !i.value) ?? form.querySelector<HTMLButtonElement>('.send button')! : box;
+    // Focus comes first, while this is still a tap, or iPhones won't open the keyboard.
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' as ScrollBehavior : 'smooth' });
+    setHint(own ? 'Love it. Where can I reach you?' : 'Finish this sentence, and I\'ll take it from there.');
+    if (own) return;
+    clearInterval(typer.current);
+    if (reducedMotion()) return setIdea((was) => was.trimEnd() ? `${was.trimEnd()}\n\n${START}` : START);
+    let n = 0;
+    typer.current = window.setInterval(() => { n++; setIdea((was) => was + START[n - 1]); if (n >= START.length) clearInterval(typer.current); }, 34);
+  };
   const move = (e: PointerEvent) => { const r = root.current!.getBoundingClientRect(); s.current.tx = (e.clientX - r.left) / r.width; s.current.ty = (e.clientY - r.top) / r.height; };
   const message = () => `${idea.trim()}${pack ? `\n\nPackage: ${pack}` : ''}${soon ? `\nWhen: ${soon}` : ''}`;
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('I have an idea')}&body=${encodeURIComponent(`Hi Alex,\n\n${message()}\n\n${name.trim()}`)}`;
@@ -88,7 +107,8 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
       {state === 'done' ? <div className="thanks" role="status"><h2>Got it, {name.trim().split(' ')[0]}.</h2><p>Your idea is in my inbox. I read every one myself and will write back to {email}.</p><button onClick={() => { setState(''); setIdea(''); }}>Send another idea</button></div> : <form onSubmit={send} onFocus={typing}>
         <h2>What do you want to build?</h2>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={clearPack}>Remove</button></div>}
-        <textarea id="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => setIdea(e.target.value)} rows={chosen ? 5 : 2} maxLength={3000} required placeholder="Who is it for, and what should it do?" />
+        {hint && <p className="hint" role="status" key={hint}>{hint}</p>}
+        <textarea id="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { clearInterval(typer.current); setIdea(e.target.value); }} rows={chosen ? 5 : 2} maxLength={3000} required placeholder="Who is it for, and what should it do?" />
         <div className="kinds" role="group" aria-label="Or start from one of these">{KINDS.map((k) => <button type="button" key={k.key} aria-pressed={k.key === kind.key} onClick={() => setIdea((was) => `${was.match(OPENING)?.[0] ?? ''}${k.idea}`)} style={{ '--k': k.color } as CSSProperties}><svg viewBox="0 0 32 32" aria-hidden>{GLYPH[k.key]}</svg><b>{k.label}</b><span>{k.hint}</span></button>)}</div>
         
         <div className="soon" role="group" aria-label="When do you need it? Optional"><span>When do you need it?</span>{SOON.map((x) => <button type="button" key={x} aria-pressed={soon === x} onClick={() => setSoon(soon === x ? '' : x)}>{x}</button>)}</div>
@@ -96,10 +116,10 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
         <div className="send"><input aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /><input type="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /><input type="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" /><button type="submit" disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : 'Send it to me'}</button></div>
         {fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">The first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
       </form>}
-      <div className="mock-wrap"><div className="mock" ref={phone}>
+      <div className="mock-wrap"><div className="mock" ref={phone} onClick={() => setPlayed(true)}>
         <div className="mock-top"><strong>{title ? title[0].toUpperCase() + title.slice(1, 48) : 'Your idea'}</strong></div>
-        <div key={kind.key} className="mock-body">{kind.key === 'game' ? <Game /> : kind.key === 'shop' ? <Shop /> : kind.key === 'booking' ? <Booking /> : kind.key === 'tracker' ? <Tracker /> : kind.key === 'community' ? <Community /> : <Any idea={idea} />}</div>
-      </div><p>Go on, tap it.</p></div>
+        <div key={kind.key} className="mock-body">{kind.key === 'game' ? <Game /> : kind.key === 'shop' ? <Shop /> : kind.key === 'booking' ? <Booking /> : kind.key === 'tracker' ? <Tracker /> : kind.key === 'community' ? <Community /> : <Any idea={idea} launch={launch} />}</div>
+      </div>{played ? <button type="button" className="cta real" onClick={launch}>Now build mine<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button> : <p>Go on, tap it.</p>}</div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://gerz.dev/sitemap.xml
+Sitemap: https://www.gerz.dev/sitemap.xml

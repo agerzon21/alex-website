@@ -13,7 +13,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
-  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null);
+  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0);
 
   const forget = () => { clearTimeout(intent.current.timer); intent.current.id = null; };
   const focus = useCallback((id: ProjectId | null, wait = 900) => {
@@ -34,7 +34,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
     if (!active) return focus(id);
     if (intent.current.id === id) return;
     forget();
-    intent.current = { id, timer: window.setTimeout(() => focus(id), 140) };
+    intent.current = { id, timer: window.setTimeout(() => focus(id), 260) };
   };
   /** One project to the left or right, around the ends. */
   const step = useCallback((by: number) => {
@@ -81,7 +81,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   }, [deep, active]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea,[role=tab]')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea,[role=tab],.tour-row')) return;
       if (!open && stage.current!.getBoundingClientRect().bottom < innerHeight * 0.4) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
       if (e.key === 'Escape') { if (open) setOpen(null); else if (active) { still.current = { ...mouse.current }; focus(null); } }
@@ -121,13 +121,14 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
     const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect();
     Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
   };
+  useEffect(() => setTab(0), [open, active]);
   const shown = open ?? active, at = PROJECTS.findIndex((p) => p.id === shown), next = open && PROJECTS[(PROJECTS.findIndex((p) => p.id === open) + 1) % PROJECTS.length];
 
   return (
     <section ref={stage} id="work" className={`stage${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
-        <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : 'I\'m Alex Gerzon. I design and build apps, games and websites.'}</p>
+        <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>
       </header>
       <div className="strips" onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
         {PROJECTS.map((p, i) => {
@@ -137,18 +138,20 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
               onPointerEnter={(e) => hover(p.id, e)}
               onBlur={(e) => { if (!open && e.relatedTarget && !stage.current!.contains(e.relatedTarget)) focus(null); }}
               onPointerMove={move(i)} onPointerLeave={() => { pointers.current[i].current.on = false; }}
-              onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
+              onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
               onTouchEnd={(e) => { const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
-              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.spy-card')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!open || on)} /></div>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.spy-card')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
               {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">Full screen</span><span className="tap">Open</span></button>}
-              {panel && <Panel project={p} next={open ? next : null} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
+              {panel && <Panel project={p} tab={tab} setTab={setTab} next={open ? next : null} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
             </article>
           );
         })}
       </div>
+      {deep && !open && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd> switch projects</p>}
+      {open === 'spysocial' && tab !== 1 && <button className="cta see-all" onClick={() => setTab(1)}>Everything it does<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
     </section>
   );

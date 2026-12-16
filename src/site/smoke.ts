@@ -1,3 +1,4 @@
+import { sizeOf } from './loop';
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FRAG = `precision highp float;
 uniform vec2 res;uniform float t;uniform vec3 m;uniform float gone;
@@ -46,7 +47,7 @@ export function createSmoke(cv: HTMLCanvasElement) {
   const u = (n: string) => gl.getUniformLocation(prog, n);
   const res = u('res'), time = u('t'), mouse = u('m'), gone = u('gone');
   return (t: number, x: number, y: number, strength: number, cleared: number) => {
-    const w = Math.max(1, Math.round(cv.clientWidth * 0.5)), h = Math.max(1, Math.round(cv.clientHeight * 0.5));
+    const s = sizeOf(cv), k = Math.min(0.5, Math.sqrt(6e5 / Math.max(1, s.w * s.h))), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(res, w, h); gl.uniform1f(time, t); gl.uniform1f(gone, cleared); gl.uniform3f(mouse, x, 1 - y, strength);

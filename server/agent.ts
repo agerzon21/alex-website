@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { dollars, PACKAGES } from '../src/site/pricing.js';
+import { dollars, NO_CREDIT, PACKAGES } from '../src/site/pricing.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -51,6 +51,7 @@ const priceFacts = () => PACKAGES.map((p) => `"${p.name}" starts at ${dollars(p.
 const SITE = [
   'The first call is free. The client gets one fixed price before any work starts.',
   'After launch the client chooses: run everything with their own accounts, or the monthly care plan, which covers hosting, updates, backups and small changes. They can cancel it any month.',
+  `Every price includes a small "gerz.dev" line at the bottom of the client's site. A client who doesn't want it pays ${dollars(NO_CREDIT)} a month more. Say so up front when prices come up, not afterwards.`,
   'Alex works alone on these projects: clients talk to the person who builds it.',
   'Past work: SpySocial (party game, iPhone and Android), Vero Photography (photographer website with client portal, contracts and payments), Well Inhaled (product and price database), What Helped (private medication log, web app), DuoTrackr (dashboard and Discord bot), GrumpyShib, and NeptoLab (a studio run with a partner).',
 ];

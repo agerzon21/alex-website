@@ -9,6 +9,6 @@ function main() {
   while (a.hasNext()) { var r = a.next(); days.push({ day: r.segments.date, campaign: r.campaign.name, clicks: Number(r.metrics.clicks), views: Number(r.metrics.impressions), cents: Math.round(Number(r.metrics.costMicros) / 1e4) }); }
   var b = AdsApp.search('SELECT segments.date, campaign.name, search_term_view.search_term, metrics.clicks, metrics.cost_micros FROM search_term_view' + range + ' AND metrics.clicks > 0');
   while (b.hasNext()) { var s = b.next(); words.push({ day: s.segments.date, campaign: s.campaign.name, words: s.searchTermView.searchTerm, clicks: Number(s.metrics.clicks), cents: Math.round(Number(s.metrics.costMicros) / 1e4) }); }
-  var res = UrlFetchApp.fetch('https://gerz.dev/api/ads?token=PASTE_TOKEN', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ days: days, words: words }), muteHttpExceptions: true });
+  var res = UrlFetchApp.fetch('https://www.gerz.dev/api/ads?token=PASTE_TOKEN', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ days: days, words: words }), muteHttpExceptions: true });
   Logger.log(res.getResponseCode() + ', ' + days.length + ' campaign days, ' + words.length + ' searches');
 }
