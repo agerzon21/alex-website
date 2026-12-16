@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { EMAIL } from './projects';
 import { lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
-import { dollars, PACKAGES } from './pricing';
+import { PACKS } from './ads';
+import { dollars } from './pricing';
 import { typing, visitId } from './track';
 
 type Kind = 'game' | 'shop' | 'booking' | 'tracker' | 'community';
@@ -55,7 +56,7 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 
 export default function Idea({ pack, clearPack }: { pack: string | null; clearPack: () => void }) {
   const [idea, setIdea] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [tel, setTel] = useState(''), [soon, setSoon] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(''), [seen, setSeen] = useState(false);
-  const opened = useRef(Date.now()), chosen = PACKAGES.find((p) => p.name === pack);
+  const opened = useRef(Date.now()), chosen = PACKS.find((p) => p.name === pack);
   // Choosing a package writes the first line, so nobody starts from an empty box.
   useEffect(() => { setIdea((was) => { const own = was.replace(OPENING, '').trimStart(); return pack ? `I'm interested in "${pack}".\n\n${own}` : own; }); }, [pack]);
   const kind = useMemo(() => (idea.replace(OPENING, '').trim() ? KINDS.find((k) => k.test.test(idea.replace(OPENING, ''))) : undefined) ?? ANY, [idea]);

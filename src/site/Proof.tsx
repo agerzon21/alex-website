@@ -3,12 +3,14 @@ import { PROJECTS, type ProjectId } from './projects';
 import type { Pointer } from './loop';
 import { SCENES } from './scenes';
 
-const PROOF: { what: string; text: string; ids: ProjectId[] }[] = [
+const ROWS: { what: string; text: string; ids: ProjectId[] }[] = [
   { what: 'Apps people carry', text: 'For iPhone, Android and the browser, with accounts, live updates and offline use.', ids: ['spysocial', 'whathelped'] },
   { what: 'Websites that run a business', text: 'The page clients see, and the contracts, galleries and admin tools behind it.', ids: ['vero', 'neptolab'] },
   { what: 'Data made clear', text: 'Lots of small facts, collected with care and shown so anyone can compare them.', ids: ['wellinhaled', 'duotrackr'] },
   { what: 'Things with a personality', text: 'Characters, motion and small details that make people come back and tell a friend.', ids: ['grumpyshib', 'spysocial'] },
 ];
+/** Only projects this page shows. */
+const PROOF = ROWS.map((r) => ({ ...r, ids: r.ids.filter((id) => PROJECTS.some((p) => p.id === id)) })).filter((r) => r.ids.length);
 const byId = (id: ProjectId) => PROJECTS.find((p) => p.id === id)!;
 
 /** One big window onto the live worlds; the list chooses which one you look through. */

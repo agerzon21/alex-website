@@ -88,7 +88,7 @@ function Thread({ id, back, changed, ready, say }: { id: number; back: () => voi
             : <button className="draft" onClick={() => write('')} disabled={!ready.agent || !!busy}>{busy === 'draft' ? 'Writing…' : 'Write a draft for me'}</button>}
           <button className="go" onClick={send} disabled={!text.trim() || !!busy || !ready.sending}>{busy === 'send' ? 'Sending…' : 'Send'}</button>
         </div>
-        {(!ready.agent || !ready.sending) && <p className="soft">{!ready.sending && 'Sending needs the Resend key. '}{!ready.agent && 'The assistant needs the Anthropic key.'}</p>}
+        {(!ready.agent || !ready.sending) && <p className="soft">{!ready.sending && 'Sending needs the Resend key. '}{!ready.agent && 'The assistant needs the OpenAI key.'}</p>}
       </div>
     </section>
   );

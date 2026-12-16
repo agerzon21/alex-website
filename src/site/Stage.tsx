@@ -4,9 +4,10 @@ import { isPhone, PHONE, type Pointer } from './loop';
 import { FEATURES } from './features';
 import { SCENES } from './scenes';
 import Panel from './Panel';
+import { adLine } from './ads';
 import { HEADLINE } from './copy';
 
-const lines = HEADLINE.split(/(?<=[.?!]) /);
+const lines = (adLine() ?? HEADLINE).split(/(?<=[.?!]) /);
 
 interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void }
 
@@ -85,7 +86,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   }, [deep, active]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea,[role=tab],.tour-row')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea') || (e.key !== 'Escape' && (e.target as Element).closest?.('[role=tab],.tour-row'))) return;
       if (!open && stage.current!.getBoundingClientRect().bottom < innerHeight * 0.4) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setKeyed(true); step(e.key === 'ArrowRight' ? 1 : -1); }
       if (e.key === 'Escape') { if (open) setOpen(null); else if (active) { still.current = { ...mouse.current }; focus(null); } }
@@ -95,11 +96,18 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   }, [open, active, setOpen, focus, step]);
   useEffect(() => {
     if (!open) return;
-    const hit = document.getElementById(`open-${open}`);
     stage.current!.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
     close.current?.focus({ preventScroll: true });
-    return () => { focus(null); requestAnimationFrame(() => hit?.focus({ preventScroll: true })); };
+    // The button that opened it comes back with the closing, so it is looked up afterwards.
+    return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`open-${open}`)?.focus({ preventScroll: true }))); };
   }, [open, focus]);
+  useEffect(() => {
+    if (!open) return;
+    // The page behind an open project is out of reach, for the Tab key too.
+    const rest = document.querySelectorAll<HTMLElement>('.nav, main > :not(.stage), .foot');
+    rest.forEach((e) => { e.inert = true; });
+    return () => rest.forEach((e) => { e.inert = false; });
+  }, [open]);
   // Closing returns the visitor to the spot on the page they opened it from.
   const opened = !!open, back = useRef(0);
   useLayoutEffect(() => {

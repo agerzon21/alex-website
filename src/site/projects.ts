@@ -1,3 +1,5 @@
+import { ADS } from './ads';
+
 export type ProjectId = 'spysocial' | 'vero' | 'wellinhaled' | 'whathelped' | 'grumpyshib' | 'duotrackr' | 'neptolab';
 
 export interface Project {
@@ -22,7 +24,7 @@ export interface Project {
   host: string;
 }
 
-export const PROJECTS: Project[] = [
+const ALL: Project[] = [
   {
     id: 'spysocial', name: 'SpySocial', weight: 3, color: '#f39a1d',
     line: 'A party game where one friend is the spy.',
@@ -94,5 +96,9 @@ export const PROJECTS: Project[] = [
     url: 'https://neptolab.com', host: 'neptolab.com',
   },
 ];
+
+/** The page that ads lead to shows fewer projects, and starts with the one most like its visitors' business. */
+const FOR_ADS: ProjectId[] = ['vero', 'spysocial', 'whathelped', 'duotrackr'];
+export const PROJECTS: Project[] = ADS ? FOR_ADS.map((id) => ALL.find((p) => p.id === id)!) : ALL;
 
 export const EMAIL = 'alex@gerz.dev';

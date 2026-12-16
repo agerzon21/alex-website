@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Still } from './Devices';
 import { FEATURES } from './features';
+import { isPhone } from './loop';
 import type { ProjectId } from './projects';
 
 /** Every part of a big project in one long row. `ask` is a part somebody chose in the list beside it. */
@@ -24,11 +25,11 @@ export default function Tour({ id, ask, onAt }: { id: ProjectId; ask?: { n: numb
         {stops.map((s, i) => (
           <article key={s.name} className={`${s.dark ? 'dark' : ''}${s.web ? ' wide' : ''}${s.web && !s.ios ? ' solo' : ''}`} style={{ '--k': s.c } as CSSProperties}>
             <div className="tour-shots" aria-hidden>{Math.abs(i - at) < 4 && <Still id={id} f={s} now={i === at} />}</div>
-            <div className="tour-text"><h3>{s.title}</h3><p>{s.text}</p><ul>{s.facts.map((f) => <li key={f}>{f}</li>)}</ul></div>
+            <div className="tour-text"><h3 aria-level={isPhone() ? 3 : 2}>{s.title}</h3><p>{s.text}</p><ul>{s.facts.map((f) => <li key={f}>{f}</li>)}</ul></div>
           </article>
         ))}
       </div>
-      <div className="tour-nav"><button onClick={() => go(at - 1)} disabled={at === 0} aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button><span>{at + 1} of {stops.length}</span><button onClick={() => go(at + 1)} disabled={at === stops.length - 1} aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></button></div>
+      <div className="tour-nav"><button onClick={() => go(at - 1)} aria-disabled={at === 0} aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button><span>{at + 1} of {stops.length}</span><button onClick={() => go(at + 1)} aria-disabled={at === stops.length - 1} aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></button></div>
     </div>
   );
 }

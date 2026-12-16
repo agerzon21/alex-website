@@ -96,10 +96,10 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
       {!mini && <div className="vero-dim" />}
-      <img className="mark vero-mark" src="/worlds/vero.svg" alt="Vero Photography" />
+      <img className="mark vero-mark" src={`/worlds/vero${mini || isPhone() ? '-small' : ''}.svg`} alt="Vero Photography" />
       {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films words />}
       {walk && <Tour id="vero" ask={s.ask} onAt={s.go} />}
-      {panel && !mini && !busy && <button className="vero-cam" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
+      {panel && !mini && !busy && <button className="vero-cam" aria-label="Take the next photo" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
     </div>
   );
 };

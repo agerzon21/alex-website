@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { PROJECTS } from './projects';
 
 export interface Pointer { x: number; y: number; on: boolean }
 export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** Only the background, behind the phone in About. */ bare?: boolean; /** Full screen, with the walk through the whole project showing. */ tour?: boolean; /** "What it does" is open beside the scene. */ demo?: boolean; /** The part of a big project on its devices; the list in the details shares it. */ show?: Show }
@@ -19,7 +20,7 @@ export function sizeOf(el: HTMLElement) {
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Where the free space beside the open details begins, in pixels from the left of the screen. Follows --side, --gut and --pw in site.css. */
 export const panelEdge = (open: boolean) => {
-  const W = innerWidth, clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v)), strip = open ? W : W - 6 * clamp(58, W * 0.05, 88);
+  const W = innerWidth, clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v)), strip = open ? W : W - (PROJECTS.length - 1) * clamp(58, W * 0.05, 88);
   return (W - strip) / 2 + clamp(18, W * 0.03, 44) + clamp(440, W * 0.34, 600) + 24;
 };
 /** Where the middle of something `half` pixels wide belongs while the details are open: the center if it fits, otherwise just beside them. 0 to 1. */

@@ -13,9 +13,9 @@ function Film({ name, now, play }: { name: string; now: boolean; play: boolean }
     const el = v.current;
     if (!el) return;
     if (!now) { el.pause(); return; }
-    el.currentTime = 0;
+    el.currentTime = name === 'caught' ? 1.3 : 0; // The vote starts a moment in.
     el.play().then(() => setOn(true), () => setOn(false));
-  }, [now, still]);
+  }, [now, still, name]);
   return <>
     <img src={src(`${name}-${still ? 'e' : 'p'}`)} alt="" />
     {!still && <video ref={v} className={on ? 'on' : ''} src={`/play/${name}.mp4`} muted playsInline preload={now ? 'auto' : 'none'} tabIndex={-1} aria-hidden />}
@@ -24,9 +24,10 @@ function Film({ name, now, play }: { name: string; now: boolean; play: boolean }
 
 /** A role card lying on the table: face down first, then it turns over. */
 function Flip({ table, card, now, wait }: { table: string; card: string; now: boolean; wait: number }) {
-  const [up, setUp] = useState(false);
+  const [up, setUp] = useState(wait === 0);
   useEffect(() => {
-    if (!now) return;
+    // In the tour the cards already lie face up.
+    if (!now || wait === 0) return;
     const t = setTimeout(() => setUp(true), wait);
     return () => { clearTimeout(t); setUp(false); };
   }, [now, wait]);
@@ -78,7 +79,7 @@ export const isLight = (id: ProjectId) => id === 'vero';
 
 /** The devices of one feature, standing still: for the tour. */
 export function Still({ id, f, now }: { id: ProjectId; f: Feature; now: boolean }) {
-  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now' }]} light={isLight(id)} host={HOST[id]!} wait={now ? 900 : 0} />)}</>;
+  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now' }]} light={isLight(id)} host={HOST[id]!} wait={0} films={now} />)}</>;
 }
 
 interface Props { id: ProjectId; at: number; go: (n: number) => void; running: boolean; /** Somebody chose a part, so it stays. */ held: boolean; hold: (on: boolean) => void; /** Words and the pause button. */ words: boolean; films: boolean }
@@ -108,8 +109,8 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
       <div className="devs" aria-hidden>{(['web', 'droid', 'ios'] as Kind[]).map((k) => list.some((x) => x[k]) && <Device key={k} kind={k} shots={stack(k)} light={isLight(id)} host={HOST[id]!} wait={k === 'droid' ? 1500 : 1000} films={films} />)}</div>
       {words && (
         <div className="words-on">
-          <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3>{f.title}</h3><p>{f.text}</p></div>
-          <button className="pause" onClick={(e) => { e.stopPropagation(); hold(!held); }} aria-label={held ? 'Play the walk-through' : 'Pause the walk-through'}><svg viewBox="0 0 24 24" aria-hidden>{held ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}</svg></button>
+          <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3 aria-level={2}>{f.title}</h3><p>{f.text}</p></div>
+          {!reducedMotion() && <button className="pause" onClick={(e) => { e.stopPropagation(); hold(!held); }} aria-label={held ? 'Play the walk-through' : 'Pause the walk-through'}><svg viewBox="0 0 24 24" aria-hidden>{held ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}</svg></button>}
         </div>
       )}
     </div>

@@ -9,6 +9,7 @@ const api = (): Plugin => ({
     server.middlewares.use(async (req, res, next) => {
       const url = req.url ?? '/'
       if (url === '/admin') { req.url = '/admin/index.html'; return next() }
+      if (/^\/build\/?($|\?)/.test(url)) { req.url = '/pages/build.html'; return next() }
       if (url === '/privacy') { req.url = '/privacy/index.html'; return next() }
       if (!url.startsWith('/api/')) return next()
       try {
@@ -37,7 +38,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       minify: 'terser',
       rollupOptions: {
-        input: { main: path.resolve(__dirname, 'index.html'), admin: path.resolve(__dirname, 'admin/index.html') },
+        input: { main: path.resolve(__dirname, 'index.html'), admin: path.resolve(__dirname, 'admin/index.html'), build: path.resolve(__dirname, 'pages/build.html') },
         output: { manualChunks: { 'react-vendor': ['react', 'react-dom'] } },
       },
     },

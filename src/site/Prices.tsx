@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { reducedMotion } from './loop';
+import { PACKS } from './ads';
 import { dollars, NO_CREDIT, PACKAGES, type Package } from './pricing';
 import type { ProjectId } from './projects';
 import { ROUND, SLIDES } from './Slides';
@@ -43,7 +44,7 @@ export default function Prices({ choose, open }: { choose: (name: string) => voi
   return (
     <section id="pricing" className="pricing" ref={root}>
       <header><h2>What it costs</h2><p>The first call is free. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
-      <div className="packs">{PACKAGES.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
+      <div className="packs">{PACKS.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
       <div className="after"><h3>And after launch?</h3><p><b>Run it yourself.</b> Everything is in your name, and you pay the hosting companies directly.</p><p><b>Or leave it to me, from {dollars(PACKAGES[0].care)} a month.</b> Hosting, updates, backups and small changes, in one bill. Stop any month you like.</p><p className="fine">Every price includes a small gerz.dev line at the bottom of your site. Without it, it's {dollars(NO_CREDIT)} a month more.</p></div>
     </section>
   );

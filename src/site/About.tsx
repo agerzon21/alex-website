@@ -36,7 +36,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
       <div className="face" ref={face} onPointerMove={look}>{FACES.map((src, i) => <img key={src} className={i === Math.min(step, FACES.length - 1) ? 'now' : ''} src={src} alt={i ? '' : 'Alex Gerzon'} loading="lazy" width={1800} height={1839} />)}</div>
       <div className="words">
         <h2>{ABOUT}</h2>
-        <p>Ten years in software, at companies like SAP and OpticsPlanet, and the seven projects above. I plan, design and build yours the same way: down to the last pixel, with nobody in between.</p>
+        <p>Ten years in software, at companies like SAP and OpticsPlanet, and the projects above. I plan, design and build yours the same way: down to the last pixel, with nobody in between.</p>
         <div className="process">
           <input type="range" min={0} max={2} step={0.01} value={v} onChange={(e) => take(+e.target.value)} aria-label="From sketch to the real thing" aria-valuetext={STEPS[step]} style={{ '--v': v / 2 } as React.CSSProperties} />
           <div className="stops">{STEPS.map((s, i) => <button key={s} className={step === i ? 'now' : ''} onClick={() => take(i)}>{s}</button>)}</div>

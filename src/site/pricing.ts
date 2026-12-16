@@ -16,6 +16,11 @@ export const PACKAGES: Package[] = [
     features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table'), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop'), f('Rewards that bring people back', 'prize'), f('Store listing and review handled', 'stores')],
   },
 ];
+/** Takes the middle place on the page that ads lead to (see ads.ts): the same price, shown through Vero's private side. */
+export const RUNS: Package = {
+  name: 'A website that runs your business', from: 1490, line: 'Bookings, contracts and payments, in one place.', example: 'vero', seen: 'The private side of Vero Photography, with made-up clients', care: 99,
+  features: [f('Clients book and pay online', 'pay'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
+};
 /** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
 export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;
