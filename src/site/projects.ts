@@ -1,0 +1,99 @@
+export type ProjectId = 'spysocial' | 'vero' | 'wellinhaled' | 'whathelped' | 'grumpyshib' | 'duotrackr' | 'neptolab';
+
+export interface Project {
+  id: ProjectId;
+  name: string;
+  /** Share of the stage. Priority is expressed here and nowhere else. */
+  weight: number;
+  color: string;
+  line: string;
+  about: string;
+  /** What it does, in a few words each. */
+  made: string[];
+  /** [technology, what it is used for] */
+  stack: [name: string, use: string][];
+  /** Only numbers with a source; see docs/redesign/briefs. */
+  stats?: [value: string, label: string][];
+  note?: string;
+  /** When work started, as a decimal year, and how to say it. */
+  since: [at: number, label: string];
+  url: string;
+  host: string;
+}
+
+export const PROJECTS: Project[] = [
+  {
+    id: 'spysocial', name: 'SpySocial', weight: 3, color: '#f39a1d',
+    line: 'A party game where one friend is the spy.',
+    about: 'Everyone sees the same secret place, except the spy. Ask questions, watch faces, then vote. Or draw a secret word together on one shared board. I built the app, the live rooms and the website.',
+    since: [2025.3, 'April 2025'],
+    made: ['Deals secret roles to 3 to 21 players', 'Keeps every phone in step, live', 'Runs two games: talking and drawing', 'Speaks ten languages'],
+    stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages']],
+    stats: [['2', 'games'], ['3 to 21', 'players'], ['251', 'places drawn'], ['10', 'languages'], ['5,300+', 'code updates']],
+    url: 'https://www.spysocial.app', host: 'spysocial.app',
+  },
+  {
+    id: 'vero', name: 'Vero Photography', weight: 3, color: '#6f7f4e',
+    line: "A wedding photographer's website that also runs her business.",
+    about: "My wife's site. Visitors see her work through the back of a camera. Clients sign their contract, pay and collect their photos in a private portal. Behind it, one admin holds her bookings, messages and galleries.",
+    since: [2025.27, 'April 2025'],
+    made: ['Shows 357 photos, fast', 'Gives each client a private portal', 'Handles contracts and payments', 'Syncs with her Google Drive'],
+    stack: [['React', 'site, portal and admin in one'], ['Neon Postgres', 'bookings, payments, messages'], ['Google Drive', 'she keeps her own folders'], ['Stripe', 'card payments'], ['React PDF', 'the signed contracts'], ['Resend', 'email from her own domain']],
+    stats: [['357', 'photos'], ['22', 'contracts signed online'], ['25', 'galleries delivered'], ['800+', 'code updates']],
+    note: 'Photography by Veronika Polbina.',
+    url: 'https://vero.photography', host: 'vero.photography',
+  },
+  {
+    id: 'wellinhaled', name: 'Well Inhaled', weight: 1.9, color: '#3a3580',
+    line: 'Low- and no-nicotine vapes, compared by price, ingredients and real use.',
+    about: 'It clears the air: what is inside, what it costs and what two people who used it think. It sells nothing. The point is that adults know what they are buying. The plan for later: send vapes to a lab and publish what is really inside.',
+    since: [2026.94, 'December 2026'],
+    made: ['Compares prices, shipping and fees included', 'Lists what the maker says is inside', 'Rates only what we have used ourselves', 'Shows what each state allows'],
+    stack: [['Next.js', 'fast pages and scheduled jobs'], ['Postgres', 'products, prices, ingredients'], ['Tailwind CSS', 'light and dark looks'], ['OpenAI', 'reads the photos of the box'], ['Vercel', 'hosting and photo storage'], ['Playwright', 'tests it the way a visitor would']],
+    stats: [['6,327', 'flavors'], ['367', 'brands'], ['49', 'stores checked'], ['224', 'ingredients explained'], ['9', 'languages']],
+    note: 'For adults 21 and over. Numbers from December 2026.',
+    url: 'https://wellinhaled.com', host: 'wellinhaled.com',
+  },
+  {
+    id: 'whathelped', name: 'What Helped', weight: 1.9, color: '#0a7784',
+    line: 'A private log of what you take and how you feel.',
+    about: 'For anyone starting, changing or stopping a medication or supplement. It puts what you took and how you felt on the same days, so you and your doctor can see what changed and when.',
+    since: [2026.94, 'December 2026'],
+    made: ['Logs a dose or a feeling in seconds', 'Compares the weeks before and after a change', 'Works offline, with no account', 'Prepares a report for your doctor'],
+    stack: [['React Native', 'web and phones from one codebase'], ['SQLite', 'the log lives on the device'], ['Supabase', 'optional sign-in and sync'], ['SVG charts', 'drawn for this app, not a library'], ['Service worker', 'opens without internet'], ['Zustand', 'screens that answer at once']],
+    stats: [['0', 'trackers'], ['49', 'symptoms to pick from'], ['5', 'color themes'], ['4,500+', 'automated tests']],
+    url: 'https://whathelped.app', host: 'whathelped.app',
+  },
+  {
+    id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
+    line: 'A grumpy dog with a soft heart.',
+    about: 'A community crypto project built around fundraising. I co-led development and ran the cloud infrastructure behind it.',
+    since: [2021.4, '2021'],
+    made: ['Explains the token and how to buy it', 'Supports charities, people and big projects', 'Shows where every share of the supply goes'],
+    stack: [['React', 'the website'], ['TypeScript', 'fewer mistakes'], ['Chakra UI', 'the interface'], ['Blockchain', 'the token and its rules']],
+    stats: [['2021', 'launched'], ['3', 'ways to give'], ['10%', 'of the supply for charity']],
+    url: 'https://grumpyshib.com', host: 'grumpyshib.com',
+  },
+  {
+    id: 'duotrackr', name: 'DuoTrackr', weight: 1.05, color: '#58b82c',
+    line: 'Grow your Duolingo community.',
+    about: 'A web dashboard and a Discord bot that work together to manage follows, schedule tasks and show how an account is growing.',
+    since: [2026.06, 'January 2026'],
+    made: ['Finds people likely to follow back', 'Shows what makes them do it', 'Runs tasks on a schedule', 'Protects new follows from cleanup'],
+    stack: [['Next.js', 'the dashboard'], ['Supabase', 'accounts and data'], ['Python', 'the automation'], ['Discord.py', 'the bot'], ['TypeScript', 'fewer mistakes'], ['Tailwind CSS', 'the look']],
+    stats: [['6', 'tools in one'], ['3', 'steps to start'], ['Free', 'to use']],
+    url: 'https://duotrackr.com', host: 'duotrackr.com',
+  },
+  {
+    id: 'neptolab', name: 'NeptoLab', weight: 1.05, color: '#0069b8',
+    line: 'The company I run with a friend.',
+    about: 'Our shared studio for websites, apps and automations. I helped build the company, its site and many of the projects on it.',
+    since: [2026.14, 'February 2026'],
+    made: ['Builds websites, apps and automations', 'Shows a working demo first, for free', 'Runs its own products too'],
+    stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
+    stats: [['9', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
+    url: 'https://neptolab.com', host: 'neptolab.com',
+  },
+];
+
+export const EMAIL = 'alex@gerz.dev';

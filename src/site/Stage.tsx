@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { PROJECTS, type ProjectId } from './projects';
+import { isPhone, PHONE, type Pointer } from './loop';
+import { SCENES } from './scenes';
+import Panel from './Panel';
+import { HEADLINE } from './copy';
+
+const lines = HEADLINE.split(/(?<=[.?!]) /);
+
+interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void }
+
+export default function Stage({ open, setOpen, from, onLook }: Props) {
+  const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
+  const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
+  const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
+  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null);
+
+  const forget = () => { clearTimeout(intent.current.timer); intent.current.id = null; };
+  const focus = useCallback((id: ProjectId | null, wait = 900) => {
+    clearTimeout(dwell.current); forget();
+    since.current = performance.now();
+    setActive(id);
+    // Resting on a project for a moment clears the dividers and the headline.
+    if (wait) setDeep(false);
+    if (id) dwell.current = window.setTimeout(() => setDeep(true), wait);
+  }, []);
+  /** The mouse is over a strip. Once a project is in focus, the next one waits for a short rest, so a fast move doesn't skip past it. */
+  const hover = (id: ProjectId, e: PointerEvent) => {
+    if (e.pointerType === 'touch' || open) return;
+    mouse.current = { x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY };
+    if (id === active) { still.current = null; return forget(); }
+    // An arrow key moves the strips under a resting mouse. Until the mouse clearly moves, it isn't pointing at another one.
+    if (still.current) { if (Math.hypot(e.screenX - still.current.x, e.screenY - still.current.y) < 70) return; still.current = null; }
+    if (!active) return focus(id);
+    if (intent.current.id === id) return;
+    forget();
+    intent.current = { id, timer: window.setTimeout(() => focus(id), 140) };
+  };
+  /** One project to the left or right, around the ends. */
+  const step = useCallback((by: number) => {
+    const at = PROJECTS.findIndex((p) => p.id === (open ?? active)), to = PROJECTS[at < 0 ? (by > 0 ? 0 : PROJECTS.length - 1) : (at + by + PROJECTS.length) % PROJECTS.length].id;
+    if (open) return setOpen(to);
+    still.current = { ...mouse.current };
+    focus(to, active ? 0 : 900);
+    if (document.activeElement?.matches('.stage .hit')) document.getElementById(`open-${to}`)?.focus({ preventScroll: true });
+  }, [open, active, setOpen, focus]);
+  useEffect(() => { if (open ?? (deep && active)) onLook((open ?? active)!); }, [open, deep, active, onLook]);
+  useEffect(() => () => { clearTimeout(dwell.current); forget(); }, []);
+  useEffect(() => {
+    // Only the worlds on screen run.
+    const io = new IntersectionObserver((es) => setSeen((was) => { const now = new Set(was); es.forEach((e) => { const id = (e.target as HTMLElement).dataset.id!; if (e.isIntersecting) now.add(id); else now.delete(id); }); return now; }), { rootMargin: '40px' });
+    stage.current!.querySelectorAll('.strip').forEach((s) => io.observe(s));
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    // Without a mouse, scrolling moves each world, and the one in the middle of the screen wakes up.
+    const phone = matchMedia(`${PHONE}, (hover: none)`);
+    if (open) return;
+    let raf = 0;
+    const look = () => {
+      raf = 0;
+      if (!phone.matches) return setMid(null);
+      let best: ProjectId | null = null, gap = innerHeight * 0.36;
+      stage.current!.querySelectorAll<HTMLElement>('.strip').forEach((s, i) => {
+        const r = s.getBoundingClientRect(), t = (innerHeight - r.top) / (innerHeight + r.height), d = Math.abs(r.top + r.height / 2 - innerHeight * 0.48);
+        Object.assign(pointers.current[i].current, { x: 0.5 + 0.3 * Math.sin(t * 7 + i * 1.3), y: 0.3 + 0.42 * Math.max(0, Math.min(1, t)), on: r.bottom > 0 && r.top < innerHeight });
+        if (d < gap) { gap = d; best = PROJECTS[i].id; }
+      });
+      setMid(isPhone() ? best : null);
+    };
+    const ask = () => { raf ||= requestAnimationFrame(look); };
+    look();
+    addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
+    return () => { cancelAnimationFrame(raf); removeEventListener('scroll', ask); removeEventListener('resize', ask); pointers.current.forEach((p) => { p.current.on = false; }); };
+  }, [open]);
+  useEffect(() => {
+    // The details opened under a resting mouse: let the scene go back to its place beside them.
+    if (!deep || !active) return;
+    const t = setTimeout(() => { if (document.elementFromPoint(mouse.current.cx, mouse.current.cy)?.closest('.details')) pointers.current.forEach((p) => { p.current.on = false; }); }, 450);
+    return () => clearTimeout(t);
+  }, [deep, active]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea,[role=tab]')) return;
+      if (!open && stage.current!.getBoundingClientRect().bottom < innerHeight * 0.4) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
+      if (e.key === 'Escape') { if (open) setOpen(null); else if (active) { still.current = { ...mouse.current }; focus(null); } }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [open, active, setOpen, focus, step]);
+  useEffect(() => {
+    if (!open) return;
+    const hit = document.getElementById(`open-${open}`);
+    stage.current!.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
+    close.current?.focus({ preventScroll: true });
+    return () => { focus(null); requestAnimationFrame(() => hit?.focus({ preventScroll: true })); };
+  }, [open, focus]);
+  // Closing returns the visitor to the spot on the page they opened it from.
+  const opened = !!open, back = useRef(0);
+  useLayoutEffect(() => {
+    if (!opened) return;
+    back.current = scrollY;
+    document.documentElement.style.overflow = 'hidden';
+    return () => { document.documentElement.style.overflow = ''; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior }); };
+  }, [opened]);
+  /** A click on a project that has only just come into focus was meant for the arrow, not for full screen. */
+  const click = (id: ProjectId) => {
+    if (matchMedia('(hover: hover)').matches && !isPhone()) {
+      if (id !== active) return focus(id, active ? 1 : 900);
+      if (performance.now() - since.current < 600) return;
+    }
+    setOpen(id);
+  };
+
+  const move = (i: number) => (e: PointerEvent<HTMLElement>) => {
+    hover(PROJECTS[i].id, e);
+    if (e.pointerType === 'touch' && !open) return;
+    // Over the details the scene goes back to its resting place, so nothing hides behind them.
+    if ((e.target as Element).closest('.details')) { pointers.current[i].current.on = false; return; }
+    const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect();
+    Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
+  };
+  const shown = open ?? active, at = PROJECTS.findIndex((p) => p.id === shown), next = open && PROJECTS[(PROJECTS.findIndex((p) => p.id === open) + 1) % PROJECTS.length];
+
+  return (
+    <section ref={stage} id="work" className={`stage${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`}>
+      <header className="intro">
+        <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
+        <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : 'I\'m Alex Gerzon. I design and build apps, games and websites.'}</p>
+      </header>
+      <div className="strips" onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
+        {PROJECTS.map((p, i) => {
+          const Scene = SCENES[p.id], on = shown === p.id, panel = on && (deep || !!open);
+          return (
+            <article key={p.id} data-id={p.id} className={`strip${on ? ' on' : at >= 0 && Math.abs(i - at) === 1 ? ' near' : ''}`} style={{ '--w': p.weight, '--c': p.color, '--i': i } as React.CSSProperties}
+              onPointerEnter={(e) => hover(p.id, e)}
+              onBlur={(e) => { if (!open && e.relatedTarget && !stage.current!.contains(e.relatedTarget)) focus(null); }}
+              onPointerMove={move(i)} onPointerLeave={() => { pointers.current[i].current.on = false; }}
+              onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
+              onTouchEnd={(e) => { const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.spy-card')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!open || on)} /></div>
+              <span className="name" aria-hidden><b>{p.name}</b></span>
+              <span className="side" aria-hidden>{p.name}</span>
+              <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
+              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">Full screen</span><span className="tap">Open</span></button>}
+              {panel && <Panel project={p} next={open ? next : null} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
+            </article>
+          );
+        })}
+      </div>
+      {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
+    </section>
+  );
+}

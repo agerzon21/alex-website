@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { reducedMotion } from './loop';
+import { dollars, PACKAGES, type Package } from './pricing';
+import type { ProjectId } from './projects';
+import { ROUND, SLIDES } from './Slides';
+import './slides.css';
+
+/** How long a scene stays up. A round at the table needs longer. */
+const stay = (slide: string) => slide === 'table' ? ROUND * 100 : 4600;
+/** The scene for the feature in focus. A new one opens like an iris over the one before it. */
+function Frame({ p, now, live }: { p: Package; now: number; live: boolean }) {
+  const [pair, setPair] = useState({ now, before: -1, turn: 0 });
+  if (pair.now !== now) setPair({ now, before: pair.now, turn: pair.turn + 1 });
+  const Now = SLIDES[p.features[pair.now].slide], Before = pair.before >= 0 ? SLIDES[p.features[pair.before].slide] : null;
+  return <div className={`frame${live ? '' : ' paused'}`} aria-hidden>{live && Before && <div className="under" key={`u${pair.turn}`}><Before /></div>}{live && <div className="over" key={pair.turn}><Now /></div>}</div>;
+}
+function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: () => void; open: () => void }) {
+  const [now, setNow] = useState(0), [held, setHeld] = useState(false), root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!live || held || reducedMotion()) return;
+    const t = setInterval(() => setNow((n) => (n + 1) % p.features.length), stay(p.features[now].slide));
+    return () => clearInterval(t);
+  }, [live, held, p, now]);
+  return (
+    <article ref={root} data-p={p.example} onClick={choose}
+      onPointerMove={(e) => { if (e.pointerType === 'touch') return; const r = root.current!.getBoundingClientRect(), s = root.current!.style; s.setProperty('--mx', `${((e.clientX - r.left) / r.width - 0.5) * 2}`); s.setProperty('--my', `${((e.clientY - r.top) / r.height - 0.5) * 2}`); }}
+      onPointerLeave={() => { if (!root.current) return; setHeld(false); root.current.style.setProperty('--mx', '0'); root.current.style.setProperty('--my', '0'); }}>
+      <Frame p={p} now={now} live={live} />
+      <div className="pack">
+        <h3>{p.name}</h3>
+        <p className="cost"><small>from</small>{dollars(p.from)}</p>
+        <p className="line">{p.line}</p>
+        <ul>{p.features.map((x, i) => <li key={x.slide} className={`${i === now ? 'now' : ''}${held ? ' held' : ''}`} style={{ '--i': i, '--stay': `${stay(x.slide)}ms` } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setHeld(true); setNow(i); } }} onPointerLeave={() => setHeld(false)}>{x.text}</li>)}</ul>
+        <button className="pick" onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
+        <p className="seen">Pictured: <button onClick={(e) => { e.stopPropagation(); open(); }}>{p.seen}</button>{p.note && `. ${p.note}`}</p>
+      </div>
+    </article>
+  );
+}
+export default function Prices({ choose, open }: { choose: (name: string) => void; open: (id: ProjectId) => void }) {
+  const root = useRef<HTMLElement>(null), [live, setLive] = useState(false);
+  useEffect(() => { const io = new IntersectionObserver((es) => setLive(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
+  return (
+    <section id="pricing" className="pricing" ref={root}>
+      <header><h2>What it costs</h2><p>The first call is free. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
+      <div className="packs">{PACKAGES.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
+      <div className="after"><h3>And after launch?</h3><p><b>Run it yourself.</b> Everything is in your name, and you pay the hosting companies directly.</p><p><b>Or leave it to me, from {dollars(PACKAGES[0].care)} a month.</b> Hosting, updates, backups and small changes, in one bill. Stop any month you like.</p></div>
+    </section>
+  );
+}

@@ -1,0 +1,19 @@
+/** The packages shown on the site. The admin's assistant quotes from this file too, so there is one place to change a price. */
+export interface Feature { text: string; slide: string }
+export interface Package { name: string; from: number; line: string; example: string; seen: string; note?: string; care: number; features: Feature[] }
+const f = (text: string, slide: string): Feature => ({ text, slide });
+export const PACKAGES: Package[] = [
+  {
+    name: 'A website', from: 490, line: 'Look like the business people hope to find.', example: 'vero', seen: 'The public side of Vero Photography', care: 49,
+    features: [f('A first screen people remember', 'first'), f('A page for each thing you offer', 'pages'), f('Galleries that load fast', 'wall'), f('A form that lands in your inbox', 'inbox'), f('Made for phones first', 'pocket'), f('On your own address, ready for Google', 'address')],
+  },
+  {
+    name: 'A website with a brain', from: 1490, line: 'It searches, compares and explains, day and night.', example: 'wellinhaled', seen: 'Well Inhaled', note: 'For adults 21 and over', care: 99,
+    features: [f('Thousands of items, found in seconds', 'find'), f('Ratings and reviews', 'rate'), f('Complicated data made simple', 'simple'), f('Interactive maps and charts', 'map'), f('Many languages, light and dark', 'tongues'), f('Accounts, bookings or payments', 'pay')],
+  },
+  {
+    name: 'An app, and all around it', from: 3900, line: 'In the App Store, on Google Play, and on the web.', example: 'spysocial', seen: 'SpySocial', care: 149,
+    features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table'), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop'), f('Rewards that bring people back', 'prize'), f('Store listing and review handled', 'stores')],
+  },
+];
+export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;

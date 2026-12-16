@@ -63,3 +63,9 @@ yarn-error.log*
 .vscode
 *.swp
 *.swo
+
+# Redesign working files: briefs, screenshots and answers stay local (this repo is public)
+/docs/redesign/
+
+# Local database
+/.data/

@@ -1,0 +1,16 @@
+export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+export async function api<T = any>(path: string, body?: unknown): Promise<T> {
+  let r: Response;
+  try { r = await fetch(`/api/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new ApiError(0, 'No connection. Check your internet and try again.'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, data.error ?? 'Something went wrong.');
+  return data;
+}
+export const ago = (iso: string) => {
+  const s = (Date.now() - +new Date(iso)) / 1000;
+  if (s < 60) return 'now'; if (s < 3600) return `${Math.floor(s / 60)} min`; if (s < 86400) return `${Math.floor(s / 3600)} h`; if (s < 604800) return new Date(iso).toLocaleDateString('en-US', { weekday: 'short' });
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+export const when = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const money = (n: number) => `$${n.toLocaleString('en-US')}`;
+export const STAGES: [string, string][] = [['new', 'New'], ['talking', 'Talking'], ['quoted', 'Quoted'], ['won', 'Client'], ['lost', 'Not now']];

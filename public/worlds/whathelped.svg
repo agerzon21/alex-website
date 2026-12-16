@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="136" height="28" viewBox="0 0 136 28" overflow="visible" role="img" aria-label="What Helped">
+  <!-- The name as the product writes it: plain text in the device's own font, 22/28, weight 700, letter spacing -0.2. Color: the dark look's title color, as in the side bar on a computer.
+       Real text on purpose: it takes the visitor's system font (San Francisco on Apple devices). San Francisco's letters must not be turned into outlines. -->
+  <text x="0" y="21.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif" font-size="22" font-weight="700" letter-spacing="-0.2" fill="#efefef">What Helped</text>
+</svg>

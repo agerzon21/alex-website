@@ -1,0 +1,28 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { EMAIL, PROJECTS, type ProjectId } from './projects';
+import type { Pointer } from './loop';
+import Logo from './Logo';
+import { SCENES } from './scenes';
+
+/** The top of the page again, small: the same live worlds, then the same bar as the header. */
+export default function Foot({ open }: { open: (id: ProjectId) => void }) {
+  const root = useRef<HTMLElement>(null), pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
+  const [seen, setSeen] = useState(false), [on, setOn] = useState<ProjectId | null>(null);
+  useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '100px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
+  return (
+    <footer className="foot" ref={root}>
+      <div className="strips mini" onPointerLeave={() => setOn(null)}>{PROJECTS.map((p, i) => {
+        const Scene = SCENES[p.id];
+        return (
+          <div key={p.id} className={`strip${on === p.id ? ' on' : ''}`} style={{ '--w': p.weight, '--c': p.color } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') setOn(p.id); }}
+            onPointerMove={(e) => { const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect(); Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointers.current[i].current.on = false; }}>
+            <div className="world">{seen && <Scene pointer={pointers.current[i]} active={on === p.id} open={false} running={seen} mini />}</div>
+            <span className="name" aria-hidden><b>{p.name}</b></span>
+            <button className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setOn(p.id); }} onClick={() => open(p.id)} />
+          </div>
+        );
+      })}</div>
+      <div className="foot-row"><a href="#work" className="big-name" aria-label="gerz.dev, to the top"><Logo /></a><nav aria-label="Contact"><a href={`mailto:${EMAIL}`}>Email</a><a href="https://linkedin.com/in/gerzon" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/agerzon21" target="_blank" rel="noopener">GitHub</a><a href="#start" className="cta">Tell me your idea<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a></nav><small>© {new Date().getFullYear()} Alex Gerzon. <a href="/privacy">Privacy</a></small></div>
+    </footer>
+  );
+}

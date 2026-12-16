@@ -1,0 +1,243 @@
+import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import Log from './Log';
+import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
+import type { ProjectId } from './projects';
+import { beside, fit2d, isPhone, panelEdge, lerp, reducedMotion, useLoop, type SceneProps } from './loop';
+import { createSmoke } from './smoke';
+
+const TAU = Math.PI * 2;
+const rnd = (i: number) => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+
+/** A pointer that trails the real one, and wanders near the middle when nobody is there. */
+function useTrail(pointer: SceneProps['pointer'], ease = 0.09, wander = 0.07, rest = 0.5) {
+  const p = useRef({ x: 0.5, y: 0.5 }), was = useRef(0);
+  return (t: number) => {
+    // The same speed on every screen, whatever its refresh rate.
+    const q = pointer.current!, k = 1 - (1 - ease) ** (Math.min(0.1, t - was.current) * 60); was.current = t;
+    p.current.x = lerp(p.current.x, q.on ? q.x : rest + wander * Math.sin(t * 0.7), k);
+    p.current.y = lerp(p.current.y, q.on ? q.y : 0.48 + wander * Math.cos(t * 0.9), k);
+    return p.current;
+  };
+}
+
+const FRONTS = [['vineyard', "Role card: you're a local at the Vineyard"], ['spy', "Role card: you're the spy"], ['kangaroo', 'Role card: your word is Kangaroo']];
+const Spy: FC<SceneProps> = ({ pointer, open, running, mini }) => {
+  const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer);
+  const [turn, setTurn] = useState(1);
+  useEffect(() => {
+    if (!running || open) return;
+    const id = setInterval(() => setTurn((n) => n + 1), 5200);
+    return () => clearInterval(id);
+  }, [running, open]);
+  useLoop((t) => {
+    const p = trail(t), s = root.current!.style;
+    s.setProperty('--x', `${p.x * 100}%`); s.setProperty('--y', `${p.y * 100}%`);
+    s.setProperty('--rx', `${(0.5 - p.y) * 9}deg`); s.setProperty('--ry', `${(p.x - 0.5) * 12}deg`);
+  }, running);
+  // Odd turns show a front, even turns the back; the front changes while it faces away.
+  const front = Math.floor(turn / 2) % FRONTS.length, up = turn % 2 === 1;
+  const line = <><span>Trust</span><span>no one</span></>;
+  return (
+    <div className="spy" ref={root}>
+      <div className="spy-rays" />
+      <p className="spy-line" aria-hidden>{line}</p>
+      <div className="spy-light" aria-hidden><p className="spy-line">{line}</p></div>
+      <div className="spy-agents" aria-hidden>
+        {['cyan', 'lilac', 'spy', 'lime', 'orange'].map((a) => <img key={a} src={`/worlds/agent-${a}.svg`} alt="" />)}
+      </div>
+      {!mini && <div className="spy-more">
+        <figure className="board"><div><img src="/worlds/kangaroo.webp" alt="A kangaroo drawn by four players" loading="lazy" /></div><figcaption><b>Spy Sketch</b>One drawing, many hands, one faker</figcaption></figure>
+        <figure className="prize"><img src="/packs/item.webp" alt="An item card: Curtain Call" loading="lazy" /><figcaption><b>The Vault</b>Items you earn by playing</figcaption></figure>
+        <figure className="merch"><div><svg viewBox="0 0 200 216" aria-hidden><path d="M66 30c10 13 58 13 68 0l44 20 20 50-31 13-13-24v111H46V89l-13 24-31-13 20-50z" fill="#14161c" /></svg><img src="/packs/tee-back.svg" alt="A shirt that says: I was the spy" loading="lazy" /></div><figcaption><b>The shop</b>Shirts and hoodies</figcaption></figure>
+      </div>}
+      <button className="spy-card" tabIndex={open ? 0 : -1} onClick={() => setTurn((n) => n + 1)} aria-label={up ? `${FRONTS[front][1]}. Turn it over` : 'Reveal your role'}>
+        <span><b className={up ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map(([f], i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span>
+      </button>
+      <img className="mark spy-mark" src="/worlds/spysocial.svg" alt="SpySocial" />
+    </div>
+  );
+};
+
+/** Photos Veronika approved for this site; `x` is where the subject stands, in percent, so narrow windows frame it. */
+const ROLL = [{ n: 4, x: 44 }, { n: 1, x: 36 }, { n: 3, x: 30 }, { n: 2, x: 56 }, { n: 5, x: 46 }];
+const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel }) => {
+  const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05);
+  const [n, setN] = useState(0), [shot, setShot] = useState(0), [ahead, setAhead] = useState(false);
+  // The other photos load once the page has settled.
+  useEffect(() => { const id = setTimeout(() => setAhead(true), 2600); return () => clearTimeout(id); }, []);
+  useEffect(() => {
+    if (!running || open) return;
+    const id = setInterval(() => setN((v) => (v + 1) % ROLL.length), 5200);
+    return () => clearInterval(id);
+  }, [running, open]);
+  useLoop((t) => {
+    const p = trail(t), s = root.current!.style;
+    s.setProperty('--x', `${p.x * 100}%`); s.setProperty('--y', `${p.y * 100}%`);
+    // The camera's screen shows what the focus frame sees.
+    const view = lcd.current, strip = view && root.current!.parentElement!.parentElement!, frame = view && root.current!.querySelector<HTMLElement>('.vero-finder')!;
+    if (view && view.clientWidth) {
+      const z = view.clientWidth / frame!.clientWidth, w = strip!.clientWidth, h = root.current!.clientHeight, inner = view.firstElementChild as HTMLElement;
+      const x = p.x * root.current!.clientWidth - (root.current!.clientWidth - w) / 2, y = p.y * h;
+      inner.style.cssText = `width:${w}px;height:${h}px;transform:translate(${view.clientWidth / 2 - x * z}px,${view.clientHeight / 2 - y * z}px) scale(${z})`;
+    }
+  }, running);
+  const shoot = () => { setShot((s) => s + 1); setN((v) => (v + 1) % ROLL.length); };
+  const lcd = useRef<HTMLDivElement>(null);
+  const roll = (cls: string, alt: string) => (
+    <div className={`fill ${cls}`}>{ROLL.map((p, i) => (i === n || (ahead && (i === (n + 1) % ROLL.length || i === (n + ROLL.length - 1) % ROLL.length))) && (
+      <img key={p.n} className={i === n ? 'now' : ''} style={{ objectPosition: `${p.x}% 45%` }} src={`/worlds/vero-${p.n}-2880.webp`} srcSet={[1000, 1600, 2880].map((w) => `/worlds/vero-${p.n}-${w}.webp ${w}w`).join(', ')} sizes={mini ? '50vw' : '(max-width: 900px) 70vw, 100vw'} alt={i === n ? alt : ''} />
+    ))}</div>
+  );
+  return (
+    <div className="vero" ref={root} onClick={open ? shoot : undefined}>
+      {roll('vero-scene', 'A photo by Vero Photography')}
+      {roll('vero-scene vero-sharp', '')}
+      <div className="vero-finder" aria-hidden><i /><i /><i /><i /><b /></div>
+      {shot > 0 && <div key={shot} className="vero-flash" />}
+      <img className="mark vero-mark" src="/worlds/vero.svg" alt="Vero Photography" />
+      {panel && !mini && <button className="vero-cam" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
+    </div>
+  );
+};
+
+/** One real product from the site, read on December 15, 2026. Stores stay unnamed and the brand's photo stays out. */
+const INSIDE = [['Nicotine', 'Not great', '#ff9a5c'], ['Natural and artificial flavors', 'Not named', '#ffd56b'], ['Vegetable glycerin', 'Low', '#b3b0e6'], ['Propylene glycol', 'Low', '#b3b0e6']];
+const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }) => {
+  const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(null), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0);
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => { draw.current = createSmoke(cv.current!); }, []);
+  // Full screen, the smoke lifts by itself after a moment, so the facts can be read.
+  useEffect(() => { if (!open) return setCleared(false); const t = setTimeout(() => setCleared(true), 1500); return () => clearTimeout(t); }, [open]);
+  useLoop((t) => {
+    const p = trail(t), still = reducedMotion();
+    k.current = lerp(k.current, pointer.current!.on ? 1 : active && !mini ? 0.9 : 0.25, 0.06);
+    gone.current = still && active ? 1 : lerp(gone.current, cleared ? 1 : panel && !mini && !isPhone() ? 0.55 : 0, 0.04);
+    draw.current?.(t, p.x, p.y, k.current, gone.current);
+  }, running);
+  return (
+    <div className="inhaled">
+      <Vapes />
+      {!mini && <div className="sheet" aria-hidden={!active}>
+        <div className="sheet-top"><h2>What's really in a vape?</h2><p>Many boxes say "flavors" and stop there. Well Inhaled looks for the rest, and says so when a maker won't tell.</p></div>
+        <h3><small>For example</small>TiMi Shisha 150K, Magic Love</h3>
+        <section><h4>What's in it</h4><ul>{INSIDE.map(([n, l, c]) => <li key={n} style={{ '--k': c } as CSSProperties}><span>{n}</span><b>{l}</b></li>)}</ul><p>From a partial list on the box. The label is the site's level of concern.</p></section>
+        <section className="rated"><h4>How it rates</h4><p className="big"><img src="/worlds/heart.svg" alt="" />8.2</p>{[['Alex', 8.6], ['Vero', 7.9]].map(([n, v]) => <div key={n} className="rate"><span>{n}</span><i><b style={{ width: `${+v * 10}%` }} /></i><em>{v}</em></div>)}<p>Out of 10, by two people who used it.</p></section>
+        <section className="costs"><h4>What it really costs</h4><p className="big">$35.99</p><div className="sum"><i style={{ flexGrow: 19.99 }}>$19.99</i><i style={{ flexGrow: 16 }}>$16.00</i></div><p>The price tag, plus shipping and fees. Best total found, December 15, 2026.</p></section>
+        <div className="lab"><svg viewBox="0 0 64 80" aria-hidden><path className="glass-in" d="M14 58h36l6 9a6 6 0 0 1-5 9H13a6 6 0 0 1-5-9z" /><path d="M24 5h16M27 5v26L8 66a7 7 0 0 0 6 10h36a7 7 0 0 0 6-10L37 31V5" /><circle cx="27" cy="62" r="3" /><circle cx="37" cy="68" r="2.500" /><circle cx="34" cy="55" r="2" /></svg><p><b>Next: the lab</b>The plan is to have vapes tested, publish what's inside, and make it part of the rating.</p><span>Planned</span></div>
+      </div>}
+      <canvas ref={cv} className="fill" />
+      <Vape />
+      <img className="mark inhaled-mark" src="/worlds/wellinhaled.svg" alt="Well Inhaled" />
+      {!mini && <p className="warning" aria-hidden={!active}>Contains nicotine. Nicotine is addictive.</p>}
+      {open && <button className="scene-btn" onClick={() => setCleared((c) => !c)}>{cleared ? 'Bring the smoke back' : 'Clear the smoke'}</button>}
+    </div>
+  );
+};
+
+/** The logo's capsule: white half, striped half. */
+function capsule(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, night: number) {
+  c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.roundRect(-r, -r * 1.95, r * 2, r * 3.9, r); c.clip();
+  c.fillStyle = `rgba(10,119,132,${0.9 - night * 0.2})`; c.fillRect(-r, -r * 2, r * 2, r * 4);
+  c.fillStyle = '#fff'; c.fillRect(-r, -r * 2, r * 2, r * 1.95);
+  c.fillStyle = '#9fe0e2'; for (const b of [0.225, 0.875, 1.525]) c.fillRect(-r, r * b, r * 2, r * 0.4);
+  c.restore();
+}
+const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
+  const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer), caps = useRef(Array.from({ length: 22 }, () => ({ dx: 0, dy: 0 })));
+  useLoop((t) => {
+    const { c, w, h } = fit2d(cv.current!), p = trail(t), night = 0.5 - 0.5 * Math.cos(t * 0.3), mx = (d: number, n: number) => Math.round(lerp(d, n, night));
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, `rgb(${mx(60, 5)},${mx(158, 32)},${mx(170, 50)})`); g.addColorStop(1, `rgb(${mx(150, 10)},${mx(214, 88)},${mx(214, 100)})`);
+    
+    const phone = isPhone(), px = h / cv.current!.clientHeight, line = mini ? 0 : phone ? (panel ? 94 : 46) * px : 38 * px + h * 0.07, tall = mini ? 0 : phone ? 48 * px : h * 0.13, wide = phone ? 125 * px : w * 0.24;
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.fillStyle = night > 0.5 ? '#e9f6ff' : '#ffd27a'; c.beginPath(); c.arc(w / 2 + Math.sin(t * 0.3) * w * 0.36, h * (0.3 + 0.08 * Math.cos(t * 0.3)), h * 0.055, 0, TAU); c.fill();
+    caps.current.forEach((q, i) => {
+      const x = ((rnd(i) + t * 0.006 * (0.5 + rnd(i + 3))) % 1.1 - 0.05) * w, y = h * (0.1 + rnd(i + 40) * 0.84) + Math.sin(t * 0.6 + i) * h * 0.025;
+      const ex = x - p.x * w, ey = y - p.y * h, e = Math.hypot(ex, ey) || 1, push = Math.max(0, h * 0.2 - e) * (pointer.current!.on ? 1 : 0);
+      q.dx = lerp(q.dx, ex / e * push, 0.12); q.dy = lerp(q.dy, ey / e * push, 0.12);
+      // They float around the name, never behind it.
+      const nx = (x - w / 2) / wide, keep = Math.abs(nx) < 1 ? tall * Math.sqrt(1 - nx * nx) : 0, off = y - line, clear = Math.abs(off) < keep ? line + (h * (0.1 + rnd(i + 40) * 0.84) < line ? -keep : keep) : y;
+      capsule(c, x + q.dx, clear + q.dy, h * (0.018 + rnd(i + 70) * 0.02), rnd(i + 9) * TAU + t * 0.15, night);
+    });
+  }, running);
+  return (
+    <div className="helped"><canvas ref={cv} className="fill" />
+      <p className="mark helped-mark"><svg viewBox="0 0 100 100" aria-hidden><rect width="100" height="100" rx="22.5" fill="#0a7784" /><g transform="rotate(40 50 50)"><path d="M30 49V31a20 20 0 0 1 40 0v18Z" fill="#fff" /><g fill="#9fe0e2"><path d="M30 54.500h40V62H30zM30 67.500h40V69l-1 6H31l-1-6zM33.500 80.500h33c-4 5.500-10 8.500-16.500 8.500s-12.500-3-16.500-8.500Z" /></g></g></svg>What Helped</p>
+      <Capsule />
+      {!mini && <Log active={active} />}
+    </div>
+  );
+};
+
+/** He flies by himself, never past the edges of what you can see, and chases the pointer when there is one. */
+const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
+  const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null);
+  const at = useRef({ x: 0, y: 0, vx: 0, tilt: 0, t: 0, size: 0, ready: false }), show = !!panel && !mini, { step, ui } = useHearts(show);
+  useLoop((t) => {
+    const { c, w, h } = fit2d(cv.current!), k = w / cv.current!.clientWidth, W = w / k, H = h / k, d = at.current, dt = Math.min(0.05, Math.max(0.001, t - d.t)); d.t = t;
+    const seen = Math.min(W, root.current!.parentElement!.parentElement!.clientWidth || W), phone = isPhone(), L = show && !phone ? panelEdge(!!open) : (W - seen) / 2, R = (W + seen) / 2; d.size = dog.current!.offsetWidth;
+    const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
+    const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
+    const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, gy = q.on ? q.y * H : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;
+    const x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, r + (mini ? 0 : phone ? (show ? 108 : 64) : 56 + H * 0.07), H - r - (show ? phone ? 132 : 210 : 0)), e = d.ready ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
+    d.x += (x - d.x) * e; d.y += (y - d.y) * e; d.ready = true;
+    d.vx += ((d.x - px) / dt - d.vx) * (1 - Math.exp(-dt * 6)); d.tilt = Math.max(-18, Math.min(18, d.vx * 0.035));
+    dog.current!.style.transform = `translate3d(${(d.x - r).toFixed(2)}px,${(d.y - r + Math.sin(t * 2) * H * 0.008).toFixed(2)}px,0) rotate(${d.tilt.toFixed(2)}deg)`;
+    c.clearRect(0, 0, w, h); step(c, k, dt, L, R, H, show ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? 108 : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 });
+  }, running);
+  return (
+    <div className="grumpy" ref={root}>
+      <div className="clouds" aria-hidden><i /><i /><i /></div>
+      <canvas ref={cv} className="fill" />
+      <img ref={dog} className="grumpy-dog" src="/worlds/shiba.svg" alt="The GrumpyShib mascot, a flying Shiba in a cape" />
+      <p className="mark grumpy-mark">GrumpyShib</p>
+      {ui}
+    </div>
+  );
+};
+
+const Duo: FC<SceneProps> = ({ pointer, running }) => {
+  const cv = useRef<HTMLCanvasElement>(null), eyes = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.16, 0.2);
+  useLoop((t) => {
+    const { c, w, h } = fit2d(cv.current!), p = trail(t), px = p.x * w, py = p.y * h, R = h * 0.34;
+    c.fillStyle = '#07090c'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 74; i++) {
+      const x = ((rnd(i) + t * 0.004 * (rnd(i + 5) - 0.5)) % 1) * w, y = rnd(i + 200) * h + Math.sin(t * 0.5 + i) * h * 0.015, d = Math.hypot(x - px, y - py), k = Math.max(0, 1 - d / R);
+      if (k) { c.strokeStyle = `rgba(112,214,50,${k * 0.8})`; c.lineWidth = 2; c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); }
+      c.fillStyle = k ? '#7fe03a' : i % 3 ? '#26313b' : '#1c5f9c'; c.beginPath(); c.arc(x, y, h * (0.008 + k * 0.012), 0, TAU); c.fill();
+    }
+    const a = Math.atan2(p.y - 0.46, p.x - 0.5), m = Math.min(1, Math.hypot(p.x - 0.5, p.y - 0.46) * 5);
+    eyes.current!.style.setProperty('--ex', `${Math.cos(a) * m * 4.4}%`); eyes.current!.style.setProperty('--ey', `${Math.sin(a) * m * 4.4}%`);
+  }, running);
+  return (
+    <div className="duo"><canvas ref={cv} className="fill" />
+      <div className="duo-bird" ref={eyes}><img src="/worlds/duotrackr.svg" alt="DuoTrackr's owl" /><i /><i /></div>
+      <p className="mark duo-mark"><b>Duo</b>Trackr</p>
+    </div>
+  );
+};
+
+/** The logo's nested circles at the size of the screen. The smallest one sits exactly under the pointer. */
+const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
+  const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer, 0.12, 0.05, panel && !isPhone() ? beside(Math.hypot(innerWidth, innerHeight) * 0.05, open) : 0.5);
+  useLoop((t) => {
+    const { c, w, h } = fit2d(cv.current!), p = trail(t), N = 13, R = Math.hypot(w, h) * 0.62, r0 = R / N;
+    for (let i = 0; i < N; i++) {
+      const k = i / (N - 1), x = lerp(w / 2, p.x * w, k), y = lerp(h / 2, p.y * h, k), r = lerp(R, r0, k) * (1 + 0.012 * Math.sin(t * 1.4 - i * 0.6));
+      const g = c.createLinearGradient(x - r, 0, x + r, 0);
+      if (i % 2) { g.addColorStop(0, '#f4f6f8'); g.addColorStop(0.5, '#a9b4c0'); g.addColorStop(1, '#f9fafb'); } else { g.addColorStop(0, '#0b76c6'); g.addColorStop(0.5, '#004f96'); g.addColorStop(1, '#0b76c6'); }
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    }
+  }, running);
+  return (
+    <div className="nepto"><canvas ref={cv} className="fill" />
+      {open && !mini ? <Lineup /> : <Wheel />}
+      <p className="mark nepto-mark"><img src="/worlds/neptolab.svg" alt="" />NeptoLab</p>
+    </div>
+  );
+};
+
+export const SCENES: Record<ProjectId, FC<SceneProps>> = {
+  spysocial: Spy, vero: Vero, wellinhaled: Inhaled, whathelped: Helped, grumpyshib: Grumpy, duotrackr: Duo, neptolab: Nepto,
+};

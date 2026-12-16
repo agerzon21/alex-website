@@ -1,0 +1,43 @@
+import { useEffect, useRef, type RefObject } from 'react';
+
+export interface Pointer { x: number; y: number; on: boolean }
+export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean }
+
+/** The layout for phones, upright or sideways. Keep in step with the media query in site.css. */
+export const PHONE = '(max-width: 900px), (max-height: 500px)';
+export const isPhone = () => window.matchMedia(PHONE).matches;
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Where the free space beside the open details begins, in pixels from the left of the screen. Follows --side, --gut and --pw in site.css. */
+export const panelEdge = (open: boolean) => {
+  const W = innerWidth, clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v)), strip = open ? W : W - 6 * clamp(58, W * 0.05, 88);
+  return (W - strip) / 2 + clamp(18, W * 0.03, 44) + clamp(440, W * 0.34, 600) + 24;
+};
+/** Where the middle of something `half` pixels wide belongs while the details are open: the center if it fits, otherwise just beside them. 0 to 1. */
+export const beside = (half: number, open: boolean) => Math.min(0.86, Math.max(0.5, (panelEdge(open) + half) / innerWidth));
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Runs `tick(seconds)` every frame while `running`. With reduced motion it draws single, still frames. */
+export function useLoop(tick: (t: number) => void, running: boolean) {
+  const fn = useRef(tick);
+  fn.current = tick;
+  useEffect(() => {
+    if (!running) return;
+    if (reducedMotion()) {
+      const draw = () => fn.current(8);
+      draw();
+      const id = window.setInterval(draw, 400);
+      return () => clearInterval(id);
+    }
+    let raf = 0;
+    const frame = (ms: number) => { fn.current(ms / 1000); raf = requestAnimationFrame(frame); };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [running]);
+}
+
+/** Matches a canvas's pixels to its box and returns its context. */
+export function fit2d(cv: HTMLCanvasElement) {
+  const k = Math.min(1.5, devicePixelRatio), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return { c: cv.getContext('2d')!, w, h };
+}

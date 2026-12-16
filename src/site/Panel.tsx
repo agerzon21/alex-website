@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import type { Project } from './projects';
+import { reducedMotion } from './loop';
+
+/** Counts up to a figure such as "6,327" or "4,500+", keeping its formatting. */
+function Count({ value }: { value: string }) {
+  const plain = /^[\d,]+\+?$/.test(value);
+  const [shown, setShown] = useState(reducedMotion() || !plain ? value : '0');
+  useEffect(() => {
+    if (reducedMotion() || !plain) return;
+    const end = Number(value.replace(/[^\d]/g, '')), tail = value.replace(/[\d,]/g, ''), start = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / 1100), n = Math.round(end * (1 - (1 - k) ** 4));
+      setShown(k === 1 ? value : n.toLocaleString('en-US') + tail);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, plain]);
+  return <span aria-label={value}>{shown}</span>;
+}
+
+const TABS = ['Story', 'What it does', 'Built with'] as const;
+
+/** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
+export default function Panel({ project: p, next, onNext, onFull }: { project: Project; next: Project | null; onNext: () => void; onFull: () => void }) {
+  const [tab, setTab] = useState(0), box = useRef<HTMLDivElement>(null);
+  const tilt = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || reducedMotion()) return;
+    const r = box.current!.getBoundingClientRect();
+    box.current!.style.transform = `perspective(1200px) rotateX(${((e.clientY - r.top) / r.height - 0.5) * -3.5}deg) rotateY(${((e.clientX - r.left) / r.width - 0.5) * 5}deg)`;
+  };
+  const keys = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.stopPropagation(); e.nativeEvent.stopImmediatePropagation();
+    const i = (tab + step + 3) % 3; setTab(i);
+    (e.currentTarget.children[i] as HTMLElement).focus();
+  };
+  const bodies = [<p>{p.about}</p>, <ul className="does">{p.made.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
+  return (
+    <div className="details" data-p={p.id}>
+      <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>
+        <h2>{p.name}</h2>
+        <p className="lead">{p.line}</p>
+        {p.stats && <dl className="stats">{p.stats.map(([v, l]) => <div key={l}><dt>{l}</dt><dd><Count value={v} /></dd></div>)}</dl>}
+        <div className="tabs" role="tablist" aria-label={`About ${p.name}`} onKeyDown={keys} style={{ '--t': tab } as React.CSSProperties}>
+          {TABS.map((t, i) => <button key={t} role="tab" id={`t${i}`} aria-controls={`b${i}`} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1} onClick={(e) => { setTab(i); /* After a mouse click the arrow keys go back to switching projects. */ if (e.detail) e.currentTarget.blur(); }}>{t}</button>)}
+        </div>
+        <div className="bodies">{bodies.map((b, i) => <div key={i} role="tabpanel" id={`b${i}`} aria-labelledby={`t${i}`} className={tab === i ? 'now' : ''}>{b}</div>)}</div>
+        {p.note && <p className="note">{p.note}</p>}
+        <div className="actions">
+          <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site</a>
+          {next ? <button onClick={onNext}>Next: {next.name}</button> : <button onClick={onFull}>Full screen</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
