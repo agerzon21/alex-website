@@ -3,7 +3,7 @@ import { halves, letterOf, monthly } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { NO_CREDIT } from '../site/pricing';
 import { ApiError, call, day, money, setDraft, up, useDraft } from './api';
-import { first, late } from './logic';
+import { first, isLive, late } from './logic';
 import { PayButton } from './Pay';
 import { Face, Go, Icon, Top, Words, usePortal } from './ui';
 
@@ -13,7 +13,9 @@ export default function Offer({ o }: { o: Proposal }) {
   // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
-  const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), due = cards && o.project_id ? home.projects.find((x) => x.id === o.project_id)?.payments.find((x) => !x.paid_on && x.due_on) : undefined;
+  const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), mine = home.projects.find((x) => x.id === o.project_id), due = cards ? mine?.payments.find((x) => !x.paid_on && x.due_on) : undefined,
+    // Once the first payment is in, or it is live, this page is only what they agreed to. What to do now stands on Home.
+    begun = !!mine && (isLive(mine) || mine.payments.some((x) => x.paid_on));
   // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
   const told = useRef(false);
   useEffect(() => { if (told.current) { told.current = false; setRead(o.sent_at); setKnown(deal?.id); } }, [o.sent_at, deal?.id]);
@@ -32,11 +34,11 @@ export default function Offer({ o }: { o: Proposal }) {
   const now = l.steps.length ? [start, 'Every step is on your page, and I email you when it is your turn.'] : usual;
   const foot = <div><p className="soft meta">Proposal {o.number}{o.sent_at && `, sent ${day(o.sent_at)}`}{yes && o.accepted_name && `, accepted by ${o.accepted_name}`}{yes && o.agreement ? <>, together with <a href={`#agreement/${o.agreement}`}>version {o.agreement} of our agreement</a></> : null}.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></div>;
   return <>
-    <Top back={['#', 'Home']} title={yes ? `Thank you${first(o.accepted_name ?? home.me.name) ? `, ${first(o.accepted_name ?? home.me.name)}` : ''}. Let's build it.` : o.title} sub={yes ? `You accepted "${o.title}"${o.answered_at ? ` on ${day(o.answered_at)}` : ''}.` : `A proposal for ${home.me.company || home.me.name || home.me.email}`}>
+    <Top back={['#', 'Home']} title={yes && !begun ? `Thank you${first(o.accepted_name ?? home.me.name) ? `, ${first(o.accepted_name ?? home.me.name)}` : ''}. Let's build it.` : o.title} sub={yes ? `You accepted ${begun ? 'this' : `"${o.title}"`}${o.answered_at ? ` on ${day(o.answered_at)}` : ''}.` : `A proposal for ${home.me.company || home.me.name || home.me.email}`}>
       <dl className="price"><div><dd>{money(o.one_time)}</dd><dt>once</dt></div></dl>{!!o.weeks && !yes && <p className="sub">Ready in about {o.weeks === 1 ? 'a week' : `${o.weeks} weeks`}.</p>}
     </Top>
     <article className="wide body two even offer">
-      {!open && <div className="stay">{yes && <section className="sheet next-up"><h2>What happens now</h2><ol className="steps">{now.map((s) => <li key={s}><p>{s}</p></li>)}</ol><div className="acts">{due ? <><PayButton x={due} /><a className="calm" href="#">See your project</a></> : <Go href="#">See your project</Go>}</div></section>}
+      {!open && <div className="stay">{yes && begun && <section className="sheet"><h2>This is what we agreed.</h2><div className="acts"><Go href="#">See your project</Go></div></section>}{yes && !begun && <section className="sheet next-up"><h2>What happens now</h2><ol className="steps">{now.map((s) => <li key={s}><p>{s}</p></li>)}</ol><div className="acts">{due ? <><PayButton x={due} /><a className="calm" href="#">See your project</a></> : <Go href="#">See your project</Go>}</div></section>}
       {old && <section className="sheet"><h2>This price was good until {day(o.valid_until!)}.</h2><p>Still interested? Tell me, and I'll send you a fresh proposal.</p><div className="acts"><Go href="#messages">Ask for a new proposal</Go></div></section>}
       {o.status === 'declined' && <section className="sheet"><h2>You said no to this one.</h2><p>That's fine. If you change your mind, or want something smaller, write to me.</p><div className="acts"><Go href="#messages">Write to me</Go></div></section>}</div>}
       <div className="first">{l.intro.trim() && <section className="letter"><Words text={l.intro} /><div className="by"><Face /><div><b>Alex Gerzon</b><span>I build your project, and I answer your messages</span></div></div></section>}
