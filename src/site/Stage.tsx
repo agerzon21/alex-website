@@ -132,9 +132,12 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     if (!opened) return;
     const page = stage.current!.parentElement!;
     back.current = scrollY;
-    document.documentElement.style.overflow = 'hidden';
     // Fixed over the page, it leaves its room behind, so nothing below moves up and starts to load.
-    page.style.paddingTop = `${tall.current}px`; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior });
+    page.style.paddingTop = `${tall.current}px`;
+    // Zoomed in with two fingers, Safari can't move a locked page. So that one stays free, and the view goes to the corner with the X.
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+    if (!zoomed) document.documentElement.style.overflow = 'hidden';
+    scrollTo({ top: zoomed ? 0 : back.current, left: zoomed ? innerWidth : 0, behavior: 'instant' as ScrollBehavior });
     return () => { document.documentElement.style.overflow = page.style.paddingTop = ''; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior }); };
   }, [opened]);
   /** A click on a project that has only just come into focus was meant for the arrow, not for full screen. */

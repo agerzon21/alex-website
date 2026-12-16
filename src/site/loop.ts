@@ -83,7 +83,8 @@ export function useLoop(tick: (t: number) => void, running: boolean) {
 export function fit2d(cv: HTMLCanvasElement) {
   const s = sizeOf(cv), k = Math.min(1.5, devicePixelRatio, Math.sqrt(3.4e6 / Math.max(1, s.w * s.h))) * sharp, w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const box = sizeOf(cv.parentElement!);
-  const m = box.w * w / Math.max(1, s.w), u = Math.max(1, box.h * h / Math.max(1, s.h));
+  // Safari can know the canvas's size a moment before its parent's. Counting on from 0 there would mean thousands of shapes, so until then the canvas's own counts.
+  const p = sizeOf(cv.parentElement!), box = p.w > 1 && p.h > 1 && s.w > 1 && s.h > 1 ? p : s;
+  const m = Math.max(1, box.w * w / Math.max(1, s.w)), u = Math.max(1, box.h * h / Math.max(1, s.h));
   return { c: cv.getContext('2d')!, w, h, m, u, full: h > u * 1.05 || w > m * 1.05 };
 }

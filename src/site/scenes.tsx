@@ -291,7 +291,7 @@ const Duo: FC<SceneProps> = ({ pointer, running }) => {
 const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
   const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer, 0.12, 0.05, panel && !isPhone() ? beside(Math.hypot(innerWidth, innerHeight) * 0.05, open) : 0.5);
   useLoop((t) => {
-    const { c, w, h, m, u, full: tall } = fit2d(cv.current!), p = trail(t), r0 = Math.hypot(m, u) * 0.62 / 13, N = tall ? Math.ceil(Math.hypot(Math.max(m / 2, w - m / 2), h - u / 2) * 1.03 / r0) : 13, R = r0 * N, cx = tall ? m / 2 : w / 2, cy = tall ? u / 2 : h / 2;
+    const { c, w, h, m, u, full: tall } = fit2d(cv.current!), p = trail(t), r0 = Math.hypot(m, u) * 0.62 / 13, N = tall ? Math.min(40, Math.ceil(Math.hypot(Math.max(m / 2, w - m / 2), h - u / 2) * 1.03 / r0)) : 13, R = r0 * N, cx = tall ? m / 2 : w / 2, cy = tall ? u / 2 : h / 2;
     const at = (i: number) => { const k = i / (N - 1); return { x: lerp(cx, p.x * w, k), y: lerp(cy, p.y * h, k), r: lerp(R, r0, k) * (1 + 0.012 * Math.sin(t * 1.4 - i * 0.6)) }; };
     for (let i = 0; i < N; i++) {
       // Only the ring that shows, not the whole circle under the next ones: several times less to paint.
