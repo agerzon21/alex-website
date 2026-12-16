@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DESIGN, LAUNCH } from '../shared/parts';
+import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
 import { TurnCard, turnDue, turnName } from './cards';
 import { first, isLive, isOpen, late, newMessages, said, soon, STATUS, thing, turns, type Proj } from './logic';
@@ -61,7 +62,7 @@ function Care({ p, above }: { p: Proj; /** The change that is already shown abov
   if (!p.care && !choice && !late && !done.length && !open.length) return null;
   const list = p.care || late || done.length + open.length > 0;
   return <>{list && <section className="group"><h2>{p.care ? 'Your care plan' : late ? 'Your monthly plan' : 'Your changes'}</h2><div className="sheet care">
-    {p.care && <p>I keep your {thing(p)} running, updated and backed up. Small changes are included.{p.monthly > 0 && <> {money(p.monthly)} a month, and you can stop any month.</>}</p>}
+    {p.care && <p>I keep your {thing(p)} running, updated and backed up. Small changes are included.{p.monthly > 0 && <> {money(p.monthly)}{plusTax(p.plan?.tax)} a month, and you can stop any month.</>}</p>}
     {done.length > 0 && <dl><div><dd>{done.length}</dd><dt>{done.length === 1 ? 'change made' : 'changes made'}</dt></div><div><dd>{open.length}</dd><dt>in progress</dt></div>{p.live_on && <div><dd>{Math.max(1, -daysTo(p.live_on))}</dd><dt>{daysTo(p.live_on) >= -1 ? 'day live' : 'days live'}</dt></div>}</dl>}
     {open[0] && <a className="link" href={`#changes/${open[0].id}`}>{open[0].title}: {said(open[0])?.asks ? 'waiting for your answer' : STATUS[open[0].status].name.toLowerCase()}</a>}
     {late && <p className="bad">Your card didn't go through. <a href="#payments">Change the card</a></p>}

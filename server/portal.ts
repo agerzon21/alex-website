@@ -1,7 +1,8 @@
 import { agreedTo, agreement, withAgreement } from './agreement.js';
 import { firstSteps, halves, letterOf, monthly } from '../src/shared/parts.js';
+import { careTax, kindOf, plusTax, sums } from '../src/shared/tax.js';
 import type { Proposal } from '../src/shared/platform.js';
-import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
+import { NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
 import { one, q, tx, type Row } from './db.js';
@@ -182,9 +183,6 @@ const USUAL = (app: boolean): Parameters<typeof firstSteps>[1] => [
   ['client', 'Send texts, pictures and your logo', 'Whatever you have is a good start. You can upload it here.'], ['me', 'First design', 'How it will look, on a phone and on a computer.'], ['client', 'Say what you would change in the design', ''],
   ['me', 'Build and test everything', ''], ['client', 'Try everything and say what to change', 'On your own phone, the way your customers would.'], ['me', app ? 'Send it to the app stores and go live' : 'Go live', ''],
 ];
-/** The kind of project: from the package it names, or else from its words. */
-const KINDS: Record<string, string> = { [PACKAGES[0].name]: 'website', [PACKAGES[1].name]: 'business', [PACKAGES[2].name]: 'app', [RUNS.name]: 'business' };
-const guess = (o: Row, opening: string) => { const pack = (o.items as Row[]).map((x) => KINDS[x.text]).find(Boolean), s = `${o.title} ${opening}`.toLowerCase(); return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other'); };
 /**
  * Accepting is one single statement, so it happens completely or not at all, and only once: the proposal, an unchangeable copy of it,
  * the project with the steps that were agreed, the deposit and the person's stage. `sent_at` proves which version was on the client's screen.
@@ -205,26 +203,27 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if ((name.match(/\p{L}/gu) ?? []).length < 2) no('Type your full name to accept.');
   if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to me and I will renew it.');
   if (Number.isNaN(Date.parse(seen)) || +new Date(seen) !== +new Date(o.sent_at)) throw changed;
-  const letter = letterOf(o as Proposal), kind = guess(o, letter.intro), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal);
+  const letter = letterOf(o as Proposal), kind = kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal);
   const r = await one(`WITH n AS (
       SELECT COALESCE(o.project_id, (SELECT p.id FROM projects p WHERE p.person_id = o.person_id AND p.phase = 'planning' AND NOT EXISTS (SELECT 1 FROM proposals x WHERE x.project_id = p.id AND x.status = 'accepted') ORDER BY p.id DESC LIMIT 1), nextval(pg_get_serial_sequence('projects', 'id'))) AS id
       FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status = 'sent'),
     a AS (UPDATE proposals o SET status = 'accepted', accepted_name = $3, answered_at = now(), seen_at = COALESCE(o.seen_at, now()), project_id = n.id FROM n
       WHERE o.id = $1 AND o.person_id = $2 AND o.status = 'sent' AND o.sent_at = $4::timestamptz AND (o.valid_until IS NULL OR o.valid_until >= ${TODAY}) RETURNING o.*),
-    kept AS (INSERT INTO acceptances (proposal_id, person_id, email, name, at, copy) SELECT a.id, a.person_id, $5, $3, a.answered_at, jsonb_build_object('number', 'G-' || (100 + a.id), 'title', a.title, 'intro', a.intro, 'items', a.items, 'one_time', a.one_time, 'monthly', a.monthly, 'deposit', a.deposit, 'credit_line', a.credit_line, 'needs', a.needs, 'steps', a.steps, 'without', a.without, 'after', a.after, 'monthly_means', 'Not part of this acceptance. The client chooses after launch.', 'weeks', a.weeks, 'valid_until', a.valid_until, 'sent_at', a.sent_at) || $8::jsonb FROM a RETURNING proposal_id),
+    kept AS (INSERT INTO acceptances (proposal_id, person_id, email, name, at, copy) SELECT a.id, a.person_id, $5, $3, a.answered_at, jsonb_build_object('number', 'G-' || (100 + a.id), 'title', a.title, 'intro', a.intro, 'items', a.items, 'one_time', a.one_time, 'monthly', a.monthly, 'deposit', a.deposit, 'credit_line', a.credit_line, 'needs', a.needs, 'steps', a.steps, 'without', a.without, 'after', a.after, 'monthly_means', 'Not part of this acceptance. The client chooses after launch.', 'weeks', a.weeks, 'valid_until', a.valid_until, 'sent_at', a.sent_at) || $8::jsonb || $12::jsonb FROM a RETURNING proposal_id),
     made AS (INSERT INTO projects (id, person_id, name, kind, summary, start_on, due_on, one_time, monthly, care) SELECT a.project_id, a.person_id, left(a.title, 120), $6, $9, ${TODAY}, CASE WHEN a.weeks IS NOT NULL THEN ${TODAY} + a.weeks * 7 END, a.one_time, a.monthly, false FROM a WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = a.project_id) RETURNING id),
     grown AS (UPDATE projects p SET one_time = CASE WHEN p.phase = 'planning' AND f.first THEN a.one_time ELSE p.one_time + a.one_time END, monthly = CASE WHEN a.monthly > 0 AND NOT p.care AND p.line_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.project_id = p.id AND y.monthly) THEN a.monthly ELSE p.monthly END, start_on = COALESCE(p.start_on, ${TODAY}), due_on = COALESCE(p.due_on, CASE WHEN a.weeks IS NOT NULL THEN ${TODAY} + a.weeks * 7 END)
       FROM a, (SELECT NOT EXISTS (SELECT 1 FROM proposals x, n WHERE x.project_id = n.id AND x.status = 'accepted') AS first) f WHERE p.id = a.project_id AND p.person_id = $2 RETURNING p.id),
     todo AS (INSERT INTO steps (project_id, title, detail, who, sort, done_at) SELECT a.project_id, s.title, s.detail, s.who, s.sort + COALESCE((SELECT max(sort) FROM steps WHERE project_id = a.project_id), 0), CASE WHEN s.done THEN now() END FROM a, jsonb_to_recordset($7::jsonb) AS s(title text, detail text, who text, sort int, done boolean) WHERE NOT EXISTS (SELECT 1 FROM steps WHERE project_id = a.project_id AND done_at IS NULL) RETURNING id),
     x AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM payments y, a WHERE y.project_id = a.project_id AND NOT y.monthly) THEN ': ' || left(a.title, 60) ELSE '' END AS more FROM a),
-    owed AS (INSERT INTO payments (project_id, label, amount, due_on) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7 FROM a, x WHERE a.deposit > 0 RETURNING id),
-    rest AS (INSERT INTO payments (project_id, label, amount) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit FROM a, x WHERE a.one_time > a.deposit RETURNING id),
+    owed AS (INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7, $13::numeric, $14::int FROM a, x WHERE a.deposit > 0 RETURNING id),
+    rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int FROM a, x WHERE a.one_time > a.deposit RETURNING id),
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
-    SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second]);
+    SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
+    JSON.stringify(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), t.rate, t.cents.first, t.cents.rest]);
   if (!r) throw changed;
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
-  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${o.one_time.toLocaleString('en-US')} once\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${o.deposit.toLocaleString('en-US')}.` : ''}`, admin(`#project/${r.project_id}`), true);
+  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
   await later(tellClient(me.email, acceptedLetter(me.name ?? '', o as Proposal, cards())), 4000);
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }

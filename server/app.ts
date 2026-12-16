@@ -9,6 +9,7 @@ import { helper } from './helper.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
+import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY } from './shapes.js';
@@ -57,6 +58,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
 
+  if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));

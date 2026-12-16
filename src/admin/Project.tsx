@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { PHASES, type Deliverable, type Payment, type Phase, type Plan, type ProjectPage, type Step } from '../shared/platform';
 import { LAUNCH, readyBy } from '../shared/parts';
+import { kindRate, plusTax, rateFor, whole } from '../shared/tax';
 import { api, money } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import Build from './Build';
@@ -30,7 +31,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
   const phase = (k: Phase) => k === 'live' && !p.live_on ? setLaunch(true) : change('projects', p, { phase: k }, k === 'live' ? `${p.name} is live` : k === 'paused' ? 'The project is paused' : k === 'ended' ? 'The project is over' : `Now in ${phaseName(k).toLowerCase()}`);
   const tick = (s: Step, on: boolean) => on && LAUNCH.test(s.title) ? setLaunch(true) : change('steps', s, { done_at: on ? new Date().toISOString() : null }, on ? `Done: ${s.title}` : `Open again: ${s.title}`);
   const write = <button className="btn" onClick={() => writeTo(who)}>Write to {name}</button>, how = who.next?.where === 'project' && who.next.what.startsWith('Tell them how to pay') ? who.next.what.replace('Tell them', `Tell ${name}`) : '', shown = d.deliverables.find((x) => x.status === 'ready' && x.kind !== 'guide'), made = d.deliverables.find((x) => x.status === 'draft' && x.kind !== 'guide'), owed = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on && x.due_on < today()), first1 = open[0], later1 = p.phase === 'live' && !open.length ? d.payments.find((x) => !x.paid_on && !x.monthly && !x.due_on) : undefined;
-  const left = d.payments.reduce((n, x) => n + (x.paid_on || !x.due_on ? 0 : x.amount), 0), soon = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on), alone = p.phase === 'live' && (d.plan?.state === 'self' || d.plan?.state === 'ended') && !d.deliverables.some((x) => x.kind === 'guide');
+  const left = d.payments.reduce((n, x) => n + (x.paid_on || !x.due_on ? 0 : whole(x)), 0), soon = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on), alone = p.phase === 'live' && (d.plan?.state === 'self' || d.plan?.state === 'ended') && !d.deliverables.some((x) => x.kind === 'guide');
   const moved = readyBy(p, d.proposals, d.payments);
   const links: [string, string, string | null, string][] = [['Live site', 'out', p.url, ''], ['Its admin', 'out', p.admin_url, ''], ['Preview', 'shown', p.preview_url, ''], ['Code', 'link', p.repo, '']];
   const showIt = (x: Deliverable) => hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name);
@@ -38,18 +39,20 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
     : p.phase === 'paused' || p.phase === 'ended' ? <Lead text={`This project is ${p.phase === 'ended' ? 'over' : 'paused'}.${left > 0 ? ` ${money(left)} is still open. Remove it if nothing more is due.` : ''}`}><button className="btn" onClick={() => phase(p.live_on ? 'live' : 'building')}>Pick it up again</button></Lead>
       : fix ? <Lead text={<>{name} wants changes to {fix.title}</>} urgent><button className="go" onClick={() => setGive(fix)}>Look at it</button></Lead>
         : how ? <Lead text={how} urgent><button className="go" onClick={() => writeTo(who)}>Write to {name}</button></Lead>
-        : owed ? <Lead text={<>Not paid yet: {owed.label}, {money(owed.amount)},</>} due={owed.due_on} urgent>{write}</Lead>
+        : owed ? <Lead text={<>Not paid yet: {owed.label}, {money(whole(owed))},</>} due={owed.due_on} urgent>{write}</Lead>
         : shown ? <Lead text={<>Waiting for {name} to look at: {shown.title}</>}>{write}</Lead>
         : first1?.who === 'client' && !mine.some((s) => s.due_on && due(s.due_on).late) ? <Lead text={<>Waiting for {name}: {first1.title}</>} due={first1.due_on}>{write}</Lead>
         : made && mine[0] ? <Lead text={<>Ready to show: {made.title}</>}><button className="go" onClick={() => showIt(made)}>Show {name}</button></Lead>
         : mine[0] ? <Lead text={mine[0].title} due={mine[0].due_on} urgent={!!mine[0].due_on && due(mine[0].due_on).late}>{LAUNCH.test(mine[0].title) ? <button className="go" onClick={() => setLaunch(true)}>Put it live</button> : /\b(show|try|design)\b/i.test(mine[0].title) ? <button className="go" onClick={() => setGive('new')}>Show {name} something</button> : <button className="go" onClick={() => tick(mine[0], true)}>Done</button>}</Lead>
           : theirs[0] ? <Lead text={<>Waiting for {name}: {theirs[0].title}</>} due={theirs[0].due_on}>{write}</Lead>
           : alone ? <Lead text={<>{name} runs it alone. Hand over the accounts and a short guide</>}><button className="go" onClick={() => setGive('guide')}>Write the guide</button></Lead>
-          : later1 ? <Lead text={<>All done. {later1.label}, {money(later1.amount)}, can be due now</>}><button className="go" onClick={() => change('payments', later1, { due_on: addDays(today(), 7) }, `${later1.label} is due in a week. ${name} sees it on their page`)}>Make it due</button></Lead>
+          : later1 ? <Lead text={<>All done. {later1.label}, {money(whole(later1))}, can be due now</>}><button className="go" onClick={() => change('payments', later1, { due_on: addDays(today(), 7) }, `${later1.label} is due in a week. ${name} sees it on their page`)}>Make it due</button></Lead>
             : then ? <Lead text={steps.length ? 'All steps are done.' : 'No steps yet. Add the first one below, or move on.'}><button className="go" onClick={() => phase(then.key)}>Move to {phaseName(then.key).toLowerCase()}</button></Lead>
-              : care && !soon ? <Lead text={care.text}><button className="go" disabled={care.busy} onClick={care.go}>{care.act}</button></Lead> : <Lead text={soon ? <>It is live. {soon.label}, {money(soon.amount)}, is due {due(soon.due_on!).text}</> : 'It is live, and nothing is open.'} />;
+              : care && !soon ? <Lead text={care.text}><button className="go" disabled={care.busy} onClick={care.go}>{care.act}</button></Lead> : <Lead text={soon ? <>It is live. {soon.label}, {money(whole(soon))}, is due {due(soon.due_on!).text}</> : 'It is live, and nothing is open.'} />;
   const rest = p.one_time - d.payments.reduce((n, x) => n + (x.monthly ? 0 : x.amount), 0);
-  const split = async () => { const half = Math.round(p.one_time / 2); await create('payments', { project_id: p.id, label: 'First half', amount: half, due_on: today(), monthly: false }); await create('payments', { project_id: p.id, label: 'Second half', amount: p.one_time - half, due_on: null, monthly: false }, 'Two payments are added'); };
+  // What was agreed stays: payments for an accepted proposal have tax only if it had.
+  const deal = d.proposals.find((x) => x.status === 'accepted'), taxed = deal ? { taxed: !!deal.tax?.rate } : {};
+  const split = async () => { const half = Math.round(p.one_time / 2); await create('payments', { project_id: p.id, label: 'First half', amount: half, due_on: today(), monthly: false, ...taxed }); await create('payments', { project_id: p.id, label: 'Second half', amount: p.one_time - half, due_on: null, monthly: false, ...taxed }, 'Two payments are added'); };
   return (
     <main className="pg">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
@@ -67,7 +70,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
         </div>
         <div className="col">
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: who.id, project_id: p.id })}>Add event</button>}><div className="spans"><div><span>Start</span><DateField className="inline" label="Start" value={p.start_on} set={(start_on) => change('projects', p, { start_on }, 'Start changed')} /></div><div><span>Ready by</span><DateField className="inline" label="Ready by" value={p.due_on} set={(due_on) => change('projects', p, { due_on }, 'Date changed')} /></div><div><span>Live since</span><DateField className="inline" label="Live since" none="Not yet" value={p.live_on} set={(live_on) => change('projects', p, { live_on }, 'Date changed')} /></div></div>{moved && <p><button className="txt" onClick={() => change('projects', p, { due_on: moved }, `Ready by ${shortDay(moved)}. ${name} sees it on their page`)}>Move ready by to {shortDay(moved)}</button></p>}{p.due_on && p.phase !== 'live' && between(today(), p.due_on) >= 0 && <p className="soft">{between(today(), p.due_on) === 1 ? 'One day' : `${between(today(), p.due_on)} days`} left.</p>}{d.events.some((e) => !e.from && dayOf(e.starts_at) >= today()) && <Agenda events={d.events.filter((e) => !e.from)} from={today()} who={false} />}</Block>
-          <Block title="Payments" act={<button className="txt" onClick={() => setPay('new')}>Add</button>}>{d.payments.length ? <><Payments list={d.payments} edit={setPay} cards={d.cards} />{rest > 0 && <p className="quiet-line">{money(rest)} of {money(p.one_time)} isn't planned yet. <button className="txt" onClick={() => create('payments', { project_id: p.id, label: 'The rest', amount: rest, due_on: p.phase === 'live' ? addDays(today(), 7) : null, monthly: false }, 'The rest is added')}>Add it for launch</button></p>}</> : <p className="quiet-line">{p.one_time ? <>{money(p.one_time)} in total. <button className="txt" onClick={split}>Half now, half at launch</button></> : 'No payments yet.'}</p>}{d.plan || d.cards ? <PlanLine plan={d.plan} monthly={p.monthly} name={name} /> : p.monthly > 0 && <p className="soft">{p.care ? `${money(p.monthly)} a month for looking after it.` : `Looking after it would be ${money(p.monthly)} a month. They decide after launch.`}</p>}</Block>
+          <Block title="Payments" act={<button className="txt" onClick={() => setPay('new')}>Add</button>}>{d.payments.length ? <><Payments list={d.payments} edit={setPay} cards={d.cards} />{rest > 0 && <p className="quiet-line">{money(rest)} of {money(p.one_time)} isn't planned yet. <button className="txt" onClick={() => create('payments', { project_id: p.id, label: 'The rest', amount: rest, due_on: p.phase === 'live' ? addDays(today(), 7) : null, monthly: false, ...taxed }, 'The rest is added')}>Add it for launch</button></p>}</> : <p className="quiet-line">{p.one_time ? <>{money(p.one_time)} in total. <button className="txt" onClick={split}>Half now, half at launch</button></> : 'No payments yet.'}</p>}{d.plan || d.cards ? <PlanLine plan={d.plan} monthly={p.monthly} name={name} /> : p.monthly > 0 && <p className="soft">{p.care ? `${money(p.monthly)} a month for looking after it.` : `Looking after it would be ${money(p.monthly)} a month. They decide after launch.`}</p>}</Block>
           {d.proposals.length > 0 && <Block title="Proposals"><ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${who.id}/proposal/${x.id}`}><span><b>{x.title}</b><small>{x.number}</small></span><em>{money(x.one_time)}</em></a></li>)}</ul></Block>}
         </div>
         <div className="col last">
@@ -76,7 +79,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
           <Block title="Note" className="notebox"><Private text={p.private_note} hint="Only you see this." save={(private_note) => change('projects', p, { private_note })} /></Block>
         </div>
       </div>
-      {pay && <PayForm pay={pay === 'new' ? null : pay} project={p.id} close={() => setPay(null)} />}
+      {pay && <PayForm pay={pay === 'new' ? null : pay} d={d} close={() => setPay(null)} />}
       {give && <GiveForm give={typeof give === 'string' ? null : give} guide={give === 'guide'} d={d} name={name} close={() => setGive(null)} />}
       {launch && <LaunchForm d={d} name={name} close={() => setLaunch(false)} />}
     </main>
@@ -86,7 +89,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
 /** Where the monthly plan stands. Clients choose it themselves, and Stripe keeps it up to date. */
 function PlanLine({ plan, monthly, name }: { plan: Plan | null; monthly: number; name: string }) {
   if (!plan) return monthly > 0 ? <p className="soft">After launch, {name} can choose the care plan for {money(monthly)} a month, or run it themselves.</p> : null;
-  const what = plan.what === 'care' ? 'the care plan' : 'leaving out the gerz.dev line', sum = `${money(plan.amount)} a month for ${what}`;
+  const what = plan.what === 'care' ? 'the care plan' : 'leaving out the gerz.dev line', sum = `${money(plan.amount)}${plusTax(plan.tax)} a month for ${what}`;
   const text = { offer: `Offered on their page: ${sum}, or running it themselves. No answer yet.`, self: `${name} runs it themselves.`, hand: `${sum}, not through Stripe.`, active: `${sum}, by card.${plan.renews_on ? ` Next on ${shortDay(plan.renews_on)}.` : ''}`, late: `${sum}. Their card was declined${plan.failed_on ? ` on ${shortDay(plan.failed_on)}` : ''}. Stripe tries again, and they see it on their page.${plan.ends_on ? ` ${name} stopped the plan, it ends on ${shortDay(plan.ends_on)}.` : ''}`, ending: `${sum}. ${name} stopped it, it ends on ${plan.ends_on ? shortDay(plan.ends_on) : 'the next date'}.`, ended: `The plan ended${plan.ends_on ? ` on ${shortDay(plan.ends_on)}` : ''}. ${name} runs it themselves.` }[plan.state];
   return <p className={plan.state === 'late' ? 'late' : 'soft'}>{text}</p>;
 }
@@ -107,14 +110,14 @@ function StepForm({ s, client, close }: { s: Step; client: string; close: () => 
     <div className="actions"><button type="button" className="btn bad" onClick={() => { close(); remove('steps', s.id, `Removed: ${s.title}`); }}>Remove</button><i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn solid">Save</button></div></form>;
 }
 const METHODS = ['Card', 'Bank transfer', 'Zelle', 'Check', 'Cash'].map((v) => ({ v, label: v }));
-function PayForm({ pay, project, close }: { pay: Payment | null; project: number; close: () => void }) {
-  const [f, setF] = useState({ label: pay?.label ?? '', amount: pay?.amount ?? 0, due_on: pay ? pay.due_on : today(), paid_on: pay?.paid_on ?? null, method: pay?.method ?? '', monthly: pay?.monthly ?? false }), [busy, setBusy] = useState(false), fixed = !!pay && (pay.card || (pay.monthly && pay.state === 'failed'));
-  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); const b: Partial<Payment> = fixed ? { label: f.label.trim() || pay.label } : { ...f, label: f.label.trim() || 'Payment', method: f.method || null }; if (pay ? await change('payments', pay, b, 'Saved') : await create('payments', { project_id: project, ...b }, `${b.label} is added`)) return close(); setBusy(false); };
+function PayForm({ pay, d, close }: { pay: Payment | null; d: ProjectPage; close: () => void }) {
+  const [f, setF] = useState({ label: pay?.label ?? '', amount: pay?.amount ?? 0, due_on: pay ? pay.due_on : today(), paid_on: pay?.paid_on ?? null, method: pay?.method ?? '', monthly: pay?.monthly ?? false, taxed: pay ? pay.tax > 0 : true }), [busy, setBusy] = useState(false), fixed = !!pay && (pay.card || (pay.monthly && pay.state === 'failed')), usual = f.monthly ? rateFor(d.tax, d.person, 'care') : kindRate(d.tax, d.person, d.project.kind), rate = pay?.tax_rate || usual;
+  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); const { taxed, ...own } = f, b: Partial<Payment> & { taxed?: boolean } = fixed ? { label: f.label.trim() || pay.label } : { ...own, ...(rate ? { taxed } : {}), label: f.label.trim() || 'Payment', method: f.method || null }; if (pay ? await change('payments', pay, b, 'Saved') : await create('payments', { project_id: d.project.id, ...b }, `${b.label} is added`)) return close(); setBusy(false); };
   return <Sheet title={pay ? 'Payment' : 'New payment'} close={close}><form className="form" onSubmit={save}>
-    <Field label="For what" wide={fixed}><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="Deposit" autoComplete="off" /></Field>{fixed ? <p className="said wide">{pay.card ? `${money(pay.amount)}, paid by card. To give money back, refund it in Stripe. It changes here by itself.` : `${money(pay.amount)}. Stripe collects this one every month and keeps trying. It changes here by itself.`}</p> : <><Field label="Amount" group><Dollars label="Amount" value={f.amount} set={(amount) => setF({ ...f, amount })} /></Field>
+    <Field label="For what" wide={fixed}><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="Deposit" autoComplete="off" /></Field>{fixed ? <p className="said wide">{pay.card ? `${money(whole(pay))}, paid by card. To give money back, refund it in Stripe. It changes here by itself.` : `${money(whole(pay))}. Stripe collects this one every month and keeps trying. It changes here by itself.`}</p> : <><Field label="Amount" group><Dollars label="Amount" value={f.amount} set={(amount) => setF({ ...f, amount })} /></Field>
     <Field label="Due" group><DateField label="Due" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /></Field><Field label="Paid" group><DateField label="Paid" none="Not yet" value={f.paid_on} set={(paid_on) => setF({ ...f, paid_on })} /></Field>
     {f.paid_on && <Field label="How" group wide><Select label="How" value={f.method} items={METHODS} none="Not noted" set={(method) => setF({ ...f, method })} /></Field>}
-    <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch></div></>}
+    <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch>{rate > 0 && <Switch on={f.taxed} set={(taxed) => setF({ ...f, taxed })}>Plus {rate}% sales tax{f.monthly && ', not on the hosting'}</Switch>}</div></>}
     <footer>{pay && !fixed && <button type="button" className="btn bad" onClick={() => { close(); remove('payments', pay.id, `Removed: ${pay.label}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy || !f.amount}>Save</button></footer></form></Sheet>;
 }
 /** Going live is one moment with several chores. This does them together: the address, the date of the second payment and the email. */
@@ -126,7 +129,7 @@ function LaunchForm({ d, name, close }: { d: ProjectPage; name: string; close: (
   };
   return <Sheet title="Put it live" close={close}><form className="form" onSubmit={save}>
     <Field label="Its address" wide><input value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" placeholder="theirsite.com" required={p.kind !== 'app' && p.kind !== 'other'} autoComplete="off" data-first /></Field>
-    {owed.length > 0 && <p className="said wide">{owed.map((x) => `${x.label}, ${money(x.amount)}`).join(' and ')}: due a week from today. {name} sees it on their page.</p>}
+    {owed.length > 0 && <p className="said wide">{owed.map((x) => `${x.label}, ${money(whole(x))}`).join(' and ')}: due a week from today. {name} sees it on their page.</p>}
     <div className="f wide"><Switch on={tell} set={setTell}>Email {name} that it is live{owed.length > 0 && ', and what is due'}</Switch></div>
     <footer><i /><button type="button" className="btn" onClick={close}>Not yet</button><button className="go" disabled={busy}>{busy ? 'One moment…' : 'It is live'}</button></footer></form></Sheet>;
 }

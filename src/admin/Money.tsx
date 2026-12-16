@@ -25,7 +25,7 @@ export default function Money() {
   const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : OFTEN[r.repeats])}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
   return (
     <main className="pg">
-      <header className="head"><div><h1>Money</h1><p className="lead">{made || spent ? <>You made <b>{usd(made)}</b> and spent <b>{usd(spent)}</b>. {left >= 0 ? <>That leaves <b>{usd(left)}</b>.</> : <>You are <b className="late">{usd(-left)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in by itself</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}</> : v.tools.length ? 'Nothing for this month.' : 'Nothing written down for this month yet. Clients, Google Ads and the assistant count themselves. Add your tools once, below.'}</p></div>
+      <header className="head"><div><h1>Money</h1><p className="lead">{made || spent ? <>You made <b>{usd(made)}</b> and spent <b>{usd(spent)}</b>. {left >= 0 ? <>That leaves <b>{usd(left)}</b>.</> : <>You are <b className="late">{usd(-left)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in by itself</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}{v.tax > 0 && <> On top, you collected <b>{usd(v.tax)}</b> sales tax, which goes to the state.</>}</> : v.tools.length ? 'Nothing for this month.' : 'Nothing written down for this month yet. Clients, Google Ads and the assistant count themselves. Add your tools once, below.'}</p></div>
         <div className="stepper"><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, -1).slice(0, 7))} aria-label="Month before"><Icon n="left" /></button><b aria-live="polite">{monthName(`${v.month}-01`)}</b><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, 1).slice(0, 7))} aria-label="Month after"><Icon n="right" /></button></div></header>
       <div className="two"><Block title="In" act={<em className="sum">{usd(made)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>
@@ -43,7 +43,7 @@ export default function Money() {
 
 /** Month by month, for one calendar year, as the tax return wants it. */
 function Year({ now, open }: { now: string; open: (m: string) => void }) {
-  const [y, setY] = useState(''), { data } = useData<{ year: string; months: { month: string; in: number; out: number }[]; in: number; out: number }>(`admin/money/year${y ? `?year=${y}` : ''}`), [kept, setKept] = useState(data), d = data ?? kept;
+  const [y, setY] = useState(''), { data } = useData<{ year: string; months: { month: string; in: number; out: number }[]; in: number; out: number; tax: number }>(`admin/money/year${y ? `?year=${y}` : ''}`), [kept, setKept] = useState(data), d = data ?? kept;
   if (data && data !== kept) setKept(data);
   if (!d || (!y && !d.months.length)) return null;
   const left = (a: number, b: number) => <td className={`r${a < b ? ' late' : ''}`}>{a < b ? '-' : ''}{usd(Math.abs(a - b))}</td>;
@@ -51,5 +51,6 @@ function Year({ now, open }: { now: string; open: (m: string) => void }) {
     {d.months.length ? <table className="year"><thead><tr><th>Month</th><th className="r">In</th><th className="r">Out</th><th className="r">Left</th></tr></thead>
       <tbody>{[...d.months].reverse().map((m) => <tr key={m.month} aria-current={m.month === now || undefined}><td><button className="txt" onClick={() => { open(m.month); scrollTo({ top: 0, behavior: 'smooth' }); }}>{monthName(`${m.month}-01`).split(' ')[0]}</button></td><td className="r">{usd(m.in)}</td><td className="r">{usd(m.out)}</td>{left(m.in, m.out)}</tr>)}</tbody>
       <tfoot><tr><td>Together</td><td className="r">{usd(d.in)}</td><td className="r">{usd(d.out)}</td>{left(d.in, d.out)}</tr></tfoot></table> : <p className="quiet-line">Nothing was written down for {d.year}.</p>}
+    {d.tax > 0 && <p className="soft" style={{ marginTop: 12 }}>Not in these sums: {usd(d.tax)} sales tax, collected for the state.</p>}
   </Block>;
 }

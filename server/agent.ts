@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
 import { leftOut, named, starts, usual } from '../src/shared/kit.js';
+import { plusTax } from '../src/shared/tax.js';
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
@@ -168,14 +169,14 @@ const terms = async () => { const t = await newest(); return t ? `# The agreemen
 async function agreed(personId: number): Promise<string> {
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
-    q(`SELECT title, status, one_time, deposit, weeks, valid_until::text, items, without FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
-    q(`SELECT y.label, y.amount, y.due_on::text, y.paid_on::text FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
+    q(`SELECT title, status, one_time, deposit, tax, weeks, valid_until::text, items, without FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
+    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
   ]);
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
   return [
-    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.deposit ? `, ${dollars(o.deposit)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}`)),
+    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(o.deposit)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
-    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}: ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
+    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}${plusTax(y.tax)}: ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
     ...list('Already known, so never ask for it again:', facts.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
   ].join('\n') || 'Nothing is agreed yet.';
 }

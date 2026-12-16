@@ -1,3 +1,4 @@
+import { careTax, plusTax } from '../shared/tax';
 import { NO_CREDIT, PACKAGES } from '../site/pricing';
 import { money, setDraft, web } from './api';
 import { isLive, soon, thing } from './logic';
@@ -5,7 +6,7 @@ import { Face, Go, Icon, Top, usePortal } from './ui';
 
 const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 export default function Help() {
-  const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || home.proposals.find((o) => o.status === 'sent')?.monthly || 0, cost = own ? `${money(own)} a month` : `From ${money(PACKAGES[0].care)} a month`;
+  const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || home.proposals.find((o) => o.status === 'sent')?.monthly || 0, tax = p?.plan?.tax ?? careTax(own, p?.plan ? null : home.proposals.find((o) => o.monthly === own && o.status !== 'declined')?.tax), cost = own ? `${money(own)}${plusTax(tax)} a month` : `From ${money(PACKAGES[0].care)} a month`;
   const ask: [string, JSX.Element][] = [
     ...(p ? [['How do I change something?', <p>Go to <a href="#changes">Changes</a> and write what should be different, in your own words. You can add a picture.{admin && live && <> Texts, prices and pictures you can also change yourself in <a href={admin} target="_blank" rel="noreferrer">your admin</a>.</>}</p>] as [string, JSX.Element],
       ['How long does a change take?', <p>I answer {soon(home)} and tell you then how long it takes. You can follow each change until it's done.</p>] as [string, JSX.Element],

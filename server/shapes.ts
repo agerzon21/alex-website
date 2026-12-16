@@ -1,5 +1,6 @@
 import { q, type Row } from './db.js';
 import { TZ } from './next.js';
+import { TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
 
 /**
@@ -10,9 +11,11 @@ export const PROJECT = `p.id::int, p.person_id::int, p.name, p.kind, p.phase, p.
 export const STEP = `s.id::int, s.project_id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at, s.sort, s.visible`;
 export const DELIVERABLE = `d.id::int, d.project_id::int, d.title, d.note, d.kind, d.url, d.file_id::int, d.status, d.answer, d.answered_at, d.created_at`;
 export const FILE = `f.id::int, f.project_id::int, f.name, f.type, f.size, f."by", f.created_at`;
-export const PROPOSAL = `o.id::int, o.person_id::int, o.project_id::int, 'G-' || (100 + o.id) AS number, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.credit_line, o.weeks, o.valid_until::text, o.status, o.sent_at, o.seen_at, o.answered_at, o.accepted_name, (SELECT (k.copy->'agreement'->>'id')::int FROM acceptances k WHERE k.proposal_id = o.id) AS agreement`;
-export const PAYMENT = `y.id::int, y.project_id::int, y.label, y.amount, y.due_on::text, y.paid_on::text, y.method, y.monthly, y.link::text, y.stripe_pi IS NOT NULL AS card, y.refunded_cents / 100.0::float8 AS refunded, (y.failed_at AT TIME ZONE '${TZ}')::date::text AS failed_on,
-  CASE WHEN y.paid_on IS NULL THEN CASE WHEN y.failed_at IS NULL THEN 'open' ELSE 'failed' END WHEN y.dispute = 'lost' THEN 'lost' WHEN y.dispute = 'open' THEN 'disputed' WHEN y.refunded_cents >= y.amount * 100 AND y.refunded_cents > 0 THEN 'refunded' WHEN y.refunded_cents > 0 THEN 'part' ELSE 'paid' END AS state`;
+export const PROPOSAL = `o.id::int, o.person_id::int, o.project_id::int, 'G-' || (100 + o.id) AS number, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.tax, o.credit_line, o.weeks, o.valid_until::text, o.status, o.sent_at, o.seen_at, o.answered_at, o.accepted_name, (SELECT (k.copy->'agreement'->>'id')::int FROM acceptances k WHERE k.proposal_id = o.id) AS agreement`;
+export const PAYMENT = `y.id::int, y.project_id::int, y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.due_on::text, y.paid_on::text, y.method, y.monthly, y.link::text, y.stripe_pi IS NOT NULL AS card, y.refunded_cents / 100.0::float8 AS refunded, (y.failed_at AT TIME ZONE '${TZ}')::date::text AS failed_on,
+  CASE WHEN y.paid_on IS NULL THEN CASE WHEN y.failed_at IS NULL THEN 'open' ELSE 'failed' END WHEN y.dispute = 'lost' THEN 'lost' WHEN y.dispute = 'open' THEN 'disputed' WHEN y.refunded_cents >= ${TOTAL} AND y.refunded_cents > 0 THEN 'refunded' WHEN y.refunded_cents > 0 THEN 'part' ELSE 'paid' END AS state`;
+/** What payment `y` comes to with its tax, as text. */
+export const SUM = `CASE WHEN y.tax_cents % 100 = 0 THEN to_char(y.amount + y.tax_cents / 100, 'FM$999,999,999') ELSE to_char(y.amount + y.tax_cents / 100.0, 'FM$999,999,990.00') END`;
 /** Needs projects p and people h beside requests r. */
 export const REQUEST = `r.id::int, r.project_id::int, p.name AS project, COALESCE(h.name, h.email) AS person, r.title, r.body, r."by", r.status, r.level, r.reason, r.plan, r.changes, r.preview_url, r.commit, r.approved_at, r.created_at, r.updated_at, r.done_at`;
 export const requests = (where: string, params: unknown[], limit = 300) => q(`SELECT ${REQUEST} FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE ${where} ORDER BY (r.status IN ('new','working','ready')) DESC, r.created_at DESC LIMIT ${limit}`, params);
@@ -28,7 +31,7 @@ export async function calendar(from: string, to: string, only: { person?: number
       UNION ALL SELECT p.id::int, p.person_id::int, p.id::int, 'launch', p.name || ' went live', ${start('p.live_on')}, NULL, true, NULL, '', true, 'project' FROM projects p WHERE p.live_on IS NOT NULL AND p.phase <> 'ended'
       UNION ALL SELECT s.id::int, p.person_id::int, p.id::int, 'due', s.title || CASE WHEN s.who = 'client' THEN ' (their turn)' ELSE '' END, ${start('s.due_on')}, NULL, true, NULL, s.detail, s.visible, 'step' FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.due_on IS NOT NULL AND s.done_at IS NULL AND p.phase NOT IN ('paused','ended')
       UNION ALL SELECT o.id::int, o.person_id::int, o.project_id::int, 'due', 'Proposal runs out: ' || o.title, ${start('o.valid_until')}, NULL, true, NULL, '', true, 'proposal' FROM proposals o WHERE o.valid_until IS NOT NULL AND o.status = 'sent'
-      UNION ALL SELECT y.id::int, p.person_id::int, p.id::int, 'due', 'Payment due: ' || y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), ${start('y.due_on')}, NULL, true, NULL, '', true, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.due_on IS NOT NULL AND y.paid_on IS NULL
+      UNION ALL SELECT y.id::int, p.person_id::int, p.id::int, 'due', 'Payment due: ' || y.label || ', ' || ${SUM}, ${start('y.due_on')}, NULL, true, NULL, '', true, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.due_on IS NOT NULL AND y.paid_on IS NULL
     ) x LEFT JOIN people h ON h.id = x.person_id WHERE x.starts_at < $2::timestamptz AND COALESCE(x.ends_at, x.starts_at) >= $1::timestamptz AND ${mine} ORDER BY x.starts_at, x.id LIMIT 1000`, [from, to, only.person ?? null, only.project ?? null]);
   return rows.map(({ from: f, ...r }) => (f ? { ...r, from: f } : r));
 }

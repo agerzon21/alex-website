@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import type { PersonPage } from '../shared/platform';
+import type { TaxSetting } from '../shared/tax';
+import { first } from './Add';
+import { api } from './api';
+import { change, note, oops, refresh, useData } from './store';
+import { shortDay } from './time';
+import { Block, Dollars, Field, Select, Switch } from './ui';
+
+const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+/** One switch for the whole business. Only what is sent or written down from then on gets the tax. */
+export function Tax() {
+  const { data: d } = useData<{ tax: TaxSetting; quarters: { from: string; until: string; cents: number }[] }>('admin/tax'), [f, setF] = useState<(Omit<TaxSetting, 'rate'> & { rate: string }) | null>(null), [busy, setBusy] = useState(false);
+  if (!d) return null;
+  const t = d.tax, some = d.quarters.some((x) => x.cents), open = () => setF({ ...t, rate: String(t.rate) });
+  const save = async (on: boolean) => { setBusy(true); try { await api('admin/tax', on ? { ...f, on, rate: f!.rate.replace(',', '.') } : { on }); note(on ? (t.on ? 'Saved' : 'New proposals have sales tax from now on') : 'Sales tax is off'); setF(null); refresh(); } catch (e) { oops(e); } setBusy(false); };
+  const what = [t.sites && 'websites', t.apps && 'apps', t.care && 'monthly care'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return <Block title="Sales tax" act={f ? <button className="txt" onClick={() => setF(null)}>Close</button> : <button className="txt" onClick={open}>{t.on ? 'Change' : 'Set it up'}</button>}>
+    {!f && <p>{t.on ? <>On. <b>{t.rate}%</b> comes on top of {what}. For a client in another place, or one who pays none, change it on their page.</> : 'Off. Your prices have no tax on them, and clients read nothing about it.'}</p>}
+    {f && <form className="form" onSubmit={(e) => { e.preventDefault(); save(true); }}>
+      <Field label="Rate, in percent" hint="Pennsylvania: 6"><input value={f.rate} inputMode="decimal" required onChange={(e) => setF({ ...f, rate: e.target.value })} /></Field>
+      <Field label="Hosting in a month of care" hint="Not taxed" group><Dollars label="Hosting in a month of care" value={f.hosting} set={(hosting) => setF({ ...f, hosting })} /></Field>
+      <div className="f wide"><span>Charge it on</span>{([['sites', 'Websites, and changes to them'], ['apps', 'Apps'], ['care', 'Monthly care']] as const).map(([k, l]) => <Switch key={k} on={f[k]} set={(v) => setF({ ...f, [k]: v })}>{l}</Switch>)}</div>
+      <p className="soft wide">{t.on ? '' : 'Turn it on only once you have your sales tax license. '}What was sent, accepted or started before keeps its numbers. To add the tax to a proposal that is out already, send it again.</p>
+      <div className="actions wide"><button className="go" disabled={busy}>{t.on ? 'Save' : 'Turn it on'}</button>{t.on && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}>Turn it off</button>}</div>
+    </form>}
+    {some && <><ul className="rowlist" style={{ marginTop: 14 }}>{d.quarters.map((q) => <li key={q.from}><div><span><b>Since {shortDay(q.from)}</b><small>{q === d.quarters[0] ? 'This quarter so far' : 'Last quarter'}</small></span><em>{usd(q.cents)}</em></div></li>)}</ul><p className="soft">Collected for the state. It isn't yours, so it counts in no other sum here.</p></>}
+  </Block>;
+}
+
+const NAMES: Record<string, string> = { 7: 'Allegheny County, 7%', 8: 'Philadelphia, 8%', 0: 'None' }, WHY = ['Not in Pennsylvania', 'Exempt, and I have their certificate'];
+/** Where one client differs. Only there while sales tax is on. */
+export function ClientTax({ d }: { d: PersonPage }) {
+  const p = d.person, [why, setWhy] = useState<string | null>(null);
+  if (!d.tax) return null;
+  const now = p.tax_rate === null ? '' : String(p.tax_rate), usual = `The usual, ${d.tax.rate}%`, items = ['', ...new Set([...(d.tax.rate === 6 ? ['7', '8'] : []), ...(now && now !== '0' ? [now] : []), '0'])];
+  const set = (tax_rate: number | null, tax_why = '') => change('people', p, { tax_rate, tax_why }, tax_rate === 0 ? `${first(p)} pays no sales tax` : 'Saved').then((ok) => ok && setWhy(null));
+  return <Block title="Sales tax"><Select label="Sales tax" value={why === null ? now : '0'} items={items.map((v) => ({ v, label: v ? NAMES[v] ?? `${v}%` : usual }))} set={(v) => (v === '0' ? setWhy(p.tax_why) : set(v ? Number(v) : null))} />
+    {why !== null ? <form className="form" style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); set(0, why.trim()); }}>
+      <Field label="Why none?" hint="The state can ask." wide><input value={why} autoFocus required maxLength={200} onChange={(e) => setWhy(e.target.value)} /></Field>
+      <div className="usual wide" style={{ marginTop: 0 }} role="group" aria-label="Usual reasons">{WHY.map((x) => <button key={x} type="button" onClick={() => setWhy(x)}>{x}</button>)}</div>
+      <div className="actions wide"><button className="btn solid" disabled={!why.trim()}>Save</button><button type="button" className="btn" onClick={() => setWhy(null)}>Cancel</button></div></form>
+      : now === '0' ? <p className="soft" style={{ marginTop: 10 }}>{p.tax_why}</p> : d.proposals.some((x) => x.status === 'sent') && <p className="soft" style={{ marginTop: 10 }}>The proposal they have keeps its numbers until you send it again.</p>}
+  </Block>;
+}

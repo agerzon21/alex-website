@@ -10,6 +10,8 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_cents int NOT NULL DEFAUL
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS dispute text CHECK (dispute IN ('open','lost'));
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS failed_at timestamptz;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tax_cents int NOT NULL DEFAULT 0;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tax_rate numeric NOT NULL DEFAULT 0;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'payments_paid_at') THEN
     CREATE OR REPLACE FUNCTION payments_paid_at() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.paid_on IS NULL THEN NEW.paid_at := NULL; ELSIF TG_OP = ''INSERT'' THEN NEW.paid_at := COALESCE(NEW.paid_at, now()); ELSIF OLD.paid_on IS NULL THEN NEW.paid_at := now(); END IF; RETURN NEW; END';
@@ -29,6 +31,10 @@ CREATE TABLE IF NOT EXISTS plans (
   id text PRIMARY KEY, project_id bigint REFERENCES projects ON DELETE SET NULL, what text NOT NULL CHECK (what IN ('care','line')), cents int NOT NULL, status text NOT NULL,
   renews_at timestamptz, ends_at timestamptz, ended_at timestamptz, failed_at timestamptz, was text, was_ending timestamptz, seen_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS plans_project ON plans (project_id);
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS tax_cents int NOT NULL DEFAULT 0;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS tax jsonb;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS tax_rate numeric;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS tax_why text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS stripe_events (id text PRIMARY KEY, type text NOT NULL, at timestamptz NOT NULL DEFAULT now());
 `;
 export const AGREEMENT_SCHEMA = `

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { monthly } from '../src/shared/parts.js';
 import type { Plan } from '../src/shared/platform.js';
+import { careCents, plusTax, rateFor } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
@@ -9,6 +10,7 @@ import { tellAlex } from './mail.js';
 import { dayOf } from './next.js';
 import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
+import { setting, TOTAL } from './tax.js';
 import { esc, Fail, json, limit, str, who } from './util.js';
 
 /**
@@ -64,28 +66,31 @@ const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).ori
 
 /* ---------- What people see ---------- */
 const BY_HAND = (p: string) => `EXISTS (SELECT 1 FROM payments y WHERE y.project_id = ${p}.id AND y.monthly AND y.stripe_invoice IS NULL)`;
-/** The monthly income of one row of `projects`, in dollars: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged. */
-export const MONTHLY = () => `COALESCE((SELECT sum(CASE WHEN ends_at IS NULL THEN cents ELSE 0 END) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
+/** The monthly income of one row of `projects`, in dollars and without sales tax: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged. */
+export const MONTHLY = () => `COALESCE((SELECT sum(CASE WHEN ends_at IS NULL THEN cents - tax_cents ELSE 0 END) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
   WHEN self_at IS NOT NULL OR phase IN ('paused','ended') OR NOT (phase = 'live' OR COALESCE(live_on <= ${TODAY}, false)) THEN 0 WHEN ${BY_HAND('projects')} THEN monthly
   ${cards() ? '' : `WHEN care THEN monthly WHEN line_at IS NOT NULL THEN ${NO_CREDIT}`} ELSE 0 END)`;
 
 /**
  * The monthly plan of each project: nothing before launch, then an offer until the client chooses. Accepting a proposal is no choice.
+ * Sales tax on it follows the proposal the client accepted, or else what counts now. A running subscription keeps what it was started with.
  * Without cards the choice is kept here (care, line_at, self_at) and Alex arranges the payment. With cards, only a running subscription counts, or payments by hand.
  */
 export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
   const out = new Map<number, Plan>(), rows = projects.length ? await q(`SELECT p.id::int, p.monthly, (p.phase = 'live' OR (p.live_on <= ${TODAY} AND p.phase NOT IN ('paused','ended'))) AS launched, p.self_at, p.line_at, p.care,
       ${BY_HAND('p')} AS hand, (SELECT NOT o.credit_line AND o.monthly >= ${NO_CREDIT} FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' ORDER BY o.answered_at DESC LIMIT 1) AS bare,
-      s.status, s.what, s.cents, s.renews_at, s.ends_at, s.ended_at, s.failed_at
-    FROM projects p LEFT JOIN LATERAL (SELECT * FROM plans WHERE project_id = p.id AND status NOT IN ('incomplete','incomplete_expired') ORDER BY status = 'canceled', created_at DESC LIMIT 1) s ON true WHERE p.id = ANY($1::bigint[])`, [projects]) : [];
-  const day = (t: unknown) => (t ? dayOf(t as Date) : null);
+      (SELECT jsonb_build_object('tax', o.tax) FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' AND o.monthly > 0 ORDER BY o.answered_at DESC LIMIT 1) AS agreed, (SELECT y.tax_cents FROM payments y WHERE y.project_id = p.id AND y.monthly AND y.stripe_invoice IS NULL ORDER BY y.id DESC LIMIT 1) AS hand_tax, h.tax_rate::float8,
+      s.status, s.what, s.cents, s.tax_cents, s.renews_at, s.ends_at, s.ended_at, s.failed_at
+    FROM projects p JOIN people h ON h.id = p.person_id LEFT JOIN LATERAL (SELECT * FROM plans WHERE project_id = p.id AND status NOT IN ('incomplete','incomplete_expired') ORDER BY status = 'canceled', created_at DESC LIMIT 1) s ON true WHERE p.id = ANY($1::bigint[])`, [projects]) : [], tax = rows.length ? await setting() : null;
+  const day = (t: unknown) => (t ? dayOf(t as Date) : null), taxed = (cents: number): Partial<Plan> => (cents ? { tax: cents / 100 } : {});
   for (const r of rows) {
     const { care, line: bare } = monthly({ monthly: r.monthly, credit_line: !r.bare }, NO_CREDIT), line = bare || null, none = { what: 'care' as const, amount: care, line, renews_on: null, ends_on: null, failed_on: null };
-    if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: r.cents / 100, line, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at) });
+    const now = rateFor(tax, r as { tax_rate: number | null }, 'care'), rate = now && r.agreed ? r.agreed.tax?.care ?? 0 : now, hosting = r.agreed?.tax?.hosting ?? tax!.hosting, on = (dollars: number) => careCents(dollars, rate, hosting), extra: Partial<Plan> = rate ? { by: { rate, hosting }, ...(line ? { line_tax: on(line) / 100 } : {}) } : {};
+    if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: (r.cents - r.tax_cents) / 100, line, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at), ...taxed(r.tax_cents), ...extra });
     else if (!r.launched) continue;
-    else if (!r.self_at && (r.hand || (!cards() && r.care))) out.set(r.id, { ...none, amount: r.monthly, state: 'hand' });
-    else if (!r.self_at && !cards() && r.line_at) out.set(r.id, { ...none, what: 'line', amount: NO_CREDIT, state: 'hand' });
-    else if (care || line || r.status) out.set(r.id, { ...none, state: r.status && !r.self_at ? 'ended' : r.self_at ? 'self' : 'offer', ends_on: day(r.ended_at) });
+    else if (!r.self_at && (r.hand || (!cards() && r.care))) out.set(r.id, { ...none, amount: r.monthly, state: 'hand', ...taxed(r.hand_tax ?? on(r.monthly)), ...extra });
+    else if (!r.self_at && !cards() && r.line_at) out.set(r.id, { ...none, what: 'line', amount: NO_CREDIT, state: 'hand', ...taxed(on(NO_CREDIT)) });
+    else if (care || line || r.status) out.set(r.id, { ...none, state: r.status && !r.self_at ? 'ended' : r.self_at ? 'self' : 'offer', ends_on: day(r.ended_at), ...taxed(on(care)), ...extra });
   }
   return out;
 }
@@ -96,7 +101,7 @@ export async function withCards<T extends Row>(h: T): Promise<T> {
 }
 
 /* ---------- Opening Stripe's pages ---------- */
-interface Due { target: string; what: 'pay' | 'care' | 'line'; cents: number; name: string; payment: number | null; project: number; person: { id: number; email: string; name: string | null }; via: 'portal' | 'link'; ok: string; no: string }
+interface Due { target: string; what: 'pay' | 'care' | 'line'; /** With the tax. */ cents: number; name: string; tax?: { cents: number; rate: number; /** Dollars of a month of care that are hosting, which isn't taxed. */ hosting?: number }; payment: number | null; project: number; person: { id: number; email: string; name: string | null }; via: 'portal' | 'link'; ok: string; no: string }
 async function customer(p: Due['person']): Promise<string> {
   const live = isLive(), old = await one(`SELECT id, email FROM stripe_customers WHERE person_id = $1 AND live = $2`, [p.id, live]), about = { email: p.email, name: p.name ?? undefined, metadata: { person_id: p.id } };
   if (old?.email === p.email) return old.id;
@@ -122,11 +127,13 @@ async function checkout(d: Due): Promise<string> {
     if (s?.status === 'open' && s.url) return s.url;
     if (s?.status === 'complete' || (await close(old)) === 'complete') throw new Fail(409, WAIT);
   }
-  const once = d.what === 'pay', metadata = { target: d.target, project_id: d.project, what: d.what, ...(once ? { payment_id: d.payment } : {}) };
+  const once = d.what === 'pay', metadata = { target: d.target, project_id: d.project, what: d.what, ...(once ? { payment_id: d.payment } : {}), ...(d.tax ? { tax_cents: d.tax.cents, total_cents: d.cents } : {}) };
+  // The tax is a line of its own, and so is the hosting: Pennsylvania doesn't tax hosting that is stated by itself.
+  const hosting = (d.tax?.hosting ?? 0) * 100, row = (name: string, cents: number) => ({ quantity: 1, price_data: { currency: 'usd', unit_amount: cents, product_data: { name }, ...(once ? {} : { recurring: { interval: 'month' } }) } });
   const body = {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
     allowed_payment_method_types: ['card'], adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for.
-    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: d.cents, product_data: { name: d.name }, ...(once ? {} : { recurring: { interval: 'month' } }) } }],
+    line_items: [row(hosting ? `${d.name}, without hosting` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
     ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name }, custom_text: { submit: { message: 'You can stop any month, on your page at gerz.dev.' } } }),
   };
   // Two quick clicks send the same key and get the same page. The number of earlier pages is part of it, so a closed one never comes back.
@@ -138,23 +145,23 @@ async function checkout(d: Due): Promise<string> {
   return s.url as string;
 }
 /** One open payment, by its number and owner, or by its link. */
-const BILL = `SELECT y.id::int, y.label, y.amount, y.paid_on, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
+const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${TOTAL} AS cents, y.paid_on, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
 async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promise<string> {
   if (!cards()) throw new Fail(409, "Paying by card isn't possible right now. Write to me, and I'll send you the details.");
   if (y.paid_on) throw new Fail(409, 'This one is already paid. Thank you.');
   if (y.stripe_invoice) { const v = await stripe(`invoices/${y.stripe_invoice}`); if (v.status === 'paid') throw new Fail(409, WAIT); if (!v.hosted_invoice_url) throw new StripeFail('The invoice has no page', 0); return v.hosted_invoice_url as string; }
   if (!(y.amount > 0)) throw new Fail(409, 'There is nothing to pay here.');
   const at = home(req), back = via === 'link' ? `${at}/api/pay/${link}` : `${at}/portal#payments`;
-  return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.amount * 100, name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
+  return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(y.tax_cents ? { tax: { cents: y.tax_cents, rate: y.tax_rate } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
 }
 async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 'line'): Promise<string> {
   const plan = (await plansOf([p.id])).get(p.id);
   if (!cards() || !plan) throw new Fail(409, 'The monthly plan starts once your project is live.');
   if (!['offer', 'self', 'ended'].includes(plan.state)) throw new Fail(409, 'You already have a monthly plan. Reload the page to see it.');
-  const dollars = what === 'line' ? plan.line : plan.amount;
+  const dollars = what === 'line' ? plan.line : plan.amount, cents = Math.round(((what === 'line' ? plan.line_tax : plan.tax) ?? 0) * 100);
   if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to me, and I will look at it.');
-  const at = home(req);
-  return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100, name: `${p.name}: ${what === 'care' ? 'care plan' : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
+  const at = home(req), tax = cents ? { cents, rate: plan.by!.rate, hosting: what === 'line' || dollars <= NO_CREDIT ? 0 : plan.by!.hosting } : undefined;
+  return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100 + cents, ...(tax ? { tax } : {}), name: `${p.name}: ${what === 'care' ? 'care plan' : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
 }
 /** Stripe's own page for the card, the invoices and stopping. Its settings are made here, so there is nothing to set up by hand. */
 async function cardPage(req: Request, id: string): Promise<string> {
@@ -228,7 +235,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     await limit(`plan:${me.id}`, 10, 86_400);
     const fresh = await one(`UPDATE projects SET care = $3, line_at = CASE WHEN $3 THEN NULL ELSE now() END, self_at = NULL WHERE id = $1 AND person_id = $2 AND (self_at IS NOT NULL OR (NOT care AND line_at IS NULL)) RETURNING id`, [id, me.id, b.choice === 'care']);
     await syncMoney(me.id);
-    if (fresh) await tell(id, b.choice === 'care' ? `${who} wants you to look after it: ${p.name}` : `${who} wants to leave out the gerz.dev line: ${p.name}`, b.choice === 'care' ? 'They chose the care plan.' : 'They chose to leave out the line.', `${p.name}: ${usd(dollars * 100)} a month${b.choice === 'care' ? ' for hosting, updates, backups and small changes' : ', and nothing else'}. Nothing was charged. Write to them about how they pay, and add the first payment to the project.`);
+    if (fresh) await tell(id, b.choice === 'care' ? `${who} wants you to look after it: ${p.name}` : `${who} wants to leave out the gerz.dev line: ${p.name}`, b.choice === 'care' ? 'They chose the care plan.' : 'They chose to leave out the line.', `${p.name}: ${usd(dollars * 100)}${plusTax(b.choice === 'line' ? plan.line_tax : plan.tax)} a month${b.choice === 'care' ? ' for hosting, updates, backups and small changes' : ', and nothing else'}. Nothing was charged. Write to them about how they pay, and add the first payment to the project.`);
     return json({ ok: true });
   }
   await limit(`pay:${me.id}`, 40, 3600);
@@ -251,7 +258,7 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   const y = await one(`${BILL} WHERE y.link = $1::uuid`, [link]);
   if (!y) return paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I will send you a new one.</p>', 404);
   if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? '' : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
-  const bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>`, sum = usd(y.amount * 100), state = y.paid_on ? 'paid' : url.searchParams.get('back') ? (await calmly(stand(`pay:${y.id}`, false))).state : 'open';
+  const bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents), state = y.paid_on ? 'paid' : url.searchParams.get('back') ? (await calmly(stand(`pay:${y.id}`, false))).state : 'open';
   if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>`);
   if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. I'm waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
   if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
@@ -303,30 +310,32 @@ async function tell(projectId: number | null, subject: string, title: string, te
 }
 const nameOf = async (projectId: number) => (await one(`SELECT COALESCE(h.name, h.email) AS name FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [projectId]))?.name ?? 'A client';
 
+const ofTax = (cents: number) => (cents ? ` ${usd(cents)} of it is sales tax.` : '');
+
 async function finished(s: Row, created: number) {
   if (s.mode === 'subscription') { const id = ref(s.subscription); if (id) await subscription(id); await q(`UPDATE checkouts SET status = 'paid' WHERE id = $1`, [s.id]); return; } // In this order: until the plan is known here, its page counts as open, so nobody can buy a second one.
   if (s.mode !== 'payment' || s.payment_status !== 'paid') return;
   const c = await one(`SELECT *, payment_id::int AS pay, project_id::int AS proj FROM checkouts WHERE id = $1`, [s.id]), pi = ref(s.payment_intent);
   if (!c) { if (s.metadata?.payment_id) await tell(null, "A card payment I can't place", 'Please look in Stripe.', `${usd(s.amount_total)} arrived for payment ${str(s.metadata.payment_id, 20)}, but it wasn't started here. Nothing was marked as paid.`); return; }
   const fits = c.pay && pi && s.currency === 'usd' && s.amount_total === c.cents;
-  const y = fits ? await one(`UPDATE payments SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL AND amount * 100 = $4 RETURNING label, project_id::int`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
+  const y = fits ? await one(`UPDATE payments SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL AND amount * 100 + tax_cents = $4 RETURNING label, project_id::int, tax_cents`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
   if (y) {
     await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]);
     const name = await nameOf(y.project_id);
-    return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.`);
+    return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax_cents)}`);
   }
   if (pi && (await one(`SELECT 1 FROM payments WHERE stripe_pi = $1`, [pi]))) { await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]); return; } // Heard before.
   if (!(await one(`UPDATE checkouts SET status = 'odd', pi = $2 WHERE id = $1 AND status <> 'odd' RETURNING id`, [c.id, pi]))) return;
-  const now = c.pay ? await one(`SELECT label, amount, paid_on::text, method FROM payments WHERE id = $1`, [c.pay]) : undefined;
-  const why = !now ? 'The payment it was for has been removed here.' : now.paid_on ? `"${now.label}" was already marked as paid on ${now.paid_on}${now.method ? ` (${now.method})` : ''}, so this may be paid twice.` : `"${now.label}" is ${usd(now.amount * 100)} here.`;
+  const now = c.pay ? await one(`SELECT label, amount * 100 + tax_cents AS cents, paid_on::text, method FROM payments WHERE id = $1`, [c.pay]) : undefined;
+  const why = !now ? 'The payment it was for has been removed here.' : now.paid_on ? `"${now.label}" was already marked as paid on ${now.paid_on}${now.method ? ` (${now.method})` : ''}, so this may be paid twice.` : `"${now.label}" is ${usd(now.cents)} here.`;
   return tell(c.proj, "A card payment doesn't match", 'Please check this payment.', `${usd(s.amount_total)} (${str(s.currency, 5)}) arrived by card. ${why} Nothing was changed. Look at it in Stripe, and refund it there if it shouldn't have been paid.`);
 }
 /** Only for single payments. The first one a day is worth an email; somebody trying three cards is not worth three. */
 async function declined(pi: Row) {
   const id = idOf(String(pi.metadata?.payment_id ?? ''));
   if (!id) return;
-  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, y.amount, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
-  if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.amount * 100)}. ${str(pi.last_payment_error?.message, 200) || 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
+  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
+  if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${str(pi.last_payment_error?.message, 200) || 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
 }
 
 /** Reads a subscription as it is now. An answer that was asked for earlier never overwrites a later one. */
@@ -335,11 +344,11 @@ async function subscription(id: string): Promise<Row | undefined> {
   const p = await one(`SELECT p.id::int, p.name, p.person_id::int, COALESCE(h.name, h.email) AS who FROM projects p JOIN people h ON h.id = p.person_id JOIN stripe_customers c ON c.person_id = p.person_id WHERE p.id = $1 AND c.id = $2`, [idOf(String(s.metadata?.project_id ?? '')), ref(s.customer)]);
   if (!p || (what !== 'care' && what !== 'line')) return undefined; // Not started here, or the customer and the project don't belong together.
   if (/^incomplete/.test(s.status) && !(await one(`SELECT 1 FROM plans WHERE id = $1`, [s.id]))) return undefined; // The first payment isn't through, so there is no plan yet.
-  const item = s.items?.data ?? [], cents = item.reduce((t: number, i: Row) => t + (i.price?.unit_amount ?? 0) * (i.quantity ?? 1), 0), renews = time(item[0]?.current_period_end), ends = time(s.cancel_at) ?? (s.cancel_at_period_end ? renews : null);
-  const r = await one(`INSERT INTO plans AS n (id, project_id, what, cents, status, renews_at, ends_at, ended_at, failed_at, seen_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $5 IN ('past_due','unpaid') THEN now() END, $9)
-    ON CONFLICT (id) DO UPDATE SET cents = EXCLUDED.cents, status = EXCLUDED.status, renews_at = EXCLUDED.renews_at, ends_at = EXCLUDED.ends_at, ended_at = EXCLUDED.ended_at, failed_at = CASE WHEN EXCLUDED.failed_at IS NOT NULL THEN COALESCE(n.failed_at, EXCLUDED.failed_at) END, seen_at = EXCLUDED.seen_at, was = n.status, was_ending = n.ends_at
+  const item = s.items?.data ?? [], cents = item.reduce((t: number, i: Row) => t + (i.price?.unit_amount ?? 0) * (i.quantity ?? 1), 0), m = s.metadata, tax = Number(m.total_cents) > 0 ? Math.round((cents * (Number(m.tax_cents) || 0)) / Number(m.total_cents)) : 0, renews = time(item[0]?.current_period_end), ends = time(s.cancel_at) ?? (s.cancel_at_period_end ? renews : null);
+  const r = await one(`INSERT INTO plans AS n (id, project_id, what, cents, status, renews_at, ends_at, ended_at, failed_at, seen_at, tax_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $5 IN ('past_due','unpaid') THEN now() END, $9, $10)
+    ON CONFLICT (id) DO UPDATE SET cents = EXCLUDED.cents, tax_cents = EXCLUDED.tax_cents, status = EXCLUDED.status, renews_at = EXCLUDED.renews_at, ends_at = EXCLUDED.ends_at, ended_at = EXCLUDED.ended_at, failed_at = CASE WHEN EXCLUDED.failed_at IS NOT NULL THEN COALESCE(n.failed_at, EXCLUDED.failed_at) END, seen_at = EXCLUDED.seen_at, was = n.status, was_ending = n.ends_at
       WHERE n.seen_at <= EXCLUDED.seen_at AND n.status <> 'canceled'
-    RETURNING n.*`, [s.id, p.id, what, cents, s.status, renews, ends, time(s.ended_at), asked]);
+    RETURNING n.*`, [s.id, p.id, what, cents, s.status, renews, ends, time(s.ended_at), asked, tax]);
   if (!r) return one(`SELECT * FROM plans WHERE id = $1`, [s.id]);
   const name = what === 'care' ? 'care plan' : 'plan without the gerz.dev line', on = (t: unknown) => new Date(t as string).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }), late = ['past_due', 'unpaid'], runs = r.status !== 'canceled';
   if (runs) await q(`UPDATE projects SET care = $2, self_at = NULL, line_at = NULL WHERE id = $1`, [p.id, what === 'care']);
@@ -348,7 +357,7 @@ async function subscription(id: string): Promise<Row | undefined> {
   // `was` is kept by the row itself, so of two messages at once only the one that really changed something tells Alex.
   const known = r.was as string | null;
   if (!known && runs) {
-    await tell(p.id, `${p.who} started the ${name}: ${usd(cents)} a month`, 'A monthly plan started.', `${usd(cents)} a month, by card.${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
+    await tell(p.id, `${p.who} started the ${name}: ${usd(cents)} a month`, 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
     if ((await one(`SELECT count(*)::int AS n FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))!.n > 1) await tell(p.id, `${p.who} has two monthly plans`, 'Please check this in Stripe.', 'Two plans are running for this project. Cancel one of them in Stripe and refund it.');
   } else if (known) {
     if (!runs && known !== 'canceled') { await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]); await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : `They stopped it. They run ${p.name} themselves from now on, so hand over what they need.`); }
@@ -366,19 +375,21 @@ async function invoice(id: string) {
   if (!plan && v.status === 'paid' && v.parent.subscription_details.metadata?.project_id) throw new StripeFail(`The plan of ${id} isn't running yet`, 0); // Stripe sends it again.
   if (!plan?.project_id) return;
   const from = v.lines?.data?.find((l: Row) => l.period?.start)?.period.start ?? v.created, label = `${plan.what === 'care' ? 'Care plan' : 'Without the gerz.dev line'}, ${new Date(from * 1000).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })}`;
+  // Whole dollars are the price, and what a taxed plan has above it is the tax.
+  const split = (cents: number) => { const net = Math.round((cents - (cents * plan.tax_cents) / plan.cents) / 100); return [net, plan.tax_cents ? Math.max(0, cents - net * 100) : 0]; };
   if (v.status === 'paid') {
     if (!(v.amount_paid > 0)) return;
     const pi = ref(v.payments?.data?.find((x: Row) => x.status === 'paid')?.payment?.payment_intent), on = dayOf((v.status_transitions?.paid_at ?? v.created) * 1000);
-    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, paid_on, method, monthly, stripe_invoice, stripe_plan, stripe_pi) VALUES ($1,$2,$3,$4,$4,'Card',true,$5,$6,$7)
-      ON CONFLICT (stripe_invoice) DO UPDATE SET amount = EXCLUDED.amount, paid_on = EXCLUDED.paid_on, method = 'Card', failed_at = NULL, stripe_pi = EXCLUDED.stripe_pi WHERE y.paid_on IS NULL`, [plan.project_id, label, Math.round(v.amount_paid / 100), on, v.id, sub, pi]);
+    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, paid_on, method, monthly, stripe_invoice, stripe_plan, stripe_pi, tax_cents) VALUES ($1,$2,$3,$4,$4,'Card',true,$5,$6,$7,$8)
+      ON CONFLICT (stripe_invoice) DO UPDATE SET amount = EXCLUDED.amount, tax_cents = EXCLUDED.tax_cents, paid_on = EXCLUDED.paid_on, method = 'Card', failed_at = NULL, stripe_pi = EXCLUDED.stripe_pi WHERE y.paid_on IS NULL`, [plan.project_id, label, split(v.amount_paid)[0], on, v.id, sub, pi, split(v.amount_paid)[1]]);
   } else if (v.status === 'open' && v.attempted && plan.status !== 'canceled') {
-    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, monthly, stripe_invoice, stripe_plan, failed_at) VALUES ($1,$2,$3,$4,true,$5,$6,now()) ON CONFLICT (stripe_invoice) DO UPDATE SET failed_at = now() WHERE y.paid_on IS NULL`, [plan.project_id, label, Math.round(v.amount_due / 100), dayOf(v.created * 1000), v.id, sub]);
+    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, monthly, stripe_invoice, stripe_plan, failed_at, tax_cents) VALUES ($1,$2,$3,$4,true,$5,$6,now(),$7) ON CONFLICT (stripe_invoice) DO UPDATE SET failed_at = now() WHERE y.paid_on IS NULL`, [plan.project_id, label, split(v.amount_due)[0], dayOf(v.created * 1000), v.id, sub, split(v.amount_due)[1]]);
   } else if (v.status === 'void' || v.status === 'uncollectible') await q(`DELETE FROM payments WHERE stripe_invoice = $1 AND paid_on IS NULL`, [v.id]);
 }
 /** Finds our payment behind one of Stripe's. A message can overtake the one that says it was paid; then Stripe has to send it again. */
 async function paymentOf(pi: string | null, meta: Row | undefined): Promise<Row | undefined> {
   if (!pi) return undefined;
-  const find = () => one(`SELECT id::int, label, amount, project_id::int FROM payments WHERE stripe_pi = $1`, [pi]);
+  const find = () => one(`SELECT id::int, label, amount * 100 + tax_cents AS cents, tax_cents, project_id::int FROM payments WHERE stripe_pi = $1`, [pi]);
   const y = await find();
   if (y || (await one(`SELECT 1 FROM checkouts WHERE pi = $1 AND status = 'odd'`, [pi]))) return y;
   if (meta?.payment_id) throw new StripeFail(`Not paid here yet: ${pi}`, 0);
@@ -390,22 +401,22 @@ async function refund(id: string) {
   const asked = new Date().toISOString(), c = await stripe(`charges/${encodeURIComponent(id)}`), y = await paymentOf(ref(c.payment_intent), c.metadata);
   if (!y) return;
   const r = await one(`UPDATE payments SET refunded_cents = $2, refund_seen = $3 WHERE id = $1 AND (refund_seen IS NULL OR refund_seen <= $3) AND refunded_cents <> $2 RETURNING id`, [y.id, c.amount_refunded ?? 0, asked]);
-  if (r) await tell(y.project_id, c.amount_refunded ? `Refunded: ${usd(c.amount_refunded)} of ${usd(y.amount * 100)}` : `A refund failed: ${y.label}`, c.amount_refunded ? 'A payment was refunded.' : 'A refund failed.', c.amount_refunded ? `${y.label}: ${usd(c.amount_refunded)} went back to their card. It can take up to ten days until they see it.` : `${y.label}: the bank sent the money back, so they didn't get it. Pay it back another way.`);
+  if (r) await tell(y.project_id, c.amount_refunded ? `Refunded: ${usd(c.amount_refunded)} of ${usd(y.cents)}` : `A refund failed: ${y.label}`, c.amount_refunded ? 'A payment was refunded.' : 'A refund failed.', c.amount_refunded ? `${y.label}: ${usd(c.amount_refunded)} went back to their card.${y.tax_cents ? ` ${usd(Math.round((c.amount_refunded * y.tax_cents) / y.cents))} of that is sales tax, which you don't owe the state any more.` : ''} It can take up to ten days until they see it.` : `${y.label}: the bank sent the money back, so they didn't get it. Pay it back another way.`);
 }
 async function dispute(id: string) {
   const asked = new Date().toISOString(), d = await stripe(`disputes/${encodeURIComponent(id)}`), c = await stripe(`charges/${encodeURIComponent(ref(d.charge) ?? '')}`), y = await paymentOf(ref(c.payment_intent), c.metadata);
   if (!y) return;
   const now = ['won', 'warning_closed', 'prevented'].includes(d.status) ? null : d.status === 'lost' ? 'lost' : 'open';
   const r = await one(`UPDATE payments SET dispute = $2, dispute_seen = $3 WHERE id = $1 AND (dispute_seen IS NULL OR dispute_seen <= $3) AND dispute IS DISTINCT FROM $2 RETURNING id`, [y.id, now, asked]);
-  if (r) await tell(y.project_id, now === 'open' ? `A payment is disputed: ${y.label}` : `The dispute is over: ${y.label}`, now === 'open' ? 'Their bank asks about a payment.' : now ? 'The dispute was lost.' : 'The dispute is settled.', now === 'open' ? `${y.label}, ${usd(y.amount * 100)}. Answer it in Stripe before the date shown there, or the money is gone.` : now ? `${y.label}: the money went back to them.` : `${y.label}: you keep the money.`);
+  if (r) await tell(y.project_id, now === 'open' ? `A payment is disputed: ${y.label}` : `The dispute is over: ${y.label}`, now === 'open' ? 'Their bank asks about a payment.' : now ? 'The dispute was lost.' : 'The dispute is settled.', now === 'open' ? `${y.label}, ${usd(y.cents)}. Answer it in Stripe before the date shown there, or the money is gone.` : now ? `${y.label}: the money went back to them.` : `${y.label}: you keep the money.`);
 }
 
 /* ---------- Before Alex changes a payment ---------- */
 /** What Stripe collected can't be changed by hand, and an open checkout page is closed first, so nobody pays an old amount or something Alex just marked as paid. */
 export async function beforePayment(id: number, b: Row, removed: boolean) {
-  const y = await one(`SELECT id::int, label, amount, paid_on::text, method, monthly, stripe_pi, stripe_invoice FROM payments WHERE id = $1`, [id]);
+  const y = await one(`SELECT id::int, label, amount, tax_cents > 0 AS taxed, paid_on::text, method, monthly, stripe_pi, stripe_invoice FROM payments WHERE id = $1`, [id]);
   if (!y) return;
-  const differs = (k: string) => k in b && (b[k] ?? '') !== (y[k] ?? ''), touched = removed || ['amount', 'paid_on', 'method', 'monthly'].some(differs);
+  const differs = (k: string) => k in b && (b[k] ?? '') !== (y[k] ?? ''), touched = removed || ['amount', 'paid_on', 'method', 'monthly', 'taxed'].some(differs);
   if (touched && y.stripe_pi) throw new Fail(409, 'This was paid by card. Refund it in Stripe, and it changes here by itself.');
   if (touched && y.stripe_invoice) throw new Fail(409, 'Stripe collects this one every month. Cancel or settle it in Stripe, and it changes here by itself.');
   const open = touched || differs('label') ? await one(`SELECT id FROM checkouts WHERE target = $1 AND status = 'open'`, [`pay:${id}`]) : undefined;

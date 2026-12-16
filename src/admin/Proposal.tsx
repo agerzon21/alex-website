@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, points, type Letter } from '../shared/parts';
 import type { Kind, PersonPage, Proposal } from '../shared/platform';
+import { careTax, offerTax, plusTax, sums } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT } from '../site/pricing';
 import { api, money } from './api';
@@ -52,13 +53,15 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, {}); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
   const again = async () => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...pick(p), valid_until: addDays(today(), 21) }, 'A new draft with the same text'); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); };
-  const paper = <Paper p={{ ...p, ...v }} who={called(who)} deal={!!deal?.agreement} />;
+  // A draft shows the tax that counts now. Sending fixes it.
+  const tax = locked ? p.tax : offerTax(page.tax, who, v), t = sums({ ...v, tax });
+  const paper = <Paper p={{ ...p, ...v, tax }} who={called(who)} deal={!!deal?.agreement} />;
   return (
     <main className="pg proposal">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
       <header className="head"><div><h1>{locked ? 'Proposal' : 'Write the proposal'}</h1><p className="lead">{p.number}{locked ? `, ${state(p)}` : st ? <span role="status">, {st.toLowerCase()}</span> : ', draft'}{p.status === 'accepted' && p.accepted_name && ` by ${p.accepted_name}`}</p></div>
         {locked ? <div className="actions">{p.status !== 'accepted' && <button className="btn" onClick={reopen}><Icon n="edit" s={18} />Change it</button>}<button className="btn" onClick={again}><Icon n="copy" s={18} />Copy to a new draft</button>{p.status !== 'accepted' && <button className="go" onClick={() => writeTo(who)}>Write to {name}</button>}</div> : choosing || check ? null : <button className="go" disabled={miss.length > 0 || busy} onClick={() => setCheck(true)} title={miss.length ? `Still needs ${miss.join(', ')}` : undefined}>Send to {name}</button>}</header>
-      {check && <div className="second" role="group" aria-label="Check before sending"><div><h2>Send this to {called(who)}?</h2><p>An email goes to <b>{who.email}</b> with a link to read and accept it. {money(f.one_time)} once{f.deposit > 0 && `, ${money(f.deposit)} of it to start`}. {f.monthly > 0 && 'Accepting agrees to nothing monthly: they choose that after launch.'}</p></div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Keep writing</button><button className="go" autoFocus disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send now'}</button></div></div>}
+      {check && <div className="second" role="group" aria-label="Check before sending"><div><h2>Send this to {called(who)}?</h2><p>An email goes to <b>{who.email}</b> with a link to read and accept it. {money(t.total)} once{t.tax > 0 && `, with ${money(t.tax)} sales tax (${t.rate}%)`}{f.deposit > 0 && `, ${money(t.first)} of it to start`}. {page.tax && !t.tax && `No sales tax on this one${who.tax_rate === 0 ? `: ${who.tax_why}` : ''}. `}{f.monthly > 0 && 'Accepting agrees to nothing monthly: they choose that after launch.'}</p></div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Keep writing</button><button className="go" autoFocus disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send now'}</button></div></div>}
       {!locked && !choosing && doubts.length > 0 && <div className="doubts"><p><b>Check these before you send it</b><button className="txt" onClick={() => { unsure.delete(p.id); setDoubts([]); }}>Done</button></p><ul>{doubts.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {!locked && !choosing && miss.length > 0 && <p className="quiet-line">Still needs {miss.join(', ')}.</p>}
       {locked ? <div className="papers">{paper}</div> : choosing ? <Starts page={page} start={start} keep={bare ? undefined : () => setChoosing(false)} /> : <>
@@ -94,16 +97,16 @@ function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => 
 }
 /** Their page, in the same order. */
 function Paper({ p, who, deal }: { p: Proposal; who: string; deal: boolean }) {
-  const parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit;
+  const parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit, t = sums(p), extra = plusTax(careTax(care, p.tax));
   const list = (name: string, x: string[], numbers = false) => x.length > 0 && <div className="intro" style={{ marginTop: 20 }}><b>{name}</b>{x.map((t, k) => <span key={k} style={{ display: 'block', marginTop: 4, paddingLeft: '1.3em', textIndent: '-1.3em' }}><span style={{ display: 'inline-block', width: '1.3em', textIndent: 0 }}>{numbers ? `${k + 1}.` : '•'}</span>{t}</span>)}</div>;
   return (
     <article className="paper" aria-label="Preview"><p className="papertop"><Logo still /><span>Proposal {p.number}</span></p>
       <h2>{p.title || 'Title'}</h2><p className="for">For {who}</p>{l.intro.trim() && <div className="intro">{l.intro.trim().split(/\n{2,}/).map((b, i) => <div key={i} style={i ? { marginTop: 12 } : undefined}>{b}</div>)}</div>}
       {parts.length > 0 && <ul>{parts.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price > 0 && parts.filter((x) => x.price > 0).length > 1 && money(i.price)}</em></li>)}</ul>}
-      <dl><div className="total"><dt>Total, once</dt><dd>{money(p.one_time)}</dd></div>{p.deposit > 0 && <div><dt>{halves(p).first}, so that I can start</dt><dd>{money(p.deposit)}</dd></div>}{p.deposit > 0 && rest > 0 && <div><dt>{halves(p).second}, only when it goes live</dt><dd>{money(rest)}</dd></div>}{p.weeks && <div><dt>Ready in about</dt><dd>{p.weeks} {p.weeks === 1 ? 'week' : 'weeks'}</dd></div>}</dl>
+      <dl>{t.tax > 0 && <><div><dt>The whole project</dt><dd>{money(p.one_time)}</dd></div><div><dt>Sales tax, {t.rate}%</dt><dd>{money(t.tax)}</dd></div></>}<div className="total"><dt>Total, once</dt><dd>{money(t.total)}</dd></div>{p.deposit > 0 && <div><dt>{halves(p).first}, so that I can start</dt><dd>{money(t.first)}</dd></div>}{p.deposit > 0 && rest > 0 && <div><dt>{halves(p).second}, only when it goes live</dt><dd>{money(t.rest)}</dd></div>}{p.weeks && <div><dt>Ready in about</dt><dd>{p.weeks} {p.weeks === 1 ? 'week' : 'weeks'}</dd></div>}</dl>
       {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer.</p>}
       {list('What I need from you', l.needs)}{list('How it goes', l.steps, true)}{list('Not included', l.without)}
-      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me, or “Alex looks after it” for {money(care)} a month.</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
+      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me, or “Alex looks after it” for {money(care)}{extra} a month.</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
       {p.status === 'accepted' ? <p className="yes"><Icon n="check" />Accepted{p.accepted_name && ` by ${p.accepted_name}`}{p.answered_at && `, ${shortDay(p.answered_at.slice(0, 10))}`}</p> : <>{deal && <p className="fine">Together with your agreement.</p>}<p className="papergo" aria-hidden><span>Accept the proposal</span><span>I have a question</span></p></>}
       {p.valid_until && p.status !== 'accepted' && <p className="fine">Good until {longDay(p.valid_until)}.</p>}
     </article>

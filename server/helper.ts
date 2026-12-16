@@ -1,5 +1,6 @@
 import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js';
 import { QUOTE } from '../src/shared/platform.js';
+import { plusTax } from '../src/shared/tax.js';
 import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, present, REMEMBER, remembered, saveMemory, settle, type Wish, WISHES } from './memory.js';
@@ -42,8 +43,8 @@ async function record(h: Row): Promise<string> {
     q(`SELECT d.project_id::int, d.title, d.status, d.answer FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 ORDER BY d.id LIMIT 60`, [id]),
     q(`SELECT r.id::int, r.title, r.body, r.status, r.level, r.reason, r.created_at, p.name AS project FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 ORDER BY r.id DESC LIMIT 25`, [id]),
     q(`SELECT n.request_id::int, n.who, n.text FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND n.who IN ('client','me') ORDER BY n.id DESC LIMIT 60`, [id]),
-    q(`SELECT title, status, one_time, monthly, deposit, weeks, valid_until::text, sent_at, answered_at, items FROM proposals WHERE person_id = $1 ORDER BY id DESC LIMIT 8`, [id]),
-    q(`SELECT y.label, y.amount, y.due_on::text, y.paid_on::text, y.monthly, p.name AS project FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.due_on NULLS LAST, y.id LIMIT 60`, [id]),
+    q(`SELECT title, status, one_time, monthly, deposit, tax, weeks, valid_until::text, sent_at, answered_at, items FROM proposals WHERE person_id = $1 ORDER BY id DESC LIMIT 8`, [id]),
+    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text, y.monthly, p.name AS project FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.due_on NULLS LAST, y.id LIMIT 60`, [id]),
     q(`SELECT f.name, f."by", f.created_at FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 ORDER BY f.id DESC LIMIT 30`, [id]),
     q(`SELECT m.direction, m.body, m.headers->>'note' AS note, m.warning, m.created_at, t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.status <> 'failed' AND NOT m.headers ? 'robot' ORDER BY m.created_at DESC LIMIT 60`, [id]),
     h.visit_id ? one(`SELECT source, campaign, device, seconds, projects FROM visits WHERE id = $1`, [h.visit_id]) : undefined,
@@ -72,10 +73,10 @@ ${list(gives.filter((d) => d.project_id === p.id).map((d) => `- ${sure(d.title, 
 ${list(asked.map((r) => `- ${on(r.created_at)}, ${sure(r.project, 120)}, ${r.status}${r.level ? ` (${r.level}${r.reason ? `: ${sure(r.reason, 300)}` : ''})` : ''}: ${sure(r.title, 200)}. ${sure(r.body, 700)}${notes.filter((n) => n.request_id === r.id).reverse().map((n) => `\n  ${n.who === 'me' ? 'Alex' : 'the client'}: ${sure(n.text, 500)}`).join('')}`))}
 
 # Proposals
-${list(proposals.map((o) => `- ${sure(o.title, 160)}: ${o.status}${o.sent_at ? `, sent ${on(o.sent_at)}` : ''}${o.answered_at ? `, answered ${on(o.answered_at)}` : ''}. ${usd(o.one_time)} once${o.monthly ? `, and ${usd(o.monthly)} a month for care only if they choose it after launch` : ''}${o.deposit ? `, deposit ${usd(o.deposit)}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}${o.valid_until ? `, valid until ${o.valid_until}` : ''}. ${(o.items ?? []).map((i: Row) => `${sure(i.text, 120)}${i.price ? ` ${usd(i.price)}` : ''}`).join('; ')}`))}
+${list(proposals.map((o) => `- ${sure(o.title, 160)}: ${o.status}${o.sent_at ? `, sent ${on(o.sent_at)}` : ''}${o.answered_at ? `, answered ${on(o.answered_at)}` : ''}. ${usd(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.monthly ? `, and ${usd(o.monthly)} a month for care only if they choose it after launch` : ''}${o.deposit ? `, deposit ${usd(o.deposit)}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}${o.valid_until ? `, valid until ${o.valid_until}` : ''}. ${(o.items ?? []).map((i: Row) => `${sure(i.text, 120)}${i.price ? ` ${usd(i.price)}` : ''}`).join('; ')}`))}
 
 # Payments
-${list(payments.map((y) => `- ${sure(y.project, 120)}, ${sure(y.label, 120)}: ${usd(y.amount)}${y.monthly ? ' every month' : ''}, ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'no date'}`))}
+${list(payments.map((y) => `- ${sure(y.project, 120)}, ${sure(y.label, 120)}: ${usd(y.amount)}${plusTax(y.tax)}${y.monthly ? ' every month' : ''}, ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'no date'}`))}
 
 # Dates
 ${list(events.filter((e) => !e.from).map((e) => `- ${new Date(e.starts_at).toLocaleString('en-US', { dateStyle: 'medium', ...(e.all_day ? {} : { timeStyle: 'short' }), timeZone: TZ })}: ${sure(e.title, 200)}${e.note ? ` (${sure(e.note, 300)})` : ''}`))}

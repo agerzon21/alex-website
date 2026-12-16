@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
+import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf } from './api';
 import { called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
@@ -8,6 +9,7 @@ import { putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
 import Editor, { state } from './Proposal';
 import { PhaseLine } from './Project';
+import { ClientTax } from './Tax';
 import { Lead, RequestRow } from './Requests';
 import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
@@ -59,7 +61,7 @@ function Page({ d }: { d: PersonPage }) {
   const what = sent ? `Waiting for ${first(p)} to answer the proposal` : quiet ? `Waiting for ${first(p)} to answer` : n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
   // They have a price, so nothing is missing for one.
   const settled = d.projects.length > 0 || d.proposals.some((x) => x.status === 'sent' || x.status === 'accepted');
-  const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + x.amount, 0);
+  const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + whole(x), 0);
   const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
   const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
   return (
@@ -88,6 +90,7 @@ function Page({ d }: { d: PersonPage }) {
           <Block title="Note" className="notebox"><Private text={p.note} hint="Only you and the assistant read this." save={(note) => change('people', p, { note })} /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
           <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{(d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
+          <ClientTax d={d} />
           <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
@@ -154,16 +157,16 @@ function Facts({ id, facts, asks, settled, reading }: { id: number; facts: Fact[
 
 /** What became of a payment, in a few words. */
 const story = (x: Payment) => {
-  const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '';
-  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}` };
+  const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '', tax = x.tax ? `, with ${money(x.tax)} sales tax` : '';
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
-  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${x.method.toLowerCase()}` : ''}${then ? `, ${then}` : ''}${every}` };
+  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${x.method.toLowerCase()}` : ''}${then ? `, ${then}` : ''}${every}${tax}` };
 };
 /** One click says it was paid, and can be taken back. With cards on, a link to pay it can be copied for an email. */
 export function Payments({ list, edit, cards }: { list: Payment[]; edit?: (p: Payment) => void; cards?: boolean }) {
   const rows = [...list].sort((a, b) => Number(!!a.paid_on) - Number(!!b.paid_on) || (a.due_on ?? '9').localeCompare(b.due_on ?? '9'));
-  const copy = (x: Payment) => navigator.clipboard.writeText(`${location.origin}/api/pay/${x.link}`).then(() => note(`Copied. Whoever has this link can pay ${money(x.amount)} by card.`), () => note('Copying is blocked in this browser', { bad: true }));
-  return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(x.amount)}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
+  const copy = (x: Payment) => navigator.clipboard.writeText(`${location.origin}/api/pay/${x.link}`).then(() => note(`Copied. Whoever has this link can pay ${money(whole(x))} by card.`), () => note('Copying is blocked in this browser', { bad: true }));
+  return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : x.tax ? 'taxed' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(whole(x))}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
 }
 
 /** A proposal's own address: finds whose it is. */

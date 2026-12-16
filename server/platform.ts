@@ -1,5 +1,6 @@
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
+import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
 import { one, q, tx, type Row } from './db.js';
@@ -7,8 +8,9 @@ import { forget, MAY } from './door.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
 import { bare, dayOf, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, text, update, web, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, cards, MONTHLY, plansOf } from './stripe.js';
+import { paymentTax, percent, taxOn } from './tax.js';
 import { Fail, isEmail, json, str } from './util.js';
 import { publishing } from './worker.js';
 
@@ -35,8 +37,8 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
         FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.done_at IS NULL AND p.phase NOT IN ('paused','ended') AND (s.due_on IS NOT NULL OR (s.who = 'me' AND s.id = (SELECT id FROM steps WHERE project_id = p.id AND done_at IS NULL ORDER BY sort, id LIMIT 1)))
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.created_at, NULL, NULL, 'plan' FROM projects p WHERE p.phase IN ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM steps WHERE project_id = p.id AND done_at IS NULL)
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, NULL, p.due_on::text, NULL, 'project' FROM projects p WHERE p.due_on IS NOT NULL AND p.phase IN ${ACTIVE}
-      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended')
-      ${cards() ? '' : `UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'details' FROM payments y JOIN projects p ON p.id = y.project_id
+      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended')
+      ${cards() ? '' : `UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, NULL, y.due_on::text, NULL, 'details' FROM payments y JOIN projects p ON p.id = y.project_id
         WHERE y.paid_on IS NULL AND NOT y.monthly AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > GREATEST(y.created_at, (y.due_on - 7)::timestamptz))`}
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
       UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
@@ -59,7 +61,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests
@@ -80,7 +82,7 @@ async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards() };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards(), tax: await taxOn() };
 }
 async function projectPage(id: number) {
   const p = await project(id);
@@ -88,7 +90,7 @@ async function projectPage(id: number) {
     person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
     requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 ORDER BY o.id DESC`, [id]), calendar(...YEARS, { project: id }),
   ]);
-  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), plan: (await plansOf([id])).get(id) ?? null };
+  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null };
 }
 async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(dayOf(+now + 8 * DAY)));
@@ -105,7 +107,7 @@ async function today() {
         UNION ALL SELECT d.answered_at, CASE d.status WHEN 'accepted' THEN 'approved: ' ELSE 'asked for changes in: ' END || d.title, 'project', p.id::int, p.person_id FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.status IN ('accepted','changes') AND d.answered_at IS NOT NULL
         UNION ALL SELECT s.done_at, 'finished: ' || s.title, 'project', p.id::int, p.person_id FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.who = 'client' AND s.done_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND answered_at = s.done_at)
         -- Alex can note a payment days later. Then only its day is known.
-        UNION ALL SELECT CASE WHEN (y.paid_at AT TIME ZONE '${TZ}')::date = y.paid_on THEN y.paid_at ELSE LEAST(now(), (y.paid_on + time '12:00') AT TIME ZONE '${TZ}') END, 'paid: ' || y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), 'project', p.id::int, p.person_id FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NOT NULL
+        UNION ALL SELECT CASE WHEN (y.paid_at AT TIME ZONE '${TZ}')::date = y.paid_on THEN y.paid_at ELSE LEAST(now(), (y.paid_on + time '12:00') AT TIME ZONE '${TZ}') END, 'paid: ' || y.label || ', ' || ${SUM}, 'project', p.id::int, p.person_id FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NOT NULL
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
   ]);
@@ -126,7 +128,9 @@ export async function syncMoney(personId: number) {
       COALESCE(sum(${MONTHLY()}), 0)::int AS monthly FROM projects WHERE person_id = $1) s WHERE h.id = $1 AND s.n > 0`, [personId]);
 }
 async function savePerson(id: number, b: Row) {
-  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars });
+  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars, tax_rate: (v) => (v == null ? null : Number(v) === 0 ? 0 : percent(v)), tax_why: text(200) });
+  if (set.tax_rate === 0 && !(set.tax_why ?? old.tax_why)) no('Say why they pay no sales tax. You need the reason if the state ever asks.');
+  if ('tax_rate' in set && set.tax_rate !== 0) set.tax_why = '';
   for (const k of ['one_time', 'monthly']) if (k in set && old.projects > 0) { if (set[k] !== old[k]) throw new Fail(409, 'This amount comes from the projects now. Change it there.'); delete set[k]; }
   if ('email' in b) {
     const email = str(b.email, 254).toLowerCase();
@@ -179,9 +183,9 @@ async function saveProject(id: number, b: Row) {
 async function launched(id: number): Promise<{ label: string; amount: number; due: string } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
-  const y = dated[0] ?? await one(`SELECT label, amount, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
-  return y ? { label: y.label, amount: y.amount, due: named(y.due) } : null;
+  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
+  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), due: named(y.due) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:
@@ -235,6 +239,11 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     ready = set.status === 'ready' && old?.status !== 'ready';
     if (ready) { set.answer = null; set.answered_at = null; }
   }
+  // Only the amount is typed; the tax follows from it. A payment keeps the rate it was made with.
+  if (kind === 'payments' && (!old || ['amount', 'monthly', 'taxed'].some((k) => k in b))) {
+    const all = { ...old, ...set }, taxed = 'taxed' in b ? b.taxed === true : !old || old.tax > 0;
+    if (!old || all.amount !== old.amount || all.monthly !== old.monthly || taxed !== old.tax > 0) Object.assign(set, await paymentTax(all.project_id, all.amount, !!all.monthly, taxed, old?.tax_rate));
+  }
   if (old) await update(kind, id, set); else id = await insert(kind, set);
   const row = (await one(select, [id]))!;
   if (!ready) return row;
@@ -270,10 +279,10 @@ async function saveProposal(id: number, b: Row): Promise<Row> {
   if (!old) return proposal(await insert('proposals', set));
   // The client must never accept something other than what they read, so a change takes the proposal back until it is sent again.
   if (Object.keys(set).length) {
-    const k = Object.keys(set), r = await one(`UPDATE proposals SET ${k.map((c, i) => `"${c}" = $${i + 2}`).join(', ')}, status = 'draft', seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' RETURNING id`, [id, ...Object.values(set)]);
+    const k = Object.keys(set), r = await one(`UPDATE proposals SET ${k.map((c, i) => `"${c}" = $${i + 2}`).join(', ')}, status = 'draft', tax = NULL, seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' RETURNING id`, [id, ...Object.values(set)]);
     if (!r) throw new Fail(409, 'This proposal was accepted a moment ago, so it can no longer be changed.');
   } else if (b.status === 'declined') await q(`UPDATE proposals SET status = 'declined', answered_at = now() WHERE id = $1 AND status = 'sent'`, [id]);
-  else if (b.status === 'draft') await q(`UPDATE proposals SET status = 'draft', seen_at = NULL, answered_at = NULL WHERE id = $1 AND status IN ('sent','declined')`, [id]);
+  else if (b.status === 'draft') await q(`UPDATE proposals SET status = 'draft', tax = NULL, seen_at = NULL, answered_at = NULL WHERE id = $1 AND status IN ('sent','declined')`, [id]);
   return proposal(id);
 }
 /** No answer from the email service. The email may still arrive, so what it announces has to stay. */
@@ -286,12 +295,13 @@ async function sendProposal(id: number) {
   if (!o.items.length) no('Add at least one line that says what the client gets.');
   if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
+  const tax = offerTax(await taxOn(), h as { tax_rate: number | null }, o as any);
   // Milliseconds only: the client sends this moment back when accepting, as proof of which version they read.
-  const sent = await one(`UPDATE proposals SET status = 'sent', sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at]);
+  const sent = await one(`UPDATE proposals SET status = 'sent', tax = $3::jsonb, sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at, tax && JSON.stringify(tax)]);
   if (!sent) throw new Fail(409, 'You sent this a moment ago.');
   let emailed = true;
   try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, o as any), to: h.email }); }
-  catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5 WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at]); throw e; } }
+  catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5, tax = $7::jsonb WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at, o.tax && JSON.stringify(o.tax)]); throw e; } }
   await q(`UPDATE people SET stage = 'quoted' WHERE id = $1 AND stage IN ('new','talking','lost')`, [h.id]);
   if (!h.projects) await q(`UPDATE people SET one_time = $2 WHERE id = $1`, [h.id, o.one_time]);
   return { ...(await proposal(id)), emailed };

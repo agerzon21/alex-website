@@ -29,4 +29,4 @@ export const ADDRESS = 12, HOSTING = 20;
 export const APPLE = 99, GOOGLE = 25;
 /** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
 export const NO_CREDIT = 10;
-export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;
+export const dollars = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 })}`;

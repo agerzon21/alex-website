@@ -1,9 +1,10 @@
+import { whole } from '../shared/tax';
 import { money } from './api';
 import { stateOf } from './Offer';
 import { Row, Top, usePortal } from './ui';
 
 export default function More() {
-  const { home, project: p, signOut } = usePortal(), left = p?.payments.filter((x) => !x.paid_on).reduce((n, x) => n + x.amount, 0) ?? 0;
+  const { home, project: p, signOut } = usePortal(), left = p?.payments.filter((x) => !x.paid_on).reduce((n, x) => n + whole(x), 0) ?? 0;
   return <>
     <Top title={home.me.name || 'Your account'} sub={[home.me.company, home.me.email].filter(Boolean).join(', ')} />
     <div className="wide body two even">

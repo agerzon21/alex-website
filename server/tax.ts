@@ -1,0 +1,36 @@
+import { careCents, kindRate, rateFor, TAX, taxCents, type TaxSetting } from '../src/shared/tax.js';
+import type { Kind } from '../src/shared/platform.js';
+import { one, q, type Row } from './db.js';
+import { Fail } from './util.js';
+
+/** Sales tax: one setting, and what was collected with it. The sums are in src/shared/tax.ts. */
+export const setting = async (): Promise<TaxSetting> => ({ ...TAX, ...((await one(`SELECT value FROM settings WHERE key = 'sales_tax'`))?.value ?? {}) });
+/** For pages: nothing while it is off. */
+export const taxOn = async () => { const s = await setting(); return s.on ? s : null; };
+export const percent = (v: unknown): number => { const n = Math.round(Number(v) * 1000) / 1000; if (!(n > 0 && n <= 15)) throw new Fail(400, 'The rate has to be a number of percent, such as 6.'); return n; };
+
+/** In cents, for payments `y`: what came in, and how much of it is tax. A refund gives back both in the same proportion, and a lost dispute gives back everything. */
+export const TOTAL = `(y.amount * 100 + y.tax_cents)`;
+export const KEPT_TAX = `CASE WHEN y.dispute = 'lost' THEN 0 ELSE y.tax_cents - round(y.refunded_cents::numeric * y.tax_cents / GREATEST(${TOTAL}, 1))::int END`;
+/** The tax on a payment Alex writes down: the rate, and the cents. `taxed` false leaves it out. */
+export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0): Promise<Row> {
+  const s = await setting(), p = taxed ? (await one(`SELECT p.kind, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [project]))! : null, who = { tax_rate: p?.tax_rate ?? null };
+  const r = p ? rate || (monthly ? rateFor(s, who, 'care') : kindRate(s, who, p.kind as Kind)) : 0;
+  return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, s.hosting) : taxCents(amount, r) };
+}
+
+/** admin/tax: the setting, and the last two quarters, because that is how Pennsylvania asks for it at first. */
+export async function tax(b: Row | null) {
+  const now = await setting();
+  if (b) {
+    const hosting = 'hosting' in b ? Math.round(Number(b.hosting)) : now.hosting;
+    if (!(hosting >= 0 && hosting <= 1000)) throw new Fail(400, 'Hosting has to be a number of dollars.');
+    const flags = Object.fromEntries((['on', 'sites', 'apps', 'care'] as const).map((k) => [k, k in b ? b[k] === true : now[k]]));
+    const next = { ...now, ...flags, rate: 'rate' in b ? percent(b.rate) : now.rate, hosting };
+    if (next.on && !next.sites && !next.apps && !next.care) throw new Fail(400, 'Choose at least one thing it is charged on.');
+    await q(`INSERT INTO settings (key, value) VALUES ('sales_tax', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
+  }
+  const quarters = await q(`SELECT s.a::date::text AS "from", (s.a + interval '3 months')::date::text AS until, COALESCE(sum(${KEPT_TAX}), 0)::int AS cents FROM (SELECT date_trunc('quarter', now() AT TIME ZONE 'America/New_York') - n * interval '3 months' AS a FROM generate_series(0, 1) n) s
+    LEFT JOIN payments y ON y.paid_on >= s.a AND y.paid_on < s.a + interval '3 months' GROUP BY s.a ORDER BY s.a DESC`);
+  return { tax: b ? await setting() : now, quarters };
+}

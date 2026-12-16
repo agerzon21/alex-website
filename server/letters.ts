@@ -1,4 +1,5 @@
 import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
+import { sums, type OfferTax } from '../src/shared/tax.js';
 import type { Row } from './db.js';
 import { named } from './next.js';
 import { esc } from './util.js';
@@ -136,7 +137,7 @@ function toClient(o: { subject: string; label: string; name: string; title: stri
     text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
-const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
+const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /** The first time somebody signs in, they wonder which address, and where the password is. */
 const enter = (email: string) => `To sign in, type ${email}. There is no password: you get a code by email.`;
 /** "Torres Hair: a new website" is their own name back at them, so a subject only says what it is. */
@@ -144,9 +145,10 @@ const what = (title: string) => { const t = line(title).replace(/^[^:]{2,60}: (?
 export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
-export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number } & Partial<Parts>, cards: boolean): Letter => {
-  const rest = o.one_time - o.deposit, half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = 'Nothing monthly.';
-  const rows: [string, string][] = o.deposit && rest ? [['Now, so that I can start', usd(o.deposit)], ['When it goes live', usd(rest)], ['Together, once', usd(o.one_time)]] : [[o.deposit ? 'Once, before I start' : 'Once', usd(o.one_time)]];
+export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number; tax?: OfferTax | null } & Partial<Parts>, cards: boolean): Letter => {
+  const rest = o.one_time - o.deposit, t = sums(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = 'Nothing monthly.';
+  const rows: [string, string][] = o.deposit && rest ? [['Now, so that I can start', usd(t.first)], ['When it goes live', usd(t.rest)], ['Together, once', usd(t.total)]] : [[o.deposit ? 'Once, before I start' : 'Once', usd(t.total)]];
+  if (t.tax) rows.unshift(['The price', usd(o.one_time)], [`Sales tax, ${t.rate}%`, usd(t.tax)]);
   const title = `${what(o.title)} (${o.number})`;
   return toClient({ subject: `What we agreed: ${what(o.title)}`, label: 'Your project', name, title: "Let's build it.", say: ['Thank you for saying yes. This is what we agreed:',
     !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card, on your page. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,
