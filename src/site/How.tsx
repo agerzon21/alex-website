@@ -3,7 +3,7 @@ const STEPS: [string, string][] = [
   ['Tell me what you need.', 'A sentence is enough. I answer within 24 hours.'],
   ['We talk.', 'The first call is free. You get one fixed price in writing.'],
   ['I build it.', 'You pay half to start. You see it grow and tell me what to change.'],
-  ['It goes live.', 'You pay the other half at launch. Everything is in your name.'],
+  ['It goes live.', 'You pay the other half at launch. Everything is yours.'],
 ];
 const Arrow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M7 17 17 7M9 7h8v8" /></svg>;
 

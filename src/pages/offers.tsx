@@ -127,7 +127,7 @@ const CHECKS: [string, string, string][] = [
   ['Can I sign in to the hosting myself?', 'If only the designer can, you depend on them for everything, also for leaving.', 'Yes, the account is yours. If you choose my monthly care, hosting is part of it and runs in my account. When you stop, I move it to yours.'],
   ['Do I get the code, and does the contract say so?', 'Paying for a website doesn\'t make its code yours by itself. In the US, copyright only changes hands in writing.', 'Yes. The code is part of what you pay for.'],
   ['Can another developer take over?', 'Ask what it is built with, and whether others work with that too.', 'Yes. I use common tools such as React, and you have the code.'],
-  ['What happens if I stop the monthly plan?', 'Some plans include the website itself. When you stop, it is gone.', 'Nothing happens to your site. It keeps running, and you pay the hosting company directly.'],
+  ['What happens if I stop the monthly plan?', 'Some plans include the website itself. When you stop, it is gone.', 'Your site keeps running. I move it to a hosting account in your name, and from then on you pay that company directly.'],
   ['Is it one price, or does the clock run?', 'Ask what would make it more expensive, and who decides that.', 'One fixed price before I start. It only changes if you change the plan.'],
   ['What will I pay each year, and to whom?', 'Get the list before you sign: address, hosting, email, card fees.', 'You get the list first. Here is what is usually on it: see the prices page.'],
   ['Whose account do card payments go to?', 'It should be your own account, so the money never passes through someone else.', 'Yours. I connect it, and the money goes to you.'],
@@ -152,7 +152,7 @@ export const YOURS: Page = {
       <p className="score" aria-hidden><b /> of 9 answered</p>
     </section>
     <Part h="Can I cancel and keep the site?">
-      <p><b>With me, yes.</b> You pay once for the site, and it is yours. The monthly care is optional, and when you stop it the site stays where it is.</p>
+      <p><b>With me, yes.</b> You pay once for the site, and it is yours. The monthly care is optional, and when you stop it, I move the site to a hosting account in your name.</p>
       <p><b>With anyone else, read the plan.</b> If you pay a low monthly price for "a website", you may be renting it. Ask for one sentence in writing: what exactly do I keep on the day I cancel?</p>
       <p><b>With a website builder,</b> your words, your pictures and usually your address can come with you. The site itself is made for their system. Here is <a href="/leave-wix">what you can take from Wix and Squarespace</a>.</p>
     </Part>
