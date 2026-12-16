@@ -68,14 +68,14 @@ export function useHearts(show: boolean) {
   const all = given.every((g) => g >= GOAL);
   useEffect(() => { if (!show) { setGiven([0, 0, 0]); sent.current = 0; } }, [show]);
   useEffect(() => { if (!all) return; const t = setTimeout(() => { setGiven([0, 0, 0]); sent.current = 0; }, 5200); return () => clearTimeout(t); }, [all]);
-  const step = (c: CanvasRenderingContext2D, k: number, dt: number, L: number, R: number, H: number, floor: number, ceiling: number, dog: { x: number; y: number; r: number }) => {
+  const step = (c: CanvasRenderingContext2D, k: number, dt: number, L: number, R: number, H: number, floor: number, ceiling: number, dog: { x: number; y: number; r: number }, unit = H, /** The middle of the causes. The hearts are gone while they pass behind them. */ causes?: number) => {
     path.current ??= new Path2D(HEART);
-    const want = Math.round(Math.max(5, Math.min(20, (R - L) * H / 42000))), list = hearts.current;
+    const want = Math.round(Math.max(5, Math.min(causes === undefined ? 20 : 12, (R - L) * H / 42000))), list = hearts.current;
     while (list.length < want) list.push({ x: Math.random(), y: Math.random() * 1.1, v: 0.05 + Math.random() * 0.05, s: 0.7 + Math.random() * 0.9, a: Math.random() * 7, fly: 0, fx: 0, fy: 0, to: 0 });
     list.length = Math.min(list.length, want);
     // Hearts start at the bottom edge, or just above the causes when those show.
     const start = floor ? floor / H : 1.1;
-    const size = Math.max(0.8, Math.min(1.7, H / 480));
+    const size = Math.max(0.8, Math.min(1.7, unit / 480));
     for (const q of list) {
       let x = L + q.x * (R - L), y = q.y * H, s = q.s * size;
       if (q.fly) {
@@ -93,6 +93,7 @@ export function useHearts(show: boolean) {
         }
         // They shrink away before they reach the name.
         if (ceiling) { const room = Math.min(1, (y - ceiling) / 50); if (room <= 0) { Object.assign(q, { y: start, x: Math.random() }); continue; } s *= room; }
+        if (causes !== undefined) s *= Math.max(0, Math.min(1, (Math.abs(y - causes) - 58) / 40));
         s *= floor ? Math.min(1, (start - q.y) * 14) : 1;
       }
       c.setTransform(s * k, 0, 0, s * k, x * k, y * k); c.rotate(Math.sin(q.a * 0.8) * 0.3); c.fillStyle = '#ffa564'; c.fill(path.current);

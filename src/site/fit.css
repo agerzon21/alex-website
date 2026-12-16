@@ -59,12 +59,29 @@
 /* On tall phones, where the lab shows too, the scene is as high as its words. */
 @media(max-width:900px) and (min-height:761px){.is-open [data-id=wellinhaled]{--sc:max(58svh,510px)}}
 
-/* Phones: Close is dark, so it stands out on every card, and what scrolls under it disappears behind a bar. */
+/* Phones: one world fills the whole screen behind an opened project, also under the browser's bar. Its subject stays at the top of the page and the card with the text moves over it.
+   What fills the screen is fixed, so nothing around it may become its frame: no container, no transform, no content-visibility. */
 @media(max-width:900px),(max-height:500px){
+ .stage{--sky:#2d4f86}.stage:has([data-id=vero].on){--sky:#4b4038}.stage:has([data-id=wellinhaled].on){--sky:#1f1a50}.stage:has([data-id=whathelped].on){--sky:#1f6a79}.stage:has([data-id=grumpyshib].on){--sky:#6b6af8}.stage:has([data-id=duotrackr].on){--sky:#07090c}.stage:has([data-id=neptolab].on){--sky:#0060ae}
+ .is-open .strip.on{container-type:normal;background:var(--sky)}.is-open .strip.on .world{left:0;transform:none;content-visibility:visible;touch-action:pan-y}.is-open .strip.on .log-chart{touch-action:pan-y}
+ .is-open .strip.on .world>div{overflow:visible;background:none}
+ .is-open .strip.on :is(.sky,.spy-sky,.vero-soft),.is-open .strip.on :is(.inhaled,.grumpy)::before{content:'';position:fixed;inset:0;width:100%;height:100vh;height:100lvh}
+ /* A finger on something fixed would scroll the page behind, so it goes through to the project. */
+ .is-open .strip.on :is(.sky,.spy-sky,.spy-agents,.vero-soft,.grumpy-dog){pointer-events:none}
+ .is-open .inhaled::before{background:linear-gradient(#1c1848,#3a3580)}.is-open .grumpy::before{background:linear-gradient(150deg,#5f74ff,#8f4ee6)}
+ .is-open .strip.on .grumpy-dog{position:fixed}
+ .spy-sky{overflow:hidden;background:#2d4f86}.spy-sky .spy-rays{--rays:calc(200lvh - var(--sc) + 40vw)!important;top:calc(var(--sc)*.5);background:none}
+ .is-open .strip.on .spy-agents{position:fixed;z-index:0;inset:auto 4px -16px;padding:0;opacity:1}.is-open .spy-agents img{height:min(112px,28vw)}.is-open .spy-agents img:nth-child(3){visibility:visible}
+ .vero-soft{background:#4b4038}.vero-soft img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.1s}.vero-soft .now{opacity:1}.vero-soft::after{content:'';position:absolute;inset:0;background:rgba(30,22,16,.2)}
+ .is-open .vero>.vero-soft+.vero-scene{-webkit-mask:linear-gradient(#000 calc(100% - 110px),transparent);mask:linear-gradient(#000 calc(100% - 110px),transparent)}.is-open .vero>.vero-soft+.vero-scene::after{content:'';position:absolute;inset:0;background:rgba(8,10,12,.22)}
+ .is-open [data-p=spysocial] .paper{box-shadow:5px 5px 0 #0a0a0a}.is-open .details{margin-inline:16px;margin-bottom:calc(96px + env(safe-area-inset-bottom))}
+ /* Close is dark, so it stands out on every card. What scrolls under it fades into the world's color. */
  .close{z-index:10;background:var(--ink);color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}
- .is-open.stage::after{content:'';position:absolute;z-index:8;inset:0 0 auto;height:74px;background:var(--ink);opacity:0;transition:opacity .2s;pointer-events:none}.is-open.stage[data-under]::after{opacity:1}
+ .is-open.stage::after{content:'';position:absolute;z-index:8;inset:0 0 auto;height:92px;background:linear-gradient(var(--sky) 66%,transparent);opacity:0;transition:opacity .2s;pointer-events:none}.is-open.stage[data-under]::after{opacity:1}
 }
-@media(max-height:500px) and (min-aspect-ratio:13/10){.is-open.stage::after{left:50vw}}
+@media(max-width:350px){.is-open .details{margin-inline:12px}}
+/* Sideways the subject keeps the left half, the card scrolls in the right one. */
+@media(max-height:500px) and (min-aspect-ratio:13/10){.is-open .strip.on .world{position:sticky;top:0;margin-bottom:-100svh;margin-bottom:-100dvh}.is-open.stage::after{left:calc(50vw + 8px);right:14px}.is-open .details{margin-inline:calc(50vw + 8px) 14px;margin-bottom:56px}.spy-sky .spy-rays{--rays:170vw!important;left:25vw;top:50%}.is-open .strip.on .spy-agents{display:none}}
 
 /* Very large screens: everything that had stopped growing at 1920 px goes on, half as fast as the window. --big is one pixel there. */
 :root{--big:1px}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type TouchEvent } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
 import { inQuiet, isPhone, PHONE, sizeOf, strips, whileScrolling, type Pointer, type Show } from './loop';
 import { FEATURES } from './features';
@@ -115,8 +115,10 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     if (!open) return;
     // The page behind an open project is out of reach, for the Tab key too.
     const rest = document.querySelectorAll<HTMLElement>('.nav, main > :not(.stage), .foot');
-    rest.forEach((e) => { e.inert = true; });
-    return () => rest.forEach((e) => { e.inert = false; });
+    const shut = () => rest.forEach((e) => { e.inert = true; });
+    // On a phone once the card has arrived: the browser goes through the whole page for this, which a slow one would feel in the movement.
+    const late = isPhone() ? window.setTimeout(shut, 900) : shut();
+    return () => { clearTimeout(late || undefined); rest.forEach((e) => { e.inert = false; }); };
   }, [open]);
   // Closing returns the visitor to the spot on the page they opened it from.
   const opened = !!open, back = useRef(0);
@@ -137,12 +139,39 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
 
   const move = (i: number) => (e: PointerEvent<HTMLElement>) => {
     hover(PROJECTS[i].id, e);
-    if (e.pointerType === 'touch' && !open) return;
+    if (e.pointerType === 'touch' && (!open || isPhone())) return; // Phones: finger() below.
     // Over the details the scene goes back to its resting place, so nothing hides behind them.
     if ((e.target as Element).closest('.details')) { pointers.current[i].current.on = false; return; }
     const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect();
     Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
   };
+  /** On a phone the world fills the screen behind an opened project, and follows the finger also while that same finger scrolls the page. Pointer events would stop there; touch events go on. */
+  const finger = (i: number, e: TouchEvent<HTMLElement>) => {
+    if (!open || !isPhone()) return;
+    const q = pointers.current[i].current, t = e.touches[0];
+    if (!t || (e.target as Element).closest('.details,.log-chart')) { q.on = false; return; }
+    const world = e.currentTarget.querySelector<HTMLElement>('.world')!, r = (world.querySelector('.sky') ?? world).getBoundingClientRect();
+    Object.assign(q, { x: (t.clientX - r.left) / r.width, y: (t.clientY - r.top) / r.height, on: true });
+  };
+  /** Tells the world how far the page has scrolled and what the card covers, so it can keep clear of its own name and skip what nobody sees. */
+  const under = useCallback((strip: HTMLElement) => {
+    const i = PROJECTS.findIndex((p) => p.id === strip.dataset.id), card = strip.querySelector<HTMLElement>('.details');
+    if (!card || !isPhone()) return;
+    const top = card.offsetTop - strip.scrollTop, world = strip.querySelector<HTMLElement>('.world')!, sky = world.querySelector('.sky');
+    Object.assign(pointers.current[i].current, { scroll: -world.getBoundingClientRect().top, card: [card.offsetLeft, top, card.offsetLeft + card.offsetWidth, top + card.offsetHeight], mid: sky ? [0.5 * world.offsetWidth / sky.clientWidth, 0.48 * world.offsetHeight / sky.clientHeight] : undefined });
+    stage.current!.toggleAttribute('data-under', top < 74 && strip.scrollTop > 4);
+  }, []);
+  useEffect(() => {
+    const strip = open && stage.current!.querySelector<HTMLElement>('.strip.on');
+    if (!strip) return;
+    strip.scrollTop = 0;
+    // The bars of the browser and the space around the page take the world's color too.
+    const root = document.documentElement, bar = document.querySelector('meta[name=theme-color]'), was = bar?.getAttribute('content') ?? '', sky = getComputedStyle(strip).getPropertyValue('--sky');
+    if (isPhone() && sky) { root.style.background = sky; bar?.setAttribute('content', sky); }
+    const ro = new ResizeObserver(() => under(strip)), q = pointers.current[PROJECTS.findIndex((p) => p.id === open)].current;
+    ro.observe(strip); ro.observe(strip.querySelector('.details')!);
+    return () => { root.style.background = ''; bar?.setAttribute('content', was); ro.disconnect(); q.scroll = 0; q.card = q.mid = undefined; q.on = false; };
+  }, [open, under]);
   useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
   // The same object until something in it changes, so scrolling from one world to the next only draws those two again.
   const shows = useMemo(() => Object.fromEntries(PROJECTS.filter((p) => FEATURES[p.id]).map((p) => [p.id, { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }])) as Partial<Record<ProjectId, Show>>, [parts, held, ask]);
@@ -168,12 +197,13 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
           const Scene = SCENES[p.id], on = shown === p.id, panel = on && (deep || !!open);
           return (
             <article key={p.id} data-id={p.id} className={`strip${on ? ' on' : at >= 0 && Math.abs(i - at) === 1 ? ' near' : ''}`} style={{ '--w': p.weight, '--c': p.color, ...place.one(i) } as React.CSSProperties}
-              onScroll={(e) => { if (open && isPhone() && e.target === e.currentTarget) stage.current!.toggleAttribute('data-under', e.currentTarget.scrollTop > Math.max(4, e.currentTarget.querySelector<HTMLElement>('.details')!.offsetTop - 74)); }}
+              onScroll={(e) => { if (open && e.target === e.currentTarget) under(e.currentTarget); }}
               onPointerEnter={(e) => hover(p.id, e)}
               onBlur={(e) => { if (!open && e.relatedTarget && !stage.current!.contains(e.relatedTarget)) focus(null); }}
               onPointerMove={move(i)} onPointerLeave={() => { pointers.current[i].current.on = false; }}
-              onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
-              onTouchEnd={(e) => { const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
+              onTouchMove={(e) => finger(i, e)} onTouchCancel={(e) => finger(i, e)}
+              onTouchStart={(e) => { finger(i, e); const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
+              onTouchEnd={(e) => { finger(i, e); const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
               <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>

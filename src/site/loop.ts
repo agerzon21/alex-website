@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { PROJECTS } from './projects';
 
-export interface Pointer { x: number; y: number; on: boolean }
+export interface Pointer { x: number; y: number; on: boolean; /** An opened project on a phone: how far its page has scrolled, and where the card with the text covers the world, in pixels of the screen. */ scroll?: number; card?: [left: number, top: number, right: number, bottom: number]; /** Where the middle of the scene is on that screen, 0 to 1. */ mid?: [x: number, y: number] }
 export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** Only the background, behind the phone in About. */ bare?: boolean; /** Full screen, with the walk through the whole project showing. */ tour?: boolean; /** "What it does" is open beside the scene. */ demo?: boolean; /** The part of a big project on its devices; the list in the details shares it. */ show?: Show }
 export interface Show { at: number; go: (n: number) => void; held: boolean; hold: (on: boolean) => void; ask: { n: number } | null }
 
@@ -49,6 +49,16 @@ export const whileScrolling = (fn: () => void) => {
 };
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
+/** How sharp the canvases are drawn. 1, until a device can't keep up: then a step less, and back again if that didn't help, as with a phone that saves its battery and shows 30 frames on purpose. */
+let sharp = 1, pace = 16, slow = 0, was = 0, before = 0, settled = false;
+const watch = (gap: number) => {
+  if (settled || gap > 400) return;
+  pace += (gap - pace) * 0.05;
+  slow = pace > 23 ? slow + 1 : 0;
+  if (before) { if (++before < 60) return; if (pace > was * 0.9) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
+  if (slow > 90) { was = pace; before = 1; sharp *= 0.72; if (sharp < 0.45) settled = true; }
+};
+
 /** Runs `tick(seconds)` every frame while `running`. With reduced motion it draws single, still frames. */
 export function useLoop(tick: (t: number) => void, running: boolean) {
   const fn = useRef(tick);
@@ -62,16 +72,18 @@ export function useLoop(tick: (t: number) => void, running: boolean) {
       const id = window.setInterval(draw, 400);
       return () => clearInterval(id);
     }
-    let raf = 0;
-    const frame = (ms: number) => { fn.current(ms / 1000); raf = requestAnimationFrame(frame); };
+    let raf = 0, last = 0;
+    const frame = (ms: number) => { if (last && ms > last) watch(ms - last); last = ms; fn.current(ms / 1000); raf = requestAnimationFrame(frame); };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [running]);
 }
 
-/** Matches a canvas's pixels to its box and returns its context. */
+/** Matches a canvas's pixels to its box and returns its context, with `m` and `u`: the width and height of its scene in the same pixels. They are the canvas's own, except behind an opened project on a phone (`full`), where the canvas fills the screen and the scene is its upper part, or its left half when the phone lies sideways. */
 export function fit2d(cv: HTMLCanvasElement) {
-  const s = sizeOf(cv), k = Math.min(1.5, devicePixelRatio, Math.sqrt(3.4e6 / Math.max(1, s.w * s.h))), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
+  const s = sizeOf(cv), k = Math.min(1.5, devicePixelRatio, Math.sqrt(3.4e6 / Math.max(1, s.w * s.h))) * sharp, w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  return { c: cv.getContext('2d')!, w, h };
+  const box = sizeOf(cv.parentElement!);
+  const m = box.w * w / Math.max(1, s.w), u = Math.max(1, box.h * h / Math.max(1, s.h));
+  return { c: cv.getContext('2d')!, w, h, m, u, full: h > u * 1.05 || w > m * 1.05 };
 }
