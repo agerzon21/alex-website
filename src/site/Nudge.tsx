@@ -15,7 +15,7 @@ const quiet = (days: number) => { try { localStorage.setItem(KEY, String(Date.no
  * In automated browsers it only shows with ?nudge in the address.
  */
 export default function Nudge({ busy }: { busy: boolean }) {
-  const [show, setShow] = useState(false), [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(false), [mail, setMail] = useState<string | null>(null);
+  const [show, setShow] = useState(false), [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(false), [mail, setMail] = useState<string | null>(null), [refused, setRefused] = useState(false);
   const off = useRef(busy), opened = useRef(Date.now()), over = useRef(false);
   off.current = busy;
   useEffect(() => {
@@ -46,14 +46,14 @@ export default function Nudge({ busy }: { busy: boolean }) {
     try {
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: email.split('@')[0], email, idea: idea.trim(), source: 'card', website: trap, took: Date.now() - opened.current, visit: visitId() }) });
       if (!r.ok) throw new Error();
-      setMail((await r.json().catch(() => ({}))).mail ?? null); setState('done'); quiet(365);
+      const got = await r.json().catch(() => ({})); setMail(got.mail ?? null); setRefused(!!got.refused); setState('done'); quiet(365);
     } catch { setState(''); setFail(true); }
   };
   if (!show || busy) return null;
   return (
     <aside className="nudge" aria-labelledby="nudge-h">
       <button className="nudge-x" onClick={close} aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-      {state === 'done' ? <Sent id="nudge-h" name="" email={email} mail={mail} again={() => { setState(''); setMail(null); }} /> : <form onSubmit={send} onFocus={typing}>
+      {state === 'done' ? <Sent id="nudge-h" name="" email={email} mail={mail} refused={refused} blank={!idea.trim()} again={() => { setState(''); setMail(null); }} /> : <form onSubmit={send} onFocus={typing}>
         <h2 id="nudge-h">What would yours cost?</h2>
         <p>Tell me in a few words. I'll write back with a price, or a question or two. It's free.</p>
         <input aria-label="Your idea in a few words, optional" placeholder="An online shop for my bakery" value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={500} />

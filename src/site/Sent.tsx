@@ -7,10 +7,10 @@ const EVERY = 2500, GIVE_UP = 60_000;
  * After an idea is saved: follows its confirmation email and only says "check your email" once the visitor's mail server has really taken it.
  * `mail` is the email to follow, or null when none went out; the idea is safe either way, and the words never say otherwise.
  */
-export default function Sent({ id, name, email, mail, again }: { id?: string; name: string; email: string; mail: string | null; again: () => void }) {
-  const [state, setState] = useState<State>(mail ? 'sending' : 'none'), who = name.trim().split(/\s+/)[0];
+export default function Sent({ id, name, email, mail, refused = false, blank = false, again }: { id?: string; name: string; email: string; mail: string | null; /** The mail service said this address can't be right. */ refused?: boolean; /** They only asked for a price and wrote nothing about the idea. */ blank?: boolean; again: () => void }) {
+  const [state, setState] = useState<State>(mail ? 'sending' : refused ? 'failed' : 'none'), who = name.trim().split(/\s+/)[0];
   useEffect(() => {
-    if (!mail) return setState('none');
+    if (!mail) return setState(refused ? 'failed' : 'none');
     setState('sending');
     let off = false, timer = 0;
     const start = Date.now();
@@ -24,16 +24,16 @@ export default function Sent({ id, name, email, mail, again }: { id?: string; na
     };
     timer = window.setTimeout(ask, 1200);
     return () => { off = true; clearTimeout(timer); };
-  }, [mail]);
+  }, [mail, refused]);
   // The form it replaces is much taller, so without this the page would end up somewhere below.
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const r = box.current!.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) box.current!.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); }, []);
   const TEXT: Record<State, [string, JSX.Element]> = {
-    sending: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox. I'm sending a copy to <b>{email}</b> right now.</>],
-    delivered: ['Check your email.', <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so my answer reaches you too. I'll write back within 24 hours.</>],
-    slow: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox, and I'll write back within 24 hours. The copy to <b>{email}</b> is taking longer than usual, so look in spam too.</>],
-    failed: ['One thing to check.', <>Your idea is saved, but my email to <b>{email}</b> didn't arrive. Is the address right?</>],
-    none: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox. I read every one myself and will write to <b>{email}</b> within 24 hours.</>],
+    sending: [who ? `Got it, ${who}.` : 'Got it.', blank ? <>I'm writing to <b>{email}</b> right now. Just reply with a few words about your idea.</> : <>Your idea is in my inbox. I'm sending a copy to <b>{email}</b> right now.</>],
+    delivered: ['Check your email.', blank ? <>My email just arrived at <b>{email}</b>. Reply with a few words about your idea, and I'll send you a price. If it's in spam, please tap <b>Not spam</b>.</> : <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so my answer reaches you too. I'll write back within 24 hours.</>],
+    slow: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in my inbox, and I'll write back within 24 hours. My email to <b>{email}</b> is taking longer than usual, so look in spam too.</>],
+    failed: ['One thing to check.', <>{blank ? 'Your question' : 'Your idea'} is saved, but my email to <b>{email}</b> didn't arrive. Is the address right?</>],
+    none: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in my inbox. I read every one myself and will write to <b>{email}</b> within 24 hours.</>],
   };
   const [title, text] = TEXT[state];
   return (

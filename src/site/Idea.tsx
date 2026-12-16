@@ -56,7 +56,7 @@ const SOON = ['As soon as possible', 'In a month or two', 'Just looking'];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 export default function Idea({ pack, clearPack }: { pack: string | null; clearPack: () => void }) {
-  const [idea, setIdea] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [tel, setTel] = useState(''), [soon, setSoon] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(''), [mail, setMail] = useState<string | null>(null), [seen, setSeen] = useState(false);
+  const [idea, setIdea] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [tel, setTel] = useState(''), [soon, setSoon] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(''), [mail, setMail] = useState<string | null>(null), [refused, setRefused] = useState(false), [seen, setSeen] = useState(false);
   const opened = useRef(Date.now()), chosen = PACKS.find((p) => p.name === pack);
   // Choosing a package writes the first line, so nobody starts from an empty box.
   useEffect(() => { setIdea((was) => { const own = was.replace(OPENING, '').trimStart(); return pack ? `I'm interested in "${pack}".\n\n${own}` : own; }); }, [pack]);
@@ -100,14 +100,14 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, phone: tel, idea: message(), website: trap, took: Date.now() - opened.current, visit: visitId() }) });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(r.status < 500 && body.error ? body.error : 'That didn\'t go through.');
-      setMail(body.mail ?? null); setState('done'); s.current.beat = 1;
+      setMail(body.mail ?? null); setRefused(!!body.refused); setState('done'); s.current.beat = 1;
     } catch (x) { setState(''); setFail(x instanceof TypeError ? "You seem to be offline." : (x as Error).message); }
   };
   const title = idea.replace(OPENING, '').trim().split('\n')[0].replace(/^(an?|the|my)\s+/i, '');
   return (
     <section id="start" className="idea" ref={root} onPointerMove={move} style={{ '--c': kind.color } as CSSProperties}>
       <canvas ref={cv} className="fill" aria-hidden />
-      {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} again={() => { setState(''); setMail(null); }} /><button className="more-ideas" onClick={() => { setState(''); setMail(null); setIdea(''); }}>Send another idea</button></div> : <form onSubmit={send} onFocus={typing}>
+      {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} refused={refused} again={() => { setState(''); setMail(null); requestAnimationFrame(() => { const i = root.current?.querySelector<HTMLInputElement>('.send input[type=email]'); i?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); i?.focus({ preventScroll: true }); i?.select(); }); }} /><button className="more-ideas" onClick={() => { setState(''); setMail(null); setIdea(''); }}>Send another idea</button></div> : <form onSubmit={send} onFocus={typing}>
         <h2>What do you want to build?</h2>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={clearPack}>Remove</button></div>}
         {hint && <p className="hint" role="status" key={hint}>{hint}</p>}
