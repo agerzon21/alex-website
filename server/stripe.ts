@@ -64,8 +64,8 @@ const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).ori
 
 /* ---------- What people see ---------- */
 const BY_HAND = (p: string) => `EXISTS (SELECT 1 FROM payments y WHERE y.project_id = ${p}.id AND y.monthly AND y.stripe_invoice IS NULL)`;
-/** The monthly income of one row of `projects`, in dollars: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income. */
-export const MONTHLY = () => `COALESCE((SELECT sum(cents) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
+/** The monthly income of one row of `projects`, in dollars: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged. */
+export const MONTHLY = () => `COALESCE((SELECT sum(CASE WHEN ends_at IS NULL THEN cents ELSE 0 END) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
   WHEN self_at IS NOT NULL OR phase IN ('paused','ended') OR NOT (phase = 'live' OR COALESCE(live_on <= ${TODAY}, false)) THEN 0 WHEN ${BY_HAND('projects')} THEN monthly
   ${cards() ? '' : `WHEN care THEN monthly WHEN line_at IS NOT NULL THEN ${NO_CREDIT}`} ELSE 0 END)`;
 

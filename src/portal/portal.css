@@ -11,7 +11,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{background:none;b
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip{position:fixed;z-index:20;left:1rem;top:-4rem;padding:.75rem 1rem;background:var(--amber);color:var(--on);border-radius:.5rem}.skip:focus{top:1rem}
 .i{width:1.5rem;height:1.5rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .wide{max-width:72rem;margin:0 auto;padding-left:max(var(--gut),env(safe-area-inset-left));padding-right:max(var(--gut),env(safe-area-inset-right))}
-.err{min-height:0;color:var(--bad);font-weight:600}.err:not(:empty){margin-top:.625rem}.bad{color:var(--bad)}.ok{color:var(--good);font-weight:600}.soft,.fine{color:var(--mut)}
+.err{min-height:0;color:var(--bad);font-weight:600}.err:not(:empty){margin-top:.625rem}.bad{color:var(--bad)}.ok{color:var(--good);font-weight:600}.words+.ok,.ups+.ok{margin-top:.75rem}.soft,.fine{color:var(--mut)}
 
 /* The name with its cursor, as on gerz.dev (site.css) */
 .logo-g{font-weight:430;letter-spacing:-.025em;white-space:nowrap}.logo-g i{display:inline-block;width:.075em;height:.94em;margin-left:.09em;vertical-align:-.14em;background:var(--cursor);animation:blink 1.2s steps(2,jump-none) infinite}@keyframes blink{from{opacity:1}to{opacity:0}}

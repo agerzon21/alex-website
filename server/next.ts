@@ -53,7 +53,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
       else add(12, `Call on ${named(m.at)} at ${clock(m.at)}: ${m.title}`, 'event', false, false, day);
     }
     else if (m.kind === 'sent') { if (late) add(9, `The proposal ${t} has run out. Renew it or close it`, 'proposal'); else if (age >= 5) add(9, `Ask about the proposal ${t}. No answer for ${age} days`, 'proposal'); }
-    else if (m.kind === 'declined') { if (age <= 30) add(10, `They said no to ${t}. Ask what would make it a yes`, 'proposal'); }
+    else if (m.kind === 'declined') { if (age <= 30) { add(10, `They said no to ${t}. Ask what would make it a yes`, 'person', false, false, null); out.at(-1)!.id = m.person_id; } }
     else if (m.kind === 'draft') add(11, `Finish and send the proposal ${t}`, 'proposal');
     else if (m.kind === 'hello') add(11, 'Say hello. Nothing has been sent yet', 'person');
     else if (m.kind === 'quiet' || m.kind === 'quiet_thread') { if (age >= 14) add(11, `Write to them. No contact for ${age} days`, m.kind === 'quiet' ? 'person' : 'thread'); }

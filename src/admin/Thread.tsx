@@ -8,7 +8,7 @@ import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember } from './Helper';
 import { pickedKind } from './Proposal';
-import { refresh, useData } from './store';
+import { note, oops, refresh, useData } from './store';
 import { useMedia } from './ui';
 
 type Any = any;
@@ -152,7 +152,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const submit = (e: FormEvent) => { e.preventDefault(); if (busy || !ready.agent) return; if (isTalk(ask)) question(); else if (ask.trim() || !text.trim()) write(ask.trim(), !!ask.trim()); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); review(); } };
   // The address can be corrected from here, and then this page has to know.
-  const address = useData<PersonPage>(lostNow ? `admin/people/${person}` : null).data?.person.email;
+  const address = useData<PersonPage>(lostNow || (lastFrom && lastFrom !== p.email.toLowerCase()) ? `admin/people/${person}` : null).data?.person.email;
   useEffect(() => { if (address && address !== p.email) reload(); }, [address]); // eslint-disable-line
   const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
   return (
@@ -173,7 +173,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
         <div className="ib-check" role="group" aria-label="Check before sending" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setCheck(false); box.current?.focus(); } }}>
           <div><p>Send this to <b>{name}</b>{p.name && <> at <b>{p.email}</b></>}?</p>
             {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
-            {lastFrom && lastFrom !== p.email.toLowerCase() && <p className="ib-warn">Their last email came from {lastFrom}, but this goes to {p.email}.</p>}
+            {lastFrom && lastFrom !== p.email.toLowerCase() && <p className="ib-warn">Their last email came from {lastFrom}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
             {gap && <p className="ib-warn">There is still a gap to fill in: {gap}</p>}
             {notes.length > 0 && <p className="ib-soft">The assistant left you {notes.length === 1 ? 'a note' : `${notes.length} notes`} above.</p>}</div>
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
@@ -210,7 +210,7 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
     const m = t?.messages.filter((x: Any) => x.direction === 'out' && /^(sent|sending)$/.test(x.status)).at(-1); if (!m || age(m.created_at) > 15) return;
     const w = setTimeout(load, age(m.created_at) < 0.5 ? 4000 : 20_000); return () => clearTimeout(w);
   }, [t, load]);
-  const move = (folder: string) => api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); }, (e) => setFail(e.message));
+  const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, (e) => setFail(e.message)); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
   const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   return (

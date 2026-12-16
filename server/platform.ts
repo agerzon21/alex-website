@@ -45,7 +45,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
       UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
       UNION ALL SELECT o.person_id::int, o.id::int, o.title, CASE WHEN o.status = 'sent' THEN GREATEST(o.sent_at, w.at) ELSE o.answered_at END, o.valid_until::text, NULL, o.status
         FROM proposals o LEFT JOIN LATERAL (SELECT max(m.created_at) AS at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = o.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL}) w ON true
-        WHERE o.status IN ('draft','sent') OR (o.status = 'declined' AND COALESCE(w.at, o.sent_at) < o.answered_at)
+        WHERE o.status IN ('draft','sent') OR (o.status = 'declined' AND COALESCE(w.at, o.sent_at) < o.answered_at AND NOT EXISTS (SELECT 1 FROM proposals n WHERE n.person_id = o.person_id AND n.id > o.id AND n.status <> 'declined'))
       UNION ALL SELECT h.id::int, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN h.id ELSE COALESCE(c.thread, h.id) END::int, '', COALESCE(c.at, h.created_at), NULL, NULL, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN 'hello' WHEN c.thread IS NULL THEN 'quiet' ELSE 'quiet_thread' END
         FROM people h JOIN LATERAL (SELECT (SELECT id FROM threads WHERE person_id = h.id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) AS thread, GREATEST(
             (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.status <> 'failed' AND ${REAL}),
@@ -137,7 +137,9 @@ async function savePerson(id: number, b: Row) {
     }
   }
   await update('people', id, set);
-  if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
+  // "Client" by mistake, and back again: they never were one, and Money must not count their price.
+  const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;
+  if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) WHEN ${slip} THEN NULL ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' OR (${slip}) THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
   return person(id);
 }
 async function newPerson(b: Row) {
