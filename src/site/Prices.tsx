@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { isPhone, reducedMotion } from './loop';
-import { ADS, PACKS } from './ads';
-import { dollars, NO_CREDIT, PACKAGES, type Package } from './pricing';
+import { ADS, CAMPAIGN, PACKS } from './ads';
+import { ADDRESS, dollars, HOSTING, NO_CREDIT, type Package } from './pricing';
 import { PROJECTS, type ProjectId } from './projects';
 import { ROUND, SLIDES } from './Slides';
 import './slides.css';
@@ -38,6 +38,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
     </article>
   );
 }
+/** The small print names what care costs for the package a campaign is about, and "from" where no package comes first. */
 export default function Prices({ choose, open }: { choose: (name: string) => void; open: (id: ProjectId) => void }) {
   const root = useRef<HTMLElement>(null), [live, setLive] = useState(false);
   useEffect(() => { const io = new IntersectionObserver((es) => setLive(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
@@ -45,7 +46,7 @@ export default function Prices({ choose, open }: { choose: (name: string) => voi
     <section id="pricing" className="pricing" ref={root}>
       <header><h2>What it costs</h2><p>The first call is free. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
       <div className="packs">{PACKS.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
-      <div className="after"><h3>Then it's yours.</h3><p>You pay once: half to start, half when it goes live. You get everything, the site, the code and the accounts, and you can run it without me. Then you only pay the companies it runs on, like the one for your web address.{!ADS && <> <a href="/prices">What you get, and what it costs each year</a>. Curious how booking feels? <a href="/examples/salon">Try it at a made-up salon</a>.</>}</p><p className="fine">Would you rather not look after it? I can do that, from {dollars(PACKAGES[0].care)} a month. It's optional, and you can stop any month. Every price includes a small gerz.dev line at the bottom of your site; leaving it out is {dollars(NO_CREDIT)} a month.</p></div>
+      <div className="after"><h3>Then it's yours.</h3><p>You pay once: half to start, half when it goes live. You get everything, the site, the code and the accounts, and you can run it without me. Then you only pay the companies it runs on, such as about {dollars(ADDRESS)} a year for your web address and, as a guide, {dollars(HOSTING)} a month for hosting.{!ADS && <> <a href="/prices">What you get, and what it costs each year</a>. Curious how booking feels? <a href="/examples/salon">Try it at a made-up salon</a>.</>}</p><p className="fine">Would you rather not look after it? I can do that, {CAMPAIGN ? 'for' : 'from'} {dollars(PACKS[0].care)} a month. It's optional, and you can stop any month. Every price includes a small gerz.dev line at the bottom of your site; leaving it out is {dollars(NO_CREDIT)} a month.</p></div>
     </section>
   );
 }

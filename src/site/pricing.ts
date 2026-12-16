@@ -23,6 +23,8 @@ export const RUNS: Package = {
 };
 /** Help with getting found on Google, done once (the page /seo). */
 export const SEO_ONCE = 350;
+/** What clients pay other companies, in dollars: the web address for a year, and hosting for a month, as a guide. */
+export const ADDRESS = 12, HOSTING = 20;
 /** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
 export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;

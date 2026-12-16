@@ -1,5 +1,5 @@
 import type { Page } from './types';
-import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { ADDRESS, dollars, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
 const DAY = '2026-12-16', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
@@ -101,8 +101,8 @@ export const PRICES: Page = {
     <Part h="What you pay others" id="yearly">
       <p>A website runs on other companies' services, and they charge you directly. Ask every designer for this list.</p>
       <Table head={['', 'What it costs', 'Who needs it']} rows={[
-        ['Web address (.com)', 'About $12 a year', 'Everybody'],
-        ['Hosting', 'Depends on the site. As a guide: $20 a month at Vercel, where my own sites run', 'Everybody'],
+        ['Web address (.com)', `About ${dollars(ADDRESS)} a year`, 'Everybody'],
+        ['Hosting', `Depends on the site. As a guide: ${dollars(HOSTING)} a month at Vercel, where my own sites run`, 'Everybody'],
         ['Card payments', '2.9% and 30 cents per payment at Stripe', 'If people pay on your site'],
         ['App Store', '$99 a year', 'Only apps'],
         ['Google Play', '$25, once', 'Only apps'],
@@ -187,7 +187,7 @@ export const BOOKING: Page = {
         ['Square Appointments, Free', '$0', '$0', 'Online payments cost 3.3% and 30 cents'],
         ['Booksy', '$34.99, and $20 for each extra person', '$1,260 for one person', 'New clients through its Boost cost 30% of the first visit, once, up to $100'],
         ['Vagaro', '$23.99 for six months, then $30', '$1,044 for one calendar', 'Its website is $20 a month more'],
-        ['Your own site', 'Hosting, about $20 as a guide', `From about ${dollars(RUNS.from + 720 + 36)}: ${BOOK} once, $720 hosting, $36 for the address`, 'Online payments cost 2.9% and 30 cents at Stripe'],
+        ['Your own site', `Hosting, about ${dollars(HOSTING)} as a guide`, `From about ${dollars(RUNS.from + 36 * HOSTING + 3 * ADDRESS)}: ${BOOK} once, ${dollars(36 * HOSTING)} hosting, ${dollars(3 * ADDRESS)} for the address`, 'Online payments cost 2.9% and 30 cents at Stripe'],
       ]} note={<>List prices without tax, December 2026: <Out to="https://squareup.com/us/en/appointments/pricing">Square</Out>, <Out to="https://biz.booksy.com/en-us/pricing">Booksy</Out>, <Out to="https://www.vagaro.com/pro/pricing">Vagaro</Out>, <Out to="https://vercel.com/pricing">Vercel</Out>, <Out to="https://stripe.com/pricing">Stripe</Out>. They change, so look again before you decide.</>} />
       <p>So your own site isn't the cheapest way to take a booking. It pays off through what the apps don't do, or when you pay for three tools that should be one.</p>
     </Part>
@@ -309,7 +309,7 @@ export const LEAVE: Page = {
       <Points list={[
         ['It works.', 'People find you, they write or buy, and nothing about the site is in your way.'],
         ['You change it yourself every week,', 'and you like doing that.'],
-        ['You mainly want to save money.', `Squarespace starts at $19 a month, paid yearly, so $684 over three years. A website from me starts at ${WEB}. With hosting at about $20 a month and the address, that comes to about ${dollars(SITE.from + 720 + 36)}.`],
+        ['You mainly want to save money.', `Squarespace starts at $19 a month, paid yearly, so $684 over three years. A website from me starts at ${WEB}. With hosting at about ${dollars(HOSTING)} a month and the address, that comes to about ${dollars(SITE.from + 36 * HOSTING + 3 * ADDRESS)}.`],
       ]} />
       <p><b>Leaving makes sense when</b> the site can't do what you need, when you pay for several tools that should be one, or when you want to own the design and the code too.</p>
     </Part>
