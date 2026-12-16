@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { one, q } from './db.js';
+import { codeLetter } from './letters.js';
 import { sendEmail } from './mail.js';
 import { Fail, json, limit, same, sha, token, who } from './util.js';
 
@@ -19,7 +20,7 @@ export async function sendCode(req: Request, email: string) {
     await q(`DELETE FROM login_codes`);
     await q(`INSERT INTO login_codes (hash, expires_at) VALUES ($1, now() + interval '10 minutes')`, [sha(code)]);
     // On this Mac, before email is connected, the sign-in page fills the code in by itself. Never on the real site.
-    if (!process.env.RESEND_API_KEY && !live()) return json({ ok: true, code }); await sendEmail({ to, from: 'gerz.dev <login@gerz.dev>', subject: `${code} is your gerz.dev code`, text: `Your sign-in code is ${code}. It works for 10 minutes.\n\nIf you didn't ask for it, ignore this email.`, plain: true });
+    if (!process.env.RESEND_API_KEY && !live()) return json({ ok: true, code }); await sendEmail({ ...codeLetter(code), to, from: 'gerz.dev <login@gerz.dev>' });
   }
   return json({ ok: true });
 }

@@ -4,6 +4,7 @@ import { lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
 import { PACKS } from './ads';
 import { dollars } from './pricing';
+import Sent from './Sent';
 import { typing, visitId } from './track';
 
 type Kind = 'game' | 'shop' | 'booking' | 'tracker' | 'community';
@@ -55,7 +56,7 @@ const SOON = ['As soon as possible', 'In a month or two', 'Just looking'];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 export default function Idea({ pack, clearPack }: { pack: string | null; clearPack: () => void }) {
-  const [idea, setIdea] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [tel, setTel] = useState(''), [soon, setSoon] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(''), [seen, setSeen] = useState(false);
+  const [idea, setIdea] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [tel, setTel] = useState(''), [soon, setSoon] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(''), [mail, setMail] = useState<string | null>(null), [seen, setSeen] = useState(false);
   const opened = useRef(Date.now()), chosen = PACKS.find((p) => p.name === pack);
   // Choosing a package writes the first line, so nobody starts from an empty box.
   useEffect(() => { setIdea((was) => { const own = was.replace(OPENING, '').trimStart(); return pack ? `I'm interested in "${pack}".\n\n${own}` : own; }); }, [pack]);
@@ -93,19 +94,20 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('I have an idea')}&body=${encodeURIComponent(`Hi Alex,\n\n${message()}\n\n${name.trim()}`)}`;
   const send = async (e: FormEvent) => {
     e.preventDefault();
+    if (state === 'busy') return;
     setState('busy'); setFail('');
     try {
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, phone: tel, idea: message(), website: trap, took: Date.now() - opened.current, visit: visitId() }) });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(r.status < 500 && body.error ? body.error : 'That didn\'t go through.');
-      setState('done'); s.current.beat = 1;
+      setMail(body.mail ?? null); setState('done'); s.current.beat = 1;
     } catch (x) { setState(''); setFail(x instanceof TypeError ? "You seem to be offline." : (x as Error).message); }
   };
   const title = idea.replace(OPENING, '').trim().split('\n')[0].replace(/^(an?|the|my)\s+/i, '');
   return (
     <section id="start" className="idea" ref={root} onPointerMove={move} style={{ '--c': kind.color } as CSSProperties}>
       <canvas ref={cv} className="fill" aria-hidden />
-      {state === 'done' ? <div className="thanks" role="status"><h2>Got it, {name.trim().split(' ')[0]}.</h2><p>Your idea is in my inbox. I read every one myself and will write back to {email}.</p><button onClick={() => { setState(''); setIdea(''); }}>Send another idea</button></div> : <form onSubmit={send} onFocus={typing}>
+      {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} again={() => { setState(''); setMail(null); }} /><button className="more-ideas" onClick={() => { setState(''); setMail(null); setIdea(''); }}>Send another idea</button></div> : <form onSubmit={send} onFocus={typing}>
         <h2>What do you want to build?</h2>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={clearPack}>Remove</button></div>}
         {hint && <p className="hint" role="status" key={hint}>{hint}</p>}
@@ -114,7 +116,7 @@ export default function Idea({ pack, clearPack }: { pack: string | null; clearPa
         
         <div className="soon" role="group" aria-label="When do you need it? Optional"><span>When do you need it?</span>{SOON.map((x) => <button type="button" key={x} aria-pressed={soon === x} onClick={() => setSoon(soon === x ? '' : x)}>{x}</button>)}</div>
         <input className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
-        <div className="send"><input aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /><input type="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /><input type="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" /><button type="submit" disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : 'Send it to me'}</button></div>
+        <div className="send"><input aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /><input type="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /><input type="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" /><button type="submit" disabled={state === 'busy'}>{state === 'busy' ? <>Sending<i className="dots" aria-hidden><b /><b /><b /></i></> : 'Send it to me'}</button></div>
         {fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">The first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
       </form>}
       <div className="mock-wrap"><div className="mock" ref={phone} onClick={() => setPlayed(true)}>

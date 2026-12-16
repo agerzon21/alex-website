@@ -1,30 +1,16 @@
 import { one, q, type Row } from './db.js';
-import { esc, Fail, isEmail, same, sha, signedBySvix, str } from './util.js';
+import { confirmation, FIRST_SUBJECT, notice, reply } from './letters.js';
+import { esc, Fail, isEmail, limit, same, sha, signedBySvix, str } from './util.js';
 
 const FROM = () => process.env.EMAIL_FROM ?? 'Alex Gerzon <alex@gerz.dev>';
 const RESEND = () => process.env.RESEND_URL ?? 'https://api.resend.com';
-const COLORS = ['#f39a1d', '#6f7f4e', '#3a3580', '#0a7784', '#7a5cf0', '#58b82c', '#0069b8'], WIDTHS = [23, 23, 15, 15, 8, 8, 8];
-
-const linked = (s: string) => esc(s).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#2b4fd8">${u.replace(/^https?:\/\//, '')}</a>`);
-/** Plain writing in, a tidy letter out. Lines that start with "- " become a list. */
-const letter = (text: string) => text.trim().split(/\n{2,}/).map((p) => {
-  const lines = p.split('\n');
-  return lines.every((l) => /^[-•] /.test(l))
-    ? `<ul style="margin:0 0 16px;padding-left:22px">${lines.map((l) => `<li style="margin:0 0 6px">${linked(l.slice(2))}</li>`).join('')}</ul>`
-    : `<p style="margin:0 0 16px">${lines.map(linked).join('<br>')}</p>`;
-}).join('');
-const signature = `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px"><tr>${COLORS.map((c, i) => `<td width="${WIDTHS[i]}%" height="4" bgcolor="${c}" style="font-size:0;line-height:4px">&nbsp;</td>`).join('')}</tr></table>
-<p style="margin:16px 0 0;font-size:17px;font-weight:700;color:#10131c">Alex Gerzon</p><p style="margin:2px 0 0;font-size:14px;color:#555d6c">Apps, games and websites, from idea to launch<br><a href="https://www.gerz.dev/?utm_source=email&amp;utm_medium=signature" style="color:#2b4fd8">gerz.dev</a></p>`;
-const quote = (m: Row) => `<div class="gmail_quote" style="margin-top:28px;color:#555d6c;font-size:14px">On ${new Date(m.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' })}, ${esc(m.from_name || m.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${esc(m.body.slice(0, 6000)).replace(/\n/g, '<br>')}</blockquote></div>`;
-export const compose = (text: string, reply?: Row, plain = false) => `<!doctype html><html><body style="margin:0;padding:24px 16px;background:#ffffff"><div style="max-width:600px;margin:0 auto;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#10131c">${letter(text)}${plain ? '' : signature}${reply ? quote(reply) : ''}</div></body></html>`;
-
 /** Codes and notices don't come from alex@gerz.dev: mail from an address to itself tends to end up in spam. */
 const ROBOTS = /^(login|site)@gerz\.dev$/i;
-interface Outgoing { to: string; from?: string; subject: string; text: string; html?: string; plain?: boolean; replyTo?: string; headers?: Record<string, string>; key?: string }
+interface Outgoing { to: string; from?: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string>; key?: string }
 export async function sendEmail(m: Outgoing): Promise<string> {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Fail(503, "Sending isn't connected yet: the Resend key is missing.");
-  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject, text: m.text, html: m.html ?? compose(m.text, undefined, m.plain), ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) });
+  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) });
   const body: any = await r.json().catch(() => ({}));
   if (!r.ok || !body.id) throw new Fail(502, `The email service said: ${str(body.message, 200) || r.status}`);
   return body.id;
@@ -41,13 +27,22 @@ async function realId(id: string) {
  */
 export async function checkDeliveries() {
   if (!process.env.RESEND_API_KEY) return;
-  const rows = await q(`SELECT id, delivery_id, message_id FROM messages WHERE direction = 'out' AND status = 'sent' AND delivery_id IS NOT NULL AND created_at > now() - interval '4 days' ORDER BY created_at DESC LIMIT 5`);
-  await Promise.all(rows.map(async (m) => {
-    const r = await fetch(`${RESEND()}/emails/${m.delivery_id}`, { headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(2500) }).catch(() => null);
-    const b: any = r?.ok ? await r.json().catch(() => ({})) : {}, e = String(b.last_event ?? '');
-    const status = /^(delivered|opened|clicked)$/.test(e) ? 'delivered' : /^(bounced|complained|suppressed)$/.test(e) ? 'bounced' : e === 'failed' ? 'failed' : 'sent';
-    if (status !== 'sent' || (!m.message_id && b.message_id)) await q(`UPDATE messages SET status = $2, error = $3, message_id = COALESCE(message_id, $4) WHERE id = $1`, [m.id, status, /sent|delivered/.test(status) ? null : 'It did not arrive. Check the address.', cleanId(b.message_id)]);
-  }));
+  const rows = await q(`SELECT id, delivery_id, message_id, status FROM messages WHERE direction = 'out' AND status = 'sent' AND delivery_id IS NOT NULL AND created_at > now() - interval '4 days' ORDER BY created_at DESC LIMIT 5`);
+  await Promise.all(rows.map(fate));
+}
+async function fate(m: Row): Promise<string> {
+  const r = await fetch(`${RESEND()}/emails/${m.delivery_id}`, { headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(2500) }).catch(() => null);
+  const b: any = r?.ok ? await r.json().catch(() => ({})) : {}, e = String(b.last_event ?? '');
+  const status = /^(delivered|opened|clicked)$/.test(e) ? 'delivered' : /^(bounced|complained|suppressed)$/.test(e) ? 'bounced' : /^(failed|canceled)$/.test(e) ? 'failed' : 'sent';
+  if (status !== 'sent' || (!m.message_id && b.message_id)) await q(`UPDATE messages SET status = $2, error = $3, message_id = COALESCE(message_id, $4) WHERE id = $1`, [m.id, status, /sent|delivered/.test(status) ? null : 'It did not arrive. Check the address.', cleanId(b.message_id)]);
+  return status;
+}
+/** What the form tells the visitor about their confirmation. Only our own confirmations can be looked up. */
+export async function confirmationStatus(id: string) {
+  const m = /^[\w-]{6,80}$/.test(id) ? await one(`SELECT id, delivery_id, message_id, status FROM messages WHERE delivery_id = $1 AND headers ? 'robot' AND created_at > now() - interval '1 day'`, [id]) : undefined;
+  if (!m) throw new Fail(404, 'Nothing here.');
+  const now = m.status === 'sent' ? await fate(m) : m.status;
+  return { status: now === 'delivered' ? 'delivered' : now === 'sent' ? 'sending' : 'failed' };
 }
 const cleanId = (v: unknown) => { const m = String(v ?? '').match(/<[^<>\s]+>/); return m ? m[0] : typeof v === 'string' && /^\S+@\S+$/.test(v.trim()) ? `<${v.trim()}>` : null; };
 
@@ -58,11 +53,13 @@ export async function sendReply(threadId: number, text: string) {
   if (twin) throw new Fail(409, 'You already sent exactly this a moment ago.');
   const ids = await q(`SELECT message_id FROM messages WHERE thread_id = $1 AND message_id LIKE '<%' ORDER BY created_at`, [threadId]);
   const last = await one(`SELECT * FROM messages WHERE thread_id = $1 AND direction = 'in' ORDER BY created_at DESC LIMIT 1`, [threadId]);
-  const refs = ids.map((r) => r.message_id), subject = /^re:/i.test(t.subject) ? t.subject : `Re: ${t.subject || 'your idea'}`, html = compose(text, last);
+  const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
+  // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had.
+  const subject = robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(t.subject) ? t.subject : `Re: ${t.subject || 'your idea'}`, mail = reply(text, last), html = mail.html;
   // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
   const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending') RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null]))!;
   try {
-    const id = await sendEmail({ to: t.email, subject, text, html, key: `gerz-${m.id}`, headers: refs.length ? { 'In-Reply-To': refs.at(-1)!, References: refs.slice(-12).join(' ') } : undefined });
+    const id = await sendEmail({ to: t.email, subject, text: mail.text, html, key: `gerz-${m.id}`, headers: refs.length ? { 'In-Reply-To': refs.at(-1)!, References: refs.slice(-12).join(' ') } : undefined });
     await q(`UPDATE messages SET status = 'sent', delivery_id = $2, message_id = $3 WHERE id = $1`, [m.id, id, await realId(id)]);
   } catch (e) {
     await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1`, [m.id, (e as Error).message]);
@@ -122,6 +119,7 @@ export async function receive(m: Incoming) {
   const bare = m.subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
   // Same conversation if it answers one of our messages, even from another address; otherwise same sender and subject.
   const t = (refs.length ? await one(`SELECT thread_id AS id FROM messages WHERE message_id = ANY($1) ORDER BY created_at DESC LIMIT 1`, [refs]) : undefined)
+    ?? (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
     ?? (/^re:/i.test(m.subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
     ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
   const proof = h('authentication-results') + h('received-spf'), warning = /\b(spf|dkim|dmarc)=fail|^fail/i.test(proof) ? "This sender couldn't be verified. Be careful with links and payment requests." : null;
@@ -132,16 +130,30 @@ export async function receive(m: Incoming) {
   await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
   return Number(t.id);
 }
-/** An idea sent from the website. */
-export async function lead(name: string, email: string, idea: string, phone: string, visit: string | null) {
-  const p = await person(email, name);
-  if (phone) await q(`UPDATE people SET phone = $2 WHERE id = $1`, [p.id, phone]);
-  if (visit) { await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, visit]); await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [visit]); }
-  const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, `Your idea: ${idea.replace(/\s+/g, ' ').slice(0, 60)}`]))!;
-  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From your website',$4)`, [t.id, name, email, idea]);
+/**
+ * An idea sent from the website. It is saved first; then Alex gets a notice and the client a confirmation.
+ * Neither email can make the form fail. `said` is what the client typed, without our own remarks, because they get it back.
+ */
+export async function lead(o: { name: string; email: string; idea: string; said: string; phone: string; visit: string | null }): Promise<string | null> {
+  const p = await person(o.email, o.name);
+  if (o.phone) await q(`UPDATE people SET phone = $2 WHERE id = $1`, [p.id, o.phone]);
+  if (o.visit) { await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [o.visit]); }
+  const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, `Your idea: ${o.idea.replace(/\s+/g, ' ').slice(0, 60)}`]))!;
+  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From your website',$4)`, [t.id, o.name, o.email, o.idea]);
   // The last address is the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
-  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim();
-  await sendEmail({ to, from: 'gerz.dev <site@gerz.dev>', replyTo: email, subject: `New idea from ${name}`, text: `${name} (${email}${phone ? `, ${phone}` : ''}) wrote:\n\n${idea}\n\nAnswer it here: https://www.gerz.dev/admin#${t.id}`, plain: true }).catch((e) => console.error('lead notice not sent:', e.message));
+  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), mail = notice({ name: o.name, email: o.email, phone: o.phone, idea: o.idea, url: `https://www.gerz.dev/admin#${t.id}` });
+  const [, id] = await Promise.all([
+    sendEmail({ ...mail, to, from: 'gerz.dev <site@gerz.dev>', replyTo: o.email }).catch((e) => console.error('lead notice not sent:', e.message)),
+    confirm(Number(t.id), o).catch((e) => { console.error('confirmation not sent:', e.message); return null; }),
+  ]);
+  return id;
+}
+async function confirm(threadId: number, o: { name: string; email: string; said: string }): Promise<string | null> {
+  // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a hundred.
+  await limit(`confirm:${sha(o.email)}`, 2, 86_400); await limit('confirm:all', 100, 86_400);
+  const mail = confirmation(o.name, o.said), id = await sendEmail({ ...mail, to: o.email, headers: { 'Auto-Submitted': 'auto-generated' } });
+  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7)`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
+  return id;
 }
 
 /** The email as it was sent, locked down: no scripts, no forms, and pictures from the internet only when allowed. */

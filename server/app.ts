@@ -1,7 +1,7 @@
 import { agentReady, draft, learn, siteFacts } from './agent.js';
 import { requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { one, q } from './db.js';
-import { checkDeliveries, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds } from './money.js';
 import { report, track } from './stats.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -14,12 +14,14 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'ads') return takeAds(req, url);
   if (path === 'lead') {
     const b = await readJson(req, 12_000), name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
-    if (str(b.website, 200) || Number(b.took) < 2500) return json({ ok: true }); // Filled in by a robot: a hidden field, or too fast.
-    if (!name || !idea || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
+    if (str(b.website, 200) || Number(b.took) < 2500) return json({ ok: true, mail: null }); // Filled in by a robot: a hidden field, or too fast.
+    if (!name || (!idea && b.source !== 'card') || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
     await limit(`lead:${who(req)}`, 5, 3600);
-    await lead(name, email, idea, str(b.phone, 40), /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null);
-    return json({ ok: true });
+const card = b.source === 'card', note = card ? '\n\n(Sent from the small card: wants to know what it would cost.)' : '';
+    const mail = await lead({ name, email, idea: (idea || 'No idea written yet. Ask what they have in mind.') + note, said: idea, phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null });
+    return json({ ok: true, mail });
   }
+  if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));
   if (path === 'sign-in') return signIn(req, str((await readJson(req)).code, 12));
   if (path === 'mail/improvmx' || path === 'mail/resend') {
@@ -41,7 +43,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100);
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status FROM threads t JOIN people p ON p.id = t.person_id
-      LEFT JOIN LATERAL (SELECT left(body, 160) AS body, direction, status FROM messages WHERE thread_id = t.id ORDER BY created_at DESC LIMIT 1) m ON true
+      LEFT JOIN LATERAL (SELECT left(body, 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'} ORDER BY t.last_at DESC LIMIT 100`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder]);
     return json({ threads: rows, unread: (await one(`SELECT count(*)::int AS n FROM threads WHERE unread AND folder = 'inbox'`))!.n });
   }
@@ -54,7 +56,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
-    const messages = await q(`SELECT id, direction, from_name, from_email, subject, body, html IS NOT NULL AS rich, status, error, warning, created_at FROM messages WHERE thread_id = $1 ORDER BY created_at`, [n]);
+    const messages = await q(`SELECT id, direction, from_name, from_email, subject, body, html IS NOT NULL AS rich, status, error, warning, headers ? 'robot' AS robot, created_at FROM messages WHERE thread_id = $1 ORDER BY created_at`, [n]);
     const files = await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL`, [n]);
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
     await q(`UPDATE threads SET unread = false WHERE id = $1`, [n]);

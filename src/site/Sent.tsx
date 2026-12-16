@@ -1,0 +1,46 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+type State = 'sending' | 'delivered' | 'slow' | 'failed' | 'none';
+const EVERY = 2500, GIVE_UP = 60_000;
+
+/**
+ * After an idea is saved: follows its confirmation email and only says "check your email" once the visitor's mail server has really taken it.
+ * `mail` is the email to follow, or null when none went out; the idea is safe either way, and the words never say otherwise.
+ */
+export default function Sent({ id, name, email, mail, again }: { id?: string; name: string; email: string; mail: string | null; again: () => void }) {
+  const [state, setState] = useState<State>(mail ? 'sending' : 'none'), who = name.trim().split(/\s+/)[0];
+  useEffect(() => {
+    if (!mail) return setState('none');
+    setState('sending');
+    let off = false, timer = 0;
+    const start = Date.now();
+    const ask = async () => {
+      let now = '';
+      try { const r = await fetch('/api/lead/status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: mail }) }); if (r.ok) now = (await r.json()).status; } catch { /* offline for a moment: ask again */ }
+      if (off) return;
+      if (now === 'delivered' || now === 'failed') return setState(now);
+      if (Date.now() - start > GIVE_UP) return setState('slow');
+      timer = window.setTimeout(ask, EVERY);
+    };
+    timer = window.setTimeout(ask, 1200);
+    return () => { off = true; clearTimeout(timer); };
+  }, [mail]);
+  // The form it replaces is much taller, so without this the page would end up somewhere below.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const r = box.current!.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) box.current!.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); }, []);
+  const TEXT: Record<State, [string, JSX.Element]> = {
+    sending: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox. I'm sending a copy to <b>{email}</b> right now.</>],
+    delivered: ['Check your email.', <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so my answer reaches you too. I'll write back within 24 hours.</>],
+    slow: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox, and I'll write back within 24 hours. The copy to <b>{email}</b> is taking longer than usual, so look in spam too.</>],
+    failed: ['One thing to check.', <>Your idea is saved, but my email to <b>{email}</b> didn't arrive. Is the address right?</>],
+    none: [who ? `Got it, ${who}.` : 'Got it.', <>Your idea is in my inbox. I read every one myself and will write to <b>{email}</b> within 24 hours.</>],
+  };
+  const [title, text] = TEXT[state];
+  return (
+    <div ref={box} className={`sent-note is-${state}`} role="status">
+      <svg viewBox="0 0 96 72" aria-hidden><rect x="10" y="14" width="76" height="52" rx="7" /><path className="flap" d="m12 18 36 28 36-28" /><g className="seal"><circle cx="80" cy="18" r="14" /><path d={state === 'failed' ? 'M80 10.500v9M80 24.500v.2' : 'm73.500 18.500 4.500 4.500 8.500-9'} /></g></svg>
+      <h2 id={id}>{title}</h2><p key={state}>{text}</p>
+      {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+    </div>
+  );
+}
