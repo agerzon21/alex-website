@@ -240,10 +240,10 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     ready = set.status === 'ready' && old?.status !== 'ready';
     if (ready) { set.answer = null; set.answered_at = null; }
   }
-  // Only the amount is typed; the tax follows from it. A payment keeps the rate it was made with, and a new month of care has what the client chose.
+  // Only the amount is typed; the tax follows from it. A payment keeps the rate it was made with, the form sends the one it shows, and a new month of care has what the client chose.
   if (kind === 'payments' && (!old || ['amount', 'monthly', 'taxed'].some((k) => k in b))) {
     const all = { ...old, ...set }, plan = !old && all.monthly ? (await plansOf([all.project_id])).get(all.project_id) : null, taxed = 'taxed' in b ? b.taxed === true : old ? old.tax > 0 : !plan || !!plan.tax;
-    if (!old || all.amount !== old.amount || all.monthly !== old.monthly || taxed !== old.tax > 0) Object.assign(set, await paymentTax(all.project_id, all.amount, !!all.monthly, taxed, old?.tax_rate || plan?.by?.rate, plan?.by?.hosting));
+    if (!old || all.amount !== old.amount || all.monthly !== old.monthly || taxed !== old.tax > 0) Object.assign(set, await paymentTax(all.project_id, all.amount, !!all.monthly, taxed, old?.tax_rate || (taxed && b.tax_rate ? percent(b.tax_rate) : plan?.by?.rate), plan?.by?.hosting));
   }
   if (old) await update(kind, id, set); else id = await insert(kind, set);
   const row = (await one(select, [id]))!;
