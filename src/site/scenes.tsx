@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import Log from './Log';
 import Devices from './Devices';
 import Tour from './Tour';
@@ -60,7 +60,8 @@ const Rays: FC = () => {
     const id = setTimeout(() => { raf = requestAnimationFrame(look); }, 1200);
     return () => { clearTimeout(id); cancelAnimationFrame(raf); };
   }, []);
-  useEffect(() => {
+  // Drawn before it shows: the still rays go at that same moment.
+  useLayoutEffect(() => {
     if (!turn) return;
     const c = cv.current!.getContext('2d')!, R = cv.current!.width / 2;
     for (let i = 0; i < 40; i++) { c.fillStyle = i % 2 ? '#2b4c82' : '#3a64a6'; c.beginPath(); c.moveTo(R, R); c.arc(R, R, R, (i - 10) * TAU / 40, (i - 9) * TAU / 40 + (i < 39 ? 0.002 : 0)); c.fill(); }
