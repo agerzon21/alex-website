@@ -52,7 +52,7 @@ function begin(over = false, back = false) {
   const alive = (v: Visit | null) => (v && now - v.at < HALF_HOUR ? v : null), old = fresh ? null : alive(over ? null : mine) ?? alive(ours);
   let visitor = quiet ? null : get('localStorage', VISITOR);
   if (!visitor && !quiet) { put('localStorage', VISITOR, id()); visitor = get('localStorage', VISITOR); }
-  let inside = false; try { const r = new URL(document.referrer); inside = r.host === location.host && !/^\/(privacy|support|login|portal|admin)/.test(r.pathname); } catch { /* no page before this one */ }
+  let inside = false; try { const r = new URL(document.referrer); inside = r.host === location.host && !/^\/(privacy|support|terms|login|portal|admin)/.test(r.pathname); } catch { /* no page before this one */ }
   const reload = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
   // Without storage every page would look like a new person. So only the first one counts, the one that was not reached from here.
   mute = get('sessionStorage', VISIT) === null ? (visit ? mute : inside || reload) : !old && !mine && !fresh && inside;

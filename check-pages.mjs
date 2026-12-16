@@ -29,7 +29,7 @@ for (const r of vercel.rewrites) {
 }
 routes.set('/', 'index.html')
 if (ads.size !== 4) bad('/build', `expected four versions (three campaigns and a general one), found ${ads.size}`)
-const LEGAL = ['/privacy', '/support'] // Plain files in public/, for clients rather than for search.
+const LEGAL = ['/privacy', '/support', '/terms'] // Plain files in public/, for clients rather than for search.
 const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
 const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [])
@@ -159,7 +159,7 @@ for (const at of ['/admin', '/login', '/portal']) if (routes.has(at)) {
 }
 
 // Google bans e-cigarettes and crypto tokens on a page an ad leads to, also one click further.
-const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/support', '/login', '/examples/salon']
+const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/support', '/terms', '/login', '/examples/salon']
 for (const f of ads) {
   const p = page(f), name = `/build (${f.replace(/^pages\/build-?|\.html$/g, '') || 'general'})`, hit = p.html.match(NEVER)
   common(name, '/build', p)
