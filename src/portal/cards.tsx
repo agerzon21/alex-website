@@ -42,12 +42,12 @@ export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; 
 
 /** Something only the client can do, such as sending pictures. */
 function DoIt({ s, p }: { s: StepT; p: Proj }) {
-  const { later, reload, say } = usePortal(), up = useUploads(p.id, reload), files = wantsFile(s), [typing, setTyping] = useState(false), [told, setTold] = useState(false), [text, setText] = useDraft(`s${s.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
+  const { later, reload, say } = usePortal(), up = useUploads(p.id, reload, s.id), files = wantsFile(s), [typing, setTyping] = useState(false), [told, setTold] = useState(false), [text, setText] = useDraft(`s${s.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
   // What they type arrives as a message. The list of what to send stays above it, so nobody has to remember it.
   const tell = async () => {
     if (!text.trim()) { setErr('Write something first.'); return document.getElementById(`s${s.id}`)?.focus(); }
     setBusy(true); setErr('');
-    try { await call('messages', { text: text.trim() }); setText(''); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
+    try { await call('messages', { text: text.trim(), step: s.id }); setText(''); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
   const done = () => later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) });
   return (

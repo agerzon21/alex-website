@@ -34,7 +34,7 @@ function useKind(d: PersonPage): [Kind, (k: Kind) => void] {
 }
 
 function Page({ d }: { d: PersonPage }) {
-  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), box = useRef<HTMLDivElement>(null);
+  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
   const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = need.filter((q) => q.must);
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
@@ -87,14 +87,24 @@ function Page({ d }: { d: PersonPage }) {
         <div className="col last">
           <Block title="Note" className="notebox"><Private text={p.note} hint="Only you and the assistant read this." save={(note) => change('people', p, { note })} /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
-          <Block title="Portal"><p>{d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!d.portal.last_seen && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}</Block>
+          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{(d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
       </div>
+      {shut && <Shut d={d} close={() => setShut(false)} />}
       {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>
   );
+}
+
+function Shut({ d, close }: { d: PersonPage; close: () => void }) {
+  const p = d.person, [busy, setBusy] = useState(false);
+  const end = async () => { setBusy(true); try { await api(`admin/people/${p.id}/end-access`, {}); refresh(); close(); note(`${first(p)} can no longer sign in`); } catch (e) { oops(e); setBusy(false); } };
+  return <Sheet title={`End access for ${first(p)}?`} close={close}><div className="bye">
+    <p>They are signed out everywhere and can't sign in until you invite them again. Nothing is deleted.</p>
+    <div className="actions"><button className="btn" data-first onClick={close}>Keep</button><button className="btn bad" disabled={busy} onClick={end}>{busy ? 'Ending…' : 'End access'}</button></div>
+  </div></Sheet>;
 }
 
 /** For practice clients, and for anybody who asks to be forgotten. It says what goes, because nothing brings it back. */

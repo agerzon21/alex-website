@@ -24,7 +24,7 @@ export default function Changes() {
       // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice.
       const names: string[] = [];
       for (const [i, x] of pics.entries()) {
-        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`), true); x.name = name; }
+        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; }
         names.push(x.name);
       }
       setBusy('Sending');

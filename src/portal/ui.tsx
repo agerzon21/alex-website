@@ -70,14 +70,14 @@ export function Grow({ value, onChange, rows = 3, onSend, ...rest }: { value: st
 export interface Up { key: number; file: File; part: number; state: 'going' | 'done' | 'failed'; why?: string }
 let count = 0;
 /** Sends files one after the other and keeps the failed ones, so they can be tried again. */
-export function useUploads(project: number | undefined, done: () => void) {
+export function useUploads(project: number | undefined, done: () => void, step?: number) {
   const [list, setList] = useState<Up[]>([]), [sent, setSent] = useState(0);
   const put = (key: number, o: Partial<Up>) => setList((l) => l.map((u) => (u.key === key ? { ...u, ...o } : u)));
   const run = async (ups: Up[]) => {
     let ok = 0;
     for (const u of ups) {
       put(u.key, { state: 'going', part: 0, why: undefined });
-      try { await sendFile(project!, u.file, (part) => put(u.key, { part })); put(u.key, { state: 'done', part: 1 }); ok++; } catch (e) { put(u.key, { state: 'failed', why: (e as ApiError).message }); }
+      try { await sendFile(project!, u.file, (part) => put(u.key, { part }), { step }); put(u.key, { state: 'done', part: 1 }); ok++; } catch (e) { put(u.key, { state: 'failed', why: (e as ApiError).message }); }
     }
     if (ok) { setSent((n) => n + ok); done(); }
     setTimeout(() => setList((l) => l.filter((u) => u.state !== 'done')), 1500);

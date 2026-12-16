@@ -77,7 +77,9 @@ export async function useCode(req: Request, side: Side, subject: string | null, 
   if (!hit || !(await one(`DELETE FROM sign_codes WHERE id = $1 RETURNING 1 AS ok`, [hit.id]))) throw wrong;
   await q(`DELETE FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3`, mine);
 }
-/** When somebody's address changes: whoever reads the old mailbox starts from nothing. */
+/** Only people Alex works with may sign in to the portal: somebody with a project, a proposal that was sent, or an invitation. Not once Alex ended it, until the next invitation. */
+export const MAY = `(h.access_ended_at IS NULL AND (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND sent_at IS NOT NULL)))`;
+/** When somebody's address changes, or their access ends: whoever reads the old mailbox starts from nothing. */
 export async function forget(side: Side, subject: string) {
   await q(`DELETE FROM sign_codes WHERE side = $1 AND subject = $2`, [side, subject]); await q(`DELETE FROM devices WHERE side = $1 AND subject = $2`, [side, subject]);
 }

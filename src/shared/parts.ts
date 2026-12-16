@@ -1,4 +1,4 @@
-import type { Proposal } from './platform.js';
+import type { Payment, Project, Proposal } from './platform.js';
 
 /** The written parts of a proposal. The server, the admin and the client's page all read them through `letterOf`. */
 export type Letter = Pick<Proposal, 'intro' | 'needs' | 'steps' | 'without' | 'after'>;
@@ -63,4 +63,16 @@ export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][
     else list.splice(at, 0, { who: 'client', title: 'Send me what I need to start', detail: cut(needs, 2000), done: false });
   }
   return list.map((s, i) => ({ ...s, sort: i + 1 }));
+}
+
+const plus = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+/**
+ * Accepting promises a date: so many weeks from that day. When the first half came later, this is the date that keeps the promise, for Alex to choose.
+ * Null when nothing is later, or when the date isn't the one from the proposal, because then somebody chose it.
+ */
+export function readyBy(p: Pick<Project, 'phase' | 'due_on'>, offers: Proposal[], payments: Payment[]): string | null {
+  if (!p.due_on || !['planning', 'design', 'building', 'review'].includes(p.phase)) return null;
+  const o = offers.find((x) => x.status === 'accepted' && x.weeks && x.answered_at && plus(new Date(x.answered_at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), x.weeks * 7) === p.due_on);
+  const paid = o ? payments.filter((x) => x.paid_on && !x.monthly && x.amount === o.deposit).map((x) => x.paid_on!).sort()[0] : undefined, to = paid && plus(paid, o!.weeks! * 7);
+  return to && to > p.due_on ? to : null;
 }

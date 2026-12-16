@@ -5,7 +5,7 @@ import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
 import { one, q, tx, type Row } from './db.js';
-import { jar, live, newCode, remember, useCode } from './door.js';
+import { jar, live, MAY, newCode, remember, useCode } from './door.js';
 import { acceptedLetter, alert, clientCode } from './letters.js';
 import { codeOut, later } from './later.js';
 import { sendCodeMail, tellAlex, tellClient } from './mail.js';
@@ -13,7 +13,7 @@ import { dayOf } from './next.js';
 import { backOn, follows, syncMoney } from './platform.js';
 import { DELIVERABLE, FILE, idOf, MAX_BODY, no, PAYMENT, PROPOSAL, saveFile, sendFile, TODAY } from './shapes.js';
 import { beforePrice, cards, portalCards, withCards } from './stripe.js';
-import { Fail, isEmail, json, limit, readJson, sha, str, token } from './util.js';
+import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
 
 /**
@@ -23,8 +23,6 @@ import { autoStart } from './worker.js';
  */
 const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
-/** Only people Alex works with may sign in: somebody with a project, a proposal that was sent, or an invitation. */
-const MAY = `(h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND sent_at IS NOT NULL))`;
 interface Me { id: number; email: string; name: string | null; company: string | null }
 const called = (me: Me) => me.name || me.email;
 const admin = (where = '') => `https://www.gerz.dev/admin${where}`;
@@ -100,19 +98,35 @@ async function pace(me: Me, what: string, hour: number, day: number) {
 const AGAIN = `now() - interval '10 minutes'`;
 /** The second try can arrive while the first is still being written down. It waits here, and then finds it. Nothing but the database inside (see `tx`). */
 const inTurn = <T>(me: Me, work: () => Promise<T>) => tx(async () => { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`portal:${me.id}`]); return work(); });
+/** What they send for a step, before they say that's everything. Alex gets one email about all of it then (`stepDone`), not one for each. */
+const forStep = async (me: Me, v: unknown): Promise<number | null> => (await one(`SELECT s.id::int FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.id = $1 AND p.person_id = $2 AND s.visible AND s.who = 'client' AND s.done_at IS NULL`, [idOf(String(v ?? '')), me.id]))?.id ?? null;
+/** Their words for a step, as they go into that email. */
+const wrote = async (step: number) => (await q(`SELECT body FROM messages WHERE direction = 'in' AND headers->>'step' = $1 ORDER BY id LIMIT 12`, [String(step)])).map((m) => m.body).join('\n\n').slice(0, 5000);
+/** Called once a day: somebody sent things for a step and never said that's everything. Alex hears about each step once. */
+export async function unfinished() {
+  const open = await q(`SELECT s.id::int, s.title, s.project_id::int, h.id::int AS person, h.email, h.name, h.company, x.files FROM steps s JOIN projects p ON p.id = s.project_id JOIN people h ON h.id = p.person_id
+      JOIN LATERAL (SELECT (SELECT array_agg(f.name ORDER BY f.id) FROM project_files f WHERE f.step_id = s.id) AS files, GREATEST((SELECT max(created_at) FROM project_files WHERE step_id = s.id), (SELECT max(created_at) FROM messages WHERE headers->>'step' = s.id::text)) AS at) x ON x.at BETWEEN now() - interval '7 days' AND now() - interval '2 hours'
+    WHERE s.who = 'client' AND s.visible AND s.done_at IS NULL`);
+  for (const s of open) {
+    if ((await tally(`unfinished:${s.id}`, 30 * 86_400)) > 1) continue;
+    const me: Me = { id: s.person, email: s.email, name: s.name, company: s.company }, words = await wrote(s.id), files: string[] = s.files ?? [];
+    await tell(me, `${called(me)} sent you something for: ${s.title}`, 'A client sent something.', [s.title, "They haven't said yet that it's everything.", files.length ? `Files:\n${files.slice(0, 12).map((f) => `- ${f}`).join('\n')}` : '', words].filter(Boolean).join('\n\n'), admin(`#project/${s.project_id}`));
+  }
+}
 async function message(me: Me, b: Row) {
   const text = str(b.text, 10_000);
   if (!text) no('Write something first.');
   await pace(me, 'message', 30, 100);
+  const step = await forStep(me, b.step);
   const { m, thread } = await inTurn(me, async () => {
     const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
     const was = await one(`SELECT id::int, body AS text, direction, created_at, created_at > ${AGAIN} AS fresh FROM messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 1`, [t.id]);
     if (was?.fresh && was.direction === 'in' && was.text === text) return { m: was, thread: null };
-    const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From the portal',$4) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text]))!;
+    const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers) VALUES ($1,'in',$2,$3,'From the portal',$4,$5) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text, JSON.stringify(step ? { step } : {})]))!;
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
     return { m, thread: t.id };
   });
-  if (thread) await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${thread}`), false, true);
+  if (thread && !step) await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${thread}`), false, true);
   return { id: m.id, from: 'me', text: m.text, created_at: m.created_at };
 }
 async function ask(me: Me, b: Row) {
@@ -146,8 +160,8 @@ async function stepDone(me: Me, id: number) {
   const mine = `s.id = $1 AND p.person_id = $2 AND s.visible AND s.who = 'client'`, shape = `s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at`;
   const s = await one(`UPDATE steps s SET done_at = now() FROM projects p WHERE p.id = s.project_id AND ${mine} AND s.done_at IS NULL RETURNING ${shape}, s.project_id::int AS project`, [id, me.id]);
   if (!s) return (await one(`SELECT ${shape} FROM steps s JOIN projects p ON p.id = s.project_id WHERE ${mine}`, [id, me.id])) ?? missing();
-  const { project, ...out } = s, files = await q(`SELECT name FROM project_files WHERE project_id = $1 AND "by" = 'client' AND created_at > now() - interval '2 days' ORDER BY id LIMIT 12`, [project]);
-  await tell(me, `${called(me)} is done: ${s.title}`, 'A client finished their part.', `${s.title}${files.length ? `\n\nFiles they sent lately:\n${files.map((f) => `- ${f.name}`).join('\n')}` : ''}`, admin(`#project/${project}`));
+  const { project, ...out } = s, files = await q(`SELECT name FROM project_files WHERE project_id = $1 AND "by" = 'client' AND created_at > now() - interval '2 days' ORDER BY id LIMIT 12`, [project]), words = await wrote(id);
+  await tell(me, `${called(me)} is done: ${s.title}`, 'A client finished their part.', `${s.title}${files.length ? `\n\nFiles they sent lately:\n${files.map((f) => `- ${f.name}`).join('\n')}` : ''}${words ? `\n\nThey wrote:\n${words}` : ''}`, admin(`#project/${project}`));
   return out;
 }
 async function judge(me: Me, id: number, b: Row) {
@@ -219,9 +233,10 @@ async function upload(me: Me, id: number, b: Row) {
   const p = (await one(`SELECT p.id::int, (SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = p.id AND "by" = 'client')::int AS used FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [id, me.id])) ?? missing();
   await pace(me, 'file', 40, 60);
   if (p.used > 100_000_000) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
-  const f = await saveFile(p.id, b, 'client');
-  // One email for a handful of files. Pictures that belong to a request come with the request.
-  if (b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND id <> $2 AND created_at > now() - interval '30 minutes'`, [p.id, f.id]))) await tell(me, `${called(me)} sent you a file: ${f.name}`, 'A client sent something.', `${f.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${p.id}`));
+  const f = await saveFile(p.id, b, 'client'), step = await forStep(me, b.step);
+  if (step) await q(`UPDATE project_files SET step_id = $2 WHERE id = $1`, [f.id, step]);
+  // One email for a handful of files. Pictures that belong to a request come with the request, and what belongs to a step with the step.
+  if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [p.id, f.id]))) await tell(me, `${called(me)} sent you a file: ${f.name}`, 'A client sent something.', `${f.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${p.id}`));
   return f;
 }
 

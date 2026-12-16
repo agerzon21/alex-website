@@ -53,6 +53,7 @@ ALTER TABLE people ADD COLUMN IF NOT EXISTS company text;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS invited_at timestamptz;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS portal_seen timestamptz;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS by_hand boolean NOT NULL DEFAULT false;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS access_ended_at timestamptz;
 CREATE INDEX IF NOT EXISTS threads_person ON threads (person_id);
 CREATE TABLE IF NOT EXISTS facts (
   person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, key text NOT NULL, value text NOT NULL, "by" text NOT NULL DEFAULT 'me' CHECK ("by" IN ('client','me','assistant')),
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS project_files (
   id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, name text NOT NULL, type text NOT NULL, size int NOT NULL, "by" text NOT NULL CHECK ("by" IN ('me','client')),
   data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS project_files_project ON project_files (project_id);
+ALTER TABLE project_files ADD COLUMN IF NOT EXISTS step_id bigint;
 CREATE TABLE IF NOT EXISTS deliverables (
   id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, title text NOT NULL, note text NOT NULL DEFAULT '', kind text NOT NULL DEFAULT 'link' CHECK (kind IN ('link','file','guide')),
   url text, file_id bigint REFERENCES project_files ON DELETE SET NULL, status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','ready','accepted','changes')), answer text, answered_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());

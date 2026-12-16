@@ -9,6 +9,13 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS dispute_seen timestamptz;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_cents int NOT NULL DEFAULT 0;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS dispute text CHECK (dispute IN ('open','lost'));
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS failed_at timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'payments_paid_at') THEN
+    CREATE OR REPLACE FUNCTION payments_paid_at() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.paid_on IS NULL THEN NEW.paid_at := NULL; ELSIF TG_OP = ''INSERT'' THEN NEW.paid_at := COALESCE(NEW.paid_at, now()); ELSIF OLD.paid_on IS NULL THEN NEW.paid_at := now(); END IF; RETURN NEW; END';
+    CREATE TRIGGER payments_paid_at BEFORE INSERT OR UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION payments_paid_at();
+  END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS payments_link ON payments (link);
 CREATE UNIQUE INDEX IF NOT EXISTS payments_invoice ON payments (stripe_invoice);
 CREATE INDEX IF NOT EXISTS payments_pi ON payments (stripe_pi);

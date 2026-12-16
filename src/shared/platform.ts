@@ -64,7 +64,7 @@ export const QUOTE: { key: string; name: string; ask: string; why: string; for: 
 export interface Fact { key: string; value: string; by: 'client' | 'me' | 'assistant'; updated_at: string }
 
 /** GET /api/admin/people/:id */
-export interface PersonPage { person: Person; facts: Fact[]; projects: Project[]; proposals: Proposal[]; requests: Request[]; events: CalEvent[]; payments: Payment[]; threads: { id: number; subject: string; last_at: string; unread: boolean; channel: string; last: string; /** The last word was Alex's. */ mine?: boolean; /** Everything the client wrote there, up to a limit. */ said?: string }[]; visit: { source: string; campaign: string | null; landing: string; device: string | null; country: string | null; seconds: number; projects: string[]; started_at: string } | null; portal: { invited_at: string | null; last_seen: string | null }; cards: boolean }
+export interface PersonPage { person: Person; facts: Fact[]; projects: Project[]; proposals: Proposal[]; requests: Request[]; events: CalEvent[]; payments: Payment[]; threads: { id: number; subject: string; last_at: string; unread: boolean; channel: string; last: string; /** The last word was Alex's. */ mine?: boolean; /** Everything the client wrote there, up to a limit. */ said?: string }[]; visit: { source: string; campaign: string | null; landing: string; device: string | null; country: string | null; seconds: number; projects: string[]; started_at: string } | null; portal: { invited_at: string | null; last_seen: string | null; /** Set while Alex has ended their access. */ ended_at: string | null; /** Whether they can sign in. */ open: boolean }; cards: boolean }
 /** GET /api/admin/projects/:id */
 export interface ProjectPage { project: Project; person: Person; steps: Step[]; deliverables: Deliverable[]; files: FileInfo[]; requests: Request[]; payments: Payment[]; proposals: Proposal[]; events: CalEvent[]; cards: boolean; plan: Plan | null }
 /** GET /api/admin/projects/:id/brief: everything known about a project, as Markdown for Claude Code. `held`: what a client wrote that reads like instructions for software; it isn't in the text. `open`: what has to be known before building. `read`: whether they wrote anything. */
@@ -94,6 +94,7 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST admin/people/:id/read            -> {facts: Fact[]}          the assistant reads the conversations and fills in facts
  *   POST admin/people/:id/questions       -> {text}                   a short email draft asking for what is still missing
  *   POST admin/people/:id/invite          -> {ok}                     emails the client their way into the portal
+ *   POST admin/people/:id/end-access      -> {ok}                     signs the client out everywhere; no codes until the next invitation
  *   POST admin/people/:id/thread          -> {id}                     their newest conversation, or an empty one to write the first email in
  *   GET|POST admin/projects, admin/projects/:id                       the list is {projects: (Project & {person: string})[]}. Going live finishes that step and dates the second payment; {tell: true} also emails the client
  *   GET  admin/projects/:id/brief         BuildBrief                  server/build.ts. Made from what is stored, without the assistant
@@ -113,10 +114,10 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  * Portal:
  *   POST portal/code {email}, portal/sign-in {email, code}, portal/sign-out   the answer is the same for unknown addresses
  *   GET  portal/home                      PortalHome
- *   POST portal/messages {text} ; portal/requests {project_id, title, body} ; portal/requests/:id/note {text}
+ *   POST portal/messages {text, step?} ; portal/requests {project_id, title, body} ; portal/requests/:id/note {text}
  *   POST portal/steps/:id/done ; portal/deliverables/:id {answer: 'accepted' | 'changes', note}
  *   POST portal/proposals/:id {answer: 'accepted' | 'declined', name, sent_at}   sent_at exactly as it was shown, so nobody accepts a version they haven't seen
- *   POST portal/projects/:id/files ; GET portal/files/:id
+ *   POST portal/projects/:id/files {name, type, data, with?: 'request', step?} ; GET portal/files/:id
  *   GET  portal/agreement/:id             Agreement                   with one published, accepting a proposal also needs {agreement: its id}
  *
  * Cards (server/stripe.ts), only while they are on:

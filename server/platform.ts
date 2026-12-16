@@ -3,10 +3,10 @@ import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
 import { one, q, tx, type Row } from './db.js';
-import { forget } from './door.js';
+import { forget, MAY } from './door.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
-import { bare, dayOf, named, nextPer, things, type Matter } from './next.js';
+import { bare, dayOf, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, cards, MONTHLY, plansOf } from './stripe.js';
 import { Fail, isEmail, json, str } from './util.js';
@@ -78,7 +78,7 @@ async function personPage(id: number) {
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]),
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
-    one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT invited_at, portal_seen AS last_seen FROM people WHERE id = $1`, [id]),
+    one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]),
   ]);
   return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards() };
 }
@@ -104,6 +104,8 @@ async function today() {
         UNION ALL SELECT o.seen_at, 'opened the proposal: ' || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.seen_at IS NOT NULL AND o.status = 'sent'
         UNION ALL SELECT d.answered_at, CASE d.status WHEN 'accepted' THEN 'approved: ' ELSE 'asked for changes in: ' END || d.title, 'project', p.id::int, p.person_id FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.status IN ('accepted','changes') AND d.answered_at IS NOT NULL
         UNION ALL SELECT s.done_at, 'finished: ' || s.title, 'project', p.id::int, p.person_id FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.who = 'client' AND s.done_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND answered_at = s.done_at)
+        -- Alex can note a payment days later. Then only its day is known.
+        UNION ALL SELECT CASE WHEN (y.paid_at AT TIME ZONE '${TZ}')::date = y.paid_on THEN y.paid_at ELSE LEAST(now(), (y.paid_on + time '12:00') AT TIME ZONE '${TZ}') END, 'paid: ' || y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), 'project', p.id::int, p.person_id FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NOT NULL
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
   ]);
@@ -280,6 +282,7 @@ async function sendProposal(id: number) {
   const o = await proposal(id), h = await person(o.person_id);
   if (o.status === 'accepted') throw new Fail(409, 'This proposal was already accepted.');
   if (o.status === 'sent' && Date.now() - +new Date(o.sent_at) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
+  if (await one(`SELECT 1 FROM people WHERE id = $1 AND access_ended_at IS NOT NULL`, [h.id])) throw new Fail(409, 'Their access has ended, so they could not open it. Invite them again first.');
   if (!o.items.length) no('Add at least one line that says what the client gets.');
   if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
@@ -336,11 +339,18 @@ async function addNote(id: number, b: Row) {
   return { ...note, emailed: await tellClient(h.email, noteLetter(h.name, r.title, words, id)) };
 }
 async function invite(id: number) {
-  const h = await person(id), before = (await one(`SELECT invited_at FROM people WHERE id = $1`, [id]))!.invited_at;
-  if (before && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
-  await q(`UPDATE people SET invited_at = now() WHERE id = $1`, [id]);
-  try { await sendEmail({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2 WHERE id = $1`, [id, before]); throw e; }
+  const h = await person(id), { invited_at: before, access_ended_at: ended } = (await one(`SELECT invited_at, access_ended_at FROM people WHERE id = $1`, [id]))!;
+  if (before && !ended && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
+  await q(`UPDATE people SET invited_at = now(), access_ended_at = NULL WHERE id = $1`, [id]);
+  try { await sendEmail({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
   return { ok: true, emailed: true };
+}
+/** Signs a client out everywhere. New codes stop too, until Alex invites them again (MAY in door.ts). */
+async function endAccess(id: number) {
+  await person(id);
+  await q(`UPDATE people SET access_ended_at = now() WHERE id = $1 AND access_ended_at IS NULL`, [id]);
+  await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
+  return { ok: true };
 }
 async function saveFact(id: number, b: Row) {
   const key = str(b.key, 40), value = str(b.value, 1000);
@@ -399,6 +409,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (c === 'facts') return saveFact(id, b);
     if (c === 'remove') return removePerson(id, b);
     if (c === 'invite') return invite(id);
+    if (c === 'end-access') return endAccess(id);
     if (c === 'thread') { await person(id); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }

@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
-import { starts, usual } from '../src/shared/kit.js';
+import { leftOut, named, starts, usual } from '../src/shared/kit.js';
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
@@ -378,6 +378,7 @@ export type ProposalDraft = Omit<Proposal, 'id' | 'person_id' | 'project_id' | '
 export async function draftProposal(personId: number): Promise<ProposalDraft> {
   const s = await story(personId), packs = [...PACKAGES, RUNS, SEO];
   if (!s.said.trim() && !s.facts.length) throw new Fail(400, 'There is nothing to go on yet. Note what they need first.');
+  const known = { person: s.p as Person, facts: s.facts, projects: [], threads: [{ id: 0, subject: '', last_at: '', unread: false, channel: '', last: '', said: s.said }] }, runs = named(RUNS.name, known)!;
   const out = await ask<{ title: string; intro: string; package: string; items: { text: string; detail: string }[]; unsure: string[] }>('proposal', `You write the first draft of a proposal for Alex Gerzon, who builds websites and apps alone. Alex checks and changes it before the client sees it. Write to the client as Alex, in the first person and in English, in plain words, without praise, hype, markdown or long dashes. What it costs, how it goes, what Alex needs from them and what isn't included are added by themselves, so leave them out.
 - title: what gets built, in at most eight words.
 - intro: two or three sentences showing that Alex understood what they need and what it should change for them.
@@ -390,7 +391,7 @@ Honesty, which nothing else overrides:
 ${OUTSIDE}
 
 # Packages
-${packs.map((x) => `- "${x.name}": ${x.features.map((f) => f.text).join('; ')}.`).join('\n')}`, `${s.text}
+${packs.map((x) => `- "${x.name}": ${(x === RUNS ? runs.features : x.features.map((f) => f.text)).join('; ')}.`).join('\n')}`, `${s.text}
 
 # Questions nobody has answered yet
 ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for.includes(s.kind))).map((x) => `- ${x.name}${x.must ? ' (must)' : ''}`).join('\n') || '- none'}`, {
@@ -404,10 +405,11 @@ ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for
     unsure.unshift(`The price is where "${pack.name}" starts: ${dollars(pack.from)}. Raise it if this is more work.${pack.care ? ` Care for ${dollars(pack.care)} a month is only offered: they choose it after launch, or run it themselves for nothing.` : ''}`);
     if (s.p.one_time && s.p.one_time !== pack.from) unsure.unshift(`You noted ${dollars(s.p.one_time)} for them, but this draft uses the price list.`);
   } else unsure.unshift('No package fits, so the price is empty. Set it yourself.');
+  if (pack === RUNS) unsure.push(...leftOut(runs.left));
   unsure.push('Set the number of weeks, and check how long the offer holds.');
   if (/[$€£]\s?\d|\d\s?(dollars|usd|euros?)\b/i.test([title, intro, ...items.flatMap((x) => [x.text, x.detail])].join(' '))) unsure.unshift('The text mentions an amount of money. Check it against the price.');
   return {
-    title, intro, ...usual(pack?.name ?? ''), after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : pack.line, price: pack.from }, ...items] : items, one_time: pack?.from ?? 0, monthly: pack?.care ?? 0, deposit: Math.round((pack?.from ?? 0) / 2), credit_line: pack !== SEO, weeks: null,
+    title, intro, ...usual(pack?.name ?? '', known), after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : pack === RUNS ? runs.line : pack.line, price: pack.from }, ...items] : items, one_time: pack?.from ?? 0, monthly: pack?.care ?? 0, deposit: Math.round((pack?.from ?? 0) / 2), credit_line: pack !== SEO, weeks: null,
     valid_until: null, status: 'draft', sent_at: null, seen_at: null, answered_at: null, accepted_name: null, unsure,
   };
 }
