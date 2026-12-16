@@ -18,12 +18,13 @@ export async function takeAds(req: Request, url: URL) {
 export async function ads(days: number) {
   const n = [1, 7, 30, 90].includes(days) ? days : 7, from = `(now() AT TIME ZONE '${TZ}')::date - ${n}`;
   const [rows, words, seen] = await Promise.all([
-    q(`SELECT a.campaign, a.clicks, a.views, a.cents, COALESCE(v.ideas, 0)::int AS ideas FROM (SELECT campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_days WHERE day > ${from} GROUP BY campaign) a
-       LEFT JOIN (SELECT lower(campaign) AS c, count(*) AS ideas FROM visits WHERE lead AND ad AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = lower(a.campaign) ORDER BY a.cents DESC`),
+    // Somebody who writes twice is one idea. A campaign also shows when its idea came on a day without spending: people write days after their click.
+    q(`SELECT COALESCE(a.campaign, v.name) AS campaign, COALESCE(a.clicks, 0) AS clicks, COALESCE(a.views, 0) AS views, COALESCE(a.cents, 0) AS cents, COALESCE(v.ideas, 0)::int AS ideas FROM (SELECT campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_days WHERE day > ${from} GROUP BY campaign) a
+       FULL JOIN (SELECT lower(campaign) AS c, max(campaign) AS name, count(DISTINCT COALESCE(visitor_id, id)) AS ideas FROM visits WHERE lead AND ad AND campaign IS NOT NULL AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = lower(a.campaign) ORDER BY 4 DESC`),
     q(`SELECT words, sum(clicks)::int AS clicks, sum(cents)::int AS cents FROM ads_words WHERE day > ${from} GROUP BY words ORDER BY cents DESC LIMIT 12`),
     one(`SELECT value FROM settings WHERE key = 'ads_seen'`),
   ]);
-  return { rows, words, seen: seen?.value ?? null };
+  return { rows: seen ? rows : [], words, seen: seen?.value ?? null };
 }
 
 /**

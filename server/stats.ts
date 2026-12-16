@@ -27,7 +27,8 @@ export async function track(req: Request) {
   if (visitor) await q(`INSERT INTO visitors (id, source, campaign) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING`, [visitor, source, str(b.campaign, 80) || null]);
   await q(`INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, device, country, seconds, seen, projects, last_section, form_started)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-    ON CONFLICT (id) DO UPDATE SET last_at = now(), seconds = GREATEST(visits.seconds, EXCLUDED.seconds), seen = ARRAY(SELECT DISTINCT unnest(visits.seen || EXCLUDED.seen)), projects = ARRAY(SELECT DISTINCT unnest(visits.projects || EXCLUDED.projects)), last_section = COALESCE(EXCLUDED.last_section, visits.last_section), form_started = visits.form_started OR EXCLUDED.form_started`,
+    ON CONFLICT (id) DO UPDATE SET last_at = now(), seconds = GREATEST(visits.seconds, EXCLUDED.seconds), seen = ARRAY(SELECT DISTINCT unnest(visits.seen || EXCLUDED.seen)), projects = ARRAY(SELECT DISTINCT unnest(visits.projects || EXCLUDED.projects)), last_section = COALESCE(EXCLUDED.last_section, visits.last_section), form_started = visits.form_started OR EXCLUDED.form_started,
+      source = CASE WHEN EXCLUDED.ad AND NOT visits.ad THEN EXCLUDED.source ELSE visits.source END, campaign = COALESCE(visits.campaign, EXCLUDED.campaign), medium = COALESCE(visits.medium, EXCLUDED.medium), term = COALESCE(visits.term, EXCLUDED.term), ad = visits.ad OR EXCLUDED.ad`,
   [b.visit, visitor, !!known, str(b.landing, 120) || '/', source, str(b.medium, 40) || null, str(b.campaign, 80) || null, str(b.term, 80) || null, !!click || /cpc|paid|ads?/i.test(str(b.medium, 40)), b.width < 700 ? 'Phone' : b.width < 1100 ? 'Tablet' : 'Computer', str(req.headers.get('x-vercel-ip-country'), 2) || null, Math.min(7200, Math.max(0, Math.round(Number(b.seconds) || 0))), seen, projects, last, !!b.form]);
   return json({ ok: true });
 }
