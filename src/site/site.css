@@ -248,3 +248,5 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 @media(max-height:500px){.nudge{max-height:calc(100svh - 84px);overflow:auto;padding:16px 18px 12px}}
 @media(max-width:350px){.nav{padding:0 12px}.me{font-size:26px}.nav .cta{height:42px;gap:7px;padding:0 8px 0 13px!important;font-size:15.5px}.nav .cta svg{width:25px;height:25px}}
 .mini .mark.vero-mark{--w:min(54cqw,126cqh,620px);top:max(4px,calc(var(--line) - var(--w)*.1));width:var(--w)!important}
+/* The two sides of a card also swap by themselves in the middle of the turn, for browsers that draw the far side through. */
+.turn img{transition:opacity 0s .38s}.turn img+img,.turn.up img:first-child{opacity:0}.turn.up img+img{opacity:1}
