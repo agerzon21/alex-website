@@ -30,7 +30,7 @@ const ONE = 'one fixed price.';
 const OPENINGS: Record<Campaign | 'any', Opening> = {
   'Booking-sites': { line: 'A website that takes bookings. Even while you work.', offer: `Clients pick a time, sign and pay on your own site. From ${dollars(RUNS.from)}, ${ONE}`, example: 'Online booking for my salon', button: 'Ask for my price' },
   'App-ideas': { line: "You have the idea. I'll build the app.", offer: `One app for iPhone and Android, with its website and store listing. From ${dollars(APP.from)}, ${ONE}`, example: 'An app that finds my dog a friend', button: 'Tell me your idea' },
-  'New-website': { line: 'A website for your business. Built by one person.', offer: `I design it, build it and put it online. From ${dollars(SITE.from)}, ${ONE}`, example: 'A website for my bakery', button: 'Ask for my price' },
+  'New-website': { line: 'A website for your business. Built by one person.', offer: `I'm Alex, in Pennsylvania. I design it, build it and put it online. From ${dollars(SITE.from)}, ${ONE}`, example: 'A website for my bakery', button: 'Ask for my price' },
   any: { line: 'You have the idea. I build the website or the app.', offer: `Websites from ${dollars(SITE.from)}, apps from ${dollars(APP.from)}. One fixed price.`, example: 'A website for my bakery', button: 'Ask for my price' },
 };
 /** The part of Vero's website that is on its devices first: the client's page for bookings, the galleries for everybody else. */
