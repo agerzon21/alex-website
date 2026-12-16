@@ -13,10 +13,10 @@ export const percent = (v: unknown): number => { const n = Math.round(Number(v) 
 export const TOTAL = `(y.amount * 100 + y.tax_cents)`;
 export const KEPT_TAX = `CASE WHEN y.dispute = 'lost' THEN 0 ELSE y.tax_cents - round(y.refunded_cents::numeric * y.tax_cents / GREATEST(${TOTAL}, 1))::int END`;
 /** The tax on a payment Alex writes down: the rate, and the cents. `taxed` false leaves it out. */
-export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0): Promise<Row> {
+export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0, hosting?: number): Promise<Row> {
   const s = await setting(), p = taxed ? (await one(`SELECT p.kind, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [project]))! : null, who = { tax_rate: p?.tax_rate ?? null };
   const r = p ? rate || (monthly ? rateFor(s, who, 'care') : kindRate(s, who, p.kind as Kind)) : 0;
-  return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, s.hosting) : taxCents(amount, r) };
+  return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, hosting ?? s.hosting) : taxCents(amount, r) };
 }
 
 /** admin/tax: the setting, and the last two quarters, because that is how Pennsylvania asks for it at first. */
