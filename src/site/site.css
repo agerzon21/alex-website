@@ -28,7 +28,8 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 .stage{--tab:clamp(58px,5vw,88px)}.stage .strip{transition:flex-grow .75s var(--ease),flex-basis .75s var(--ease)}.stage.has-active .strip{flex:0 0 var(--tab)}.stage.has-active .strip.on{flex-grow:1}.stage.is-open .strip:not(.on){flex-basis:0}
 .arrow{position:absolute;z-index:4;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%) scale(.6);border-radius:10px;background:#fff;fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .3s,transform .4s var(--ease),background .2s;pointer-events:none}.near .arrow{opacity:1;transform:translate(-50%,-50%)}@media(hover:hover){.near:hover .arrow{background:#ffb938}}.stage.has-active .near .world::after{opacity:.42!important}.is-open .arrow{opacity:0}
 .is-deep{--head:0px!important}.is-deep .intro{opacity:0;transform:translateY(-50px);pointer-events:none}.is-deep .strip::after,.is-deep .strip.on::before,.is-deep .strip.on .name{opacity:0}
-.is-open .strip.on{flex-grow:1}.is-open .strip:not(.on){flex-grow:.00001;visibility:hidden}.is-open .name,.is-open .side{opacity:0!important}
+/* Over the page, not in it: a page that is still gliding, or goes back to its place after a reload, would push the open project and its Close button out of sight, where nobody can scroll. */
+.stage.is-open{position:fixed;inset:0;z-index:31}.is-open .strip.on{flex-grow:1}.is-open .strip:not(.on){flex-grow:.00001;visibility:hidden}.is-open .name,.is-open .side{opacity:0!important}
 .close{position:absolute;z-index:8;top:20px;right:var(--gut);height:48px;padding:0 22px;border-radius:6px;background:#fff;color:var(--ink);font-weight:700}@media(hover:hover){.close:hover{background:#ffb938}}
 
 /* Panel: the same content, printed on each project's own material */
