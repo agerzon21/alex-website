@@ -58,10 +58,13 @@ export default function App() {
   useEffect(startTracking, []);
   const [last, setLast] = useState<ProjectId>(PROJECTS[0].id);
   // Opening a project adds one step to the history, so the Back button closes it instead of leaving the site.
+  // The browser takes a moment to go back; a second tap on Close in that moment would leave the site.
+  const leaving = useRef(0);
   const setOpen = useCallback((id: ProjectId | null) => {
+    if (performance.now() - leaving.current < 1000 && leaving.current) return;
     const ours = history.state?.project === true, bare = location.pathname + location.search;
     if (id) history[ours || fromHash() ? 'replaceState' : 'pushState']({ project: ours || !fromHash() }, '', `#${id}`);
-    else if (ours) return history.back();
+    else if (ours) { leaving.current = performance.now(); return history.back(); }
     else history.replaceState(null, '', bare);
     setOpenState(id);
   }, []);
@@ -75,7 +78,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [open]);
   useEffect(() => {
-    const sync = () => setOpenState(fromHash());
+    const sync = () => { leaving.current = 0; setOpenState(fromHash()); };
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, []);

@@ -106,27 +106,36 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   }, [open, active, setOpen, focus, step]);
   useEffect(() => {
     if (!open) return;
-    stage.current!.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
     close.current?.focus({ preventScroll: true });
     // The button that opened it comes back with the closing, so it is looked up afterwards.
     return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`open-${open}`)?.focus({ preventScroll: true }))); };
   }, [open, focus]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     // The page behind an open project is out of reach, for the Tab key too.
     const rest = document.querySelectorAll<HTMLElement>('.nav, main > :not(.stage), .foot');
-    const shut = () => rest.forEach((e) => { e.inert = true; });
+    // Out of sight as well, or the browser goes on painting what moves down there.
+    const shut = () => { stage.current!.dataset.rest = ''; rest.forEach((e) => { e.inert = true; if (!e.matches('.nav')) e.style.visibility = 'hidden'; }); };
     // On a phone once the card has arrived: the browser goes through the whole page for this, which a slow one would feel in the movement.
     const late = isPhone() ? window.setTimeout(shut, 900) : shut();
-    return () => { clearTimeout(late || undefined); rest.forEach((e) => { e.inert = false; }); };
+    return () => { clearTimeout(late || undefined); delete stage.current?.dataset.rest; rest.forEach((e) => { e.inert = false; e.style.visibility = ''; }); };
   }, [open]);
   // Closing returns the visitor to the spot on the page they opened it from.
-  const opened = !!open, back = useRef(0);
+  const opened = !!open, back = useRef(0), tall = useRef(0);
+  useEffect(() => {
+    if (opened) return;
+    const ro = new ResizeObserver(() => { tall.current = stage.current?.offsetHeight ?? 0; });
+    ro.observe(stage.current!);
+    return () => ro.disconnect();
+  }, [opened]);
   useLayoutEffect(() => {
     if (!opened) return;
+    const page = stage.current!.parentElement!;
     back.current = scrollY;
     document.documentElement.style.overflow = 'hidden';
-    return () => { document.documentElement.style.overflow = ''; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior }); };
+    // Fixed over the page, it leaves its room behind, so nothing below moves up and starts to load.
+    page.style.paddingTop = `${tall.current}px`; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior });
+    return () => { document.documentElement.style.overflow = page.style.paddingTop = ''; scrollTo({ top: back.current, behavior: 'instant' as ScrollBehavior }); };
   }, [opened]);
   /** A click on a project that has only just come into focus was meant for the arrow, not for full screen. */
   const click = (id: ProjectId) => {
@@ -157,6 +166,9 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   const under = useCallback((strip: HTMLElement) => {
     const i = PROJECTS.findIndex((p) => p.id === strip.dataset.id), card = strip.querySelector<HTMLElement>('.details');
     if (!card || !isPhone()) return;
+    // The room that a longer tab left behind goes as soon as nobody is looking at it.
+    const keep = parseFloat(strip.style.getPropertyValue('--keep')) || 0, need = Math.max(0, strip.scrollTop + strip.clientHeight - strip.scrollHeight + keep);
+    if (need < keep) strip.style.setProperty('--keep', `${need}px`);
     const top = card.offsetTop - strip.scrollTop, world = strip.querySelector<HTMLElement>('.world')!, sky = world.querySelector('.sky');
     Object.assign(pointers.current[i].current, { scroll: -world.getBoundingClientRect().top, card: [card.offsetLeft, top, card.offsetLeft + card.offsetWidth, top + card.offsetHeight], mid: sky ? [0.5 * world.offsetWidth / sky.clientWidth, 0.48 * world.offsetHeight / sky.clientHeight] : undefined });
     stage.current!.toggleAttribute('data-under', top < 74 && strip.scrollTop > 4);
@@ -164,7 +176,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   useEffect(() => {
     const strip = open && stage.current!.querySelector<HTMLElement>('.strip.on');
     if (!strip) return;
-    strip.scrollTop = 0;
+    strip.scrollTop = 0; strip.style.removeProperty('--keep');
     // The bars of the browser and the space around the page take the world's color too.
     const root = document.documentElement, bar = document.querySelector('meta[name=theme-color]'), was = bar?.getAttribute('content') ?? '', sky = getComputedStyle(strip).getPropertyValue('--sky');
     if (isPhone() && sky) { root.style.background = sky; bar?.setAttribute('content', sky); }
@@ -173,9 +185,17 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     return () => { root.style.background = ''; bar?.setAttribute('content', was); ro.disconnect(); q.scroll = 0; q.card = q.mid = undefined; q.on = false; };
   }, [open, under]);
   useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
+  // On a phone the card is as tall as its open tab. After a longer one the page keeps its length for a while, so the tabs stay under the finger.
+  const stay = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const strip = stage.current!.querySelector<HTMLElement>('.strip.on'), y = stay.current; stay.current = null;
+    if (!strip || y === null) return;
+    strip.style.setProperty('--keep', '0px');
+    strip.style.setProperty('--keep', `${Math.max(0, y + strip.clientHeight - strip.scrollHeight)}px`); strip.scrollTop = y;
+  }, [tab]);
   // The same object until something in it changes, so scrolling from one world to the next only draws those two again.
   const shows = useMemo(() => Object.fromEntries(PROJECTS.filter((p) => FEATURES[p.id]).map((p) => [p.id, { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }])) as Partial<Record<ProjectId, Show>>, [parts, held, ask]);
-  const turn = (i: number) => { setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
+  const turn = (i: number) => { const s = open && isPhone() ? stage.current!.querySelector<HTMLElement>('.strip.on') : null; stay.current = s && s.scrollTop; setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
   /** The big projects first lead on to all their parts. */
   const more = !!open && !!FEATURES[open] && tab !== 1;
   const shown = open ?? active, at = PROJECTS.findIndex((p) => p.id === shown), next = open && PROJECTS.length > 1 && PROJECTS[(PROJECTS.findIndex((p) => p.id === open) + 1) % PROJECTS.length];
@@ -216,7 +236,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
       </div>
       {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd><span> switch projects</span></p>}
       {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
-      {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
+      {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
     </section>
   );
 }

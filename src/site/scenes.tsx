@@ -41,14 +41,31 @@ const useShow = (show: SceneProps['show'], first: number) => {
   const [at, go] = useState(first), [held, hold] = useState(false);
   return show ?? { at, go, held, hold, ask: null };
 };
-/** The rays behind an opened project on a phone, as high as the screen. Drawn once, so turning them costs next to nothing. */
+/** The rays behind an opened project on a phone, as high as the screen. They are part of the background, which costs nothing. A copy that turns covers them once the phone has shown that it has time for it, and goes for good when it turns out that it hasn't. */
+let spare = true;
 const Rays: FC = () => {
-  const cv = useRef<HTMLCanvasElement>(null);
+  const cv = useRef<HTMLCanvasElement>(null), [turn, setTurn] = useState(false);
   useEffect(() => {
+    if (!spare || reducedMotion()) return;
+    let raf = 0, from = 0, n = 0, on = false;
+    const look = (t: number) => {
+      raf = requestAnimationFrame(look);
+      if (!from) { from = t; n = 0; return; }
+      n++;
+      if (t - from < 800) return;
+      const gap = (t - from) / n; from = 0;
+      if (!on && gap < 17) setTurn(on = true);
+      else if (on && gap > 18.5) { spare = false; setTurn(false); cancelAnimationFrame(raf); }
+    };
+    const id = setTimeout(() => { raf = requestAnimationFrame(look); }, 1200);
+    return () => { clearTimeout(id); cancelAnimationFrame(raf); };
+  }, []);
+  useEffect(() => {
+    if (!turn) return;
     const c = cv.current!.getContext('2d')!, R = cv.current!.width / 2;
     for (let i = 0; i < 40; i++) { c.fillStyle = i % 2 ? '#2b4c82' : '#3a64a6'; c.beginPath(); c.moveTo(R, R); c.arc(R, R, R, (i - 10) * TAU / 40, (i - 9) * TAU / 40 + (i < 39 ? 0.002 : 0)); c.fill(); }
-  }, []);
-  return <div className="spy-sky"><canvas ref={cv} className="spy-rays" width={2048} height={2048} /></div>;
+  }, [turn]);
+  return <div className="spy-sky">{turn && <canvas ref={cv} className="spy-rays" width={2048} height={2048} />}</div>;
 };
 const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour, panel, show }) => {
   const root = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.07, 0.12), s = useShow(show, 1), walk = open && tour && !isPhone();
@@ -183,7 +200,7 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
     const { c, w, h, m, u } = fit2d(cv.current!), p = trail(t), night = 0.5 - 0.5 * Math.cos(t * 0.3), mx = (d: number, n: number) => Math.round(lerp(d, n, night));
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, `rgb(${mx(60, 5)},${mx(158, 32)},${mx(170, 50)})`); g.addColorStop(1, `rgb(${mx(150, 10)},${mx(214, 88)},${mx(214, 100)})`);
-    const phone = isPhone(), px = h / sizeOf(cv.current!).h, line = mini ? h * 0.13 : phone ? ((panel ? 94 : 46) - (pointer.current!.scroll ?? 0)) * px : 38 * px + h * 0.07, tall = mini ? active ? h * 0.13 : 0 : phone ? 48 * px : h * 0.13, wide = phone ? 125 * px : w * 0.24;
+    const phone = isPhone(), px = h / sizeOf(cv.current!).h, line = mini ? h * 0.13 : phone ? ((panel ? 36 : 46) - (pointer.current!.scroll ?? 0)) * px : 38 * px + h * 0.07, tall = mini ? active ? h * 0.13 : 0 : phone ? 48 * px : h * 0.13, wide = phone ? 125 * px : w * 0.24;
     c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.fillStyle = night > 0.5 ? '#e9f6ff' : '#ffd27a'; c.beginPath(); c.arc(m / 2 + Math.sin(t * 0.3) * m * 0.36, u * (0.3 + 0.08 * Math.cos(t * 0.3)), u * 0.055, 0, TAU); c.fill();
     const many = Math.round(22 * Math.min(2, w * h / (m * u)));
@@ -222,7 +239,7 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
     const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
     const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, low2 = tall && y0 > H * 0.2, gy = q.on ? q.y * far : low2 ? far : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;
-    const x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, r + (mini ? 0 : phone ? (show ? 108 : 64) : 56 + H * 0.07), low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0)), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
+    const x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, r + (mini ? 0 : phone ? 64 : 56 + H * 0.07), low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0)), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
     d.x += (x - d.x) * e; d.y += (y - d.y) * e; d.ready = true;
     d.vx += ((d.x - px) / dt - d.vx) * (1 - Math.exp(-dt * 6)); d.tilt = Math.max(-18, Math.min(18, d.vx * 0.035));
     dog.current!.style.transform = `translate3d(${(d.x - r).toFixed(2)}px,${(d.y - r + Math.sin(t * 2) * H * 0.008).toFixed(2)}px,0) rotate(${d.tilt.toFixed(2)}deg)`;
@@ -234,7 +251,7 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
       c.beginPath(); c.roundRect(x0, y1, s, s * 0.4, s * 0.2); c.moveTo(x0 + s * 0.62, y1 + s * 0.06); c.arc(x0 + s * 0.39, y1 + s * 0.06, s * 0.23, 0, TAU); c.moveTo(x0 + s * 0.84, y1 + s * 0.1); c.arc(x0 + s * 0.67, y1 + s * 0.1, s * 0.17, 0, TAU); c.fill();
     }
     // On a phone the hearts rise from the bottom of the screen and pass behind the causes.
-    step(c, k, dt, L, tall ? W : R, far, show && !tall ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? Math.max(0, 108 - y0) : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 }, H, tall ? H - 80 - y0 : undefined);
+    step(c, k, dt, L, tall ? W : R, far, show && !tall ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? Math.max(0, 64 - y0) : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 }, H, tall ? H - 80 - y0 : undefined);
   }, running);
   return (
     <div className="grumpy" ref={root}>
