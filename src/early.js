@@ -28,6 +28,9 @@
     addEventListener('load', function () { io.disconnect(); all(); });
   }
 
+  // A script is missing, as can happen in the seconds around a release. public/again.js fetches it and starts the page over.
+  addEventListener('error', function (e) { if (!e.target || e.target.tagName !== 'SCRIPT' || window.again) return; window.again = true; var s = d.createElement('script'); s.src = '/again.js'; d.head.appendChild(s); }, true);
+
   var early = window.early = { later: later, slots: {}, stop: function () { removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
   function say(html, seen) {
     if (!note) { note = d.createElement('div'); note.setAttribute('role', 'status'); d.body.appendChild(note); }
