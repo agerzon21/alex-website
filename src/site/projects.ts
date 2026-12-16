@@ -1,4 +1,5 @@
 import { AD_WORK } from './ads';
+import { VERO } from './numbers';
 
 export type ProjectId = 'spysocial' | 'vero' | 'wellinhaled' | 'whathelped' | 'grumpyshib' | 'duotrackr' | 'neptolab';
 
@@ -44,7 +45,7 @@ const ALL: Project[] = [
     about: `My wife's website, and her whole office. ${VERO_REST}`,
     since: [2025.27, 'April 2025'],
     stack: [['React', 'site, portal and admin in one'], ['Neon Postgres', 'bookings, payments, messages'], ['Google Drive', 'she keeps her own folders'], ['Stripe', 'card payments'], ['React PDF', 'the signed contracts'], ['Resend', 'email from her own domain'], ['OpenAI', 'summaries and reply drafts'], ['Sharp', 'each photo in the right size']],
-    stats: [['357', 'photos'], ['22', 'contracts signed online'], ['25', 'galleries delivered'], ['800+', 'code updates']],
+    stats: [[VERO.photos, 'photos'], [VERO.contracts, 'contracts signed online'], [VERO.galleries, 'galleries delivered'], [VERO.updates, 'code updates']],
     note: 'Photography by Veronika Polbina. The clients and numbers in the pictures are made up.',
     url: 'https://vero.photography', host: 'vero.photography', story: '/photographers',
   },

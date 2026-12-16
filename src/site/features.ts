@@ -1,3 +1,4 @@
+import { VERO } from './numbers';
 import type { ProjectId } from './projects';
 
 /**
@@ -36,7 +37,7 @@ export const FEATURES: Partial<Record<ProjectId, Feature[]>> = {
   ],
   vero: [
     { name: 'The opening', title: 'It opens like a camera', text: 'Her photo fills the screen. Scroll, and it turns out you were looking through her camera.', facts: ['Made for her, not a template', 'Smooth on phones too'], web: 'film:vcam', s: 8.6, c: '#1d1a17', dark: true },
-    { name: 'Galleries', title: 'Her photos come first', text: 'She drops photos into a Google Drive folder, then picks which ones go public. Every screen gets the size it needs.', facts: ['357 photos in five galleries', 'She keeps her own folders'], web: 'vw-gallery', ios: 'va-gallery', c: '#fdf9f0' },
+    { name: 'Galleries', title: 'Her photos come first', text: 'She drops photos into a Google Drive folder, then picks which ones go public. Every screen gets the size it needs.', facts: [`${VERO.photos} photos in five galleries`, 'She keeps her own folders'], web: 'vw-gallery', ios: 'va-gallery', c: '#fdf9f0' },
     { name: 'Booking requests', title: 'From visitor to client', text: 'The form asks for the session, the date and the place, and says what it takes to reserve the day.', facts: ['Every request lands in her inbox', 'Packages with real prices'], web: 'vw-contact', ios: 'va-contact', c: '#f1e8d7' },
     { name: 'Contracts', title: 'Signed with a finger', text: 'The right contract fills itself in from the booking. The client signs online, and both sides get the PDF.', facts: ['Six kinds of contract', 'A record of who signed and when'], web: 'film:sign', ios: 'va-contract', s: 9.2, c: '#fdf9f0' },
     { name: 'Client portal', title: 'Always one clear next step', text: 'Contract, retainer, event, balance, photos. Couples see where they are, and can pay by card.', facts: ['One private page per client', 'Card payments through Stripe'], web: 'vw-portal', ios: 'va-portal', c: '#f1e8d7' },

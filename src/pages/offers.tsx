@@ -1,5 +1,6 @@
 import type { Page } from './types';
 import { ADDRESS, dollars, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { VERO } from '../site/numbers';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
 const DAY = '2026-12-16', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
@@ -18,7 +19,7 @@ export const PHOTOGRAPHERS: Page = {
   actions: <><Go>Ask about yours</Go><a className="plain" href="https://vero.photography">See vero.photography</a></>, sideKind: 'win',
   side: <><Window host="vero.photography" src="/play/vcam-p.webp" first alt="The home page of Vero Photography: one wedding photo fills the window" /><Phone src="/play/va-portal.webp" first alt="The private page of a couple on a phone, with the next step and the balance. Made-up client" /></>,
   body: <>
-    <Facts list={[['357', 'photos in five galleries'], ['22', 'contracts signed online'], ['25', 'galleries delivered'], ['800+', 'code updates since April 2025']]} />
+    <Facts list={[[VERO.photos, 'photos in five galleries'], [VERO.contracts, 'contracts signed online'], [VERO.galleries, 'galleries delivered'], [VERO.updates, 'code updates since April 2025']]} />
     <Part h="What she needed">
       <p>Two things that usually come from separate places. A site beautiful enough to sell her photographs, and a way to run the work that follows once somebody says yes.</p>
       <p>Now the request, the contract, the payment and the gallery belong to the same booking. Clients see one look from the first visit to the last photo, and she doesn't type the same details twice.</p>

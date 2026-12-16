@@ -1,4 +1,5 @@
 import { AD } from './ads';
+import { VERO } from './numbers';
 
 /** The page for ads only: what happens after they write, when they pay, and where they can check the work. */
 /** Some of the ads for New-website promise people with an old site that they keep its address. */
@@ -15,7 +16,7 @@ export default function How() {
     <>
       <section id="how" className="how-it"><h2>How it works</h2><ol>{STEPS.map(([b, t]) => <li key={b}><h3>{b}</h3><p>{t}</p></li>)}</ol></section>
       <section className="proof-it"><div><h2>Check my work yourself</h2><p>Open both on your phone. I designed and built them.</p></div>
-        <ul><li style={{ background: '#5f6e43' }}><a href="https://vero.photography" target="_blank" rel="noopener"><span>A photographer's website with bookings, contracts and payments</span><b>vero.photography<Arrow /></b></a></li><li style={{ background: '#25477c' }}><a href="https://www.spysocial.app" target="_blank" rel="noopener"><span>My own party game, live on the App Store and Google Play</span><b>spysocial.app<Arrow /></b></a></li></ul></section>
+        <ul><li style={{ background: '#5f6e43' }}><a href="https://vero.photography" target="_blank" rel="noopener"><span>My wife's photography business runs on it: {VERO.contracts} contracts signed online and {VERO.galleries} galleries delivered</span><b>vero.photography<Arrow /></b></a></li><li style={{ background: '#25477c' }}><a href="https://www.spysocial.app" target="_blank" rel="noopener"><span>My own party game, live on the App Store and Google Play</span><b>spysocial.app<Arrow /></b></a></li></ul></section>
     </>
   );
 }
