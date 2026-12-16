@@ -108,6 +108,21 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     typer.current = window.setInterval(() => { n++; setIdea((was) => was + START[n - 1]); if (n >= START.length) clearInterval(typer.current); }, 34);
   };
   const move = (e: PointerEvent) => { const r = root.current!.getBoundingClientRect(); s.current.tx = (e.clientX - r.left) / r.width; s.current.ty = (e.clientY - r.top) / r.height; };
+  // "Start with this" and "Now build mine" bring the form up while the keyboard is still on its way. It covers the lower half of a phone, so once it is there
+  // and the page has come to rest, the field they write in moves up to where it can be seen.
+  useEffect(() => {
+    const v = window.visualViewport; if (!v) return;
+    let open = false, at = -1, t = 0;
+    const rest = () => {
+      if (Math.abs(scrollY - at) > 1) { at = scrollY; t = window.setTimeout(rest, 120); return; }
+      const f = document.activeElement; if (!f?.matches('input, textarea') || !form.current?.contains(f)) return;
+      const hidden = f.getBoundingClientRect().bottom + scrollY + 24 - v.pageTop - v.height;
+      if (hidden > 0) scrollBy({ top: hidden, behavior: 'instant' as ScrollBehavior });
+    };
+    const sized = () => { const was = open; open = innerHeight - v.height * v.scale > 120; if (open && !was) { clearTimeout(t); at = -1; rest(); } };
+    v.addEventListener('resize', sized);
+    return () => { clearTimeout(t); v.removeEventListener('resize', sized); };
+  }, []);
   const message = (words = idea) => `${words.trim()}${pack ? `\n\nPackage: ${pack}` : ''}${soon ? `\nWhen: ${soon}` : ''}`;
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('I have an idea')}&body=${encodeURIComponent(`Hi Alex,\n\n${message()}\n\n${name.trim()}`)}`;
   const submit = (e: FormEvent) => {
