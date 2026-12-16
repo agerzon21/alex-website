@@ -6,8 +6,8 @@ import { SCENES } from './scenes';
 import { SCREENS } from './mockups';
 import Phone from './Phone';
 
-/** One photo per step: neutral, smiling, laughing. With fewer photos the last one stays. Real photos only. */
-const FACES = ['/worlds/alex.webp'];
+/** One photo per step: neutral, smiling, laughing. They line up exactly, so the slider blends from one to the next. */
+const FACES = ['/worlds/alex.webp', '/worlds/alex-smile.webp', '/worlds/alex-laugh.webp'];
 const STEPS = ['Sketch', 'Design', 'The real thing'];
 const ICONS: Record<ProjectId, string> = { spysocial: 'i-spysocial', vero: 'i-vero', wellinhaled: 'i-wellinhaled', whathelped: 'i-whathelped', grumpyshib: 'shiba', duotrackr: 'duotrackr', neptolab: 'neptolab' };
 
@@ -33,7 +33,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   };
   return (
     <section id="about" className="about">
-      <div className="face" ref={face} onPointerMove={look}>{FACES.map((src, i) => <img key={src} className={i === Math.min(step, FACES.length - 1) ? 'now' : ''} src={src} alt={i ? '' : 'Alex Gerzon'} loading="lazy" width={1800} height={1839} />)}</div>
+      <div className="face" ref={face} onPointerMove={look}>{FACES.map((src, i) => <img key={src} style={{ opacity: i ? Math.max(0, Math.min(1, (v - i) * 2.5 + 1.75)) : 1 }} src={src} alt={i ? '' : 'Alex Gerzon'} loading="lazy" width={1800} height={1839} />)}</div>
       <div className="words">
         <h2>{ABOUT}</h2>
         <p>Ten years in software, at companies like SAP and OpticsPlanet, and the projects above. I plan, design and build yours the same way: down to the last pixel, with nobody in between.</p>
