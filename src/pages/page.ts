@@ -5,11 +5,14 @@ startTracking();
 const { project, start } = document.querySelector<HTMLElement>('.page')?.dataset ?? {};
 if (project) saw(project);
 // Links under an ad lead here too. From then on the way to the form goes through the page for ads: it answers the same search, and shows nothing Google doesn't let ads lead to.
-if (new URLSearchParams(location.search).get('utm_medium') === 'cpc') document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach((a) => {
+// The pages about my work have the plain address, so there the page before tells.
+const ours = (u: string) => { try { const { origin, search } = new URL(u); return origin === location.origin && new URLSearchParams(search).get('utm_medium') === 'cpc' ? search : ''; } catch { return ''; } };
+const ad = ours(location.href) || ours(document.referrer);
+if (ad) document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach((a) => {
   const to = new URL(a.href);
   if (/^\/(login|privacy|work)\b/.test(to.pathname)) return;
   if (to.pathname === '/') to.pathname = '/build';
-  to.search = location.search; a.href = to.href;
+  to.search = ad; a.href = to.href;
 });
 // The form keeps its draft there (site/send.ts). What somebody wrote themselves stays.
 if (start) addEventListener('click', (e) => {
