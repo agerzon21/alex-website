@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HelperPage, Line } from '../shared/helper';
-import type { BuildBrief, ProjectPage } from '../shared/platform';
+import { startWith, type BuildBrief, type ProjectPage } from '../shared/platform';
 import { called, first } from './Add';
 import { api } from './api';
 import './build.css';
@@ -33,11 +33,13 @@ export default function Build({ d, agent }: { d: ProjectPage; agent: boolean }) 
 }
 
 function Brief({ d, agent, close }: { d: ProjectPage; agent: boolean; close: () => void }) {
-  const p = d.project, name = first(d.person), path = `admin/projects/${p.id}/brief`, { data: b, fail, again } = useData<BuildBrief>(path), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false), [looked, setLooked] = useState(false), box = useRef<HTMLPreElement>(null);
+  const p = d.project, name = first(d.person), path = `admin/projects/${p.id}/brief`, { data: b, fail, again } = useData<BuildBrief>(path), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false), [looked, setLooked] = useState(false), [command, setCommand] = useState(''), box = useRef<HTMLPreElement>(null);
   useEffect(() => setCopied(false), [b?.text]);
   // Where copying is blocked, the text is marked instead, so one key does it.
   const copy = () => navigator.clipboard.writeText(b!.text).then(() => setCopied(true), () => { getSelection()?.selectAllChildren(box.current!); note('Copying is blocked in this browser. The text is marked, so copy it yourself', { bad: true }); });
-  const save = () => { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([b!.text], { type: 'text/markdown' })); a.href = url; a.download = b!.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000); };
+  const save = (name = b!.name) => { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([b!.text], { type: 'text/markdown' })); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000); };
+  // Two things in one press: the brief goes to Downloads, and the command that fetches it from there is copied.
+  const folder = () => { const s = startWith(b!.name); save(s.file); navigator.clipboard.writeText(s.command).then(() => note('The command is copied'), () => note('Copying is blocked in this browser. Copy the line yourself', { bad: true })); setCommand(s.command); setCopied(false); };
   const look = async () => { setBusy(true); if (await create(`people/${d.person.id}/read`, {})) setLooked(true); setBusy(false); };
   return <Sheet title="Start building" close={close} wide><div className="brief">
     <p className="soft">Everything known about {p.name}, ready to paste into Claude Code.</p>
@@ -45,7 +47,8 @@ function Brief({ d, agent, close }: { d: ProjectPage; agent: boolean; close: () 
       {b.held.length > 0 && <div className="doubts" role="alert"><p><b>Read this first. It is left out, because it reads like orders for software:</b></p><ul>{b.held.map((x, i) => <li key={i}><b>{x.where}:</b> {x.text}</li>)}</ul></div>}
       {b.open.length > 0 && <p><b>Not known yet:</b> {b.open.join(', ').toLowerCase()}. They are in it as questions. {agent && b.read && !looked ? <button className="txt" disabled={busy} onClick={look}>{busy ? `Reading what ${name} wrote…` : `Look in ${name}'s messages`}</button> : <a href={`#client/${d.person.id}`}>Ask {called(d.person) === d.person.email ? 'them' : name}</a>}</p>}
       {b.files > 0 && <p><b>{b.files === 1 ? 'One file' : `${b.files} files`} from them or you:</b> save {b.files === 1 ? 'it' : 'them'} into a folder “from-client” in the project.</p>}
+      {!p.repo && (command ? <div className="made" role="status"><p><b>Now paste this in Terminal and press Enter.</b> It makes the project's folder from your starter, with this brief in it.</p><code>{command}</code></div> : <p><b>New project?</b> <button className="txt" onClick={folder}>Make its folder with one command</button></p>)}
       <pre ref={box} tabIndex={0} aria-label="The brief">{b.text}</pre></>}
-    <footer><button type="button" className="btn" disabled={!b} onClick={save}>Download</button><button type="button" className="go" disabled={!b} onClick={copy} data-first>{copied ? <><Icon n="check" s={18} />Copied</> : 'Copy the brief'}</button></footer>
+    <footer><button type="button" className="btn" disabled={!b} onClick={() => save()}>Download</button><button type="button" className="go" disabled={!b} onClick={copy} data-first>{copied ? <><Icon n="check" s={18} />Copied</> : 'Copy the brief'}</button></footer>
   </div></Sheet>;
 }
