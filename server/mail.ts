@@ -33,6 +33,20 @@ async function realId(id: string) {
   const b: any = r?.ok ? await r.json().catch(() => ({})) : {};
   return cleanId(b.message_id);
 }
+/**
+ * Looks up what became of emails sent lately. Resend could report this by itself, but only for the whole account,
+ * and that account also sends SpySocial's mail, whose addresses have no business here.
+ */
+export async function checkDeliveries() {
+  if (!process.env.RESEND_API_KEY) return;
+  const rows = await q(`SELECT id, delivery_id, message_id FROM messages WHERE direction = 'out' AND status = 'sent' AND delivery_id IS NOT NULL AND created_at > now() - interval '4 days' ORDER BY created_at DESC LIMIT 5`);
+  await Promise.all(rows.map(async (m) => {
+    const r = await fetch(`${RESEND()}/emails/${m.delivery_id}`, { headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(2500) }).catch(() => null);
+    const b: any = r?.ok ? await r.json().catch(() => ({})) : {}, e = String(b.last_event ?? '');
+    const status = /^(delivered|opened|clicked)$/.test(e) ? 'delivered' : /^(bounced|complained|suppressed)$/.test(e) ? 'bounced' : e === 'failed' ? 'failed' : 'sent';
+    if (status !== 'sent' || (!m.message_id && b.message_id)) await q(`UPDATE messages SET status = $2, error = $3, message_id = COALESCE(message_id, $4) WHERE id = $1`, [m.id, status, /sent|delivered/.test(status) ? null : 'It did not arrive. Check the address.', cleanId(b.message_id)]);
+  }));
+}
 const cleanId = (v: unknown) => { const m = String(v ?? '').match(/<[^<>\s]+>/); return m ? m[0] : typeof v === 'string' && /^\S+@\S+$/.test(v.trim()) ? `<${v.trim()}>` : null; };
 
 export async function sendReply(threadId: number, text: string) {

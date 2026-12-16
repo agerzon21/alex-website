@@ -1,7 +1,7 @@
 import { agentReady, draft, learn, siteFacts } from './agent.js';
 import { requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { one, q } from './db.js';
-import { fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds } from './money.js';
 import { report, track } from './stats.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -38,6 +38,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : await month(url.searchParams.get('month') ?? ''));
 
   if (a === 'threads' && !id) {
+    await checkDeliveries().catch(() => {});
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100);
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(body, 160) AS body, direction, status FROM messages WHERE thread_id = t.id ORDER BY created_at DESC LIMIT 1) m ON true
@@ -50,6 +51,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
       if (typeof body.unread === 'boolean') await q(`UPDATE threads SET unread = $2 WHERE id = $1`, [n, body.unread]);
       return json({ ok: true });
     }
+    await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
     const messages = await q(`SELECT id, direction, from_name, from_email, subject, body, html IS NOT NULL AS rich, status, error, warning, created_at FROM messages WHERE thread_id = $1 ORDER BY created_at`, [n]);

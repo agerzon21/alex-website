@@ -10,7 +10,7 @@ async function connect(): Promise<Db> {
   let db: Db;
   if (url) {
     const { default: pg } = await import('pg');
-    const pool = new pg.Pool({ connectionString: url, max: 3 });
+    const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3 });
     db = { query: (t, p) => pool.query(t, p as any[]), exec: (t) => pool.query(t) };
   } else {
     if (process.env.VERCEL) throw new Error('DATABASE_URL is not set');
