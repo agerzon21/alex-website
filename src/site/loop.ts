@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 export interface Pointer { x: number; y: number; on: boolean }
 export interface SceneProps { pointer: RefObject<Pointer>; active: boolean; open: boolean; running: boolean; /** The details panel shows or is about to, so the left side is taken. */ panel?: boolean; /** A small window elsewhere on the page. */ mini?: boolean; /** SpySocial, full screen: the walk through the whole app is showing. */ tour?: boolean }
@@ -29,7 +29,8 @@ export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 export function useLoop(tick: (t: number) => void, running: boolean) {
   const fn = useRef(tick);
   fn.current = tick;
-  useEffect(() => {
+  // A layout effect stops in the same moment the scene leaves the page, so no frame runs without it.
+  useLayoutEffect(() => {
     if (!running) return;
     if (reducedMotion()) {
       const draw = () => fn.current(8);

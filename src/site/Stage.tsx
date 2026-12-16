@@ -13,7 +13,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
-  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0);
+  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
 
   const forget = () => { clearTimeout(intent.current.timer); intent.current.id = null; };
   const focus = useCallback((id: ProjectId | null, wait = 900) => {
@@ -83,7 +83,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea,[role=tab],.tour-row')) return;
       if (!open && stage.current!.getBoundingClientRect().bottom < innerHeight * 0.4) return;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setKeyed(true); step(e.key === 'ArrowRight' ? 1 : -1); }
       if (e.key === 'Escape') { if (open) setOpen(null); else if (active) { still.current = { ...mouse.current }; focus(null); } }
     };
     addEventListener('keydown', key);
@@ -150,7 +150,7 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
           );
         })}
       </div>
-      {deep && !open && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd> switch projects</p>}
+      {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd> switch projects</p>}
       {open === 'spysocial' && tab !== 1 && <button className="cta see-all" onClick={() => setTab(1)}>Everything it does<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
     </section>
