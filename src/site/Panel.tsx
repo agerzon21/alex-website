@@ -5,9 +5,9 @@ import { ADS } from './ads';
 import { FEATURES } from './features';
 import Tour from './Tour';
 
-/** Counts up to a figure such as "6,327" or "4,500+", keeping its formatting. */
+/** Counts up to a figure such as "6,327" or "4,500+", keeping its formatting. A year stands still. */
 function Count({ value }: { value: string }) {
-  const plain = /^[\d,]+\+?$/.test(value);
+  const plain = /^(?!20\d\d$)[\d,]+\+?$/.test(value);
   const [shown, setShown] = useState(reducedMotion() || !plain ? value : '0');
   useEffect(() => {
     if (reducedMotion() || !plain) return;
