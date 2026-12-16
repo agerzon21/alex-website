@@ -16,7 +16,7 @@ interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(
 const locked = (html: string) => {
   const own = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => ` 'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join('')
   if (!html.includes('<meta charset="UTF-8" />')) throw new Error('prerender: a page has no charset line, so the rule about scripts has no place')
-  return html.replace('<meta charset="UTF-8" />', (m) => `${m}\n    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />`)
+  return html.replace('<meta charset="UTF-8" />', (m) => `${m}\n    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />`)
 }
 
 /**
