@@ -31,8 +31,8 @@ export function kindOf(o: Offer): Kind {
   const pack = o.items.map((x) => KINDS[x.text]).find(Boolean), s = `${o.title} ${letterOf(o).intro}`.toLowerCase();
   return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other');
 }
-export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly'>): OfferTax | null {
-  const rate = kindRate(s, who, kindOf(o)), care = o.monthly ? rateFor(s, who, 'care') : 0;
+export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line'>): OfferTax | null {
+  const rate = kindRate(s, who, kindOf(o)), care = o.monthly || o.credit_line ? rateFor(s, who, 'care') : 0; // With the gerz.dev line, it says what leaving that out costs.
   return rate || care ? { rate, care, hosting: s!.hosting } : null;
 }
 /** What a proposal comes to, in dollars. The second tax is what the first leaves, so both payments add up to the cent. */
