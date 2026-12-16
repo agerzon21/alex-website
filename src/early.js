@@ -14,7 +14,18 @@
   d.addEventListener('DOMContentLoaded', function () { land(); if (d.fonts) d.fonts.ready.then(land); });
   addEventListener('load', function () { land(); setTimeout(function () { land(); root.classList.add('glide'); }, 300); });
 
-  var early = window.early = { slots: {}, stop: function () { removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
+  /* Pictures further down arrive without their address (prerender.ts), so on a slow phone the first screen doesn't wait for them.
+     They get it when they come near the screen, or all together once the first screen has loaded. */
+  function show(img) { ['srcset', 'src'].forEach(function (n) { var v = img.getAttribute('data-' + n); if (v === null) return; img.removeAttribute('data-' + n); if (n === 'srcset' || /^data:/.test(img.getAttribute('src'))) img.setAttribute(n, v); }); }
+  function later() {
+    var list = [].slice.call(d.querySelectorAll('img[data-src]')), all = function () { list.forEach(show); };
+    if (!window.IntersectionObserver) return all();
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }); }, { rootMargin: '50% 0px' });
+    list.forEach(function (i) { io.observe(i); });
+    addEventListener('load', function () { io.disconnect(); all(); });
+  }
+
+  var early = window.early = { later: later, slots: {}, stop: function () { removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
   function say(html, seen) {
     if (!note) { note = d.createElement('div'); note.setAttribute('role', 'status'); d.body.appendChild(note); }
     note.className = 'early' + (seen ? ' seen' : ''); note.innerHTML = html;

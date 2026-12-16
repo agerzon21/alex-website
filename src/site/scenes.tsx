@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import Log from './Log';
 import Devices from './Devices';
 import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
-import { beside, fit2d, isPhone, lerp, panelEdge, PHONE, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
+import { beside, fit2d, inQuiet, isPhone, lerp, panelEdge, PHONE, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
 import { ADS } from './ads';
 import { createSmoke } from './smoke';
 
@@ -64,10 +64,10 @@ const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour,
 const ROLL = [{ n: 4, x: 44 }, { n: 1, x: 36 }, { n: 3, x: 30 }, { n: 2, x: 56 }, { n: 5, x: 46 }];
 const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo, show }) => {
   const s = useShow(show, 0), walk = open && tour && !isPhone(), busy = walk || demo;
-  const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05);
+  const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05), box = useRef('');
   const [n, setN] = useState(0), [shot, setShot] = useState(0), [ahead, setAhead] = useState(false);
-  // The other photos load once the page has settled.
-  useEffect(() => { const id = setTimeout(() => setAhead(true), 2600); return () => clearTimeout(id); }, []);
+  // The other photos load once the page has settled and somebody is looking.
+  useEffect(() => { if (!running) return; const id = setTimeout(() => setAhead(true), 2600); return () => clearTimeout(id); }, [running]);
   useEffect(() => {
     if (!running || open) return;
     const id = setInterval(() => setN((v) => (v + 1) % ROLL.length), 5200);
@@ -76,7 +76,9 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
   useLoop((t) => {
     const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2, fy = p.y * H - f.h / 2;
     finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
-    sharp.current!.style.cssText = `width:${W}px;height:${H}px;transform:translate3d(${-fx}px,${-fy}px,0)`;
+    // Setting a size makes the browser lay the page out again, so only when it changed.
+    if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); }
+    sharp.current!.style.transform = `translate3d(${-fx}px,${-fy}px,0)`;
     // The camera's screen shows what the focus frame sees.
     const view = lcd.current, v = view && sizeOf(view);
     if (v?.w) {
@@ -108,12 +110,14 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
 /** One real product from the site, read on December 15, 2026. Stores stay unnamed and the brand's photo stays out. */
 const INSIDE = [['Nicotine', 'Not great', '#ff9a5c'], ['Natural and artificial flavors', 'Not named', '#ffd56b'], ['Vegetable glycerin', 'Low', '#b3b0e6'], ['Propylene glycol', 'Low', '#b3b0e6']];
 const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }) => {
-  const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(null), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0);
-  const [cleared, setCleared] = useState(false);
-  useEffect(() => { draw.current = createSmoke(cv.current!); }, []);
+  const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0);
+  const [cleared, setCleared] = useState(false), make = () => { if (draw.current === undefined && cv.current) draw.current = createSmoke(cv.current); };
+  // Made in a quiet moment, not while the page starts.
+  useEffect(() => inQuiet(make), []);
   // Full screen, the smoke lifts by itself after a moment, so the facts can be read.
   useEffect(() => { if (!open) return setCleared(false); const t = setTimeout(() => setCleared(true), 1500); return () => clearTimeout(t); }, [open]);
   useLoop((t) => {
+    make();
     const p = trail(t), still = reducedMotion();
     k.current = lerp(k.current, pointer.current!.on ? 1 : active && !mini ? 0.9 : 0.25, 0.06);
     gone.current = still && active ? 1 : lerp(gone.current, cleared ? 1 : panel && !mini && !isPhone() ? 0.55 : 0, 0.04);
@@ -250,5 +254,5 @@ const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
 };
 
 export const SCENES: Record<ProjectId, FC<SceneProps>> = {
-  spysocial: Spy, vero: Vero, wellinhaled: Inhaled, whathelped: Helped, grumpyshib: Grumpy, duotrackr: Duo, neptolab: Nepto,
+  spysocial: memo(Spy), vero: memo(Vero), wellinhaled: memo(Inhaled), whathelped: memo(Helped), grumpyshib: memo(Grumpy), duotrackr: memo(Duo), neptolab: memo(Nepto),
 };

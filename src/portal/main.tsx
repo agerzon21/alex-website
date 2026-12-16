@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@fontsource-variable/archivo/wdth.css';
+import '../site/archivo.css';
 import App from './App';
 import './portal.css';
 

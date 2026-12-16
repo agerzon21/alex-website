@@ -1,7 +1,14 @@
-/* The projects' own typefaces, for their scenes. main.tsx fetches them once the page stands, so they never hold up the first screen. */
+/* The projects' own typefaces, for their scenes. main.tsx fetches them once the page stands, so they never hold up the first screen.
+   Each comes as the letters English needs; the full file is only fetched for anything else (the later rule wins where both have a letter). */
 @font-face{font-family:'Big Shoulders';src:url('/worlds/big-shoulders-display-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Big Shoulders';src:url('./fonts/big-shoulders-core.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
 @font-face{font-family:'Potta One';src:url('/worlds/potta-one.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'Potta One';src:url('./fonts/potta-one-core.woff2') format('woff2');font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
 @font-face{font-family:Playpen;src:url('/worlds/playpen.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Playpen;src:url('./fonts/playpen-core.woff2') format('woff2');font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
 @font-face{font-family:Cormorant;src:url('/worlds/cormorant.woff2') format('woff2');font-weight:300 700;font-display:swap}
+@font-face{font-family:Cormorant;src:url('./fonts/cormorant-core.woff2') format('woff2');font-weight:300 700;font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
 @font-face{font-family:Jost;src:url('/worlds/jost.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Jost;src:url('./fonts/jost-core.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
 @font-face{font-family:Geist;src:url('/worlds/geist-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Geist;src:url('./fonts/geist-core.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}

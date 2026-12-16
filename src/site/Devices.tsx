@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FEATURES, type Feature } from './features';
 import { reducedMotion } from './loop';
 import { Status } from './Phone';
+import { screen } from './pic';
 import type { ProjectId } from './projects';
 
-const src = (f: string) => `/play/${f}.webp`;
 
 /** A recording over its own first frame, so a browser that won't play it still shows a picture. */
 function Film({ name, now, play }: { name: string; now: boolean; play: boolean }) {
@@ -17,7 +17,7 @@ function Film({ name, now, play }: { name: string; now: boolean; play: boolean }
     el.play().then(() => setOn(true), () => setOn(false));
   }, [now, still, name]);
   return <>
-    <img src={src(`${name}-${still ? 'e' : 'p'}`)} alt="" />
+    <img {...screen(`${name}-${still ? 'e' : 'p'}`)} alt="" />
     {!still && <video ref={v} className={on ? 'on' : ''} src={`/play/${name}.mp4`} muted playsInline preload={now ? 'auto' : 'none'} tabIndex={-1} aria-hidden />}
   </>;
 }
@@ -31,7 +31,7 @@ function Flip({ table, card, now, wait }: { table: string; card: string; now: bo
     const t = setTimeout(() => setUp(true), wait);
     return () => { clearTimeout(t); setUp(false); };
   }, [now, wait]);
-  return <><img src={src(table)} alt="" /><div className={`turn${up ? ' up' : ''}`}><div><img src={src('card-back')} alt="" /><img src={src(`card-${card}`)} alt="" /></div></div></>;
+  return <><img {...screen(table)} alt="" /><div className={`turn${up ? ' up' : ''}`}><div><img {...screen('card-back')} alt="" /><img {...screen(`card-${card}`)} alt="" /></div></div></>;
 }
 
 /** Two pictures, the second a moment after the first. */
@@ -42,7 +42,7 @@ function Then({ a, b, now }: { a: string; b: string; now: boolean }) {
     const t = setTimeout(() => setSecond(true), 1500);
     return () => { clearTimeout(t); setSecond(false); };
   }, [now]);
-  return <><img src={src(a)} alt="" /><img className={`second${second ? ' on' : ''}`} src={src(b)} alt="" /></>;
+  return <><img {...screen(a)} alt="" /><img className={`second${second ? ' on' : ''}`} {...screen(b)} alt="" /></>;
 }
 
 /** What one screen shows. The kinds are explained in features.ts. */
@@ -51,8 +51,8 @@ function Shot({ shot, now, play, wait = 900 }: { shot: string; now: boolean; pla
   if (kind === 'film') return <Film name={rest} now={now} play={play} />;
   if (kind === 'flip') { const [table, card] = rest.split(':'); return <Flip table={table} card={card} now={now} wait={wait} />; }
   if (kind === 'then') { const [a, b] = rest.split(','); return <Then a={a} b={b} now={now} />; }
-  if (kind === 'roll') return <><div className="roll"><img className={now ? 'go' : ''} src={src(rest)} alt="" /></div><img className="roll-bar" src={src('w-bar')} alt="" /></>;
-  return <img src={src(shot)} alt="" />;
+  if (kind === 'roll') return <><div className="roll"><img className={now ? 'go' : ''} {...screen(rest)} alt="" /></div><img className="roll-bar" src="/play/w-bar.webp" alt="" /></>;
+  return <img {...screen(shot)} alt="" />;
 }
 
 type Kind = 'ios' | 'droid' | 'web';
@@ -87,8 +87,8 @@ interface Props { id: ProjectId; at: number; go: (n: number) => void; running: b
 /** An iPhone, an Android phone and a browser window that walk through a project together. */
 export default function Devices({ id, at, go, running, held, hold, words, films }: Props) {
   const list = FEATURES[id]!, f = list[at], was = useRef(at), [prev, setPrev] = useState<number | null>(null), [ahead, setAhead] = useState(false);
-  // The next pictures load once the page has settled.
-  useEffect(() => { const t = setTimeout(() => setAhead(true), 2400); return () => clearTimeout(t); }, []);
+  // The next pictures load once the page has settled and somebody is looking.
+  useEffect(() => { if (!running) return; const t = setTimeout(() => setAhead(true), 2400); return () => clearTimeout(t); }, [running]);
   useEffect(() => { if (was.current !== at) { setPrev(was.current); was.current = at; } }, [at]);
   useEffect(() => {
     if (!running || held || reducedMotion()) return;

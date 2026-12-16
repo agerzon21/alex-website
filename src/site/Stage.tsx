@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
-import { isPhone, PHONE, strips, type Pointer } from './loop';
+import { inQuiet, isPhone, PHONE, sizeOf, strips, whileScrolling, type Pointer, type Show } from './loop';
 import { FEATURES } from './features';
 import { SCENES } from './scenes';
 import Panel from './Panel';
@@ -18,7 +18,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
-  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set(PROJECTS.map((p) => p.id))), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
+  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set()), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
   /** The part of a big project on show, shared by its devices, the list in the details and the tour. Both begin with their best moment. */
   const [parts, setParts] = useState<Partial<Record<ProjectId, number>>>({ spysocial: 1, vero: FIRST_PART }), [held, hold] = useState(false), [ask, setAsk] = useState<{ n: number } | null>(null);
   const gos = useRef(Object.fromEntries(PROJECTS.map((p) => [p.id, (n: number) => setParts((was) => was[p.id] === n ? was : { ...was, [p.id]: n })])) as Record<ProjectId, (n: number) => void>);
@@ -56,6 +56,8 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   useEffect(() => { if (open ?? (deep && active)) onLook((open ?? active)!); }, [open, deep, active, onLook]);
   useEffect(() => () => { clearTimeout(dwell.current); forget(); }, []);
   useEffect(() => {
+    // Phones skip the worlds that are off the screen (site.css). Laying each one out once in a quiet moment keeps the first scroll smooth.
+    stage.current!.querySelectorAll<HTMLElement>('.world > div').forEach((w) => inQuiet(() => sizeOf(w)));
     // Only the worlds on screen run.
     const io = new IntersectionObserver((es) => setSeen((was) => { const now = new Set(was); es.forEach((e) => { const id = (e.target as HTMLElement).dataset.id!; if (e.isIntersecting) now.add(id); else now.delete(id); }); return now; }), { rootMargin: '40px' });
     stage.current!.querySelectorAll('.strip').forEach((s) => io.observe(s));
@@ -65,22 +67,24 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     // Without a mouse, scrolling moves each world, and the one in the middle of the screen wakes up.
     const phone = matchMedia(`${PHONE}, (hover: none)`);
     if (open) return;
-    let raf = 0;
+    let at: { top: number; height: number }[] = [];
+    // Measured when the stage changes its size, not while scrolling: that would make the browser lay out the page in every frame.
+    const measure = () => { at = [...stage.current!.querySelectorAll('.strip')].map((s) => { const r = s.getBoundingClientRect(); return { top: r.top + scrollY, height: r.height }; }); look(); };
     const look = () => {
-      raf = 0;
       if (!phone.matches) return setMid(null);
       let best: ProjectId | null = null, gap = innerHeight * 0.36;
-      stage.current!.querySelectorAll<HTMLElement>('.strip').forEach((s, i) => {
-        const r = s.getBoundingClientRect(), t = (innerHeight - r.top) / (innerHeight + r.height), d = Math.abs(r.top + r.height / 2 - innerHeight * 0.48);
-        Object.assign(pointers.current[i].current, { x: 0.5 + 0.3 * Math.sin(t * 7 + i * 1.3), y: 0.3 + 0.42 * Math.max(0, Math.min(1, t)), on: r.bottom > 0 && r.top < innerHeight });
+      at.forEach(({ top: from, height }, i) => {
+        const top = from - scrollY, t = (innerHeight - top) / (innerHeight + height), d = Math.abs(top + height / 2 - innerHeight * 0.48);
+        Object.assign(pointers.current[i].current, { x: 0.5 + 0.3 * Math.sin(t * 7 + i * 1.3), y: 0.3 + 0.42 * Math.max(0, Math.min(1, t)), on: top + height > 0 && top < innerHeight });
         if (d < gap) { gap = d; best = PROJECTS[i].id; }
       });
       setMid(isPhone() ? best : null);
     };
-    const ask = () => { raf ||= requestAnimationFrame(look); };
-    look();
-    addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
-    return () => { cancelAnimationFrame(raf); removeEventListener('scroll', ask); removeEventListener('resize', ask); pointers.current.forEach((p) => { p.current.on = false; }); };
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage.current!);
+    const stop = whileScrolling(look); // The worlds follow softly (useTrail), so ten times a second looks the same.
+    addEventListener('resize', measure);
+    return () => { ro.disconnect(); stop(); removeEventListener('resize', measure); pointers.current.forEach((p) => { p.current.on = false; }); };
   }, [open]);
   useEffect(() => {
     // The details opened under a resting mouse: let the scene go back to its place beside them.
@@ -138,6 +142,8 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
   };
   useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
+  // The same object until something in it changes, so scrolling from one world to the next only draws those two again.
+  const shows = useMemo(() => Object.fromEntries(PROJECTS.filter((p) => FEATURES[p.id]).map((p) => [p.id, { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }])) as Partial<Record<ProjectId, Show>>, [parts, held, ask]);
   const turn = (i: number) => { setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
   /** The big projects first lead on to all their parts. */
   const more = !!open && !!FEATURES[open] && tab !== 1;
@@ -166,7 +172,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               onPointerMove={move(i)} onPointerLeave={() => { pointers.current[i].current.on = false; }}
               onTouchStart={(e) => { const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
               onTouchEnd={(e) => { const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
-              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={FEATURES[p.id] && { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }} /></div>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>

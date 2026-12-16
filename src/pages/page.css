@@ -1,5 +1,5 @@
 /* The pages for reading: the home page's type, ink, amber and strips, in a file small enough to arrive at once. */
-@import '@fontsource-variable/archivo/wdth.css';
+@import '../site/archivo.css';
 @import '../site/base.css';
 
 body{font-size:19px;line-height:1.55}

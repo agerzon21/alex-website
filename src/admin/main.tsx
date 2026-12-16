@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
-import '@fontsource-variable/archivo/wdth.css';
+import '../site/archivo.css';
 import './admin.css';
 import type { Request } from '../shared/platform';
 import Logo from '../site/Logo';

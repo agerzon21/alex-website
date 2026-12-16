@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FC, type ReactNode } from 'react';
 import { reducedMotion } from './loop';
+import { screen } from './pic';
 
 /**
  * Eighteen small living scenes, one per feature in the price section. Each fills its frame, plays once when it comes up
@@ -31,7 +32,7 @@ const Count = ({ to, places = 0 }: { to: number; places?: number }) => {
 const Handset = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`hs ${className}`}><div>{children}</div></div>;
 
 /* ---------- A website: Vero Photography ---------- */
-const First: FC = () => <div className="s s-first"><img className="bg" src={pic('v0')} alt="" /><div className="vnav"><img src="/packs/vero-dark.svg" alt="" /><span>Gallery</span><span>Weddings</span><span>Journal</span><span>Contact</span></div><h4><span>Wedding &amp; Portrait</span><span>Photographer</span></h4><div className="corners"><i /><i /><i /><i /></div></div>;
+const First: FC = () => <div className="s s-first"><img className="bg" src={pic('v0')} srcSet="/packs/v0-1100.webp 1100w, /packs/v0.webp 1400w" sizes="(max-width: 900px) 145vw, 1100px" alt="" /><div className="vnav"><img src="/packs/vero-dark.svg" alt="" /><span>Gallery</span><span>Weddings</span><span>Journal</span><span>Contact</span></div><h4><span>Wedding &amp; Portrait</span><span>Photographer</span></h4><div className="corners"><i /><i /><i /><i /></div></div>;
 const Pages: FC = () => <div className="s s-pages">{[['v1', 'Weddings'], ['v2', 'Portraits'], ['v5', 'Adventures'], ['v3', 'Bridal']].map(([p, t], i) => <div key={p} style={v({ '--i': i })}><img src={pic(p)} alt="" /><b>{t}</b></div>)}</div>;
 const Wall: FC = () => <div className="s s-wall"><div>{[[1, 6, 4, 2, 7, 3], [5, 8, 3, 9, 1, 4], [2, 7, 5, 6, 8, 9]].map((c, i) => <div key={i} style={v({ '--i': i })}>{[...c, ...c].map((n, k) => <img key={k} src={pic(`v${n}`)} alt="" />)}</div>)}</div></div>;
 const Inbox: FC = () => <div className="s s-form"><div className="paperform"><h4>Book a session</h4><label>Your name</label><p><Typed text="Emma & Daniel" wait={350} speed={42} /></p><label>What are you planning?</label><p><Typed text="A wedding by the sea" wait={1050} speed={38} /></p><b>Send</b></div><div className="envelope"><svg viewBox="0 0 60 42"><path d="M2 2h56v38H2z" fill="#fff" /><path d="m2 2 28 23L58 2" fill="none" stroke="#b08d57" strokeWidth="2.500" /></svg></div><div className="ping"><i>1</i><div><b>New booking request</b><span>Emma &amp; Daniel, just now</span></div></div></div>;
@@ -48,7 +49,7 @@ const Tongues: FC = () => <div className="s s-tongues"><div className="half day"
 const Pay: FC = () => <div className="s s-pay"><div className="cal"><b>December</b>{Array.from({ length: 31 }, (_, i) => <i key={i} className={i === 17 ? 'that' : ''}>{i + 1}</i>)}</div><div className="plastic"><i /><span>•••• •••• •••• 4242</span></div><div className="paid"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" /><path d="m11 20.500 6.500 6.500L30 14" /></svg><div><b>Booked and paid</b><span>Friday, 11:00</span></div></div></div>;
 
 /* ---------- A website that runs your business: Vero's private side ---------- */
-const Screen = ({ img, film }: { img?: string; film?: string }) => <div className="s s-screen"><div><p><i /><i /><i /></p>{film && !reducedMotion() ? <video src={`/play/${film}.mp4`} poster={`/play/${film}-p.webp`} autoPlay muted playsInline /> : <img src={`/play/${img ?? `${film}-e`}.webp`} alt="" />}</div></div>;
+const Screen = ({ img, film }: { img?: string; film?: string }) => <div className="s s-screen"><div><p><i /><i /><i /></p>{film && !reducedMotion() ? <video src={`/play/${film}.mp4`} poster={`/play/${film}-p.webp`} autoPlay muted playsInline /> : <img {...screen(img ?? `${film}-e`, '(max-width: 900px) 92vw, 1000px')} alt="" />}</div></div>;
 const Sign: FC = () => <Screen film="sign" />;
 const Portal: FC = () => <Screen img="vw-portal" />;
 const Messages: FC = () => <Screen img="vw-inbox" />;

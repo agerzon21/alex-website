@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { screen } from '../site/pic';
 
 /* The pieces the reading pages are made of. They become plain HTML, so nothing here may need JavaScript. */
 
@@ -7,14 +8,16 @@ export const Go = ({ to = '/#start', children = 'Tell me your idea' }: { to?: st
 export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} rel="noopener">{children}</a>;
 
 interface Shot { src: string; alt: string; /** On the first screen, so it loads right away. */ first?: boolean }
+/** The screens in /play come in two sizes. */
+const pic = (src: string, sizes: string) => src.startsWith('/play/') ? screen(src.slice(6, -5), sizes) : { src };
 const load = (first?: boolean) => first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const };
 /** A phone. Pictures whose name starts with a- or va- come from an iPhone and leave room for its camera, b- from an Android phone. */
 export function Phone({ src, alt, first }: Shot) {
   const name = src.split('/').pop()!, kind = /^(a|va)-/.test(name) ? 'ios' : /^b-/.test(name) ? 'droid' : 'plain';
-  return <div className={`ph ${kind}`}><img src={src} alt={alt} width={700} height={kind === 'droid' ? 1557 : kind === 'ios' ? 1521 : /well-inhaled/.test(name) ? 1515 : 1522} {...load(first)} /></div>;
+  return <div className={`ph ${kind}`}><img {...pic(src, '(max-width: 900px) 201px, 350px')} alt={alt} width={700} height={kind === 'droid' ? 1557 : kind === 'ios' ? 1521 : /well-inhaled/.test(name) ? 1515 : 1522} {...load(first)} /></div>;
 }
 /** A browser window. */
-export const Window = ({ src, alt, host, first }: Shot & { host: string }) => <div className="win"><p aria-hidden><i /><i /><i /><span>{host}</span></p><img src={src} alt={alt} width={1600} height={1000} {...load(first)} /></div>;
+export const Window = ({ src, alt, host, first }: Shot & { host: string }) => <div className="win"><p aria-hidden><i /><i /><i /><span>{host}</span></p><img {...pic(src, '(max-width: 900px) 118vw, 1240px')} alt={alt} width={1600} height={1000} {...load(first)} /></div>;
 
 /** A band in the project's color with its screens on it. `k` is how they stand together. */
 export const Show = ({ k, children, note }: { k: 'duo' | 'trio' | 'win' | 'wins' | 'mix'; children: ReactNode; note?: ReactNode }) => <figure className={`show ${k}`}><div {...(k === 'trio' && { tabIndex: 0, role: 'group', 'aria-label': 'Three screens. On a phone, swipe sideways' })}>{children}</div>{note && <figcaption>{note}</figcaption>}</figure>;

@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
-import '@fontsource-variable/archivo/wdth.css'
+import './site/archivo.css'
 import App from './App'
 import './site/base.css'
 import './site/site.css'

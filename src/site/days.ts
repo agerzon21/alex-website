@@ -8,7 +8,8 @@ export interface Case {
   end: string;
 }
 export const LAST = 90;
-export const dayName = (i: number) => new Date(2026, 8, 15 + i).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+export const dayName = (i: number) => DAY.format(new Date(2026, 8, 15 + i));
 
 const noise = (i: number, k: number) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s) - 0.5; };
 /** A rating from 0 to 10 for every day, and the same days averaged over the week around each, which is the line people can read. */

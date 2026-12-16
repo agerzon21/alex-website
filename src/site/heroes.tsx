@@ -75,12 +75,12 @@ export function useHearts(show: boolean) {
     list.length = Math.min(list.length, want);
     // Hearts start at the bottom edge, or just above the causes when those show.
     const start = floor ? floor / H : 1.1;
-    const size = Math.max(0.8, Math.min(1.7, H / 480)), cv = c.canvas.getBoundingClientRect();
+    const size = Math.max(0.8, Math.min(1.7, H / 480));
     for (const q of list) {
       let x = L + q.x * (R - L), y = q.y * H, s = q.s * size;
       if (q.fly) {
         q.fly += dt / 0.75;
-        const e = box.current?.children[q.to]?.getBoundingClientRect(), k2 = Math.min(1, q.fly - 1), g = k2 * k2 * (3 - 2 * k2);
+        const e = box.current?.children[q.to]?.getBoundingClientRect(), cv = c.canvas.getBoundingClientRect(), k2 = Math.min(1, q.fly - 1), g = k2 * k2 * (3 - 2 * k2);
         if (e) { const tx = e.left - cv.left + e.width / 2, ty = e.top - cv.top + e.width / 2; x = q.fx + (tx - q.fx) * g; y = q.fy + (ty - q.fy) * g - Math.sin(g * Math.PI) * 60; s *= 1.3 - g * 0.6; }
         if (k2 >= 1) { if (e) { const to = q.to; setGiven((v) => v.map((n, i) => i === to ? Math.min(GOAL, n + 1) : n)); } Object.assign(q, { fly: 0, y: start, x: Math.random() }); continue; }
       } else {

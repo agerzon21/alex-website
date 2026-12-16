@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isPhone } from './site/loop';
+import { isPhone, whileScrolling } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
 import About from './site/About';
@@ -23,13 +23,13 @@ const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start
 function Header() {
   const [past, setPast] = useState(false), [here, setHere] = useState('');
   useEffect(() => {
-    const look = () => {
-      setPast(scrollY > (isPhone() ? 8 : innerHeight * 0.6));
-      setHere(LINKS.map(([id]) => id).filter((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r && r.top < innerHeight * 0.45 && r.bottom > innerHeight * 0.45; })[0] ?? '');
-    };
+    const look = () => setPast(scrollY > (isPhone() ? 8 : innerHeight * 0.6));
     look();
-    addEventListener('scroll', look, { passive: true });
-    return () => removeEventListener('scroll', look);
+    const stop = whileScrolling(look);
+    // The section on a line a little above the middle of the screen. Watched, not measured, so scrolling stays cheap.
+    const on = new Set<string>(), io = new IntersectionObserver((es) => { es.forEach((e) => on[e.isIntersecting ? 'add' : 'delete'](e.target.id)); setHere(LINKS.find(([id]) => on.has(id))?.[0] ?? ''); }, { rootMargin: '-45% 0px -55% 0px' });
+    LINKS.forEach(([id]) => { const part = document.getElementById(id); if (part) io.observe(part); });
+    return () => { stop(); io.disconnect(); };
   }, []);
   return (
     <header className={`nav${past ? ' past' : ''}`}>

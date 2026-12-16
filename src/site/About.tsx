@@ -33,7 +33,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   };
   return (
     <section id="about" className="about">
-      <div className="face" ref={face} onPointerMove={look}>{FACES.map((src, i) => <img key={src} style={{ opacity: i ? Math.max(0, Math.min(1, (v - i) * 2.5 + 1.75)) : 1 }} src={src} alt={i ? '' : 'Alex Gerzon'} loading="lazy" width={1800} height={1839} />)}</div>
+      <div className="face" ref={face} onPointerMove={look}>{FACES.map((src, i) => <img key={src} style={{ opacity: i ? Math.max(0, Math.min(1, (v - i) * 2.5 + 1.75)) : 1 }} src={src} srcSet={`${src.slice(0, -5)}-1100.webp 1100w, ${src} 1800w`} sizes="(max-width: 1000px) 110vw, 50vw" alt={i ? '' : 'Alex Gerzon'} loading="lazy" width={1800} height={1839} />)}</div>
       <div className="words">
         <h2>{ABOUT}</h2>
         <p>Ten years in software, at companies like SAP and OpticsPlanet, and the projects above. I plan, design and build yours the same way: down to the last pixel, with nobody in between.</p>
@@ -42,7 +42,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
           <div className="stops">{STEPS.map((s, i) => <button key={s} className={step === i ? 'now' : ''} onClick={() => take(i)}>{s}</button>)}</div>
           <p key={step} className="why">{why}</p>
         </div>
-        <div className="before"><p>Where I've worked</p><ul>{[['sap', 'SAP'], ['optics', 'OpticsPlanet'], ['pvh', 'PVH'], ['rutgers', 'Rutgers University']].map(([f, n]) => <li key={f}><img src={`/images/companies/${f}.png`} alt={n} title={n} loading="lazy" /></li>)}</ul></div>
+        <div className="before"><p>Where I've worked</p><ul>{[['sap', 'SAP'], ['optics', 'OpticsPlanet'], ['pvh', 'PVH'], ['rutgers', 'Rutgers University']].map(([f, n]) => <li key={f}><img src={`/images/companies/${f}.webp`} alt={n} title={n} loading="lazy" /></li>)}</ul></div>
       </div>
       <div className="phone-side" ref={side} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
         <div className="backdrop" aria-hidden><div className="world" key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini bare /></div></div>

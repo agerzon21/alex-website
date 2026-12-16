@@ -50,7 +50,7 @@ export const prerender = (): Plugin => {
       const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), s) }
       const must = (html: string, a: string, b: string) => { if (!html.includes(a)) throw new Error(`prerender: "${a}" is missing in the page`); return html.replace(a, () => b) }
       // The one font every page needs starts loading with the page, not after the style sheet.
-      const font = fs.readdirSync(path.join(out, 'assets')).find((f) => /^archivo-latin-wdth-normal-.*\.woff2$/.test(f))
+      const font = fs.readdirSync(path.join(out, 'assets')).find((f) => /^archivo-core-.*\.woff2$/.test(f))
       if (!font) throw new Error('prerender: the Archivo font is missing')
       // The styles travel inside the page: one trip to the server less before anything shows, and they are checked again together with the page anyway.
       const early = (html: string) => must(html, '<!--font-->', `<link rel="preload" as="font" type="font/woff2" href="/assets/${font}" crossorigin />`)
@@ -58,14 +58,21 @@ export const prerender = (): Plugin => {
         // The words and the first photo go ahead of the scripts.
         .replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin/g, '<link rel="modulepreload" fetchpriority="low" crossorigin')
 
+      // On a phone only the first two projects are on the first screen. Pictures after them wait for early.js, so they don't slow those down.
+      const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+      const hold = (html: string) => {
+        const at = html.split('<article').slice(0, 3).join('<article').length
+        return `${html.slice(0, at)}${html.slice(at).replace(/<img [^>]*>/g, (img) => !/ src="[^"]+\.(webp|png|jpg)"/.test(img) ? img : img.replace(/ srcSet="/i, ' data-srcset="').replace(/ src="([^"]+)"/, ` src="${BLANK}" data-src="$1"`))}</div><script>early.later()</script>`
+      }
+
       const s = await load()
-      const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${s.drawApp()}</div>${s.greet()}`), '<!--data-->', s.homeData())
+      const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${hold(s.drawApp())}${s.greet()}`), '<!--data-->', s.homeData())
       write('index.html', home)
       // One page per ad campaign, so the right headline is there before anything else. vercel.json picks it by utm_campaign.
       // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too.
       const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'none'))
       for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website']) {
-        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${(await load(ad)).drawApp()}</div>`)
+        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp())}`)
         // The photo that loads first on the other pages isn't on this one.
         write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
       }

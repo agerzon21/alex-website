@@ -34,6 +34,19 @@ export const panelEdge = (open: boolean) => {
 };
 /** Where the middle of something `half` pixels wide belongs while the details are open: the center if it fits, otherwise just beside them. 0 to 1. */
 export const beside = (half: number, open: boolean) => Math.min(0.86, Math.max(0.5, (panelEdge(open) + half) / innerWidth));
+const waiting: (() => void)[] = [];
+const ask = () => { if ('requestIdleCallback' in window) requestIdleCallback(step); else setTimeout(step, 80); };
+const step = () => { waiting.shift()?.(); if (waiting.length) ask(); };
+/** Runs `fn` in a quiet moment after the page has loaded, one after the other. For work that would otherwise make the first scroll stumble. */
+export const inQuiet = (fn: () => void) => { if (waiting.push(fn) === 1) { if (document.readyState === 'complete') ask(); else addEventListener('load', ask, { once: true }); } };
+
+/** Calls `fn` ten times a second while the page scrolls, and once after it stops. Asking for the position in every frame would make the browser lay out the page each time. Returns how to stop. */
+export const whileScrolling = (fn: () => void) => {
+  let timer = 0;
+  const go = () => { timer ||= window.setTimeout(() => { timer = 0; fn(); }, 100); };
+  addEventListener('scroll', go, { passive: true });
+  return () => { clearTimeout(timer); removeEventListener('scroll', go); };
+};
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Runs `tick(seconds)` every frame while `running`. With reduced motion it draws single, still frames. */

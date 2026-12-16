@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { EMAIL } from './projects';
-import { lerp, reducedMotion, useLoop } from './loop';
+import { inQuiet, lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
 import { CAMPAIGN, PACKS } from './ads';
 import { dollars } from './pricing';
@@ -76,10 +76,12 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   const took = useDraft<Draft>('gerz.draft', own.trim() || (!sent.current && (name || email || tel || soon || pack)) ? { idea: own, name, email, tel, soon, pack } : null, (d) => { setIdea(d.idea ?? ''); setName(d.name ?? ''); setEmail(d.email ?? ''); setTel(d.tel ?? ''); setSoon(d.soon ?? ''); if (PACKS.some((p) => p.name === d.pack)) setPack(d.pack); }, state === 'done', form);
   const kind = useMemo(() => guess(idea.replace(OPENING, '').trim()) ?? ANY, [idea]);
   const root = useRef<HTMLElement>(null), cv = useRef<HTMLCanvasElement>(null), phone = useRef<HTMLDivElement>(null);
-  const draw = useRef<ReturnType<typeof createFlow>>(null), s = useRef({ x: 0.7, y: 0.4, tx: 0.7, ty: 0.4, c: rgb(ANY.color), beat: 0 });
-  useEffect(() => { draw.current = createFlow(cv.current!); const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
+  const draw = useRef<ReturnType<typeof createFlow>>(), s = useRef({ x: 0.7, y: 0.4, tx: 0.7, ty: 0.4, c: rgb(ANY.color), beat: 0 });
+  const make = () => { if (draw.current === undefined && cv.current) draw.current = createFlow(cv.current); };
+  useEffect(() => { inQuiet(make); const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => { if (idea) s.current.beat = 1; }, [idea]);
   useLoop((t) => {
+    make();
     const q = s.current, goal = rgb(kind.color);
     q.x = lerp(q.x, q.tx, 0.05); q.y = lerp(q.y, q.ty, 0.05); q.c = q.c.map((v, i) => lerp(v, goal[i], reducedMotion() ? 1 : 0.05)); q.beat *= 0.95;
     draw.current?.(t, q.x, q.y, q.c, q.beat);
