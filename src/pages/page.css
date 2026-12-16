@@ -89,3 +89,5 @@ h1{font-size:clamp(38px,4.7vw,92px);font-stretch:88%}.alone h1{font-size:clamp(4
 }
 @media(max-width:350px){.nav{padding:0 12px}.me{font-size:26px}.nav .cta{gap:6px;padding:0 7px 0 13px!important;font-size:16px}.nav .cta svg{width:26px;height:26px}}
 @media(max-width:350px){.found{width:88cqw}.found p{font-size:16px;white-space:nowrap}}
+/* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
+@media(max-width:300px){.nav{gap:10px}.nav nav,.say{min-width:0}.nav .cta{white-space:normal;line-height:1.05;padding-right:13px!important}.nav .cta svg{display:none}.acts .cta{height:auto;min-height:44px;padding-block:6px!important;white-space:normal;line-height:1.15}.acts .cta svg{flex:none}.foot .links a{overflow-wrap:anywhere}.foot .links{gap:28px 12px}.links div{min-width:0}}

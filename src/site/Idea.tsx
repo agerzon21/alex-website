@@ -112,6 +112,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   // and the page has come to rest, the field they write in moves up to where it can be seen.
   useEffect(() => {
     const v = window.visualViewport; if (!v) return;
+    const zoom = v.scale; // Safari's "bigger text" counts as zoom too.
     let open = false, at = -1, t = 0;
     const rest = () => {
       if (Math.abs(scrollY - at) > 1) { at = scrollY; t = window.setTimeout(rest, 120); return; }
@@ -119,7 +120,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       const hidden = f.getBoundingClientRect().bottom + scrollY + 24 - v.pageTop - v.height;
       if (hidden > 0) scrollBy({ top: hidden, behavior: 'instant' as ScrollBehavior });
     };
-    const sized = () => { const was = open; open = innerHeight - v.height * v.scale > 120; if (open && !was) { clearTimeout(t); at = -1; rest(); } };
+    const sized = () => { const was = open; open = innerHeight - v.height * v.scale / zoom > 120; if (open && !was) { clearTimeout(t); at = -1; rest(); } };
     v.addEventListener('resize', sized);
     return () => { clearTimeout(t); v.removeEventListener('resize', sized); };
   }, []);

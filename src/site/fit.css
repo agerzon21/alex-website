@@ -170,3 +170,5 @@
 @media(max-width:350px){.nav .cta{min-height:42px}.kinds b{font-size:15.5px}}
 /* On small laptops the row of projects in About is as wide as its column. */
 @media(min-width:901px) and (max-width:1240px){.picker{max-width:100%;gap:5px}.picker button{flex:1 1 44px;min-width:0}}
+/* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
+@media(max-width:300px){.for-ads:not(.is-open) .name{display:none}.kinds{grid-template-columns:minmax(0,1fr)}.slide-me span{white-space:normal}.plate{grid-template-columns:52px auto minmax(0,1fr);gap:0 12px}.plate img{width:52px;height:52px}}

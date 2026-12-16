@@ -102,3 +102,5 @@ legend{padding:0;font-weight:700;margin-bottom:10px}.shades{margin-top:24px}.sha
 }
 @media(max-width:359px){.choices label{padding-inline:11px}.choices b,.choices em{font-size:17px;white-space:nowrap}.big b{white-space:normal}.grid h3{font-size:12.5px}.bar{padding-left:14px;font-size:16px}.bar .go{padding-inline:16px;gap:8px}.bar [type=button].paying .arrow{display:none}.times>div{grid-template-columns:repeat(2,1fr)}.chairs label{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
+@media(max-width:300px){.team button{grid-template-columns:72px minmax(0,1fr);gap:0 12px}.team .head{width:72px;height:auto}}
