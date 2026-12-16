@@ -9,7 +9,7 @@ import Phone from './Phone';
 /** One photo per step: neutral, smiling, laughing. They line up exactly, so the slider blends from one to the next. */
 const FACES = ['/worlds/alex.webp', '/worlds/alex-smile.webp', '/worlds/alex-laugh.webp'];
 const STEPS = ['Sketch', 'Design', 'The real thing'];
-const ICONS: Record<ProjectId, string> = { spysocial: 'i-spysocial', vero: 'i-vero', wellinhaled: 'i-wellinhaled', whathelped: 'i-whathelped', grumpyshib: 'shiba', duotrackr: 'duotrackr', neptolab: 'neptolab' };
+const ICONS: Record<ProjectId, string> = { spysocial: 'i-spy', vero: 'i-vero', wellinhaled: 'i-wellinhaled', whathelped: 'i-whathelped', grumpyshib: 'shiba', duotrackr: 'duotrackr', neptolab: 'neptolab' };
 /** Before the next picture in the browser; nothing while the site is built. */
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const within = (v: number) => Math.max(0, Math.min(2, v));
