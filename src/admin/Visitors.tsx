@@ -13,9 +13,9 @@ const share = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '
 
 /** What happened, in one or two sentences. */
 function Say({ d, when }: { d: Stats; when: string }) {
-  const ads = scope(d, 'ads'), cents = d.ads.rows.reduce((s, r) => s + r.cents, 0), { people: n, ideas } = d.now;
+  const ads = scope(d, 'ads'), google = scope(d, 'google'), cents = d.ads.rows.reduce((s, r) => s + r.cents, 0), { people: n, ideas } = d.now, more = campaigns(d).some((a) => a.by !== 'Google');
   if (!n) return <>Nobody has visited {when} yet.{cents > 0 && <> Google says you spent <b>{usd(cents)}</b>.</>}</>;
-  return <><b>{people(n)}</b> visited {when} and <b>{ideas ? `${num(ideas)} sent an idea` : 'nobody sent an idea'}</b>{ideas ? '.' : ' yet.'}{ads.people > 0 && <> {ads.people === n ? (n === 1 ? 'They came from an ad' : 'All of them came from your ads') : `${num(ads.people)} of them came from your ads`}{ads.sent > 0 && ads.sent < ideas && `, and ${num(ads.sent)} of the ideas`}.{cents > 0 && <> You spent <b>{usd(cents)}</b>{ads.sent > 0 && <>, so one idea cost <b>{usd(Math.round(cents / ads.sent))}</b></>}.</>}</>}</>;
+  return <><b>{people(n)}</b> visited {when} and <b>{ideas ? `${num(ideas)} sent an idea` : 'nobody sent an idea'}</b>{ideas ? '.' : ' yet.'}{ads.people > 0 && <> {ads.people === n ? (n === 1 ? 'They came from an ad' : 'All of them came from your ads') : `${num(ads.people)} of them came from your ads`}{ads.sent > 0 && ads.sent < ideas && `, and ${num(ads.sent)} of the ideas`}.{cents > 0 && <> You spent <b>{usd(cents)}</b>{more && ' on Google'}{google.sent > 0 && <>, so one idea{more && ' from there'} cost <b>{usd(Math.round(cents / google.sent))}</b></>}.</>}</>}</>;
 }
 
 function Now({ d }: { d: Live | undefined }) {
@@ -30,14 +30,14 @@ function Now({ d }: { d: Live | undefined }) {
 const Chips = ({ value, items, set, label }: { value: string; items: [string, string, number?][]; set: (v: string) => void; label: string }) => <div className="vz-chips" role="group" aria-label={label}>{items.map(([v, l, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}{n !== undefined && <span>{num(n)}</span>}</button>)}</div>;
 
 function Path({ d, k }: { d: Stats; k: string }) {
-  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
+  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
   const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
   const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 10 ? lost.indexOf(Math.max(...lost)) : 0;
   return <>
     <ol className="vz-path">{steps.map(([l, n, why], i) => <li key={l}>
       {i > 0 && <p className={lost[i] && worst === i ? 'worst' : ''}>{lost[i] ? <><span>{num(lost[i])} {why}</span>{worst === i && <b>Biggest loss</b>}</> : <span>{s.people ? 'Nobody lost here' : ''}</span>}</p>}
       <div><span>{l}</span><b>{num(n)}</b>{i > 0 && <em>{share(n, s.people)}</em>}</div><i aria-hidden><u style={{ transform: `scaleX(${s.people ? n / s.people : 0})` }} /></i></li>)}</ol>
-    {ad && (google > 0 || s.clicks > 0) && <p className="vz-note">{google === 0 ? `${many(s.clicks, 'click')} opened the page. Google hasn't reported this yet: its numbers come up to a few hours late.` : s.clicks > google ? `Google has reported ${many(google, 'click')} so far, ${num(s.clicks)} already opened the page. Its numbers come up to a few hours late.` : s.clicks === google ? `Google counted ${many(google, 'click')}, and all of them opened the page.` : `Google counted ${many(google, 'click')}, ${num(s.clicks)} of them opened the page. A few always get lost on the way.`}{s.people > 0 && s.clicks > s.people ? ' Somebody who clicks twice is one person.' : s.clicks < s.people ? ' Some people came back later without a new click.' : ''}</p>}
+    {ad && said && (google > 0 || said.clicks > 0) && <p className="vz-note">{google === 0 ? `${many(said.clicks, 'click')} opened the page. Google hasn't reported this yet: its numbers come up to a few hours late.` : said.clicks > google ? `Google has reported ${many(google, 'click')} so far, ${num(said.clicks)} already opened the page. Its numbers come up to a few hours late.` : said.clicks === google ? `Google counted ${many(google, 'click')}, and all of them opened the page.` : `Google counted ${many(google, 'click')}, ${num(said.clicks)} of them opened the page. A few always get lost on the way.`}{said.people > 0 && said.clicks > said.people ? ' Somebody who clicks twice is one person.' : said.clicks < said.people ? ' Some people came back later without a new click.' : ''}</p>}
   </>;
 }
 
@@ -56,7 +56,7 @@ function Campaigns({ list, words, seen }: { list: Ad[]; words: Stats['ads']['wor
   return <><ul className="vz-ads">{list.map((a) => <li key={a.key}><div><b>{a.name}</b><p>{[a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, people(a.people), a.started > 0 && `${num(a.started)} started the form`].filter(Boolean).join(', ')}</p></div>
     <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>)}</ul>
     {words.length > 0 && <details><summary>What they typed into Google</summary><ul className="plainlist words">{words.map((w) => <li key={w.words}><span>{w.words}</span><b>{many(w.clicks, 'click')}, {usd(w.cents)}</b></li>)}</ul></details>}
-    <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.` : 'Costs appear once Google Ads sends its numbers.'}</p></>;
+    <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.${list.some((a) => a.by !== 'Google') ? ' What ads elsewhere cost is not counted.' : ''}` : 'Costs appear once Google Ads sends its numbers.'}</p></>;
 }
 
 const DOT = (t: Trip) => (t.lead ? 'green' : t.form_started ? 'amber' : t.seconds >= 10 ? 'blue' : ''), MARK = (t: Trip) => (t.lead ? 'Sent an idea' : t.form_started ? 'Started the form' : t.seconds >= 10 ? 'Looked around' : 'Left quickly');

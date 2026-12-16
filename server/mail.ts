@@ -4,6 +4,7 @@ import { later } from './later.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, tame, type Letter } from './letters.js';
 import { values, verified } from './sender.js';
+import { adSource } from './stats.js';
 import { Fail, isEmail, limit, parsed, same, sha, signedBySvix, str, tally } from './util.js';
 
 const FROM = () => process.env.EMAIL_FROM ?? 'Alex Gerzon <alex@gerz.dev>';
@@ -234,12 +235,14 @@ async function fits(m: Incoming): Promise<boolean> {
 }
 /** The same email arrived twice at the same moment. The second one leaves nothing behind. */
 class Twice extends Error {}
+/** What the address of the visit said: utm_source, and which kind of click number it had. */
+interface Came { source: string; click: string }
 /**
  * Marks the visit an idea came from, and gives it back to the ad that paid for it. Three ways it would get lost otherwise: the note about the visit never arrived
  * (a blocker, a bad connection), or the visitor clicked an ad, left, and came back by themselves up to 90 days later, as long as their browser kept its number.
  */
-async function fromAd(visit: string, campaign: string) {
-  if (campaign) await q(`INSERT INTO visits (id, landing, source, medium, campaign, ad) VALUES ($1, '/build', 'Google', 'cpc', $2, true) ON CONFLICT (id) DO NOTHING`, [visit, campaign]);
+async function fromAd(visit: string, campaign: string, came: Came) {
+  if (campaign) await q(`INSERT INTO visits (id, landing, source, medium, campaign, ad) VALUES ($1, '/build', $3, 'cpc', $2, true) ON CONFLICT (id) DO NOTHING`, [visit, campaign, adSource('', came.source, came.click)]);
   else await q(`INSERT INTO visits (id, source) VALUES ($1, '?') ON CONFLICT (id) DO NOTHING`, [visit]);
   await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [visit]);
   await q(`UPDATE visits v SET source = a.source, medium = a.medium, campaign = a.campaign, term = a.term, ad = true
@@ -251,7 +254,7 @@ async function fromAd(visit: string, campaign: string) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; phone: string; visit: string | null }): Promise<{ mail: string | null; refused: boolean }> {
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; phone: string; visit: string | null }): Promise<{ mail: string | null; refused: boolean }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
     // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
     if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
@@ -259,7 +262,7 @@ export async function lead(o: { name: string; email: string; said: string; note:
     const busy = !!(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
     const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign}.` : ''].filter(Boolean).join(' ');
     if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
-    if (o.visit) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign); }
+    if (o.visit) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
     const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea']))!;
     await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
     return { t, warning };

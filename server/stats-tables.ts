@@ -3,9 +3,11 @@
  * visits: one row per visit. visit_pages: the pages of it in order, with what they did there. ad_from: the campaign whose ad brought this person,
  * now or in the 90 days before; empty when the ad had no campaign's name. clicked: this visit itself began with a click on an ad, while `ad` is also true for
  * an idea that was given back to an earlier click (mail.ts); rows from before have none, and `ad` says it there. gone: the page is closed or out of sight.
+ * ad_source: where that ad ran, such as Google or Facebook.
  */
 export const STATS = `
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS ad_from text;
+ALTER TABLE visits ADD COLUMN IF NOT EXISTS ad_source text;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS clicked boolean;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS system text;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS last_page text;

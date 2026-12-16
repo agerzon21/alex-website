@@ -1,7 +1,7 @@
-import { campaign, PARTS, place, up } from './journey';
+import { campaign, PARTS, place, SOMEWHERE, up } from './journey';
 
 /** What server/stats.ts and server/money.ts send for one period. */
-export interface Scope { scope: string; name: string | null; clicks: number; people: number; stayed: number; started: number; sent: number }
+export interface Scope { scope: string; name: string | null; /** Where a campaign ran. */ by?: string | null; clicks: number; people: number; stayed: number; started: number; sent: number }
 export interface Stats {
   days: number; step: number; now: Totals; was: Totals; scopes: Scope[]; saw: Spot[]; left: Spot[]; sources: { source: string; people: number; came_back: number; ideas: number }[]; daily: { day: string; people: number; ideas: number }[];
   pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[];
@@ -9,17 +9,19 @@ export interface Stats {
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }
 interface Spot { scope: string; place: string; n: number }
-export interface Ad { key: string; name: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number }
+export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number }
 export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; text: string; meter?: [have: number, need: number] }
 
 export const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 && cents < 10_000 ? 2 : 0, maximumFractionDigits: cents < 10_000 ? 2 : 0 });
 const none: Omit<Scope, 'scope'> = { name: null, clicks: 0, people: 0, stayed: 0, started: 0, sent: 0 };
 export const scope = (d: Stats, k: string): Scope => d.scopes.find((s) => s.scope === k) ?? { scope: k, ...none };
-/** Every campaign once: what Google says about it beside what this site counted. */
+/** A campaign outside Google says where it ran. */
+const titled = (name: string, by: string) => (by === 'Google' ? (name ? campaign(name) : 'Without a campaign name') : by === SOMEWHERE ? (name ? `${campaign(name)}, not known where` : 'An ad without a name') : name ? `${campaign(name)} on ${by}` : `${by}, without a campaign name`);
+/** Every campaign once: what Google says about it beside what this site counted. The key is empty for Google's ads without a name. */
 export function campaigns(d: Stats): Ad[] {
-  const all = new Map<string, Ad>(), at = (key: string, name: string) => all.get(key) ?? all.set(key, { key, name, cents: 0, google: 0, clicks: 0, people: 0, started: 0, sent: 0 }).get(key)!;
+  const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, clicks: 0, people: 0, started: 0, sent: 0 }).get(key)!;
   for (const r of d.ads.rows) { const a = at(r.campaign.toLowerCase(), campaign(r.campaign)); a.cents += r.cents; a.google += r.clicks; }
-  for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), a = at(k, k ? campaign(s.name ?? k) : 'Without a campaign name'); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; }
+  for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), by = s.by ?? 'Google', a = at(k, titled(s.name ?? (by === 'Google' ? k : ''), by), by); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; }
   return [...all.values()].sort((a, b) => b.cents - a.cents || b.people - a.people);
 }
 
@@ -33,14 +35,14 @@ const ENOUGH = 100, count = (n: number, one: string, more = `${one}s`) => `${n.t
 
 /** What to do about the numbers, the most important first. Only what they can carry; otherwise it says that it is too early. */
 export function advise(d: Stats, now = Date.now()): Tip[] {
-  const out: Tip[] = [], ads = campaigns(d), cents = ads.reduce((s, a) => s + a.cents, 0), google = ads.reduce((s, a) => s + a.google, 0), paid = scope(d, 'ads'), from = paid.people ? paid : scope(d, 'all'), who = paid.people ? 'people from your ads' : 'visitors', n = from.people;
+  const out: Tip[] = [], ads = campaigns(d), cents = ads.reduce((s, a) => s + a.cents, 0), google = ads.reduce((s, a) => s + a.google, 0), paid = scope(d, 'ads'), known = scope(d, 'google'), from = paid.people ? paid : scope(d, 'all'), who = paid.people ? 'people from your ads' : 'visitors', n = from.people;
   const nameless = ads.find((a) => !a.key);
   // Things to repair come first. They need no numbers.
-  if (google >= 10 && paid.clicks === 0) out.push({ kind: 'check', title: `Google counts ${count(google, 'click')}, but none arrived here`, text: 'Open one of your ads\' links with the Test button in Campaign URL options. If the page opens, ask Claude to check the counting. If it doesn\'t, pause the ads.' });
+  if (google >= 10 && known.clicks === 0) out.push({ kind: 'check', title: `Google counts ${count(google, 'click')}, but none arrived here`, text: 'Open one of your ads\' links with the Test button in Campaign URL options. If the page opens, ask Claude to check the counting. If it doesn\'t, pause the ads.' });
   if (nameless) out.push({ kind: 'check', title: `${count(nameless.people, 'person', 'people')} came from an ad without a campaign name`, text: 'They saw the general headline instead of the matching one. In Google Ads, open the campaign\'s settings, Campaign URL options, and check that the Final URL suffix ends with utm_campaign= and the campaign\'s exact name.' });
-  if (paid.people && !d.ads.seen) out.push({ kind: 'check', title: 'What the ads cost is missing', text: 'Google\'s numbers have never arrived. In Google Ads, open Tools, Bulk actions, Scripts, and run the gerz.dev script once. After that it runs every hour by itself.' });
-  else if (d.ads.seen && paid.people && now - +new Date(d.ads.seen) > 26 * 3_600_000) out.push({ kind: 'check', title: 'Google\'s numbers are more than a day old', text: 'The script in Google Ads has stopped. Open Tools, Bulk actions, Scripts, look at its last run, and run it again.' });
-  if (google >= 40 && paid.clicks > 0 && between(Math.min(paid.clicks, google), google)[1] < 0.75) out.push({ kind: 'act', title: `${count(google - paid.clicks, 'click')} never opened the page`, text: `Google counted ${google}, only ${paid.clicks} arrived. A few are always lost. This many means that the page opens too slowly, or that people tap the ad by accident. Ask Claude to measure how fast it opens on a phone.` });
+  if (known.people && !d.ads.seen) out.push({ kind: 'check', title: 'What the ads cost is missing', text: 'Google\'s numbers have never arrived. In Google Ads, open Tools, Bulk actions, Scripts, and run the gerz.dev script once. After that it runs every hour by itself.' });
+  else if (d.ads.seen && known.people && now - +new Date(d.ads.seen) > 26 * 3_600_000) out.push({ kind: 'check', title: 'Google\'s numbers are more than a day old', text: 'The script in Google Ads has stopped. Open Tools, Bulk actions, Scripts, look at its last run, and run it again.' });
+  if (google >= 40 && known.clicks > 0 && between(Math.min(known.clicks, google), google)[1] < 0.75) out.push({ kind: 'act', title: `${count(google - known.clicks, 'click')} never opened the page`, text: `Google counted ${google}, only ${known.clicks} arrived. A few are always lost. This many means that the page opens too slowly, or that people tap the ad by accident. Ask Claude to measure how fast it opens on a phone.` });
 
   const lost = n - from.stayed, spots = d.left.filter((l) => l.scope === from.scope), gone = spots.reduce((s, l) => s + l.n, 0), top = [...spots].sort((a, b) => b.n - a.n).find((l) => l.place !== 'stage');
   if (n >= 30 && between(from.stayed, n)[1] < 0.55) out.push({ kind: 'act', title: 'Most leave within ten seconds', text: `${lost} of ${n} ${who}. The first screen isn't what they searched for. Look at what they typed into Google, block the searches that don't fit, and bring the headline closer to the others.` });
@@ -56,7 +58,7 @@ export function advise(d: Stats, now = Date.now()): Tip[] {
 
   if (!out.some((t) => t.kind === 'act')) {
     if (n < ENOUGH) out.push({ kind: 'wait', title: 'Too early to change anything', text: `With fewer than ${ENOUGH} ${who}, one idea more or less changes everything. Until then, only block searches that clearly don't fit.`, meter: [n, ENOUGH] });
-    else out.push({ kind: 'good', title: 'Nothing stands out', text: `${from.sent} of ${n} ${who} sent an idea${cents && from.sent ? `, at ${usd(cents / from.sent)} each` : ''}. Leave everything as it is, and answer new ideas fast: that helps more than any change here.` });
+    else out.push({ kind: 'good', title: 'Nothing stands out', text: `${from.sent} of ${n} ${who} sent an idea${cents && known.sent ? (known.sent === from.sent ? `, at ${usd(cents / known.sent)} each` : `. On Google, one cost ${usd(cents / known.sent)}`) : ''}. Leave everything as it is, and answer new ideas fast: that helps more than any change here.` });
   }
   return out.slice(0, 4);
 }

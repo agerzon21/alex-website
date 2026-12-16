@@ -55,7 +55,7 @@ async function record(h: Row): Promise<string> {
   for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
   return `# Who
 ${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${sure(h.email, 254)}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
-${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}; ${visit.seconds} seconds on the site${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}
+${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${visit.source === 'An ad' ? 'an ad' : sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}; ${visit.seconds} seconds on the site${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}
 
 # What is known for a price
 ${list(facts.map((f) => `- ${QUOTE.find((x) => x.key === f.key)?.name ?? sure(f.key, 40)}: ${sure(f.value, 600)} (${f.by === 'me' ? 'noted by Alex' : f.by === 'client' ? 'from the client' : 'read in their emails'})`))}
@@ -119,7 +119,7 @@ In ${usd(Math.round(money.in / 100))}, out ${usd(Math.round(money.out / 100))}. 
 ${list([...money.income, ...money.costs.map((c: Row) => ({ ...c, label: `cost: ${c.label}` }))].slice(0, 40).map((x: Row) => `- ${sure(x.label, 120)}: ${usd(Math.round(x.cents / 100))}`))}
 
 # Visitors to gerz.dev, the last 7 days
-${seen.now!.people} people, ${seen.now!.leads} sent an idea.`;
+${seen.now!.people} people, ${seen.now!.ideas} sent an idea.`;
 }
 
 const ALWAYS = `- Answer first, in plain, simple words. Short: usually one to five sentences, or a few lines starting with "- ". No greeting, no praise, no headings, no markdown, no long dashes.

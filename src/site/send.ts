@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { did, typing, visitId } from './track';
+import { came, did, typing, visitId } from './track';
 
 /** Long enough for a slow phone, short enough that nobody thinks the page is stuck. After GIVE_UP one try counts as failed. */
 const PATIENCE = 12_000, GIVE_UP = 60_000;
@@ -84,7 +84,7 @@ export function useSend(slot: string, onDone: () => void) {
     try {
       const took = Math.max(HUMAN, rest.took);
       if (took > rest.took) await new Promise((go) => setTimeout(go, took - rest.took));
-      const r = await fetch('/api/lead', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...words, ...rest, took, visit: visitId(), key: mine.key }) });
+      const r = await fetch('/api/lead', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...words, ...rest, took, visit: visitId(), came: came(), key: mine.key }) });
       const body = await r.json().catch(() => ({}));
       refusal = r.status >= 400 && r.status < 500;
       if (!r.ok) throw new Error(r.status < 500 && body.error ? body.error : 'That didn\'t go through.');

@@ -40,6 +40,8 @@ export const saw = (p: string) => { if (visit && !projects.has(p)) { projects.ad
 export const typing = (e?: { currentTarget: Element }) => { if (visit && !form) { form = true; did(`form:${(e?.currentTarget as HTMLElement | undefined)?.dataset?.slot?.replace('gerz.', '') ?? 'draft'}`); soon(0); } };
 /** Goes along with an idea. If the visit itself couldn't be counted, the server counts it then. */
 export const visitId = () => visit?.id;
+/** Where an ad ran, for the same case. */
+export const came = () => ({ source: facts.source, click: facts.click });
 
 /** Starts a visit, or goes on with the one from the page before. Also when a page comes back: with the Back button, or the next morning in a tab left open (then the old visit is `over`, unless it went on in another tab). */
 function begin(over = false, back = false) {

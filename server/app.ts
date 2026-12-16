@@ -32,7 +32,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
     if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
     await limit(`lead:${who(req)}`, 5, 3600);
     const note = card ? `Sent from the small card: wants to know what it would cost.${idea ? '' : ' No idea written yet. Ask what they have in mind.'}` : '';
-    return json({ ok: true, ...(await lead({ name: card ? '' : name, email, said: idea, note, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null })) });
+    return json({ ok: true, ...(await lead({ name: card ? '' : name, email, said: idea, note, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null })) });
   }
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));

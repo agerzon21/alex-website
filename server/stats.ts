@@ -10,13 +10,17 @@ const BACK = 90, KEEP_STEPS = 90, KEEP_VISITS = 400;
 const TZ = `'America/New_York'`, HERE = (v: string) => `${v}.last_at > now() - interval '100 seconds' AND NOT ${v}.gone AND ${v}.device IS NOT NULL`;
 
 const sourceOf = (referrer: string, utm: string, click: string) => {
-  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram/, 'Instagram'], [/facebook|fb\./, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
+  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
   if (utm) return known(utm.toLowerCase()) ?? utm.slice(0, 40).replace(/^./, (c) => c.toUpperCase());
   if (click === 'gclid') return 'Google';
   let host = ''; try { host = new URL(referrer).hostname.replace(/^www\./, ''); } catch { return click === 'fbclid' ? 'Facebook or Instagram' : 'Direct'; }
   if (!host || /(^|\.)gerz\.dev$|^localhost$/.test(host)) return 'Direct';
   return known(host) ?? host.slice(0, 60);
 };
+/** Where an ad ran, from what the visit says about itself. Only Google adds a gclid. When nothing says it, it is "An ad", never a guess. */
+export const adSource = (referrer: string, utm: string, click: string) => { const s = click === 'gclid' ? 'Google' : sourceOf(referrer, utm, click); return s === 'Direct' ? 'An ad' : s; };
+/** The same for a row in visits, whose ad may be an earlier one. Rows from before ad_source can only be from Google, because no ad ran anywhere else. */
+export const ranOn = (v: string) => `CASE WHEN ${v}.ad OR ${v}.ad_from IS NOT NULL THEN COALESCE(${v}.ad_source, CASE WHEN ${v}.ad THEN ${v}.source END, 'Google') END`;
 const systemOf = (ua: string, touch: boolean) => /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (touch && /Macintosh/.test(ua)) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : /Windows/.test(ua) ? 'Windows computer' : /Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux|X11/.test(ua) ? 'Linux computer' : null;
 /** One name for each page, whatever its address looks like. */
 const pathOf = (v: unknown) => { const p = str(v, 120).replace(/\/index\.html$/, '/').replace(/(.)\/+$/, '$1'); return /^\/pages\/build/.test(p) ? '/build' : /^\/[\w./-]{0,80}$/.test(p) ? p : '/'; };
@@ -37,20 +41,21 @@ export async function track(req: Request) {
   const p = b.page && typeof b.page === 'object' ? b.page : null, n = p ? Math.max(1, whole(p.n, 60)) : 0, path = p ? pathOf(p.path) : null, steps = (Array.isArray(p?.steps) ? p.steps : []).slice(0, 41).filter((s: unknown): s is [string, number] => Array.isArray(s) && (SECTIONS.includes(String(s[0])) || STEP.test(String(s[0])))).map(([w, s]: [string, number]) => [w, whole(s, 7200)]);
   const page = [n, path, whole(p?.seconds, 7200), whole(p?.depth, 100), JSON.stringify(steps)], PAGE = (from: string, at: number) => `INSERT INTO visit_pages (visit_id, n, path, seconds, depth, steps) SELECT id, $${at}::int, $${at + 1}::text, $${at + 2}::int, $${at + 3}::int, $${at + 4}::jsonb FROM ${from} WHERE $${at}::int > 0
     ON CONFLICT (visit_id, n) DO UPDATE SET steps = CASE WHEN EXCLUDED.seconds >= visit_pages.seconds THEN EXCLUDED.steps ELSE visit_pages.steps END, seconds = GREATEST(visit_pages.seconds, EXCLUDED.seconds), depth = GREATEST(visit_pages.depth, EXCLUDED.depth)`;
-  const click = ['gclid', 'fbclid'].includes(b.click) ? b.click : '', source = sourceOf(str(b.referrer, 500), str(b.from, 40) || str(b.source, 40), click), medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
+  const click = ['gclid', 'fbclid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
   // A visit that turns into an ad click half way belongs to the campaign from then on. Facebook puts its click number on every link, so only Google's says that it was an ad.
-  const paid = click === 'gclid' || /^(cpc|ppc|paid.*|ads?)$/i.test(medium ?? ''), ad = paid && !b.again;
+  const paid = click === 'gclid' || /^(cpc|ppc|paid.*|ads?)$/i.test(medium ?? ''), ad = paid && !b.again, source = (paid ? adSource : sourceOf)(str(b.referrer, 500), str(b.from, 40) || str(b.source, 40), click);
   const known = await one(`WITH v AS (UPDATE visits SET last_at = now(), seconds = GREATEST(seconds, $2), seen = ARRAY(SELECT DISTINCT unnest(seen || $3::text[])), projects = ARRAY(SELECT DISTINCT unnest(projects || $4::text[])), form_started = form_started OR $5, visitor_id = COALESCE(visitor_id, $6),
       last_section = CASE WHEN $8::int > pages THEN $7::text WHEN $8::int = pages OR $8::int = 0 THEN COALESCE($7::text, last_section) ELSE last_section END, last_page = CASE WHEN $8::int >= pages THEN COALESCE($9::text, last_page) ELSE last_page END, gone = CASE WHEN $8::int >= pages THEN $13 ELSE gone END, pages = GREATEST(pages, $8::int),
-      source = CASE WHEN $14 AND NOT ad THEN $15 ELSE source END, campaign = COALESCE(campaign, $16), medium = COALESCE(medium, $17), term = COALESCE(term, $18), ad_from = CASE WHEN $14 AND NOT ad THEN COALESCE(campaign, $16, '') ELSE ad_from END, clicked = COALESCE(clicked, ad) OR $14, ad = ad OR $14
+      source = CASE WHEN $14 AND NOT ad THEN $15 ELSE source END, campaign = COALESCE(campaign, $16), medium = COALESCE(medium, $17), term = COALESCE(term, $18), ad_from = CASE WHEN $14 AND NOT ad THEN COALESCE(campaign, $16, '') ELSE ad_from END, ad_source = CASE WHEN $14 AND NOT ad THEN $15 ELSE ad_source END, clicked = COALESCE(clicked, ad) OR $14, ad = ad OR $14
     WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null]);
   if (known) return done;
 
   await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
-    v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone)
-      VALUES ($1, $2, EXISTS (SELECT 1 FROM old), $3, $4, $5, $6, $7, $8, $8, CASE WHEN $9 THEN COALESCE($6, '') ELSE (SELECT COALESCE(ad_from, campaign, '') FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1) END, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $23)
-      ON CONFLICT (id) DO UPDATE SET last_at = now(), visitor_id = COALESCE(visits.visitor_id, EXCLUDED.visitor_id), landing = EXCLUDED.landing, source = EXCLUDED.source, medium = EXCLUDED.medium, campaign = COALESCE(EXCLUDED.campaign, visits.campaign), term = EXCLUDED.term, ad = visits.ad OR EXCLUDED.ad, clicked = COALESCE(visits.clicked, visits.ad) OR EXCLUDED.clicked, ad_from = COALESCE(EXCLUDED.ad_from, visits.ad_from), device = EXCLUDED.device, system = EXCLUDED.system, country = EXCLUDED.country,
+    click AS (SELECT COALESCE(ad_from, campaign, '') AS camp, COALESCE(ad_source, source) AS source FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1),
+    v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, ad_source, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone)
+      VALUES ($1, $2, EXISTS (SELECT 1 FROM old), $3, $4, $5, $6, $7, $8, $8, CASE WHEN $9 THEN COALESCE($6, '') ELSE (SELECT camp FROM click) END, CASE WHEN $9 THEN $4 ELSE (SELECT source FROM click) END, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $23)
+      ON CONFLICT (id) DO UPDATE SET last_at = now(), visitor_id = COALESCE(visits.visitor_id, EXCLUDED.visitor_id), landing = EXCLUDED.landing, source = EXCLUDED.source, medium = EXCLUDED.medium, campaign = COALESCE(EXCLUDED.campaign, visits.campaign), term = EXCLUDED.term, ad = visits.ad OR EXCLUDED.ad, clicked = COALESCE(visits.clicked, visits.ad) OR EXCLUDED.clicked, ad_from = COALESCE(EXCLUDED.ad_from, visits.ad_from), ad_source = COALESCE(EXCLUDED.ad_source, visits.ad_source), device = EXCLUDED.device, system = EXCLUDED.system, country = EXCLUDED.country,
         seconds = GREATEST(visits.seconds, EXCLUDED.seconds), seen = EXCLUDED.seen, projects = EXCLUDED.projects, last_section = EXCLUDED.last_section, form_started = visits.form_started OR EXCLUDED.form_started, pages = GREATEST(visits.pages, EXCLUDED.pages), last_page = EXCLUDED.last_page, gone = EXCLUDED.gone RETURNING id), p AS (${PAGE('v', 18)}) SELECT 1`,
   [b.visit, visitor, landing, source, medium, campaign, str(b.term, 80) || null, ad, paid, b.width < 700 ? 'Phone' : b.width < 1100 ? 'Tablet' : 'Computer', systemOf(ua, !!b.touch), str(req.headers.get('x-vercel-ip-country'), 2) || null, seconds, seen, projects, last, !!b.form, ...page, !!b.gone]);
   return done;
@@ -65,11 +70,11 @@ export async function tidy() {
 const today = `(now() AT TIME ZONE ${TZ})::date`, span = (days: number) => ([1, 7, 30, 90].includes(days) ? days : 7);
 /** The first moment of the day `back` days ago, in New York. */
 const start = (back: number) => `((${today} - ${back})::timestamp AT TIME ZONE ${TZ})`;
-/** Visits of a period. who: the person, or the visit itself where the browser keeps no number. camp: the campaign that brought them. stayed: ten seconds, or anything beyond the first screen. */
-const during = (from: string, to = 'now()') => `SELECT *, COALESCE(visitor_id, id) AS who, lower(COALESCE(ad_from, CASE WHEN ad THEN COALESCE(campaign, '') END)) AS camp, (seconds >= 10 OR form_started OR lead OR pages > 1 OR cardinality(seen) > 1 OR cardinality(projects) > 0) AS stayed,
+/** Visits of a period. who: the person, or the visit itself where the browser keeps no number. camp: the campaign that brought them, and ad_by where it ran. stayed: ten seconds, or anything beyond the first screen. */
+const during = (from: string, to = 'now()') => `SELECT *, COALESCE(visitor_id, id) AS who, lower(COALESCE(ad_from, CASE WHEN ad THEN COALESCE(campaign, '') END)) AS camp, ${ranOn('visits')} AS ad_by, (seconds >= 10 OR form_started OR lead OR pages > 1 OR cardinality(seen) > 1 OR cardinality(projects) > 0) AS stayed,
   COALESCE(CASE WHEN COALESCE(last_page, landing) IN ${LIVING} THEN last_section ELSE COALESCE(last_page, landing) END, 'stage') AS left_at FROM visits WHERE started_at >= ${from} AND started_at <= ${to}`;
-/** The same visits once for everybody, once for ads or the rest, and once for their campaign. */
-const SCOPES = `s AS (SELECT 'all' AS scope, * FROM v UNION ALL SELECT CASE WHEN camp IS NULL THEN 'rest' ELSE 'ads' END, * FROM v UNION ALL SELECT 'c:' || camp, * FROM v WHERE camp IS NOT NULL)`;
+/** The same visits once for everybody, once for ads or the rest, once for Google's ads, because only those say what they cost, and once for their campaign. Two campaigns with one name in two places are two. */
+const SCOPES = `s AS (SELECT 'all' AS scope, * FROM v UNION ALL SELECT CASE WHEN camp IS NULL THEN 'rest' ELSE 'ads' END, * FROM v UNION ALL SELECT 'google', * FROM v WHERE ad_by = 'Google' UNION ALL SELECT 'c:' || camp || CASE WHEN ad_by = 'Google' THEN '' ELSE '|' || ad_by END, * FROM v WHERE camp IS NOT NULL)`;
 
 export async function report(days: number) {
   const n = span(days), now = during(start(n - 1)), before = during(start(2 * n - 1), start(n - 1));
@@ -78,8 +83,8 @@ export async function report(days: number) {
   const step = n === 90 ? 7 : 1, bars = n === 90 ? 13 : Math.max(n, 7);
   const [sum, was, scopes, saw, left, sources, daily, pages, projects, devices] = await Promise.all([
     one(`WITH v AS (${now}) SELECT ${total} FROM v`), one(`WITH v AS (${before}) SELECT ${total} FROM v`),
-    q(`WITH v AS (${now}), ${SCOPES}, p AS (SELECT scope, who, bool_or(stayed) AS stayed, bool_or(form_started OR lead) AS started, bool_or(lead) AS sent, count(*) FILTER (WHERE COALESCE(clicked, ad)) AS clicks, max(NULLIF(COALESCE(ad_from, campaign), '')) AS name FROM s GROUP BY scope, who)
-      SELECT scope, max(name) AS name, sum(clicks)::int AS clicks, count(*)::int AS people, count(*) FILTER (WHERE stayed)::int AS stayed, count(*) FILTER (WHERE started)::int AS started, count(*) FILTER (WHERE sent)::int AS sent FROM p GROUP BY scope ORDER BY people DESC LIMIT 24`),
+    q(`WITH v AS (${now}), ${SCOPES}, p AS (SELECT scope, who, bool_or(stayed) AS stayed, bool_or(form_started OR lead) AS started, bool_or(lead) AS sent, count(*) FILTER (WHERE COALESCE(clicked, ad)) AS clicks, max(NULLIF(COALESCE(ad_from, campaign), '')) AS name, max(ad_by) AS "by" FROM s GROUP BY scope, who)
+      SELECT scope, max(name) AS name, CASE WHEN scope LIKE 'c:%' THEN max("by") END AS "by", sum(clicks)::int AS clicks, count(*)::int AS people, count(*) FILTER (WHERE stayed)::int AS stayed, count(*) FILTER (WHERE started)::int AS started, count(*) FILTER (WHERE sent)::int AS sent FROM p GROUP BY scope ORDER BY people DESC LIMIT 25`),
     q(`WITH v AS (${now}), ${SCOPES} SELECT scope, place, count(DISTINCT id)::int AS n FROM (SELECT scope, id, unnest(seen) AS place FROM s UNION ALL SELECT scope, id, 'stage' FROM s WHERE landing IN ${LIVING} UNION ALL SELECT s.scope, s.id, g.path FROM s JOIN visit_pages g ON g.visit_id = s.id WHERE g.path NOT IN ${LIVING}) x GROUP BY 1, 2`),
     q(`WITH v AS (${now}), ${SCOPES} SELECT scope, left_at AS place, count(*)::int AS n FROM s WHERE NOT lead AND device IS NOT NULL GROUP BY 1, 2`),
     q(`WITH v AS (${now}) SELECT CASE WHEN camp IS NOT NULL THEN 'ads' ELSE source END AS source, count(DISTINCT who)::int AS people, count(DISTINCT who) FILTER (WHERE came_back)::int AS came_back, count(DISTINCT who) FILTER (WHERE lead)::int AS ideas FROM v GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12`),
@@ -91,7 +96,7 @@ export async function report(days: number) {
   return { days: n, step, now: sum, was, scopes, saw, left, sources, daily, pages, projects, devices };
 }
 
-const JOURNEY = `v.id, v.started_at, v.last_at, v.came_back, v.landing, v.source, v.campaign, v.term, COALESCE(v.clicked, v.ad) AS ad, COALESCE(v.ad_from, CASE WHEN v.ad THEN COALESCE(v.campaign, '') END) AS ad_from, v.device, v.system, v.country, v.seconds, v.device IS NULL AS blind, v.seen, v.projects, v.last_section, v.form_started, v.lead, (${HERE('v')}) AS here,
+const JOURNEY = `v.id, v.started_at, v.last_at, v.came_back, v.landing, v.source, v.campaign, v.term, COALESCE(v.clicked, v.ad) AS ad, COALESCE(v.ad_from, CASE WHEN v.ad THEN COALESCE(v.campaign, '') END) AS ad_from, ${ranOn('v')} AS ad_source, v.device, v.system, v.country, v.seconds, v.device IS NULL AS blind, v.seen, v.projects, v.last_section, v.form_started, v.lead, (${HERE('v')}) AS here,
   (SELECT jsonb_agg(jsonb_build_object('path', g.path, 'seconds', g.seconds, 'depth', g.depth, 'steps', g.steps) ORDER BY g.n) FROM visit_pages g WHERE g.visit_id = v.id) AS pages,
   (SELECT count(*)::int FROM visits o WHERE o.visitor_id = v.visitor_id AND o.started_at < v.started_at) AS earlier, (SELECT min(o.started_at) FROM visits o WHERE o.visitor_id = v.visitor_id) AS first_at,
   (SELECT jsonb_build_object('id', h.id, 'name', COALESCE(h.name, h.email)) FROM people h WHERE h.visit_id = v.id LIMIT 1) AS person`;
