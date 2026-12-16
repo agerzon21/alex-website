@@ -20,6 +20,8 @@ export const careCents = (dollars: number, rate: number, hosting: number) => tax
 /** What somebody pays, tax included. */
 export const whole = (y: { amount: number; tax?: number }) => Math.round((y.amount + (y.tax ?? 0)) * 100) / 100;
 export const rateFor = (s: TaxSetting | null | undefined, who: Who, what: 'sites' | 'apps' | 'care') => (!s?.on || !s[what] ? 0 : who.tax_rate ?? s.rate);
+/** What care is taxed with: as the proposal they accepted fixed it, or else what counts now. */
+export const careBy = (s: TaxSetting | null | undefined, who: Who, agreed?: { tax?: OfferTax | null } | null) => { const now = rateFor(s, who, 'care'); return { rate: now && agreed ? agreed.tax?.care ?? 0 : now, hosting: agreed?.tax?.hosting ?? s?.hosting ?? 0 }; };
 export const kindRate = (s: TaxSetting | null | undefined, who: Who, kind: Kind) => rateFor(s, who, kind === 'app' ? 'apps' : 'sites');
 
 /** The kind of project: from the package it names, or else from its words. */

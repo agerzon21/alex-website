@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
 import { leftOut, named, starts, usual } from '../src/shared/kit.js';
-import { plusTax } from '../src/shared/tax.js';
+import { plusTax, sums } from '../src/shared/tax.js';
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
@@ -174,7 +174,7 @@ async function agreed(personId: number): Promise<string> {
   ]);
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
   return [
-    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(o.deposit)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}`)),
+    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
     ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}${plusTax(y.tax)}: ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
     ...list('Already known, so never ask for it again:', facts.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),

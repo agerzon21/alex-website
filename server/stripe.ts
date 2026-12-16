@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { monthly } from '../src/shared/parts.js';
 import type { Plan } from '../src/shared/platform.js';
-import { careCents, plusTax, rateFor } from '../src/shared/tax.js';
+import { careBy, careCents, plusTax } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
@@ -85,7 +85,7 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
   const day = (t: unknown) => (t ? dayOf(t as Date) : null), taxed = (cents: number): Partial<Plan> => (cents ? { tax: cents / 100 } : {});
   for (const r of rows) {
     const { care, line: bare } = monthly({ monthly: r.monthly, credit_line: !r.bare }, NO_CREDIT), line = bare || null, none = { what: 'care' as const, amount: care, line, renews_on: null, ends_on: null, failed_on: null };
-    const now = rateFor(tax, r as { tax_rate: number | null }, 'care'), rate = now && r.agreed ? r.agreed.tax?.care ?? 0 : now, hosting = r.agreed?.tax?.hosting ?? tax!.hosting, on = (dollars: number) => careCents(dollars, rate, hosting), extra: Partial<Plan> = rate ? { by: { rate, hosting }, ...(line ? { line_tax: on(line) / 100 } : {}) } : {};
+    const { rate, hosting } = careBy(tax, r as { tax_rate: number | null }, r.agreed), on = (dollars: number) => careCents(dollars, rate, hosting), extra: Partial<Plan> = rate ? { by: { rate, hosting }, ...(line ? { line_tax: on(line) / 100 } : {}) } : {};
     if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: (r.cents - r.tax_cents) / 100, line, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at), ...taxed(r.tax_cents), ...extra });
     else if (!r.launched) continue;
     else if (!r.self_at && (r.hand || (!cards() && r.care))) out.set(r.id, { ...none, amount: r.monthly, state: 'hand', ...taxed(r.hand_tax ?? on(r.monthly)), ...extra });

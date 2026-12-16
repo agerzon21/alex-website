@@ -1,6 +1,6 @@
 import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js';
-import { QUOTE } from '../src/shared/platform.js';
-import { plusTax } from '../src/shared/tax.js';
+import { type Proposal, QUOTE } from '../src/shared/platform.js';
+import { plusTax, sums } from '../src/shared/tax.js';
 import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, present, REMEMBER, remembered, saveMemory, settle, type Wish, WISHES } from './memory.js';
@@ -31,7 +31,7 @@ async function whose(page: string, id: number): Promise<Place> {
   return { person, thread, looking: person ? looking : `the page "${['today', 'inbox', 'clients', 'calendar', 'requests', 'money', 'visitors', 'assistant'].includes(page) ? page : 'today'}"` };
 }
 
-const usd = (n: number) => `$${Number(n).toLocaleString('en-US')}`, on = (d: unknown) => (d ? dayOf(d as string) : ''), list = (l: string[], none = '- none') => l.join('\n') || none;
+const usd = (n: number) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0 })}`, on = (d: unknown) => (d ? dayOf(d as string) : ''), list = (l: string[], none = '- none') => l.join('\n') || none;
 
 /** Everything stored about one person, as plain data. Every query names this person; there is no other way in. */
 async function record(h: Row): Promise<string> {
@@ -73,7 +73,7 @@ ${list(gives.filter((d) => d.project_id === p.id).map((d) => `- ${sure(d.title, 
 ${list(asked.map((r) => `- ${on(r.created_at)}, ${sure(r.project, 120)}, ${r.status}${r.level ? ` (${r.level}${r.reason ? `: ${sure(r.reason, 300)}` : ''})` : ''}: ${sure(r.title, 200)}. ${sure(r.body, 700)}${notes.filter((n) => n.request_id === r.id).reverse().map((n) => `\n  ${n.who === 'me' ? 'Alex' : 'the client'}: ${sure(n.text, 500)}`).join('')}`))}
 
 # Proposals
-${list(proposals.map((o) => `- ${sure(o.title, 160)}: ${o.status}${o.sent_at ? `, sent ${on(o.sent_at)}` : ''}${o.answered_at ? `, answered ${on(o.answered_at)}` : ''}. ${usd(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.monthly ? `, and ${usd(o.monthly)} a month for care only if they choose it after launch` : ''}${o.deposit ? `, deposit ${usd(o.deposit)}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}${o.valid_until ? `, valid until ${o.valid_until}` : ''}. ${(o.items ?? []).map((i: Row) => `${sure(i.text, 120)}${i.price ? ` ${usd(i.price)}` : ''}`).join('; ')}`))}
+${list(proposals.map((o) => `- ${sure(o.title, 160)}: ${o.status}${o.sent_at ? `, sent ${on(o.sent_at)}` : ''}${o.answered_at ? `, answered ${on(o.answered_at)}` : ''}. ${usd(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.monthly ? `, and ${usd(o.monthly)} a month for care only if they choose it after launch` : ''}${o.deposit ? `, deposit ${usd(sums(o as Proposal).first)}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}${o.valid_until ? `, valid until ${o.valid_until}` : ''}. ${(o.items ?? []).map((i: Row) => `${sure(i.text, 120)}${i.price ? ` ${usd(i.price)}` : ''}`).join('; ')}`))}
 
 # Payments
 ${list(payments.map((y) => `- ${sure(y.project, 120)}, ${sure(y.label, 120)}: ${usd(y.amount)}${plusTax(y.tax)}${y.monthly ? ' every month' : ''}, ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'no date'}`))}
