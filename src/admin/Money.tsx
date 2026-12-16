@@ -1,35 +1,55 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import Papers from './Agreement';
 import { api } from './api';
 import { later, note, oops, refresh, useData } from './store';
-import { addMonths, monthName } from './time';
+import { addMonths, monthName, today } from './time';
 import { Block, Bones, Field, Icon, Loading, Seg, Trouble } from './ui';
 
 type Any = any;
 const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const OFTEN: Record<string, string> = { month: 'Every month', year: 'Every year' };
+/** What a studio like this one usually pays for. Only names: the amounts are Alex's. */
+const USUAL: [string, 'month' | 'year'][] = [['Vercel hosting', 'month'], ['Neon database', 'month'], ['Resend emails', 'month'], ['gerz.dev address', 'year'], ['Claude', 'month'], ['Apple developer account', 'year']];
 
 export default function Money() {
-  const [m, setM] = useState(''), { data: d, fail, again } = useData<Any>(`admin/money${m ? `?month=${m}` : ''}`), [kept, setKept] = useState<Any>(null), [gone, setGone] = useState<number[]>([]);
-  const [f, setF] = useState({ kind: 'out', label: '', amount: '', repeats: 'month' });
+  const [m, setM] = useState(''), { data: d, fail, again } = useData<Any>(`admin/money${m ? `?month=${m}` : ''}`), [kept, setKept] = useState<Any>(null), [gone, setGone] = useState<number[]>([]), [ended, setEnded] = useState<number[]>([]);
+  const [f, setF] = useState({ kind: 'out', label: '', amount: '', repeats: 'month' }), amount = useRef<HTMLInputElement>(null);
   const v = d ?? kept; if (d && d !== kept) setKept(d);
   if (!v) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><h1>Money</h1></header><div className="two"><Bones n={4} h={56} /><Bones n={4} h={56} /></div></Loading>;
   const add = async (e: FormEvent) => { e.preventDefault(); try { await api('admin/money', { ...f, amount: f.amount.replace(/[$,\s]/g, '') }); note(`${f.label} is added`); setF({ ...f, label: '', amount: '' }); refresh(); } catch (x) { oops(x); } };
-  const end = (r: Any) => { const once = r.repeats === 'once'; setGone((g) => [...g, r.id]); later(once ? `${r.label} is removed` : `${r.label} stops. Past months stay as they were.`, () => { api(`admin/money/${r.id}`, once ? { remove: true } : { stop: true }).then(() => { refresh(); }, oops).finally(() => setGone((g) => (once ? g : g.filter((x) => x !== r.id)))); }, () => setGone((g) => g.filter((x) => x !== r.id))); };
-  const sum = (l: Any[]) => l.reduce((t, r) => t + Number(r.cents), 0), income = v.income.filter((r: Any) => !gone.includes(r.id)), costs = v.costs.filter((r: Any) => !gone.includes(r.id)), made = sum(income), spent = sum(costs), left = made - spent;
-  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : OFTEN[r.repeats])}</small>}</span><em>{usd(r.cents)}</em>{r.id ? <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' ? 'Remove' : 'Stop'}</button> : <i className="gap" />}</div></li>)}</ul> : <p className="quiet-line">{none}</p>;
+  // A stopped line still counts in the month it was paid for. Then it can be removed, for example after a typing mistake.
+  const end = (r: Any) => { const stop = r.repeats !== 'once' && !over(r), set = stop ? setEnded : setGone, back = () => set((g) => g.filter((x) => x !== r.id)); set((g) => [...g, r.id]); later(stop ? `${r.label} stops. What you paid stays written down.` : `${r.label} is removed${r.repeats === 'once' ? '' : ', from past months too'}`, () => { api(`admin/money/${r.id}`, stop ? { stop: true } : { remove: true }).then(refresh, (x) => { back(); oops(x); }); }, back); };
+  const sum = (l: Any[]) => l.reduce((t, r) => t + Number(r.cents), 0), income = v.income.filter((r: Any) => !gone.includes(r.id)), costs = v.costs.filter((r: Any) => !gone.includes(r.id)), over = (r: Any) => r.ends || ended.includes(r.id), made = sum(income), spent = sum(costs), left = made - spent;
+  // Both count themselves. Shown without any cost too, so it is clear that nothing is forgotten.
+  const counted = ['Google Ads', 'The assistant'].filter((l) => !costs.some((r: Any) => r.auto && r.label === l)).map((label) => ({ label, cents: 0, note: 'Nothing yet, counted automatically' })), usual = USUAL.filter(([l]) => !v.tools.includes(l));
+  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : OFTEN[r.repeats])}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
   return (
     <main className="pg">
-      <header className="head"><div><h1>Money</h1><p className="lead">{made || spent ? <>You made <b>{usd(made)}</b> and spent <b>{usd(spent)}</b>. {left >= 0 ? <>That leaves <b>{usd(left)}</b>.</> : <>You are <b className="late">{usd(-left)} short</b> so far.</>}{v.every > 0 && <> {usd(v.every)} comes in every month by itself.</>}</> : 'Nothing written down for this month yet. Clients, Google Ads and the assistant count themselves. Add your tools once, below.'}</p></div>
+      <header className="head"><div><h1>Money</h1><p className="lead">{made || spent ? <>You made <b>{usd(made)}</b> and spent <b>{usd(spent)}</b>. {left >= 0 ? <>That leaves <b>{usd(left)}</b>.</> : <>You are <b className="late">{usd(-left)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in by itself</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}</> : v.tools.length ? 'Nothing for this month.' : 'Nothing written down for this month yet. Clients, Google Ads and the assistant count themselves. Add your tools once, below.'}</p></div>
         <div className="stepper"><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, -1).slice(0, 7))} aria-label="Month before"><Icon n="left" /></button><b aria-live="polite">{monthName(`${v.month}-01`)}</b><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, 1).slice(0, 7))} aria-label="Month after"><Icon n="right" /></button></div></header>
-      <div className="two"><Block title="In" act={<em className="sum">{usd(made)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list(costs, 'No costs yet.')}</Block></div>
+      <div className="two"><Block title="In" act={<em className="sum">{usd(made)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>
         <Field label="Which way?" group><Seg className="full" label="Which way?" value={f.kind} items={[['out', 'I paid'], ['in', 'I received']]} set={(kind) => setF({ ...f, kind })} /></Field>
-        <Field label="Amount"><span className="dollars"><i aria-hidden>$</i><input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="0" required /></span></Field>
+        <Field label="Amount"><span className="dollars"><i aria-hidden>$</i><input ref={amount} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="0" required /></span></Field>
         <Field label="For what?"><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required autoComplete="off" /></Field>
         <Field label="How often?" group><Seg className="full" label="How often?" value={f.repeats} items={[['month', 'Monthly'], ['year', 'Yearly'], ['once', 'Once']]} set={(repeats) => setF({ ...f, repeats })} /></Field>
-        <button className="go">Add</button></form></Block>
+        <button className="go">Add</button></form>
+        {usual.length > 0 && f.kind === 'out' && <div className="usual" role="group" aria-label="Often paid for"><span>Often:</span>{usual.map(([label, repeats]) => <button key={label} type="button" onClick={() => { setF({ ...f, label, repeats }); amount.current?.focus(); }}>{label}</button>)}</div>}</Block>
+      <Year now={v.month} open={setM} />
       <Papers />
     </main>
   );
+}
+
+/** Month by month, for one calendar year, as the tax return wants it. */
+function Year({ now, open }: { now: string; open: (m: string) => void }) {
+  const [y, setY] = useState(''), { data } = useData<{ year: string; months: { month: string; in: number; out: number }[]; in: number; out: number }>(`admin/money/year${y ? `?year=${y}` : ''}`), [kept, setKept] = useState(data), d = data ?? kept;
+  if (data && data !== kept) setKept(data);
+  if (!d || (!y && !d.months.length)) return null;
+  const left = (a: number, b: number) => <td className={`r${a < b ? ' late' : ''}`}>{a < b ? '-' : ''}{usd(Math.abs(a - b))}</td>;
+  return <Block title={`${d.year}, month by month`} act={<div className="stepper"><button className="ico" aria-label="Year before" onClick={() => setY(String(Number(d.year) - 1))}><Icon n="left" s={18} /></button><button className="ico" aria-label="Year after" disabled={d.year >= today().slice(0, 4)} onClick={() => setY(String(Number(d.year) + 1))}><Icon n="right" s={18} /></button></div>}>
+    {d.months.length ? <table className="year"><thead><tr><th>Month</th><th className="r">In</th><th className="r">Out</th><th className="r">Left</th></tr></thead>
+      <tbody>{[...d.months].reverse().map((m) => <tr key={m.month} aria-current={m.month === now || undefined}><td><button className="txt" onClick={() => { open(m.month); scrollTo({ top: 0, behavior: 'smooth' }); }}>{monthName(`${m.month}-01`).split(' ')[0]}</button></td><td className="r">{usd(m.in)}</td><td className="r">{usd(m.out)}</td>{left(m.in, m.out)}</tr>)}</tbody>
+      <tfoot><tr><td>Together</td><td className="r">{usd(d.in)}</td><td className="r">{usd(d.out)}</td>{left(d.in, d.out)}</tr></tfoot></table> : <p className="quiet-line">Nothing was written down for {d.year}.</p>}
+  </Block>;
 }

@@ -160,10 +160,10 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
       {learned.length > 0 && !beside && <div className="ib-learned">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
       {lost && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
-      <div className={`ib-letter${busy === 'write' ? ' ib-writing' : ''}`}>
+      <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{p.name && <span>{p.email}</span>}</p><span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
-        <textarea ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={keys} placeholder={`Write to ${name.split(' ')[0]}`} aria-label="Your reply" rows={3} />
+        <textarea ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={keys} placeholder={busy === 'write' ? '' : `Write to ${name.split(' ')[0]}`} aria-label="Your reply" rows={3} />
         {text.trim() && !check && <div className="ib-changes" role="group" aria-label="Change the text">{CHANGES.map(([l, how]) => <button key={l} disabled={off} onClick={() => write(how)}>{l}</button>)}</div>}
         {!text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
       </div>
@@ -179,9 +179,11 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar">{beside ? <span className="ib-alone">{!text.trim() && <button disabled={off} onClick={() => write('')}>{waiting ? 'Write a follow-up' : 'Write a draft'}</button>}</span> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
-          <button type="button" disabled={off || (!!text.trim() && !ask.trim())} onClick={() => write(ask.trim(), !!ask.trim())}>{text.trim() ? 'Change' : ask.trim() ? 'Write it' : waiting ? 'Write a follow-up' : 'Write a draft'}</button><button type="button" disabled={off} onClick={question}>Ask</button></form>}
-          <button className="ib-go" onClick={review} disabled={!text.trim() || !!busy || !ready.sending}>Send</button></div>
+        <div className="ib-bar">{beside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
+          {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
+          {/* One main button: first the assistant writes, then Alex sends. */}
+          {text.trim() || !ready.agent ? <button className="ib-go" onClick={review} disabled={!text.trim() || !!busy || !ready.sending}>Send</button>
+            : <button className={waiting && !ask.trim() ? 'ib-next' : 'ib-go'} disabled={off} onClick={() => write(ask.trim(), !!ask.trim())}>{busy === 'write' ? 'Writing…' : ask.trim() ? 'Write it' : waiting ? 'Write a follow-up' : 'Write a draft'}</button>}</div>
       </>}
       {(!ready.agent || !ready.sending) && <p className="ib-soft">{!ready.sending && 'Sending needs the Resend key. '}{!ready.agent && 'The assistant needs the OpenAI key.'}</p>}
     </div>

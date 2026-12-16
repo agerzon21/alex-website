@@ -9,7 +9,7 @@ import { eventHome, go } from './where';
 
 interface Hit { key: string; group: string; title: string; sub?: string; icon: string; dot?: string; run: () => void }
 /** Command K: finds clients, projects, requests, dates and conversations, and starts new things. */
-export default function Palette({ close, pages }: { close: () => void; pages: [string, string, string][] }) {
+export default function Palette({ close, pages, signOut }: { close: () => void; pages: [string, string, string][]; signOut: () => void }) {
   const el = useRef<HTMLDialogElement>(null), list = useRef<HTMLUListElement>(null), [q, setQ] = useState(''), [at, setAt] = useState(0), [mail, setMail] = useState<any[]>([]);
   const people = useData<{ people: Person[] }>('admin/people').data?.people, projects = useData<{ projects: Project[] }>('admin/projects').data?.projects, requests = useData<{ requests: Request[] }>('admin/requests').data?.requests, events = useData<{ events: CalEvent[] }>(`admin/events?from=${addDays(today(), -30)}&to=${addDays(today(), 120)}`).data?.events;
   useLayoutEffect(() => { const d = el.current!; d.showModal(); return () => d.close(); }, []);
@@ -18,7 +18,7 @@ export default function Palette({ close, pages }: { close: () => void; pages: [s
   const hits = useMemo<Hit[]>(() => {
     const words = find.toLowerCase().split(/\s+/).filter(Boolean), ok = (...s: (string | null | undefined)[]) => { const t = s.join(' ').toLowerCase(); return words.every((w) => t.includes(w)); }, to = (h: string) => () => go(h);
     const actions: Hit[] = ([['client', 'New client'], ['event', 'New event'], ['project', 'New project']] as const).map(([what, title]) => ({ key: what, group: 'Add', title, icon: 'plus', run: () => openAdd({ what }) }));
-    const open: Hit[] = pages.map(([k, title, icon]) => ({ key: k, group: 'Go to', title, icon, run: to(k) }));
+    const open: Hit[] = pages.map(([k, title, icon]) => ({ key: k, group: 'Go to', title, icon, run: to(k) })).concat({ key: 'out', group: 'Go to', title: 'Sign out', icon: 'exit', run: signOut });
     if (!words.length) return [...actions, ...open];
     return [
       ...(people ?? []).filter((p) => ok(p.name, p.email, p.company, p.phone, p.note, p.source)).slice(0, 6).map((p) => ({ key: `c${p.id}`, group: 'Clients', title: called(p), sub: p.company ?? (p.name ? p.email : undefined), icon: 'clients', dot: STAGE_DOT[p.stage], run: to(`client/${p.id}`) })),
@@ -28,7 +28,7 @@ export default function Palette({ close, pages }: { close: () => void; pages: [s
       ...mail.slice(0, 6).map((t) => ({ key: `t${t.id}`, group: 'Conversations', title: t.name || t.email, sub: t.subject, icon: 'inbox', run: to(String(t.id)) })),
       ...[...actions, ...open].filter((h) => ok(h.title)),
     ];
-  }, [find, people, projects, requests, events, mail, pages]);
+  }, [find, people, projects, requests, events, mail, pages, signOut]);
   useEffect(() => setAt(0), [find]);
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [at]);
   const run = (h?: Hit) => { if (h) { close(); h.run(); } };

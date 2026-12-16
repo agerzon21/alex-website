@@ -18,7 +18,7 @@ export default function Papers() {
   return <div className="two"><Block title="Card payments"><p>{CARDS[d.cards]}</p></Block>
     <Block title="Agreement" act={text === null ? <button className="txt" onClick={() => setText(now?.text ?? '')}>{now ? 'Read or change' : 'Add the text'}</button> : <button className="txt" onClick={() => { setText(null); setSure(false); }}>Close</button>}>
       <p>{now ? <>Clients accept <b>version {now.id}</b> from {longDay(dayOf(now.created_at))} together with a proposal. Earlier versions stay readable for those who accepted them.</> : 'None yet, so clients only accept the proposal itself.'}</p>
-      {text !== null && <><Area value={text} min={10} onChange={(e) => { setText(e.target.value); setSure(false); }} aria-label="Text of the agreement" placeholder="Paste the text of AGREEMENT.md once a lawyer has read it." />
+      {text !== null && <><Area value={text} min={10} onChange={(e) => { setText(e.target.value); setSure(false); }} aria-label="Text of the agreement" placeholder="Paste your agreement here, once a lawyer has read it." />
         <div className="actions">{sure ? <><button className="go" disabled={busy} onClick={publish}>{busy ? 'Publishing…' : 'Publish it'}</button><button className="btn" onClick={() => setSure(false)}>Not yet</button><span className="soft">From then on every new yes is to this text.</span></> : <button className="btn solid" disabled={!changed} onClick={() => setSure(true)}>Publish as version {(now?.id ?? 0) + 1}</button>}</div></>}
     </Block></div>;
 }

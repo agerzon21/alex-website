@@ -83,7 +83,7 @@ function Panel({ where, ready, close, sheet }: { where: Where; ready: any; close
   const quiet = count === 0 || Date.now() - +new Date(d!.talk.at(-1)!.created_at) > 8 * 3_600_000, hints = HINTS[person ? 'client' : 'general'];
   return (
     <div className="hp">
-      <header><div><h2>{d ? person?.name ?? 'Everything' : ' '}</h2><p>{!d ? ' ' : person ? `Knows only ${given(person.name)} and your general knowledge` : 'Knows how things stand, not what clients wrote'}</p></div><button className="ico" aria-label="Close the assistant" onClick={close}><Icon n="x" /></button></header>
+      <header><div><h2>{d ? person?.name ?? 'Your assistant' : ' '}</h2><p>{!d ? ' ' : person ? `Knows only ${given(person.name)} and your general knowledge` : 'Sees every client, date and price, but not their messages'}</p></div><button className="ico" aria-label="Close the assistant" onClick={close}><Icon n="x" /></button></header>
       <div className="hp-talk" ref={end} role="log" aria-label="Conversation with the assistant">
         {fail && <p className="warn">{fail} <button className="txt" onClick={again}>Try again</button></p>}
         {d?.talk.map((l, i) => { const day = dayOf(l.created_at), fresh = i === 0 || dayOf(d.talk[i - 1].created_at) !== day; return (

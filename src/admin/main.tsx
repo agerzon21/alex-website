@@ -10,7 +10,7 @@ import { useDesk } from './desk';
 import Helper, { HelperButton } from './Helper';
 import Palette from './Palette';
 import { split } from './split';
-import { forget, patch, undoLast, useData } from './store';
+import { forget, oops, patch, undoLast, useData } from './store';
 import Today from './Today';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
 import { go, read, useWhere, waits, type Page } from './where';
@@ -72,27 +72,30 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
       </aside>
       <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
       <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
-        {w.page === 'today' && <Today />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
+        {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
         {w.page === 'client' && w.id && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
         {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
       </Suspense></div>
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
-        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label="More" items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined }))} choose={go}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
-      {find && <Palette close={() => setFind(false)} pages={TABS} />}
+        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label="More" items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
+      {find && <Palette close={() => setFind(false)} pages={TABS} signOut={signOut} />}
       <Adding /><Notes />
     </div>
   );
 }
 
+/** On a device that was signed in, the admin opens at once, while the server checks whether it still is. Nothing private is kept here. */
+const READY = 'gerz.ready', remembered = () => { try { return JSON.parse(localStorage.getItem(READY) ?? 'null') ?? undefined; } catch { return undefined; } };
 function App() {
-  const [me, setMe] = useState<any>(undefined), [fail, setFail] = useState('');
-  const check = useCallback(() => api('admin/me').then((m) => { setMe(m); setFail(''); try { localStorage.setItem('gerz.me', '1'); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) setMe(null); else setFail(e.message); }), []);
-  useEffect(() => { check(); const out = () => { forget(); setMe(null); }; addEventListener('signed-out', out); return () => removeEventListener('signed-out', out); }, [check]);
+  const [me, setMe] = useState<any>(remembered), [fail, setFail] = useState('');
+  const gone = useCallback(() => { forget(); try { localStorage.removeItem(READY); } catch { /* private mode */ } setMe(null); }, []);
+  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
+  useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
   if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
   if (me === null) return <SignIn done={check} />;
-  return <Desk me={me} signOut={() => api('admin/sign-out', {}).then(() => { forget(); setMe(null); })} />;
+  return <Desk me={me} signOut={() => api('admin/sign-out', {}).then(gone, oops)} />;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 addEventListener('touchstart', () => {}, { passive: true });

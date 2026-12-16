@@ -6,7 +6,7 @@ import { one, q } from './db.js';
 import { helper } from './helper.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
-import { ads, month, saveMoney, takeAds } from './money.js';
+import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { MAX_BODY } from './shapes.js';
@@ -50,7 +50,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'watch') return json(await watching(post));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
-  if (a === 'money') return json(post ? await saveMoney(n || null, body) : await month(url.searchParams.get('month') ?? ''));
+  if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
 
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
