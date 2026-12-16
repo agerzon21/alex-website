@@ -35,11 +35,12 @@ export function ClientTax({ d }: { d: PersonPage }) {
   if (!d.tax) return null;
   const now = p.tax_rate === null ? '' : String(p.tax_rate), usual = `The usual, ${d.tax.rate}%`, items = ['', ...new Set([...(d.tax.rate === 6 ? ['7', '8'] : []), ...(now && now !== '0' ? [now] : []), '0'])];
   const set = (tax_rate: number | null, tax_why = '') => change('people', p, { tax_rate, tax_why }, tax_rate === 0 ? `${first(p)} pays no sales tax` : 'Saved').then((ok) => ok && setWhy(null));
+  const keeps = d.proposals.some((x) => x.status === 'sent') ? 'The proposal they have keeps its numbers until you change it and send it again.' : now === '0' && d.payments.some((x) => !x.paid_on && x.tax) && 'Open payments still have the tax. Take it off each one, in the project.';
   return <Block title="Sales tax"><Select label="Sales tax" value={why === null ? now : '0'} items={items.map((v) => ({ v, label: v ? NAMES[v] ?? `${v}%` : usual }))} set={(v) => (v === '0' ? setWhy(p.tax_why) : set(v ? Number(v) : null))} />
     {why !== null ? <form className="form" style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); set(0, why.trim()); }}>
       <Field label="Why none?" hint="The state can ask." wide><input value={why} autoFocus required maxLength={200} onChange={(e) => setWhy(e.target.value)} /></Field>
       <div className="usual wide" style={{ marginTop: 0 }} role="group" aria-label="Usual reasons">{WHY.map((x) => <button key={x} type="button" onClick={() => setWhy(x)}>{x}</button>)}</div>
       <div className="actions wide"><button className="btn solid" disabled={!why.trim()}>Save</button><button type="button" className="btn" onClick={() => setWhy(null)}>Cancel</button></div></form>
-      : now === '0' ? <p className="soft" style={{ marginTop: 10 }}>{p.tax_why}</p> : d.proposals.some((x) => x.status === 'sent') && <p className="soft" style={{ marginTop: 10 }}>The proposal they have keeps its numbers until you send it again.</p>}
+      : <>{now === '0' && <p className="soft" style={{ marginTop: 10 }}>{p.tax_why}</p>}{keeps && <p className="soft" style={{ marginTop: 10 }}>{keeps}</p>}</>}
   </Block>;
 }
