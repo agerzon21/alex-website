@@ -133,7 +133,7 @@ async function checkout(d: Due): Promise<string> {
   const body = {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
     allowed_payment_method_types: ['card'], adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for.
-    line_items: [row(hosting ? `${d.name}, without hosting` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
+    line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
     ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name }, custom_text: { submit: { message: 'You can stop any month, on your page at gerz.dev.' } } }),
   };
   // Two quick clicks send the same key and get the same page. The number of earlier pages is part of it, so a closed one never comes back.
