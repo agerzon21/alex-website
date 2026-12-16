@@ -1,7 +1,7 @@
 /**
  * The hair that frames the page. Two curtains of flat ribbons fall from a parting at the top, and the page is the face between them.
  * Every service changes the hairdo, a finger or the mouse combs through it, and color runs from the roots to the tips.
- * Drawn on one canvas. It stands still, and costs nothing, when nobody touches it.
+ * Drawn on one canvas, which lives between the top bar and the footer and can't be seen anywhere else. It stands still, and costs nothing, when nobody touches it.
  */
 export type Style = 'long' | 'cut' | 'fringe' | 'color' | 'curls' | 'blow' | 'braids' | 'tied';
 export type Shade = 'ginger' | 'ink' | 'candy' | 'straw';
@@ -172,7 +172,7 @@ export function hair(canvas: HTMLCanvasElement, still: boolean) {
     if (!still) for (const l of locks) {
       const total = frame.end * look.len * l.len;
       for (let k = 1; k < NODES; k++) {
-        const t = k / (NODES - 1), y = mix(frame.top - scroll * 0, total, t), x = W / 2 + l.side * (frame.half * smooth(t * 2.2) + l.at) + l.d[k], far = Math.hypot(x - hand.x, y - hand.y - (stays() ? 0 : page)), reach = W < 700 ? 80 : 120;
+        const t = k / (NODES - 1), y = mix(frame.top - scroll * 0, total, t), x = W / 2 + l.side * (frame.half * smooth(t * 2.2) + l.at) + l.d[k], far = Math.hypot(x - hand.x, y - hand.y), reach = W < 700 ? 80 : 120;
         const idle = Math.sin(now / 900 + k * 0.42 + l.j * 0.7) * 5 * t * calm, wind = gust * t * t * (0.75 + 0.35 * Math.sin(now / 170 + k * 0.3 + l.j * 0.6));
         let f = (idle + wind - l.d[k]) * 46 + (l.d[k - 1] - l.d[k]) * 190 + ((l.d[k + 1] ?? l.d[k]) - l.d[k]) * 150 + pull * l.side * t * 22;
         if (far < reach && now - hand.t < 400) { const q = 1 - far / reach; f += q * (hand.vx * 44 + Math.sign(x - hand.x) * 380 * Math.min(1, Math.hypot(hand.vx, hand.vy) / 4)); }
@@ -186,7 +186,7 @@ export function hair(canvas: HTMLCanvasElement, still: boolean) {
   }
   function wake(ms = 0) { awake = Math.max(awake, performance.now() + ms); if (!raf && !gone) { last = performance.now(); raf = requestAnimationFrame(tick); } }
 
-  const comb = (e: PointerEvent) => { const t = performance.now(); if (t - hand.t < 120) { hand.vx = mix(hand.vx, clamp(e.clientX - hand.x, -60, 60), 0.6); hand.vy = mix(hand.vy, clamp(e.clientY - hand.y, -60, 60), 0.6); } hand.x = e.clientX; hand.y = e.clientY; hand.t = t; if (!still) wake(2500); };
+  const comb = (e: PointerEvent) => { const t = performance.now(), top = canvas.getBoundingClientRect().top, y = e.clientY - top; if (t - hand.t < 120) { hand.vx = mix(hand.vx, clamp(e.clientX - hand.x, -60, 60), 0.6); hand.vy = mix(hand.vy, clamp(y - hand.y, -60, 60), 0.6); } hand.x = e.clientX; hand.y = y; hand.t = t; if (!still) wake(2500); };
   const rolled = () => { if (stays() || scrollY < H) wake(400); }, back = () => { if (!document.hidden) wake(500); };
   addEventListener('resize', size); addEventListener('pointermove', comb, { passive: true }); addEventListener('scroll', rolled, { passive: true }); document.addEventListener('visibilitychange', back);
   return {

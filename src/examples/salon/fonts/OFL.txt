@@ -1,4 +1,4 @@
-Caprasimo: Copyright 2023 The Caprasimo Project Authors. Hanken Grotesk: Copyright The Hanken Grotesk Project Authors. Both under this license:
+Caprasimo: Copyright 2023 The Caprasimo Project Authors. Hanken Grotesk: Copyright The Hanken Grotesk Project Authors. gerz-logo.woff2 holds six letters of Archivo, Copyright The Archivo Project Authors. All under this license:
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -127,7 +127,7 @@ const certificate = (site: string) => new Promise<number | null>((done) => {
   const u = new URL(site), s = tls({ host: u.hostname, port: Number(u.port) || 443, servername: /^[\d.]+$/.test(u.hostname) ? undefined : u.hostname, rejectUnauthorized: false, timeout: 8000 }, () => { const end = Date.parse(s.getPeerCertificate().valid_to); s.destroy(); done(Number.isFinite(end) ? (end - Date.now()) / 86_400_000 : null); });
   s.on('error', () => done(null)); s.on('timeout', () => { s.destroy(); done(null); });
 });
-const PAGES: [string, string][] = [['/', 'the home page'], ['/build', 'the page for ads'], ['/build?utm_campaign=Booking-sites', 'the page for ads (Booking-sites)'], ['/build?utm_campaign=App-ideas', 'the page for ads (App-ideas)'], ['/build?utm_campaign=New-website', 'the page for ads (New-website)'], ['/login', 'the client login'], ['/admin', 'the admin']];
+const PAGES: [string, string][] = [['/', 'the home page'], ['/build', 'the page for ads'], ['/build?utm_campaign=Booking-sites', 'the page for ads (Booking-sites)'], ['/build?utm_campaign=App-ideas', 'the page for ads (App-ideas)'], ['/build?utm_campaign=New-website', 'the page for ads (New-website)'], ['/examples/salon', 'the example salon'], ['/login', 'the client login'], ['/admin', 'the admin']];
 /** Opens the main pages like a visitor, with the script each of them needs: without it the page stays empty although it answers. */
 export const site: Check = async () => {
   if (!online()) return fine('Pages are only checked on the real site');

@@ -10,6 +10,8 @@ import { SLIDES } from './Slides';
 import { HEADLINE } from './copy';
 
 const Booked = SLIDES.pay;
+/** To the made-up salon with its working booking. The campaign goes along in the address. */
+const Try = () => { const [q, setQ] = useState(''); useEffect(() => setQ(location.search), []); return <a className="try" href={`/examples/salon${q}`}>Try a booking site<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a>; };
 const lines = (OPENING?.line ?? HEADLINE).split(/(?<=[.?!]) /);
 
 interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void; /** Closes the project and goes to the form. */ onStart: () => void }
@@ -158,7 +160,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
         {OPENING ? <div className="offer"><p>{OPENING.offer}</p><small>Monthly care is optional. You can run everything yourself.</small></div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
-        {OPENING && <div className="quick"><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small="I answer within 24 hours. The first call is free." /></div>}
+        {OPENING && <div className="quick"><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small="I answer within 24 hours. The first call is free." />{AD === 'Booking-sites' && <Try />}</div>}
       </header>
       <div className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
         {AD === 'Booking-sites' && <a className="booked" href="#pricing" aria-label="A calendar, a card, and a finished booking: Friday at 11, booked and paid. See the prices"><Booked /></a>}

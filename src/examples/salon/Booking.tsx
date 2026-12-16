@@ -43,7 +43,7 @@ export default function Booking({ step, draft: d, set, book, go, made }: { step:
         </Choices>}
         {step === 'when' && d.what && d.who && <div className="sheet"><When what={d.what} who={d.who} d={d} set={set} book={book} /></div>}
         {step === 'you' && <form id="you" className="sheet" onSubmit={(e: FormEvent) => { e.preventDefault(); if (ready) next(); }}>
-          <label className="field">Your first name<input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" required /><small>Make one up if you like. It stays in this browser tab. A real salon would also ask for your number, for the reminder.</small></label>
+          <label className="field">Your first name<input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" required /><small>Make one up if you like. It stays in this browser tab. A real salon would also ask for your email, for the reminder.</small></label>
           <fieldset className="chairs"><legend>Which chair?</legend><div>{CHAIRS.map(([x, n]) => <label key={x}><input type="radio" name="chair" checked={d.chair === x} onChange={() => set({ chair: x })} /><span>{n}</span></label>)}</div></fieldset>
         </form>}
         {step === 'pay' && s && <div className="pay sheet">

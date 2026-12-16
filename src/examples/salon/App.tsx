@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dollars, RUNS } from '../../site/pricing';
+import Logo from '../../site/Logo';
 import { hair, type Frame, type Hair, type Style } from './hair';
 import { CLOSE, clock, key, lasts, long, OPEN, PEOPLE, person, plus, service, SERVICES, short, soonest, weekday, type Book, type Service, type Visit } from './data';
 import { Head } from './Heads';
@@ -20,7 +21,7 @@ function place(view: View, h: number): Frame {
   if (view === 'owner') return { half: w / 2 + 120, top: -420, arch: 300, end: h * 0.5 };
   if (phone) { const lock = Math.min(46, w * 0.112); return home ? { half: w / 2 - lock, top: Math.min(104, h * 0.13), arch: Math.min(290, h * 0.34), end: h - 60 } : { half: w / 2 - lock, top: 58, arch: 128, end: 400 }; }
   const half = Math.min(w / 2 - 78, Math.max(w * 0.285, 310), 660);
-  return home ? { half, top: h * 0.17 + 24, arch: h * 0.4, end: h } : { half: Math.min(half, 470), top: 108, arch: h * 0.34, end: h };
+  return home ? { half, top: h * 0.17 - 12, arch: h * 0.42, end: h } : { half: Math.min(half, 470), top: 64, arch: h * 0.36, end: h };
 }
 
 export default function App() {
@@ -70,7 +71,7 @@ export default function App() {
     <>
       <aside className="slim" aria-label="About this example"><p><b>An example by gerz.dev.</b> This salon doesn't exist.</p><a href={to}>Start your own</a></aside>
       <div className={`world at-${view === 'home' || view === 'owner' ? view : 'book'}`}>
-        <canvas ref={canvas} aria-hidden />
+        <div className="hair" aria-hidden><canvas ref={canvas} /></div>
         <main ref={main}>
           {view === 'home' ? <Home book={book} start={start} peek={setPeek} />
             : !book ? null
@@ -79,7 +80,7 @@ export default function App() {
             : <Booking key="booking" step={view as Step} draft={draft} set={(d) => setDraft((o) => ({ ...o, ...d }))} book={book} go={go} made={made} />}
         </main>
       </div>
-      {view === 'home' && <Foot to={to} go={go} />}
+      {view === 'home' ? <Foot to={to} go={go} /> : (view === 'done' || view === 'owner') && <footer className="ours small"><div><Mark /><p>This salon is an example. <a href={to}>Start your own</a></p></div></footer>}
     </>
   );
 }
@@ -143,21 +144,24 @@ function Done({ v, go, cancel }: { v: Visit; go: (v: View) => void; cancel: () =
           <div><dt>At the salon</dt><dd>{dollars(s.price - s.deposit)}</dd></div>
         </dl>
       </div>
-      <p>{v.chair === 'quiet' ? 'Quiet chair, noted. ' : v.chair === 'chatty' ? 'Come with stories. ' : ''}We'll remind you the evening before.</p>
+      <p>{v.chair === 'quiet' ? 'Quiet chair, noted. ' : v.chair === 'chatty' ? 'Come with stories. ' : ''}We'll email you a reminder the evening before.</p>
       <button className="go" onClick={() => go('owner')}>See what the owner sees<Arrow /></button>
       <p className="two"><button className="txt" onClick={() => go('home')}>Back to the salon</button><button className="txt" onClick={cancel}>Cancel this booking</button></p>
     </section>
   );
 }
 
+/** The real name, with its cursor. It leads to the home page, or for somebody from an ad back to the page for ads. */
+const Mark = () => { const [to, setTo] = useState('/'); useEffect(() => setTo(form().replace('#start', '')), []); return <a className="gerz" href={to} aria-label="gerz.dev, the maker of this example"><Logo /></a>; };
 /** Here the example steps aside, and gerz.dev speaks. */
 const Foot = ({ to, go }: { to: string; go: (v: View) => void }) => (
   <footer className="ours">
     <div>
       <h2>Do you run a salon?</h2>
       <p>Curlew is made up, but the booking works. Pick a time, then look at the same day from behind the counter.</p>
-      <p>This is the {dollars(RUNS.from)} kind of website: it takes bookings and payments for you. You get one fixed price before I start.</p>
+      <p>This is the {dollars(RUNS.from)} kind of website: it takes bookings and payments, and emails the reminders. You get one fixed price before I start.</p>
       <p className="two"><a className="go" href={to}>Start your own<Arrow /></a><button className="go line" onClick={() => go('owner')}>See what the owner sees</button></p>
+      <Mark />
       <small>Drawn and built by gerz.dev as an example. No real salon, people, bookings or payments. What you type stays in this browser tab.</small>
     </div>
   </footer>

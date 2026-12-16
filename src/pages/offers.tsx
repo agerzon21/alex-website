@@ -79,13 +79,13 @@ export const PRICES: Page = {
   body: <>
     <Part h="What you get">
       <Price from={WEB} name={SITE.name}><p>{SITE.line}</p>{items(SITE.features)}</Price>
-      <Price from={BOOK} name="A website that does more"><p>{BRAIN.line} Or it runs your bookings, contracts and payments. The price starts at the same place.</p>{items([BRAIN.features[0], BRAIN.features[2], BRAIN.features[4], ...RUNS.features.slice(0, 3)])}</Price>
+      <Price from={BOOK} name="A website that does more"><p>{BRAIN.line} Or it runs your bookings, contracts and payments. The price starts at the same place.</p>{items([BRAIN.features[0], BRAIN.features[2], BRAIN.features[4], ...RUNS.features.slice(0, 4)])}</Price>
       <Price from={PHONE_APP} name={APP.name}><p>{APP.line}</p>{items(APP.features)}</Price>
     </Part>
     <Show k="mix" note="The public side of Vero Photography, a website I designed and built."><Window host="vero.photography" src="/play/vw-gallery.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-gallery.webp" alt="The galleries of Vero Photography on a phone" /></Show>
     <Part h={`When ${WEB} is enough`}>
       <p>When people should find you, see what you do, and write or call. A page for each thing you offer, your photos, your hours, and a form that lands in your inbox. For many small businesses that is all a website has to do.</p>
-      <p><b>It isn't enough when</b> people should book, sign or pay on the site, sign in to something of their own, or search through a lot of items. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>.</p>
+      <p><b>It isn't enough when</b> people should book, sign or pay on the site, sign in to something of their own, or search through a lot of items. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>, or <a href="/examples/salon">try one that I made up</a>.</p>
     </Part>
     <Part h="What moves the price">
       <Points list={[
@@ -175,7 +175,7 @@ export const BOOKING: Page = {
   image: '/shots/share-booking.jpg', imageAlt: 'A booking with its steps, on a computer and a phone',
   teaser: 'Or is an app like Booksy enough?', h1: 'Your own booking website, or an app like Booksy?',
   lead: <p>Often the app is enough, and I'd rather tell you now than after you've paid me. Here is how to decide, with the prices next to each other.</p>,
-  actions: <Go>Tell me how you book</Go>, sideKind: 'win',
+  actions: <><Go>Tell me how you book</Go><a className="plain" href="/examples/salon">Try a booking site</a></>, sideKind: 'win',
   side: <><Window host="vero.photography" src="/play/vw-booking.webp" first alt="One booking in the admin I built for Vero Photography: contract signed, retainer paid. Made-up client" /><Phone src="/play/va-contact.webp" first alt="The booking request form on a phone" /></>,
   body: <>
     <Part h="The short answer">
@@ -194,7 +194,7 @@ export const BOOKING: Page = {
     <Show k="mix" note="Vero Photography: the steps of a booking, and the page where the couple follows them. Made-up client."><Window host="vero.photography" src="/play/vw-portal.webp" alt="A couple's private page with contract, retainer, event, balance and photos" /><Phone src="/play/va-contract.webp" alt="The contract on a phone, ready to sign" /></Show>
     <Part h="What I can build for you">
       <Price from={BOOK} name={RUNS.name}><p>{RUNS.line}</p>{items(RUNS.features)}</Price>
-      <p>The pictures are from <a href="/photographers">the site I built for Vero Photography</a>. There, couples ask for a date, and she says yes. Yours can work like that, or let people pick a free time themselves. It depends on how you like to work.</p>
+      <p>The pictures are from <a href="/photographers">the site I built for Vero Photography</a>. There, couples ask for a date, and she says yes. Yours can work like that, or let people pick a free time themselves. For that kind, <a href="/examples/salon">try the booking of a made-up salon</a>, then see the same day as its owner.</p>
       <Small a={RUNS} />
     </Part>
     <Part h="Five questions to decide">
