@@ -72,7 +72,7 @@ async function home(me: Me) {
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
     q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
     q(`SELECT n.request_id::int, n.id::int, n.who, n.text, n.created_at FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' AND n.visible ORDER BY n.id`, mine),
-    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND (y.paid_on IS NOT NULL OR y.due_on IS NOT NULL OR p.phase <> 'ended') ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, mine),
+    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND (y.paid_on IS NOT NULL OR y.due_on IS NOT NULL OR p.phase <> 'ended') ORDER BY y.paid_on IS NOT NULL, y.due_on, y.label, y.id`, mine),
     // A call that isn't about one project shows with the newest one that is still going on.
     q(`SELECT COALESCE(e.project_id, (SELECT id FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC LIMIT 1))::int AS project_id, e.id::int, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link FROM events e LEFT JOIN projects p ON p.id = e.project_id WHERE e.visible AND e.person_id = $1 AND (e.project_id IS NULL OR p.person_id = $1) ORDER BY e.starts_at`, mine),
     q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 AND o.status <> 'draft' ORDER BY o.id DESC`, mine),
@@ -92,12 +92,19 @@ async function home(me: Me) {
 /* ---------- Writing ---------- */
 const tell = (me: Me, subject: string, title: string, text: string, url: string, always = false, answer = false) => later(tellAlex(alert({ subject, title, name: called(me), email: me.email, text, url, answer }), me.email, always ? 'always' : 'clients', me.id), 4000);
 /** What one client may do in an hour and in a day. Far above any real use. */
-async function pace(me: Me, what: string, hour: number, day: number) { await limit(`portal:${what}:${me.id}`, hour, 3600); await limit(`portal:${what}-day:${me.id}`, day, 86_400); }
+async function pace(me: Me, what: string, hour: number, day: number) {
+  try { await limit(`portal:${what}:${me.id}`, hour, 3600); await limit(`portal:${what}-day:${me.id}`, day, 86_400); }
+  catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
+}
+/** On a bad connection the answer can get lost although everything was saved. Sending the same again then gives back what is there, and Alex gets one email. */
+const AGAIN = `now() - interval '10 minutes'`;
 async function message(me: Me, b: Row) {
   const text = str(b.text, 10_000);
   if (!text) no('Write something first.');
   await pace(me, 'message', 30, 100);
   const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
+  const was = await one(`SELECT id::int, body AS text, direction, created_at, created_at > ${AGAIN} AS fresh FROM messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 1`, [t.id]);
+  if (was?.fresh && was.direction === 'in' && was.text === text) return { id: was.id, from: 'me', text, created_at: was.created_at };
   const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From the portal',$4) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text]))!;
   await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
   await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${t.id}`), false, true);
@@ -107,6 +114,8 @@ async function ask(me: Me, b: Row) {
   const body = str(b.body, 8000), title = str(b.title, 160).replace(/\s+/g, ' ') || body.split('\n')[0].slice(0, 80);
   if (!title) no('Say what you would like to change.');
   await pace(me, 'request', 10, 20);
+  const was = await one(`SELECT r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND r.title = $3 AND r.body = $4 AND r.done_at IS NULL AND r.created_at > ${AGAIN} LIMIT 1`, [idOf(String(b.project_id ?? '')), me.id, title, body]);
+  if (was) return { ...was, notes: [] };
   const r = (await one(`INSERT INTO requests (project_id, title, body, "by") SELECT p.id, $3, $4, 'client' FROM projects p WHERE p.id = $1 AND p.person_id = $2 RETURNING id::int, title, body, status, created_at, done_at`, [idOf(String(b.project_id ?? '')), me.id, title, body])) ?? missing();
   await later(look(r.id).then(() => autoStart(r.id)), 20_000);
   await tell(me, `New request from ${called(me)}: ${title}`, 'A client asks for a change.', body.startsWith(title) ? body : `${title}${body ? `\n\n${body}` : ''}`, admin(`#requests/${r.id}`), false, true);
@@ -116,6 +125,8 @@ async function note(me: Me, id: number, b: Row) {
   const text = str(b.text, 5000);
   if (!text) no('Write something first.');
   await pace(me, 'note', 20, 60);
+  const was = await one(`SELECT n.id::int, n.who, n.text, n.created_at, n.created_at > ${AGAIN} AS fresh FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND n.visible ORDER BY n.id DESC LIMIT 1`, [id, me.id]);
+  if (was?.fresh && was.who === 'client' && was.text === text) return { id: was.id, who: was.who, text, created_at: was.created_at };
   const n = (await one(`INSERT INTO request_notes (request_id, who, text, visible) SELECT r.id, 'client', $3, true FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND r."by" = 'client' RETURNING id::int, who, text, created_at`, [id, me.id, text])) ?? missing();
   const r = (await one(`UPDATE requests SET updated_at = now() WHERE id = $1 RETURNING title`, [id]))!;
   await tell(me, `Note from ${called(me)}: ${r.title}`, 'A client added a note.', `${r.title}\n\n${text}`, admin(`#requests/${id}`), false, true);

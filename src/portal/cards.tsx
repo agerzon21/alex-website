@@ -7,6 +7,7 @@ import { PayButton } from './Pay';
 import { Go, Grow, Icon, Pick, Uploads, Words, usePortal, useUploads } from './ui';
 
 const now = () => new Date().toISOString();
+export const SAFE = "You pay on a secure page by Stripe. I never see your card.";
 /** Changes one project inside the home answer. */
 const inside = (id: number, f: (p: Proj) => Proj) => (h: PortalHome): PortalHome => ({ ...h, projects: h.projects.map((p) => (p.id === id ? f(p) : p)) });
 export const linkOf = (d: Deliv) => (d.file_id ? fileUrl(d.file_id) : web(d.url));
@@ -58,12 +59,15 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
   );
 }
 
+/** Enough to know what it is about. The whole text is one tap away. */
+const brief = (s: string) => (s.length > 320 ? `${s.slice(0, 300).replace(/\s+\S*$/, '')}...` : s);
 export function TurnCard({ t }: { t: Turn }) {
   const { home } = usePortal();
   if (t.kind === 'offer') return <div className="try"><h2>Your proposal is ready</h2><p>{t.offer.title}, for {money(t.offer.one_time)}. Take your time reading it, and ask me anything.</p><div className="acts"><Go href={`#proposal/${t.offer.id}`}>Read the proposal</Go></div></div>;
-  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : "You type your card on Stripe's page. I never see it."}</p><div className="acts"><PayButton x={t.pay} /><a className="calm" href="#messages" onClick={() => setDraft('message', 'About the payment: ')}>Pay another way</a></div></div>;
+  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : SAFE}</p><div className="acts"><PayButton x={t.pay} /><a className="calm" href="#messages" onClick={() => setDraft('message', 'About the payment: ')}>Pay another way</a></div></div>;
   if (t.kind === 'payment') return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{isLive(t.project) ? 'Due now that it is live. ' : ''}I write to you about how to pay. Nothing is charged by itself.</p><div className="acts"><Go href="#payments">See your payments</Go></div></div>;
+  if (t.kind === 'answer' || t.kind === 'message') return <div className="try"><h2>{t.kind === 'message' ? (t.asks ? 'I asked you something' : 'I wrote to you') : t.request.title}</h2><blockquote><Words text={brief(t.kind === 'message' ? t.message.text : t.text)} /></blockquote><div className="acts"><Go href={t.kind === 'message' ? '#messages' : `#changes/${t.request.id}`}>{t.asks ? 'Answer' : 'Read and answer'}</Go></div></div>;
   return t.kind === 'step' ? <DoIt s={t.step} p={t.project!} /> : <TryIt d={t.item} p={t.project!} big />;
 }
-export const turnName = (t: Turn) => (t.kind === 'offer' ? (late(t.offer) ? 'Your proposal' : 'Your proposal is ready') : t.kind === 'payment' ? `${t.pay.label}: ${money(t.pay.amount)}` : t.kind === 'step' ? t.step.title : t.item.title);
-export const turnDue = (t: Turn) => (t.due ? (t.kind === 'offer' ? `Good until ${near(t.due)}` : up(`${daysTo(t.due) < 0 ? (t.kind === 'payment' ? 'was due' : 'was planned for') : t.kind === 'payment' ? 'due' : 'please by'} ${near(t.due)}`)) : t.kind === 'deliverable' ? (t.item.kind === 'guide' ? 'To read and keep' : 'Waiting for your opinion') : '');
+export const turnName = (t: Turn) => (t.kind === 'offer' ? (late(t.offer) ? 'Your proposal' : 'Your proposal is ready') : t.kind === 'payment' ? `${t.pay.label}: ${money(t.pay.amount)}` : t.kind === 'step' ? t.step.title : t.kind === 'answer' ? t.request.title : t.kind === 'message' ? 'A message from me' : t.item.title);
+export const turnDue = (t: Turn) => (t.due ? (t.kind === 'offer' ? `Good until ${near(t.due)}` : up(`${daysTo(t.due) < 0 ? (t.kind === 'payment' ? 'was due' : 'was planned for') : t.kind === 'payment' ? 'due' : 'please by'} ${near(t.due)}`)) : t.kind === 'answer' ? (t.asks ? 'I have a question' : 'I answered') : t.kind === 'message' ? (t.asks ? 'Waiting for your answer' : up(near(t.message.created_at))) : t.kind === 'deliverable' ? (t.item.kind === 'guide' ? 'To read and keep' : 'Waiting for your opinion') : '');

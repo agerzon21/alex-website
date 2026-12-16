@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { day, daysTo, money, near, setDraft } from './api';
+import { SAFE } from './cards';
 import { isLive, type Pay } from './logic';
 import { kept, PayButton, PlanPart, receiptOf } from './Pay';
 import { Empty, Icon, Top, usePortal } from './ui';
@@ -18,7 +19,7 @@ export default function Payments() {
     <div className="wide body two even"><div>
       {!p.payments.length && !p.plan && <Empty icon="card" title="Nothing to pay right now."><p>When something is due, you'll see it here first. Nothing is ever charged by itself.</p></Empty>}
       {open.length > 0 && <section className="group"><h2>Open</h2><ul className="pays">{open.map((x) => <li className="sheet" key={x.id}><div><h3>{x.label}</h3><p className={x.due_on && daysTo(x.due_on) < 0 ? 'bad' : ''}>{x.due_on ? (daysTo(x.due_on) < 0 ? `Was due ${near(x.due_on)}` : `Due ${near(x.due_on)}`) : isLive(p) ? "I'll tell you when it's due" : 'Only when it goes live'}{x.monthly && ', every month'}</p></div><b className="sum">{money(x.amount)}</b>
-        {cards && x.due_on ? <div className="how">{x.state === 'failed' && <p className="bad">Your card didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} /></div> : !cards && x.due_on && <p className="how"><Icon n="chat" />I write to you about how to pay.</p>}</li>)}</ul>{cards && <p className="soft safe">You type your card on Stripe's page. I never see it.</p>}</section>}
+        {cards && x.due_on ? <div className="how">{x.state === 'failed' && <p className="bad">Your card didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} /></div> : !cards && x.due_on && <p className="how"><Icon n="chat" />I write to you about how to pay.</p>}</li>)}</ul>{cards && <p className="soft safe">{SAFE}</p>}</section>}
       <PlanPart p={p} />
       {!main && past}{!past && notes}</div>
       {past && <div>{main && past}{notes}</div>}

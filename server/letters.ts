@@ -1,5 +1,6 @@
-import { halves } from '../src/shared/parts.js';
+import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
 import type { Row } from './db.js';
+import { named } from './next.js';
 import { esc } from './util.js';
 
 /**
@@ -41,23 +42,29 @@ export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[
 const page = (o: { label: string; body: string; foot: string }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>gerz.dev</title>
 <style>body{margin:0;padding:0;-webkit-text-size-adjust:100%}@media (max-width:600px){.px{padding-left:24px!important;padding-right:24px!important}.h{font-size:30px!important;line-height:34px!important}}
-@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}}</style></head>
+@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}.l{border-color:#2a3147!important}}</style></head>
 <body class="bg" style="margin:0;padding:0;background-color:#eef0f4">
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef0f4" style="background-color:#eef0f4"><tr><td align="center" style="padding:28px 12px 36px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px">
+<!--[if mso]><table role="presentation" width="580" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;table-layout:fixed">
 <tr><td class="px" bgcolor="#0b0e17" style="background-color:#0b0e17;padding:20px 40px 18px;border-radius:14px 14px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td valign="middle"><a href="${SITE}/?utm_source=email" style="text-decoration:none"><img src="${SITE}/mail/logo-light.png" width="117" height="45" alt="gerz.dev" style="display:block;border:0;width:117px;height:auto;font-family:${SANS};font-size:26px;line-height:45px;color:#ffffff"></a></td>
 <td valign="middle" align="right" style="font-family:${SANS};font-size:14px;line-height:18px;color:#b3bbcc">${esc(o.label)}</td></tr></table></td></tr>
 <tr><td style="font-size:0;line-height:0">${ribbon(5)}</td></tr>
 <tr><td class="card px" bgcolor="#ffffff" style="background-color:#ffffff;padding:36px 40px 34px;border-radius:0 0 14px 14px">${o.body}</td></tr>
 <tr><td class="px m" style="padding:20px 40px 0;font-family:${SANS};font-size:13px;line-height:19px;color:#5b6374">${o.foot}</td></tr>
-</table></td></tr></table></body></html>`;
-const h1 = (s: string) => `<h1 class="h" style="margin:0 0 14px;font-family:${SANS};font-size:36px;line-height:40px;font-weight:800;letter-spacing:-.8px;color:#10131c">${esc(s)}</h1>`;
-const p = (s: string, more = '') => `<p class="b" style="margin:0 0 16px;font-family:${SANS};font-size:17px;line-height:27px;color:#2a3040;${more}">${s}</p>`;
+</table>
+<!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
+/** Long addresses and words break instead of pushing the page wider than the screen. */
+const WRAP = 'overflow-wrap:anywhere;word-break:break-word';
+const h1 = (s: string) => `<h1 class="h" style="margin:0 0 14px;${WRAP};font-family:${SANS};font-size:36px;line-height:40px;font-weight:800;letter-spacing:-.8px;color:#10131c">${esc(s)}</h1>`;
+const p = (s: string, more = '') => `<p class="b" style="margin:0 0 16px;${WRAP};font-family:${SANS};font-size:17px;line-height:27px;color:#2a3040;${more}">${s}</p>`;
 const small = (s: string) => `<p class="m" style="margin:0 0 8px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:600;color:#5b6374">${esc(s)}</p>`;
-const box = (s: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px"><tr><td class="box b" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:18px 20px;border-radius:10px;font-family:${SANS};font-size:16px;line-height:25px;color:#2a3040">${s}</td></tr></table>`;
+const box = (s: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;table-layout:fixed"><tr><td class="box b" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:18px 20px;border-radius:10px;${WRAP};font-family:${SANS};font-size:16px;line-height:25px;color:#2a3040">${s}</td></tr></table>`;
+/** What was agreed, like a small bill: what it is, and what it costs. */
+const bill = (title: string, rows: [string, string][], end: string) => box(`<b>${esc(title)}</b><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 8px">${rows.map(([what, sum]) => `<tr><td class="b l" style="padding:8px 12px 8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;color:#2a3040">${esc(what)}</td><td class="b l" align="right" valign="top" style="padding:8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;font-weight:700;color:#2a3040">${esc(sum)}</td></tr>`).join('')}</table><span class="m" style="font-size:15px;color:#5b6374">${esc(end)}</span>`);
 const steps = (list: string[]) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px">${list.map((s, i) => `<tr><td width="42" valign="top" style="padding:0 0 14px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="n" width="28" height="28" align="center" bgcolor="#ffb938" style="background-color:#ffb938;border-radius:14px;font-family:${SANS};font-size:15px;line-height:28px;font-weight:700;color:#191204">${i + 1}</td></tr></table></td><td class="b" valign="top" style="padding:1px 0 14px;font-family:${SANS};font-size:16px;line-height:25px;color:#2a3040">${esc(s)}</td></tr>`).join('')}</table>`;
-const button = (label: string, url: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px"><tr><td bgcolor="#ffb938" style="background-color:#ffb938;border-radius:10px"><a href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#191204;text-decoration:none">${esc(label)}</a></td></tr></table>`;
+const button = (label: string, url: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px"><tr><td bgcolor="#ffb938" style="background-color:#ffb938;border-radius:10px;mso-padding-alt:14px 24px"><a class="go" href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#191204;text-decoration:none">${esc(label)}</a></td></tr></table>`;
 const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">I build apps, games and websites</span></td></tr></table>`;
 
 /** The subject of the first email a client gets. Later replies repeat it, so the whole conversation stays together in their mailbox. */
@@ -87,7 +94,7 @@ export function notice(o: { name: string; email: string; phone: string; idea: st
     text: `${contact}\n\n${o.idea}\n\nAnswer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours.`,
   };
 }
-const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;color:#10131c">${code}</td></tr></table>`;
+const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;text-indent:8px;color:#10131c">${code}</td></tr></table>`;
 export function codeLetter(code: string): Letter {
   return {
     subject: `${code} is your gerz.dev code`,
@@ -111,7 +118,7 @@ export function reply(text: string, before?: Row, portal = false): { html: strin
   const sign = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td style="font-size:0;line-height:0">${ribbon(4)}</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td valign="middle" style="font-family:${SANS};font-size:16px;line-height:22px"><b>Alex Gerzon</b><br>Apps, games and websites, from idea to launch<br><a href="${SITE}/?utm_source=email&amp;utm_medium=signature" style="color:#2b4fd8;text-decoration:none">gerz.dev</a></td></tr></table>`;
   const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(String(before.body).slice(0, 6000))}</blockquote></div>` : '';
   return {
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}}</style></head><body style="margin:0;padding:20px 16px"><div style="max-width:600px;font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div></body></html>`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}a.go{color:#191204!important}}</style></head><body style="margin:0;padding:20px 16px"><div style="max-width:600px;${WRAP};font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div></body></html>`,
     text: `${text.trim()}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${String(before.body).slice(0, 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
   };
 }
@@ -121,11 +128,11 @@ const LOGIN = `${SITE}/login`, WHY = 'You get this email because of your project
 /** One line, for subjects and headings. */
 const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button. `at` is the page it opens once they are signed in. */
-function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; button: string; at?: string }): Letter {
+function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; /** The same as `quote`, drawn. */ drawn?: string; button: string; at?: string }): Letter {
   const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', to = `${LOGIN}${o.at ? `#${o.at}` : ''}`;
   return {
     subject: o.subject,
-    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.quote ? box(lines(o.quote)) : '') + o.say.slice(1).map((x) => p(lines(x))).join('') + button(o.button, to) + me, foot: WHY }),
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; '))).join('') + button(o.button, to) + me, foot: WHY }),
     text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
@@ -134,24 +141,28 @@ const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 const enter = (email: string) => `To sign in, type ${email}. There is no password: you get a code by email.`;
 /** "Torres Hair: a new website" is their own name back at them, so a subject only says what it is. */
 const what = (title: string) => { const t = line(title).replace(/^[^:]{2,60}: (?=\S)/, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
-export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your page', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
-export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your proposal', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, 'Take your time with it. If something is unclear, just reply to this email.', enter(email)], quote: what(o.title), button: 'Read the proposal', at: `proposal/${o.id}` });
-/** Right after their yes: the same facts in writing, and how the first payment works. */
-export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number }, cards: boolean): Letter => {
-  const rest = o.one_time - o.deposit, half = halves(o).first.toLowerCase();
+export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
+export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
+/** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
+export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number } & Partial<Parts>, cards: boolean): Letter => {
+  const rest = o.one_time - o.deposit, half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = 'Nothing monthly.';
+  const rows: [string, string][] = o.deposit && rest ? [['Now, so that I can start', usd(o.deposit)], ['When it goes live', usd(rest)], ['Together, once', usd(o.one_time)]] : [[o.deposit ? 'Once, before I start' : 'Once', usd(o.one_time)]];
+  const title = `${what(o.title)} (${o.number})`;
   return toClient({ subject: `What we agreed: ${what(o.title)}`, label: 'Your project', name, title: "Let's build it.", say: ['Thank you for saying yes. This is what we agreed:',
-    !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card, on your page. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`],
-  quote: [`${what(o.title)} (${o.number})`, `${usd(o.one_time)} once`, ...(o.deposit ? [`${usd(o.deposit)} now, so that I can start`] : []), ...(rest ? [`${usd(rest)} when it goes live`] : []), 'Nothing monthly'].join('\n'), button: cards && o.deposit ? `Pay the ${half}` : 'Open your page', at: cards && o.deposit ? 'payments' : `proposal/${o.id}` });
+    !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card, on your page. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,
+    ...(needs.length ? [`This is what I need from you. Whatever you have already, you can send on your page:\n${needs.map((x) => `- ${x}`).join('\n')}`] : [])],
+  quote: [title, ...rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, rows, end), button: cards && o.deposit ? `Pay the ${half}` : 'Open your page', at: cards && o.deposit ? 'payments' : '' });
 };
 /** Something to look at. `again`: they asked for changes, and this is the new version. */
-export const deliverableLetter = (name: string, d: { id: number; title: string; note: string; kind: string }, again = false): Letter => toClient({ subject: `${again ? 'Changed for you' : 'Ready for you'}: ${line(d.title)}`, label: again ? 'Changed for you' : 'Ready for you', name, title: again ? 'I changed it for you.' : d.kind === 'guide' ? 'Something to keep.' : 'Something to look at.',
-  say: [again ? 'I changed what you asked for:' : d.kind === 'guide' ? 'I wrote this down for you:' : 'This is ready for you:', d.kind === 'guide' ? 'You find it on your page whenever you need it.' : "Open it on your phone, and then tell me: it looks good, or what you'd like changed."], quote: `${line(d.title, 200)}${d.note && d.kind !== 'guide' ? `\n\n${cut(d.note.trim(), 1500)}` : ''}`, button: d.kind === 'guide' ? 'Read it' : 'Have a look', at: `yours/${d.id}` });
+export const deliverableLetter = (name: string, d: { id: number; title: string; note: string; kind: string }, again = false): Letter => toClient({ subject: `${again ? 'Changed for you' : 'Ready for you'}: ${line(d.title)}`, label: 'Your project', name, title: line(d.title),
+  say: d.kind === 'guide' ? ['I wrote this down for you. It stays on your page, so you can look it up any time.'] : [again ? 'I changed what you asked for.' : 'This is ready for you to try.', "Open it on your phone, and then tell me: it looks good, or what you'd like changed."], quote: d.kind === 'guide' ? '' : cut(d.note.trim(), 1500), button: d.kind === 'guide' ? 'Read it' : 'Have a look', at: `yours/${d.id}` });
+const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */
-export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; due: string } | null, cards: boolean, choice: boolean): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: "It's live", name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and I'll fix it.",
+export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; due: string } | null, cards: boolean, choice: boolean): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: 'Your project', name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and I'll fix it.",
   ...(owed ? [`The ${owed.label.toLowerCase()}, ${usd(owed.amount)}, is due by ${owed.due}, as we agreed. ${cards ? 'You can pay it by card, on your page.' : 'Just reply if you need the payment details again.'}`] : []), ...(choice ? [`${owed && cards ? 'There you also tell me' : 'On your page you tell me'} who looks after it from now on, you or me. Both are fine.`] : []), 'Thank you for trusting me with it.'],
-  quote: p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : what(p.name), button: owed && cards ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '' });
-export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your request', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'You can answer on your page.'], quote: text, button: 'Read and answer', at: id ? `changes/${id}` : 'changes' });
-export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your request', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
+  quote: p.url ? bare(p.url) : what(p.name), drawn: box(`<b style="font-size:19px">${esc(p.url ? bare(p.url) : what(p.name))}</b>`), button: owed && cards ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '' });
+export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], quote: text, button: 'Read and answer', at: id ? `changes/${id}` : 'changes' });
+export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your change', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
 export function clientCode(code: string): Letter {
   return {
     subject: `${code} is your gerz.dev code`,

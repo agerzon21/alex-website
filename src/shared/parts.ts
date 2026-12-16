@@ -36,16 +36,26 @@ export const halves = (o: Pick<Proposal, 'one_time' | 'deposit'>): { first: stri
 /** The step that putting a project live completes. */
 export const LAUNCH = /\b(go|goes|put it) live\b/i;
 
-/** The steps of a new project, as they were agreed under "How it goes". The yes has just been said, so that one is done. What Alex needs from them comes right after it. */
+/** Something the client does by looking at what they were shown: their answer to it finishes the step. */
+export const JUDGE = /^(?!.*\b(send|share|upload)\b).*\b(say|tell|try|test|check|look|choose|pick|approve)\b/i;
+/** "You send me photos" is a fine sentence in a proposal. Above a button it says what to do: "Send me photos". */
+const bid = (s: string) => { const t = s.replace(/^you(?:'ll)?\s+(?:(?:will|can|then|also|must|should|need to|have to)\s+)*(?!(?:are|were|and|or|both)\b)(?=\w)/i, ''); return t[0].toUpperCase() + t.slice(1); };
+
+/** The steps of a new project, as they were agreed under "How it goes". The yes has just been said, so that one is done. What Alex needs from them comes right after it, or belongs to the step in which they send something, so nobody is asked twice. */
 export interface FirstStep { who: 'me' | 'client'; title: string; detail: string; done: boolean; sort: number }
 export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][]): FirstStep[] {
   const cut = (s: string, max: number) => [...s].slice(0, max).join('');
   const list: Omit<FirstStep, 'sort'>[] = l.steps.map((s, i) => {
     const m = s.match(/^(.*?[.!?])\s+(\S.*)$/), yes = /^you (say yes|accept|agree)\b/i.test(s);
-    return { who: /^(you(?!('ll)? (get|receive|see|hear|have)\b)|please|send me)\b/i.test(s) ? 'client' : 'me', title: cut((m?.[1] ?? s).replace(/([^.])\.$/, '$1'), 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
+    const who = /^(you(?!('ll)? (get|receive|see|hear|have(?! to))\b)|please|send me)\b/i.test(s) ? 'client' : 'me', title = (m?.[1] ?? s).replace(/([^.])\.$/, '$1');
+    return { who, title: cut(who === 'client' && !yes ? bid(title) : title, 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
   });
   const needs = l.needs.map((x) => (l.needs.length > 1 ? `- ${x}` : x)).join('\n');
   if (!list.length) for (const [i, [who, title, detail]] of usual.entries()) list.push({ who, title, detail: !i && needs ? cut(needs, 2000) : detail, done: false });
-  else if (needs) list.splice(list[0].done ? 1 : 0, 0, { who: 'client', title: 'Send me what I need to start', detail: cut(needs, 2000), done: false });
+  else if (needs) {
+    const at = list[0].done ? 1 : 0, next = list[at];
+    if (next?.who === 'client' && /\b(send|share|give|upload)\b/i.test(next.title)) next.detail = cut([next.detail, needs].filter(Boolean).join('\n\n'), 2000);
+    else list.splice(at, 0, { who: 'client', title: 'Send me what I need to start', detail: cut(needs, 2000), done: false });
+  }
   return list.map((s, i) => ({ ...s, sort: i + 1 }));
 }

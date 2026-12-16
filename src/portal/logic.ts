@@ -1,4 +1,5 @@
-import { PHASES, type PortalHome, type PortalRequest, type Proposal } from '../shared/platform';
+import { JUDGE } from '../shared/parts';
+import { PHASES, type PortalHome, type PortalMessage, type PortalRequest, type Proposal } from '../shared/platform';
 import { day, daysTo, recall } from './api';
 
 export type Proj = PortalHome['projects'][number];
@@ -6,7 +7,8 @@ export type StepT = Proj['steps'][number];
 export type Deliv = Proj['deliverables'][number];
 export type Pay = Proj['payments'][number];
 
-export const first = (name: string | null) => name?.trim().split(/\s+/)[0] ?? '';
+/** For a greeting. Something too long to be a first name is left out. */
+export const first = (name: string | null) => { const n = name?.trim().split(/\s+/)[0] ?? ''; return n.length > 24 ? '' : n; };
 /** What the thing is called in a sentence: "Your website is live." */
 export const thing = (p: Proj | null) => (p?.kind === 'app' ? 'app' : p?.kind === 'other' ? 'project' : 'website');
 export const at = (p: Proj) => PHASES.findIndex((x) => x.key === p.phase);
@@ -15,16 +17,26 @@ export const soon = (home: PortalHome) => (home.back ? `when I'm back, on ${day(
 export const isLive = (p: Proj | null) => p?.phase === 'live';
 
 /** The things only the client can do, most pressing first. The first one is the big one on the home page. Payments come last when they can't be paid here. */
-export type Turn = { key: string; project: Proj | null; due: string | null } & ({ kind: 'offer'; offer: Proposal } | { kind: 'step'; step: StepT } | { kind: 'deliverable'; item: Deliv } | { kind: 'payment'; pay: Pay });
+export type Turn = { key: string; project: Proj | null; due: string | null } & ({ kind: 'offer'; offer: Proposal } | { kind: 'step'; step: StepT } | { kind: 'deliverable'; item: Deliv } | { kind: 'payment'; pay: Pay } | { kind: 'answer'; request: PortalRequest; text: string; asks: boolean } | { kind: 'message'; message: PortalMessage; asks: boolean });
 export const late = (o: Proposal) => !!o.valid_until && daysTo(o.valid_until) < 0;
+/** Alex asks something, as far as a program can tell. */
+const asks = (s: string) => /\?(\s|$)/.test(s);
+/** What Alex said last about a change, as long as the client hasn't seen it, or owes an answer to a question. */
+export function said(r: PortalRequest): { text: string; asks: boolean } | null {
+  const n = r.notes.filter((x) => x.who !== 'system').at(-1), q = !!n && n.who !== 'client' && asks(n.text) && !['live', 'declined'].includes(r.status);
+  return n && n.who !== 'client' && (q || newNotes(r)) ? { text: n.text, asks: q } : null;
+}
 export function turns(home: PortalHome, p: Proj | null): Turn[] {
   const t: (Turn & { rank: number })[] = [];
   for (const o of home.proposals) if (o.status === 'sent' && !late(o) && (o.project_id === null || o.project_id === p?.id || !home.projects.some((x) => x.id === o.project_id))) t.push({ key: `o${o.id}`, kind: 'offer', offer: o, project: p, due: o.valid_until, rank: -1000 });
+  const m = home.messages.at(-1), open = m?.from === 'alex' && asks(m.text) && daysTo(m.created_at) > -14;
+  if (m?.from === 'alex' && (open || newMessages(home))) t.push({ key: `m${m.id}`, kind: 'message', message: m, asks: open, project: p, due: null, rank: 1 });
   if (p) {
+    for (const r of p.requests) { const n = said(r); if (n) t.push({ key: `r${r.id}`, kind: 'answer', request: r, ...n, project: p, due: null, rank: 0 }); }
     // A step waits in the plan until what comes before it is done, unless it is due soon: nobody can judge a design that isn't there yet.
     const mine = p.steps.findIndex((s) => s.who === 'me' && !s.done_at);
-    const on = p.phase !== 'ended' && p.phase !== 'paused';
-    for (const [i, s] of p.steps.entries()) if (on && s.who === 'client' && !s.done_at && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
+    const on = p.phase !== 'ended' && p.phase !== 'paused', shown = p.deliverables.some((d) => d.status === 'ready' && d.kind !== 'guide'); // Saying what they think is done with the thing itself, so it isn't asked twice.
+    for (const [i, s] of p.steps.entries()) if (on && s.who === 'client' && !s.done_at && !(shown && JUDGE.test(s.title)) && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
     for (const d of p.deliverables) if (on && d.status === 'ready') t.push({ key: `d${d.id}`, kind: 'deliverable', item: d, project: p, due: null, rank: 3 });
     for (const x of p.payments) if (!x.paid_on && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
   }

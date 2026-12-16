@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, call, near, sendFile, useDraft } from './api';
-import { at, isLive, isOpen, newNotes, soon, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
+import { at, isLive, isOpen, newNotes, said, soon, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
 import { Empty, Go, Grow, Icon, Pick, Top, usePortal } from './ui';
 
 /** The three dots are the part the client fills in; the cursor lands on them. */
@@ -52,7 +52,7 @@ export default function Changes() {
   </>;
 }
 const Req = ({ r, lit }: { r: Proj['requests'][number]; lit?: boolean }) => (
-  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} small /><span>{STATUS[r.status].name}{r.done_at ? `, ${near(r.done_at)}` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a></li>
+  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} small /><span>{said(r)?.asks ? 'Waiting for your answer' : STATUS[r.status].name}{r.done_at ? `, ${near(r.done_at)}` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a></li>
 );
 /** Four short lines: received, being worked on, being checked, live. */
 export function Track({ status, small }: { status: Proj['requests'][number]['status']; small?: boolean }) {

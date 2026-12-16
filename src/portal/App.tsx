@@ -87,7 +87,7 @@ export default function App() {
   }, [portal, at]);
 
   const { page, id } = at, p = portal?.project ?? null;
-  const request = portal?.home.projects.flatMap((x) => x.requests.map((r) => ({ r, x }))).find((x) => x.r.id === id), offer = portal?.home.proposals.find((x) => x.id === id) ?? (page === 'proposal' ? portal?.home.proposals[0] : undefined);
+  const request = portal?.home.projects.flatMap((x) => x.requests.map((r) => ({ r, x }))).find((x) => x.r.id === id), offer = portal?.home.proposals.find((x) => x.id === id) ?? (page === 'proposal' && !id ? portal?.home.proposals[0] : undefined);
   const paying = portal?.home.projects.flatMap((x) => x.payments.map((y) => ({ x, y }))).find((z) => z.y.id === id), planned = portal?.home.projects.find((x) => x.id === id);
   const view = !portal ? null
     : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} />

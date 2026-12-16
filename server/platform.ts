@@ -1,4 +1,4 @@
-import { EMPTY, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
+import { EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { one, q, type Row } from './db.js';
@@ -169,9 +169,10 @@ async function saveProject(id: number, b: Row) {
   const h = (await personOf(id))!;
   return { ...now, emailed: await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && (await plansOf([id])).get(id)?.state === 'offer')) };
 }
-/** What going live settles by itself: its step is done, and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
+/** What going live settles by itself: its step is done and so is Alex's work before it, and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
 async function launched(id: number): Promise<{ label: string; amount: number; due: string } | null> {
-  for (const s of await q(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me'`, [id])) if (LAUNCH.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
+  const open = await q(`SELECT id, title, who FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
+  for (const s of open.slice(0, last + 1)) if (s.who === 'me' || JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
   const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
   const y = dated[0] ?? await one(`SELECT label, amount, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
   return y ? { label: y.label, amount: y.amount, due: named(y.due) } : null;
@@ -186,6 +187,9 @@ export async function follows(d: Row, what: 'shown' | 'accepted') {
   if (what === 'shown') { const to = p.phase === 'planning' && design ? 'design' : p.phase === 'building' && d.kind === 'link' ? 'review' : ''; if (to) await q(`UPDATE projects SET phase = $2 WHERE id = $1 AND phase = $3`, [p.id, to, p.phase]); return; }
   const s = await one(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me' ORDER BY sort, id LIMIT 1`, [p.id]), early = ['planning', 'design'].includes(p.phase);
   if (s && !LAUNCH.test(s.title) && (early && design ? /\bdesign\b/i.test(s.title) : ['review', 'live'].includes(p.phase) && /\b(build|try|test)\b/i.test(s.title))) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
+  // Their answer is also their own next step, such as "Say what you would change in the design".
+  const own = await one(`SELECT id, title, who FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id LIMIT 1`, [p.id]);
+  if (own?.who === 'client' && (early ? design : ['review', 'live'].includes(p.phase)) && JUDGE.test(own.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [own.id]);
   if (early && design) await q(`UPDATE projects SET phase = 'building' WHERE id = $1 AND phase = $2`, [p.id, p.phase]);
 }
 /** The day Alex is back, if the calendar says they are away today: an event of whole days, about nobody, that clients may see. */

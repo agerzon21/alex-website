@@ -71,7 +71,7 @@ export interface Up { key: number; file: File; part: number; state: 'going' | 'd
 let count = 0;
 /** Sends files one after the other and keeps the failed ones, so they can be tried again. */
 export function useUploads(project: number | undefined, done: () => void) {
-  const [list, setList] = useState<Up[]>([]), [sent, setSent] = useState(0), { say } = usePortal();
+  const [list, setList] = useState<Up[]>([]), [sent, setSent] = useState(0);
   const put = (key: number, o: Partial<Up>) => setList((l) => l.map((u) => (u.key === key ? { ...u, ...o } : u)));
   const run = async (ups: Up[]) => {
     let ok = 0;
@@ -79,7 +79,7 @@ export function useUploads(project: number | undefined, done: () => void) {
       put(u.key, { state: 'going', part: 0, why: undefined });
       try { await sendFile(project!, u.file, (part) => put(u.key, { part })); put(u.key, { state: 'done', part: 1 }); ok++; } catch (e) { put(u.key, { state: 'failed', why: (e as ApiError).message }); }
     }
-    if (ok) { setSent((n) => n + ok); done(); say(ok === 1 ? 'Your file arrived.' : `${ok} files arrived.`); }
+    if (ok) { setSent((n) => n + ok); done(); }
     setTimeout(() => setList((l) => l.filter((u) => u.state !== 'done')), 1500);
   };
   return { list, sent, add: (files: File[]) => { const ups = files.map((file) => ({ key: ++count, file, part: 0, state: 'going' as const })); setList((l) => [...l, ...ups]); run(ups); }, again: (u: Up) => run([u]), drop: (u: Up) => setList((l) => l.filter((x) => x.key !== u.key)), busy: list.some((u) => u.state === 'going') };

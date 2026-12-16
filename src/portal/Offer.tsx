@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { halves, letterOf, monthly } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { NO_CREDIT } from '../site/pricing';
@@ -14,13 +14,16 @@ export default function Offer({ o }: { o: Proposal }) {
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
   const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), due = cards && o.project_id ? home.projects.find((x) => x.id === o.project_id)?.payments.find((x) => !x.paid_on && x.due_on) : undefined;
+  // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
+  const told = useRef(false);
+  useEffect(() => { if (told.current) { told.current = false; setRead(o.sent_at); setKnown(deal?.id); } }, [o.sent_at, deal?.id]);
   const rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.filter((x) => x.price > 0).length > 1, pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
   const answer = async (a: 'accepted' | 'declined') => {
     if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
     if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
     if (a === 'accepted' && deal?.id !== known) { setKnown(deal?.id); return setErr('I changed the agreement while you had this open. Please read it once more, then accept.'); }
     setBusy(true); setErr('');
-    try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); scrollTo({ top: 0, behavior: 'smooth' }); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { setErr((e as ApiError).message); if ((e as ApiError).status === 409) reload(); } finally { setBusy(false); }
+    try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); scrollTo({ top: 0, behavior: 'smooth' }); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
   };
   const ask = () => setDraft('message', 'About the proposal: ');
   const start = o.deposit > 0 && cards ? `You pay the ${part}, ${money(o.deposit)}, by card, here on your page.` : o.deposit > 0 ? `I write to you about how to pay the ${part}, ${money(o.deposit)}.` : 'I write to you with the first questions.';
