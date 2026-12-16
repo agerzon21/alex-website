@@ -2,7 +2,7 @@ import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shar
 import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
-import { one, q, type Row } from './db.js';
+import { one, q, tx, type Row } from './db.js';
 import { forget } from './door.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
@@ -374,11 +374,27 @@ async function read(a: string, id: number, url: URL): Promise<unknown> {
   if (a === 'project-files' && id) return sendFile((await one(`SELECT name, type, encode(data, 'base64') AS b64 FROM project_files WHERE id = $1`, [id])) ?? gone('file'));
   return null;
 }
+/**
+ * Takes a person out for good, with everything that hangs on them: conversations, files, offers, projects, dates, payments, what the assistant knows, and the visit they came with.
+ * `sure` is their address, so a wrong number in a request can't hit somebody else. A running monthly payment has to end first, or their card would go on being charged.
+ * The record of an accepted offer stays, because it can't be changed by anybody; it is the proof of what was agreed.
+ */
+async function removePerson(id: number, b: Row) {
+  return tx(async () => {
+    const p = (await one(`SELECT id::int, email, visit_id FROM people WHERE id = $1 FOR UPDATE`, [id])) ?? gone('person');
+    if (str(b.sure, 254).toLowerCase() !== p.email) throw new Fail(400, 'That is not their address.');
+    if (await one(`SELECT 1 FROM plans s JOIN projects j ON j.id = s.project_id WHERE j.person_id = $1 AND s.status NOT IN ('canceled','incomplete','incomplete_expired')`, [id])) throw new Fail(409, 'Their monthly payment is still running. Stop it first, then delete them.');
+    await q(`DELETE FROM people WHERE id = $1`, [id]);
+    if (p.visit_id && !(await one(`SELECT 1 FROM people WHERE visit_id = $1`, [p.visit_id]))) { await q(`DELETE FROM visit_pages WHERE visit_id = $1`, [p.visit_id]); await q(`DELETE FROM visits WHERE id = $1`, [p.visit_id]); }
+    return { ok: true };
+  });
+}
 async function write(a: string, id: number, c: string | undefined, b: Row): Promise<unknown> {
   if (a === 'people') {
     if (!id) return newPerson(b);
     if (!c) return savePerson(id, b);
     if (c === 'facts') return saveFact(id, b);
+    if (c === 'remove') return removePerson(id, b);
     if (c === 'invite') return invite(id);
     if (c === 'thread') { await person(id); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);

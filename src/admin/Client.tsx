@@ -9,9 +9,9 @@ import { ClientMemory, writeProposal } from './Helper';
 import Editor, { state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Lead, RequestRow } from './Requests';
-import { change, create, note, oops, patch, peek, refresh, useData } from './store';
+import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
-import { Area, Block, Bones, Icon, Loading, Seg, Select, STAGE_DOT, Trouble } from './ui';
+import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Trouble } from './ui';
 import { go, linkTo, VERB } from './where';
 
 const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
@@ -34,7 +34,7 @@ function useKind(d: PersonPage): [Kind, (k: Kind) => void] {
 }
 
 function Page({ d }: { d: PersonPage }) {
-  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), box = useRef<HTMLDivElement>(null);
+  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), box = useRef<HTMLDivElement>(null);
   const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = need.filter((q) => q.must);
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
@@ -89,10 +89,24 @@ function Page({ d }: { d: PersonPage }) {
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
           <Block title="Portal"><p>{d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!d.portal.last_seen && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}</Block>
           <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
+          <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
       </div>
+      {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>
   );
+}
+
+/** For practice clients, and for anybody who asks to be forgotten. It says what goes, because nothing brings it back. */
+function Remove({ d, close }: { d: PersonPage; close: () => void }) {
+  const p = d.person, [busy, setBusy] = useState(false), n = (k: number, one: string, more = `${one}s`) => k > 0 && `${k} ${k === 1 ? one : more}`, paid = d.payments.filter((x) => x.paid_on).reduce((t, x) => t + x.amount, 0);
+  const what = [n(d.threads.length, 'conversation'), n(d.projects.length, 'project'), n(d.proposals.length, 'proposal'), n(d.payments.length, 'payment'), n(d.events.length, 'date')].filter(Boolean) as string[];
+  const go1 = async () => { setBusy(true); try { await api(`admin/people/${p.id}/remove`, { sure: p.email }); go('clients'); forget(); note(`${called(p)} is deleted`); } catch (e) { oops(e); setBusy(false); } };
+  return <Sheet title={`Delete ${called(p)}?`} close={close}><div className="bye">
+    <p>{what.length ? `${what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0]} will be gone for good, with all files and notes.` : 'All notes about them will be gone for good.'} Nobody can bring it back.</p>
+    {paid > 0 && <p className="warn">{first(p)} has paid you {money(paid)}. If that was real money, you need it for your taxes: don't delete it.</p>}
+    <div className="actions"><button className="btn" data-first onClick={close}>Keep</button><button className="btn bad" disabled={busy} onClick={go1}>{busy ? 'Deleting…' : 'Delete for good'}</button></div>
+  </div></Sheet>;
 }
 
 /** Text only Alex sees, saved when they leave the box. */
