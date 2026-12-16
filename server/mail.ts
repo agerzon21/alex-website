@@ -18,11 +18,13 @@ const signature = `<table role="presentation" cellpadding="0" cellspacing="0" wi
 const quote = (m: Row) => `<div class="gmail_quote" style="margin-top:28px;color:#555d6c;font-size:14px">On ${new Date(m.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' })}, ${esc(m.from_name || m.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${esc(m.body.slice(0, 6000)).replace(/\n/g, '<br>')}</blockquote></div>`;
 export const compose = (text: string, reply?: Row, plain = false) => `<!doctype html><html><body style="margin:0;padding:24px 16px;background:#ffffff"><div style="max-width:600px;margin:0 auto;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#10131c">${letter(text)}${plain ? '' : signature}${reply ? quote(reply) : ''}</div></body></html>`;
 
-interface Outgoing { to: string; subject: string; text: string; html?: string; plain?: boolean; replyTo?: string; headers?: Record<string, string>; key?: string }
+/** Codes and notices don't come from alex@gerz.dev: mail from an address to itself tends to end up in spam. */
+const ROBOTS = /^(login|site)@gerz\.dev$/i;
+interface Outgoing { to: string; from?: string; subject: string; text: string; html?: string; plain?: boolean; replyTo?: string; headers?: Record<string, string>; key?: string }
 export async function sendEmail(m: Outgoing): Promise<string> {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Fail(503, "Sending isn't connected yet: the Resend key is missing.");
-  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: FROM(), to: [m.to], subject: m.subject, text: m.text, html: m.html ?? compose(m.text, undefined, m.plain), ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) });
+  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject, text: m.text, html: m.html ?? compose(m.text, undefined, m.plain), ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.headers ? { headers: m.headers } : {}) }) });
   const body: any = await r.json().catch(() => ({}));
   if (!r.ok || !body.id) throw new Fail(502, `The email service said: ${str(body.message, 200) || r.status}`);
   return body.id;
@@ -112,7 +114,7 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
 
 const person = async (email: string, name: string) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = COALESCE(NULLIF(people.name, ''), EXCLUDED.name) RETURNING *`, [email, name || null]))!;
 export async function receive(m: Incoming) {
-  if (!isEmail(m.from)) return;
+  if (!isEmail(m.from) || ROBOTS.test(m.from)) return;
   const id = m.messageId ?? `local-${sha(m.from + m.subject + m.text + m.html)}`;
   if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
   const h = (n: string) => header(m.headers, n), auto = /auto-(replied|generated)/i.test(h('auto-submitted')) || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|notifications?)@/i.test(m.from) || /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
@@ -137,8 +139,9 @@ export async function lead(name: string, email: string, idea: string, phone: str
   if (visit) { await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, visit]); await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [visit]); }
   const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, `Your idea: ${idea.replace(/\s+/g, ' ').slice(0, 60)}`]))!;
   await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From your website',$4)`, [t.id, name, email, idea]);
-  const to = process.env.ADMIN_EMAIL ?? 'alex@gerz.dev';
-  await sendEmail({ to, replyTo: email, subject: `New idea from ${name}`, text: `${name} (${email}${phone ? `, ${phone}` : ''}) wrote:\n\n${idea}\n\nAnswer it here: https://gerz.dev/admin#${t.id}`, plain: true }).catch((e) => console.error('lead notice not sent:', e.message));
+  // The last address is the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
+  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim();
+  await sendEmail({ to, from: 'gerz.dev <site@gerz.dev>', replyTo: email, subject: `New idea from ${name}`, text: `${name} (${email}${phone ? `, ${phone}` : ''}) wrote:\n\n${idea}\n\nAnswer it here: https://www.gerz.dev/admin#${t.id}`, plain: true }).catch((e) => console.error('lead notice not sent:', e.message));
 }
 
 /** The email as it was sent, locked down: no scripts, no forms, and pictures from the internet only when allowed. */

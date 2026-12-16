@@ -15,7 +15,7 @@ function SignIn({ done }: { done: () => void }) {
   const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setFail(''); try { if (asked) { await api('sign-in', { code }); done(); } else { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setAsked(true); } } catch (x) { setFail((x as Error).message); } setBusy(false); };
   return (
     <main className="signin"><form onSubmit={go}><h1>gerz.dev</h1>
-      {asked ? <><label htmlFor="code">Enter the six digits we sent to {email}</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} required /></> : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
+      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} required /><p className="soft">Nothing after a minute? Look in spam.</p></> : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
       {fail && <p className="warn" role="alert">{fail}</p>}
       <button className="go" disabled={busy}>{asked ? 'Sign in' : 'Send me a code'}</button>{asked && <button type="button" className="link" onClick={() => { setAsked(false); setCode(''); setFail(''); }}>Use another email</button>}
     </form></main>
