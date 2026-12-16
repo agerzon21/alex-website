@@ -407,7 +407,7 @@ ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for
   unsure.push('Set the number of weeks, and check how long the offer holds.');
   if (/[$€£]\s?\d|\d\s?(dollars|usd|euros?)\b/i.test([title, intro, ...items.flatMap((x) => [x.text, x.detail])].join(' '))) unsure.unshift('The text mentions an amount of money. Check it against the price.');
   return {
-    title, intro, ...usual(pack?.name ?? ''), after: '', items: pack ? [{ text: pack.name, detail: pack.line, price: pack.from }, ...items] : items, one_time: pack?.from ?? 0, monthly: pack?.care ?? 0, deposit: Math.round((pack?.from ?? 0) / 2), credit_line: pack !== SEO, weeks: null,
+    title, intro, ...usual(pack?.name ?? ''), after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : pack.line, price: pack.from }, ...items] : items, one_time: pack?.from ?? 0, monthly: pack?.care ?? 0, deposit: Math.round((pack?.from ?? 0) / 2), credit_line: pack !== SEO, weeks: null,
     valid_until: null, status: 'draft', sent_at: null, seen_at: null, answered_at: null, accepted_name: null, unsure,
   };
 }

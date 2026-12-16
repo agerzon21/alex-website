@@ -184,10 +184,11 @@ async function launched(id: number): Promise<{ label: string; amount: number; du
  * the first design shown begins the design, a link shown while building begins their review, and their yes to either finishes its step.
  */
 export async function follows(d: Row, what: 'shown' | 'accepted') {
-  const p = await project(d.project_id), design = DESIGN.test(d.title);
+  const p = await project(d.project_id), early = ['planning', 'design'].includes(p.phase), s = await one(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me' ORDER BY sort, id LIMIT 1`, [p.id]);
   if (d.kind === 'guide') return;
+  // "The first version of your site" is the design too, when that is the step we are at.
+  const design = DESIGN.test(d.title) || (early && d.kind === 'link' && /\bdesign\b/i.test(s?.title ?? ''));
   if (what === 'shown') { const to = p.phase === 'planning' && design ? 'design' : p.phase === 'building' && d.kind === 'link' ? 'review' : ''; if (to) await q(`UPDATE projects SET phase = $2 WHERE id = $1 AND phase = $3`, [p.id, to, p.phase]); return; }
-  const s = await one(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me' ORDER BY sort, id LIMIT 1`, [p.id]), early = ['planning', 'design'].includes(p.phase);
   if (s && !LAUNCH.test(s.title) && (early && design ? /\bdesign\b/i.test(s.title) : ['review', 'live'].includes(p.phase) && /\b(build|try|test)\b/i.test(s.title))) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
   // Their answer is also their own next step, such as "Say what you would change in the design".
   const own = await one(`SELECT id, title, who FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id LIMIT 1`, [p.id]);
@@ -400,7 +401,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }
     if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
-    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { valid_until: dayOf(Date.now() + 21 * DAY), ...d, title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
+    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? dayOf(Date.now() + 21 * DAY), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }

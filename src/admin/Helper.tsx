@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import type { Action, Estimate, HelperPage, Line, Memory, Offer, Scope } from '../shared/helper';
 import './helper.css';
 import { api } from './api';
-import type { PersonPage, Proposal, Step } from '../shared/platform';
+import type { Deliverable, PersonPage, Proposal, Step } from '../shared/platform';
 import { BESIDE, getDesk, putReply, setDesk, useDesk } from './desk';
 import { unsure } from './Proposal';
-import { change, create, note, oops, patch, refresh, useData } from './store';
+import { change, create, hold, note, oops, patch, refresh, useData } from './store';
 import { dayOf, shortDay, today } from './time';
 import { Area, Icon, useMedia } from './ui';
 import { go, type Where } from './where';
@@ -27,7 +27,7 @@ export function Remember({ line, n, memory: m, person, changed }: { line: number
   const [busy, setBusy] = useState(false), name = m.person ? given(m.person.name) : '';
   const tell = async (what: string) => { setBusy(true); const l = await answer(line, n, what, person); if (l) changed?.(l); setBusy(false); };
   if (m.status === 'off') return <div className="hp-card hp-off"><p>Not remembered: {m.text}</p><button className="txt" disabled={busy} onClick={() => tell('yes')}>Remember it after all</button></div>;
-  const places: [Scope, string][] = [...(m.person ? [['client', `Only for ${name}`] as [Scope, string]] : []), ['general', 'For everybody']];
+  const places: [Scope, string][] = [...(m.person ? [['client', `Only for ${name.includes('@') ? 'them' : name}`] as [Scope, string]] : []), ['general', 'For everybody']];
   return (
     <div className="hp-card"><small>{m.status === 'active' ? <><Icon n="check" s={16} />Remembered</> : 'Should I remember this?'}</small><p>{m.text}</p>
       <div className="hp-two">{places.length > 1 ? <div className="seg" role="group" aria-label="For whom it counts">{places.map(([k, l]) => <button key={k} aria-pressed={m.scope === k} disabled={busy} onClick={() => m.scope !== k && tell(k)}>{l}</button>)}</div> : <span className="soft">For everybody</span>}
@@ -48,7 +48,13 @@ function Do({ a, done, person, press }: { a: Action; done: boolean; person: Help
   if (a.do === 'event') return card(a.kind === 'call' ? 'Call' : 'Date', <p>{a.title}<span className="hp-fine">{shortDay(a.day)}{a.time ? `, ${clock(a.time)}` : ''}</span></p>, 'Put it in the calendar', async () => !!(await create('events', { ...(a.project_id ? { project_id: a.project_id } : { person_id: person?.id ?? null }), kind: a.kind, title: a.title, starts_at: a.time ? `${a.day}T${a.time}` : a.day, all_day: !a.time, visible: false })), 'In the calendar');
   if (a.do === 'proposal') return card('Proposal', <p>A first draft from what is known. {name} doesn't see it until you send it.</p>, 'Write the draft', async () => { await writeProposal(person!.id); return true; }, 'Draft written');
   if (a.do === 'reply') return card('For your reply', <p className="hp-mail">{a.text}</p>, done ? 'Put it in again' : 'Put it into the reply', async () => { putReply(a.thread || (await api<{ id: number }>(`admin/people/${person!.id}/thread`, {})).id, a.text); return true; }, '', true);
-  if (a.do === 'show') return card(`For ${name}`, <div className="hp-mail hp-show"><b>{a.title}</b><p>{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">{a.url}</a></div>, 'Save it as a draft', async () => !!(await create('deliverables', { project_id: a.project_id, title: a.title, note: a.note, kind: 'link', url: a.url, status: 'draft' }, `Saved under What ${name} gets. Only you see it until you press Show ${name}`)), 'Draft saved');
+  const again = a.do === 'show' ? a.again : undefined;
+  if (a.do === 'show') return card(`For ${name}`, <div className="hp-mail hp-show"><b>{a.title}</b><p>{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">{a.url}</a></div>, again ? `Show ${name} again` : 'Save it as a draft', async () => {
+    if (!again) return !!(await create('deliverables', { project_id: a.project_id, title: a.title, note: a.note, kind: 'link', url: a.url, status: 'draft' }, `Saved under What ${name} gets. Only you see it until you press Show ${name}`));
+    const x: Pick<Deliverable, 'id' | 'url' | 'note' | 'status'> = { id: again, url: null, note: '', status: 'changes' };
+    if (!(await change('deliverables', x, { url: a.url, note: a.note }))) return false;
+    hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name); return true;
+  }, again ? `${name} sees it` : 'Draft saved');
   if (a.do === 'done') return card('Finished?', <p>{a.title}{a.seen && <span className="hp-fine">{name} sees it ticked off in their portal</span>}</p>, 'Tick it off', async () => !!(await change<Pick<Step, 'id' | 'done_at'>>('steps', { id: a.step_id, done_at: null }, { done_at: new Date().toISOString() }, `Done: ${a.title}`)), 'Ticked off');
   if (a.do === 'request') return card('This request is finished, too', <p>{a.title}<span className="hp-fine">Press “It is live” there once it is published, and {name} gets an email</span></p>, 'Open the request', async () => { go(`requests/${a.request_id}`); return true; }, '', true);
   return card('Client', <p>{a.name}</p>, `Open ${given(a.name)}'s page`, async () => { go(`client/${a.person_id}`); return true; }, '', true);

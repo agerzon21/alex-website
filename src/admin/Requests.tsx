@@ -93,7 +93,7 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   };
   const live1 = async () => { setBusy(true); try { const x = await api(`admin/requests/${id}`, { status: 'live' }); if (x?.emailed === false && r.by === 'client') mailed(x, r.person); else note(r.by === 'client' ? `Published, and ${name} knows` : 'Published'); setCheck(false); refresh(); } catch (e) { oops(e); } setBusy(false); };
   const did = report(r.changes), changed = did.pairs.length + did.lines.length + did.warnings.length > 0, bad = r.level === 'flagged';
-  const verdict = r.level === 'simple' ? 'Simple. The assistant can do it.' : r.level === 'alex' ? 'This needs your decision.' : bad ? 'Be careful with this one.' : 'Not judged yet.';
+  const verdict = r.level === 'simple' ? 'Simple. The assistant can do it.' : r.level === 'alex' ? (r.status === 'new' ? 'This needs your decision.' : 'What the assistant thinks') : bad ? 'Be careful with this one.' : 'Not judged yet.';
   const empty = mode !== 'note' && text.trim().length < 3, gap = mode === 'no' && /because \n/.test(text);
   return (
     <article className="one">

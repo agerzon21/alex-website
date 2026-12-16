@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
 import { ApiError, call, day, money } from './api';
-import { first, thing, type Pay, type Proj } from './logic';
+import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
 
 /** Asks for one of Stripe's pages and goes there. The card is typed there, never here. */
@@ -54,7 +54,7 @@ export function Paid({ x, p }: { x: Pay; p: Proj }) {
   if (!x.paid_on) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} />;
   return <>
     <Top back={['#payments', 'Payments']} title={`Paid. Thank you${who ? `, ${who}` : ''}.`} sub={`${money(x.amount)} arrived on ${day(x.paid_on)}.`} />
-    <div className="wide body narrow"><section className="sheet"><h2>{x.label}</h2><p>{next ? next.who === 'me' ? `Next, I take care of this: ${next.title}.` : `Next, it's your turn: ${next.title}.` : `Your ${thing(p)} goes on as planned.`} You'll see every step on your page.</p><div className="acts"><Go href="#">See your project</Go>{x.card && <a className="calm" href={receiptOf(x)} target="_blank" rel="noreferrer"><Icon n="file" />Receipt</a>}</div></section></div>
+    <div className="wide body narrow"><section className="sheet"><h2>{x.label}</h2><p>{isLive(p) ? `Your ${thing(p)} is live${p.payments.some((y) => !y.paid_on) ? '' : ', and everything is paid'}.` : <>{next ? next.who === 'me' ? `Next, I take care of this: ${next.title}.` : `Next, it's your turn: ${next.title}.` : `Your ${thing(p)} goes on as planned.`} You'll see every step on your page.</>}</p><div className="acts"><Go href="#">See your project</Go>{x.card && <a className="calm" href={receiptOf(x)} target="_blank" rel="noreferrer"><Icon n="file" />Receipt</a>}</div></section></div>
   </>;
 }
 export function PlanStarted({ p }: { p: Proj }) {

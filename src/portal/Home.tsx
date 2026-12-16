@@ -9,7 +9,7 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : 
 
 /** One page that always says where the project is and what comes next. */
 export default function Home() {
-  const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main);
+  const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main && (t.kind !== 'message' || t.asks));
   const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => (t.kind !== 'offer' || t.offer.project_id === x.id) && t.kind !== 'message').length })).filter((o) => o.n);
   const who = first(home.me.name), next = p?.steps.filter((s) => s.who === 'me' && !s.done_at) ?? [], fix = p?.deliverables.find((d) => d.status === 'changes'), agreed = home.proposals.find((o) => o.status === 'accepted');
   const url = web(p?.url), fresh = live && !!p?.live_on && daysTo(p.live_on) > -7, passed = p?.phase === 'review' && p.deliverables.some((d) => d.status === 'accepted' && d.kind === 'link' && !DESIGN.test(d.title)) && !next.some((s) => !LAUNCH.test(s.title));

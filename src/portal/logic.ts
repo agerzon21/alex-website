@@ -32,7 +32,7 @@ export function turns(home: PortalHome, p: Proj | null): Turn[] {
   const t: (Turn & { rank: number })[] = [];
   for (const o of home.proposals) if (o.status === 'sent' && !late(o) && (o.project_id === null || o.project_id === p?.id || !home.projects.some((x) => x.id === o.project_id))) t.push({ key: `o${o.id}`, kind: 'offer', offer: o, project: p, due: o.valid_until, rank: -1000 });
   const m = home.messages.at(-1), open = !!m && asks(m.text);
-  if (m?.from === 'alex' && recent(m.created_at) && (open || newMessages(home))) t.push({ key: `m${m.id}`, kind: 'message', message: m, asks: open, project: p, due: null, rank: 1 });
+  if (m?.from === 'alex' && recent(m.created_at) && (open || newMessages(home))) t.push({ key: `m${m.id}`, kind: 'message', message: m, asks: open, project: p, due: null, rank: open ? 1 : 70 }); // News that asks nothing never stands before something they have to do.
   if (p) {
     for (const r of p.requests) { const n = said(r); if (n) t.push({ key: `r${r.id}`, kind: 'answer', request: r, ...n, project: p, due: null, rank: 0 }); }
     // A step waits in the plan until what comes before it is done, unless it is due soon: nobody can judge a design that isn't there yet.
@@ -62,8 +62,12 @@ export const isOpen = (r: PortalRequest) => ['new', 'working', 'ready'].includes
 const PIC = '\n\nPictures: ';
 export const withPictures = (body: string, names: string[]) => (names.length ? `${body}${PIC}${names.join(' | ')}` : body);
 export const splitPictures = (body: string): [string, string[]] => { const i = body.lastIndexOf(PIC.trimStart()); return i < 0 ? [body, []] : [body.slice(0, i).trimEnd(), body.slice(i + PIC.trimStart().length).split(' | ').map((s) => s.trim()).filter(Boolean)]; };
-/** The first sentence, short enough for a list. */
-export const titleOf = (body: string) => { const s = (body.trim().split('\n')[0].match(/^.*?[.!?](?=\s|$)/)?.[0] ?? body.trim().split('\n')[0]).trim(); return s.length <= 80 ? s.replace(/([^.])\.$/, '$1') : `${s.slice(0, 77).replace(/\s+\S*$/, '')}...`; };
+/** The first sentence without "Hi Alex, please", short enough for a list. */
+export const titleOf = (body: string) => {
+  const all = body.trim(), bare = all.replace(/^(hi|hello|hey|dear|good (morning|afternoon|evening))( there| alex)?\s*([,.!:]|\n)\s*/i, '').replace(/^please,?\s+/i, '') || all;
+  const line = bare.split('\n')[0], s = (line.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line).trim(), t = s[0].toUpperCase() + s.slice(1);
+  return t.length <= 80 ? t.replace(/([^.])\.$/, '$1') : `${t.slice(0, 77).replace(/\s+\S*$/, '')}...`;
+};
 
 /** What Alex wrote since this device last looked. */
 export const newMessages = (home: PortalHome) => { const seen = Number(recall('seen')) || 0; return home.messages.filter((m) => m.from === 'alex' && m.id > seen).length; };

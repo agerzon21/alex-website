@@ -42,19 +42,30 @@ export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; 
 
 /** Something only the client can do, such as sending pictures. */
 function DoIt({ s, p }: { s: StepT; p: Proj }) {
-  const { later, reload } = usePortal(), up = useUploads(p.id, reload), sent = up.sent, files = wantsFile(s);
+  const { later, reload, say } = usePortal(), up = useUploads(p.id, reload), files = wantsFile(s), [typing, setTyping] = useState(false), [told, setTold] = useState(false), [text, setText] = useDraft(`s${s.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
+  // What they type arrives as a message. The list of what to send stays above it, so nobody has to remember it.
+  const tell = async () => {
+    if (!text.trim()) { setErr('Write something first.'); return document.getElementById(`s${s.id}`)?.focus(); }
+    setBusy(true); setErr('');
+    try { await call('messages', { text: text.trim() }); setText(''); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
+  };
   const done = () => later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) });
   return (
     <div className="try">
       <h2>{s.title}</h2>
       {s.detail && <Words text={s.detail} />}
       <Uploads up={up} />
-      {sent > 0 && !up.busy && <p className="ok">{sent === 1 ? 'One file is with me.' : `${sent} files are with me.`} Send more, or tell me that's all of them.</p>}
-      <div className="acts">
-        {files && !sent ? <Pick amber onFiles={up.add}>Choose files</Pick> : <Go icon="check" onClick={done}>{sent ? "That's all of them" : "I've done this"}</Go>}
+      {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'What you wrote is with me.' : up.sent === 1 ? 'One file is with me.' : `${up.sent} files are with me.`} Send more, or tell me that's everything.</p>}
+      {typing ? <form className="ask" onSubmit={(e) => { e.preventDefault(); tell(); }}>
+        <label htmlFor={`s${s.id}`}>Your message to Alex</label>
+        <Grow id={`s${s.id}`} maxLength={5000} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={tell} placeholder="A few words are enough" autoFocus aria-invalid={!!err} aria-describedby={`se${s.id}`} />
+        <p className="err" id={`se${s.id}`} role="alert">{err}</p>
+        <div className="acts"><Go type="submit" busy={busy}>Send</Go><button type="button" className="calm" onClick={() => setTyping(false)}>Never mind</button></div>
+      </form> : <div className="acts">
+        {files && !sent ? <Pick amber onFiles={up.add}>Choose files</Pick> : <Go icon="check" onClick={done}>{sent ? "That's everything" : "I've done this"}</Go>}
         {files && !sent ? <button type="button" className="calm" onClick={done}><Icon n="check" />I've done this</button> : <Pick onFiles={up.add}>{sent ? 'Send more' : 'Send a file'}</Pick>}
-        <a className="calm" href="#messages"><Icon n="chat" />Type it instead</a>
-      </div>
+        <button type="button" className="calm" onClick={() => setTyping(true)}><Icon n="chat" />{sent ? 'Type something' : 'Type it instead'}</button>
+      </div>}
     </div>
   );
 }

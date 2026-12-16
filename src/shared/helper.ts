@@ -16,7 +16,7 @@ export type Action =
   | { do: 'reply'; thread: number; text: string }
   | { do: 'open'; person_id: number; name: string }
   // From a result of Claude Code (server/build.ts). `thread` of a reply is 0 when there is no conversation yet.
-  | { do: 'show'; project_id: number; title: string; note: string; url: string }
+  | { do: 'show'; project_id: number; title: string; note: string; url: string; /** What they wanted changed. The result is the new version of it, not a second thing. */ again?: number }
   | { do: 'done'; step_id: number; title: string; /** Whether the client sees this step. */ seen: boolean }
   | { do: 'request'; request_id: number; title: string };
 export type Offer = { type: 'memory'; memory: Memory | null } | { type: 'action'; action: Action; done: boolean };
