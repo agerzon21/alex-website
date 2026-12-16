@@ -1,5 +1,5 @@
 import type { Page } from './types';
-import { ADDRESS, dollars, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { ADDRESS, APPLE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { VERO } from '../site/numbers';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
@@ -105,8 +105,8 @@ export const PRICES: Page = {
         ['Web address (.com)', `About ${dollars(ADDRESS)} a year`, 'Everybody'],
         ['Hosting', `Depends on the site. As a guide: ${dollars(HOSTING)} a month at Vercel, where my own sites run`, 'Everybody'],
         ['Card payments', '2.9% and 30 cents per payment at Stripe', 'If people pay on your site'],
-        ['App Store', '$99 a year', 'Only apps'],
-        ['Google Play', '$25, once', 'Only apps'],
+        ['App Store', `${dollars(APPLE)} a year`, 'Only apps'],
+        ['Google Play', `${dollars(GOOGLE)}, once`, 'Only apps'],
       ]} note={<>Checked in December 2026 at <Out to="https://porkbun.com/tld/com">Porkbun</Out>, <Out to="https://vercel.com/pricing">Vercel</Out>, <Out to="https://stripe.com/pricing">Stripe</Out>, <Out to="https://developer.apple.com/programs/whats-included/">Apple</Out> and <Out to="https://support.google.com/googleplay/android-developer/answer/6112435?hl=en">Google</Out>. Before we start, you get this list for your own project.</>} />
     </Part>
     <Part h="How paying works" id="pay"><How /><Small /></Part>
@@ -229,7 +229,7 @@ export const APPS: Page = {
     <Show k="trio" note="SpySocial: the same room on an iPhone and on Android, and the website that belongs to it."><Phone src="/play/a-lobby.webp" alt="A room in SpySocial on an iPhone" /><Phone src="/play/b-lobby.webp" alt="The same room on an Android phone" /><Phone src="/play/a-shop.webp" alt="The shop on SpySocial's website" /></Show>
     <Part h="What the stores charge" id="fees">
       <Table head={['', 'Apple', 'Google']} rows={[
-        ['Account', '$99 a year', '$25, once'],
+        ['Account', `${dollars(APPLE)} a year`, `${dollars(GOOGLE)}, once`],
         ['When you sell digital things in the app', '30%, or 15% in the program for small businesses', 'Google takes a share too'],
         ['When you sell real things or services', 'No share for the store. Your card company takes its fee', 'The same'],
         ['Before it goes live', 'A review of every app', 'A review. Newer personal accounts first need a test with 12 people for 14 days'],
