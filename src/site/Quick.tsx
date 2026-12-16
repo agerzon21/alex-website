@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { EMAIL } from './projects';
 import { CAMPAIGN } from './ads';
+import { isPhone } from './loop';
 import Sent from './Sent';
 import { fields, useDraft, useSend } from './send';
 import { typing } from './track';
@@ -13,6 +14,21 @@ export default function Quick({ id, slot = 'gerz.quick', example, small, childre
   const [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), box = useRef<HTMLInputElement>(null), form = useRef<HTMLFormElement>(null);
   const { state, waiting, fail, mail, refused, send, again } = useSend(slot, () => onSent?.());
   const took = useDraft(slot, idea || email ? { idea, email } : null, (d) => { setIdea(d.idea ?? ''); setEmail(d.email ?? ''); }, state === 'done', form);
+  // On the first screen of the page for ads (no heading of its own there): the yellow button at the top leads to whichever form is closer, this one or the long one.
+  useEffect(() => {
+    if (id) return;
+    const go = (e: MouseEvent) => {
+      const f = form.current, long = document.getElementById('start');
+      if (!f || !long || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !(e.target as Element).closest('.nav a[href="#start"]') || document.querySelector('.stage.is-open')) return;
+      if (-f.getBoundingClientRect().bottom > long.getBoundingClientRect().top) return;
+      e.preventDefault();
+      // Focus comes first, while this is still a tap, or iPhones won't open the keyboard. It covers the lower half of a phone, so there the fields go to the top, at once.
+      f.querySelector('input')!.focus({ preventScroll: true });
+      f.scrollIntoView(isPhone() ? { block: 'start', behavior: 'instant' as ScrollBehavior } : { block: 'center' });
+    };
+    document.addEventListener('click', go);
+    return () => document.removeEventListener('click', go);
+  }, [id]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const { idea, email, website } = fields(form.current);

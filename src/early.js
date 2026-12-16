@@ -7,6 +7,9 @@
 (function () {
   var d = document, root = d.documentElement, hash = '', theirs = false, late = 0, note;
   try { hash = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* not a place on this page */ }
+  // The link "Tell me your idea" under an ad promises two fields. They are on the first screen, so whoever comes from outside stays there.
+  // From our own pages the way leads to the long form, where their topic is already filled in.
+  if (hash === 'start' && /^\/build\/?$/.test(location.pathname) && d.referrer.indexOf(location.origin + '/') !== 0) { hash = ''; history.replaceState(history.state, '', location.pathname + location.search); }
   // After Back or a reload the browser knows the old position better.
   var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null, fresh = !nav || nav.type === 'navigate';
   ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (n) { addEventListener(n, function () { theirs = true; }, { passive: true, once: true }); });
