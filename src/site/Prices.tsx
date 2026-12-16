@@ -33,7 +33,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
         <p className="line">{p.line}</p>
         <ul>{p.features.map((x, i) => <li key={x.slide} className={`${i === now ? 'now' : ''}${held ? ' held' : ''}`} style={{ '--i': i, '--stay': `${stay(x.slide)}ms` } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setHeld(true); setNow(i); } }} onPointerLeave={() => setHeld(false)}>{x.text}</li>)}</ul>
         <button className="pick" onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
-        <p className="seen">Pictured: {PROJECTS.some((x) => x.id === p.example) ? <button onClick={(e) => { e.stopPropagation(); open(); }}>{p.seen}</button> : p.seen}{p.note && `. ${p.note}`}</p>
+        <p className="seen">{PROJECTS.some((x) => x.id === p.example) ? <button onClick={(e) => { e.stopPropagation(); open(); }}>Pictured: <u>{p.seen}</u></button> : `Pictured: ${p.seen}`}{p.note && `. ${p.note}`}</p>
       </div>
     </article>
   );

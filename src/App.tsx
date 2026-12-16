@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isPhone } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
@@ -62,6 +62,15 @@ export default function App() {
     else history.replaceState(null, '', bare);
     setOpenState(id);
   }, []);
+  // From an open project to the form: close it, then go there. Closing puts the page back where it was, so the way to the form starts after that.
+  const toForm = useRef(false);
+  const start = useCallback(() => { toForm.current = true; setOpen(null); }, [setOpen]);
+  useEffect(() => {
+    if (open || !toForm.current) return;
+    toForm.current = false;
+    const t = setTimeout(() => { document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }, 60);
+    return () => clearTimeout(t);
+  }, [open]);
   useEffect(() => {
     const sync = () => setOpenState(fromHash());
     addEventListener('popstate', sync);
@@ -81,7 +90,7 @@ export default function App() {
     <>
       <Header />
       <main>
-        <Stage open={open} setOpen={setOpen} from={from} onLook={look} />
+        <Stage open={open} setOpen={setOpen} from={from} onLook={look} onStart={start} />
         {/* Ads lead to people who want an offer: prices and how it works come first there. */}
         {OPENING ? <>{prices}<How />{about}</> : <>{about}<Proof open={setOpen} />{prices}</>}
         <Idea pack={pack} setPack={setPack} />

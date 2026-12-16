@@ -4,8 +4,8 @@ import type { Pointer } from './loop';
 import { SCENES } from './scenes';
 
 const ROWS: { what: string; text: string; ids: ProjectId[] }[] = [
-  { what: 'Apps people carry', text: 'For iPhone, Android and the browser, with accounts, live updates and offline use.', ids: ['spysocial', 'whathelped'] },
   { what: 'Websites that run a business', text: 'The page clients see, and the contracts, galleries and admin tools behind it.', ids: ['vero', 'neptolab'] },
+  { what: 'Apps people carry', text: 'For iPhone, Android and the browser, with accounts, live updates and offline use.', ids: ['spysocial', 'whathelped'] },
   { what: 'Data made clear', text: 'Lots of small facts, collected with care and shown so anyone can compare them.', ids: ['wellinhaled', 'duotrackr'] },
   { what: 'Things with a personality', text: 'Characters, motion and small details that make people come back and tell a friend.', ids: ['grumpyshib', 'spysocial'] },
 ];
@@ -15,7 +15,7 @@ const byId = (id: ProjectId) => PROJECTS.find((p) => p.id === id)!;
 
 /** One big window onto the live worlds; the list chooses which one you look through. */
 export default function Proof({ open }: { open: (id: ProjectId) => void }) {
-  const [row, setRow] = useState(0), [id, setId] = useState<ProjectId>('spysocial'), [seen, setSeen] = useState(false);
+  const [row, setRow] = useState(0), [id, setId] = useState<ProjectId>(PROOF[0].ids[0]), [seen, setSeen] = useState(false);
   const root = useRef<HTMLElement>(null), pointer = useRef<Pointer>({ x: 0.5, y: 0.5, on: false });
   useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   const choose = (i: number) => { if (i !== row) { setRow(i); setId(PROOF[i].ids[0]); } };

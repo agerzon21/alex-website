@@ -11,7 +11,7 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US'
 export default function Frame({ page: p }: { page: Page }) {
   const next = p.next.map((path) => PAGES.find((x) => x.path === path)!);
   return (
-    <div className={`page is-${p.kind}`} style={{ '--c': p.color, '--on': p.on ?? '#fff' } as CSSProperties} data-project={p.project} data-page={p.path.split('/').pop()}>
+    <div className={`page is-${p.kind}`} style={{ '--c': p.color, '--on': p.on ?? '#fff' } as CSSProperties} data-project={p.project} data-page={p.path.split('/').pop()} data-start={p.start}>
       <a className="skip" href="#main">Skip to the text</a>
       <header className="nav"><a href="/" className="me" aria-label="gerz.dev, home"><Logo /></a>
         <nav aria-label="Main"><a href="/#work">Work</a><a href="/prices" aria-current={p.path === '/prices' ? 'page' : undefined}>Prices</a><Go /></nav>

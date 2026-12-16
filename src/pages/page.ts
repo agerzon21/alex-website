@@ -1,8 +1,8 @@
 import { saw, startTracking } from '../site/track';
 
-// The page is complete without this. It only counts the visit, the same way as the home page does.
+// The page is complete without this. It counts the visit, the same way as the home page does, and takes the topic along to the form.
 startTracking();
-const project = document.querySelector<HTMLElement>('[data-project]')?.dataset.project;
+const { project, start } = document.querySelector<HTMLElement>('.page')?.dataset ?? {};
 if (project) saw(project);
 // Links under an ad lead here too. From then on the way to the form goes through the page for ads: it answers the same search, and shows nothing Google doesn't let ads lead to.
 if (new URLSearchParams(location.search).get('utm_medium') === 'cpc') document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach((a) => {
@@ -10,4 +10,13 @@ if (new URLSearchParams(location.search).get('utm_medium') === 'cpc') document.q
   if (/^\/(login|privacy|work)\b/.test(to.pathname)) return;
   if (to.pathname === '/') to.pathname = '/build';
   to.search = location.search; a.href = to.href;
+});
+// The form keeps its draft there (site/send.ts). What somebody wrote themselves stays.
+if (start) addEventListener('click', (e) => {
+  if (!(e.target as Element).closest?.('a[href$="#start"]')) return;
+  try {
+    const was = JSON.parse(sessionStorage.getItem('gerz.draft') ?? 'null'), mine = sessionStorage.getItem('gerz.start');
+    if (was && (was.idea !== mine || was.name || was.email)) return;
+    sessionStorage.setItem('gerz.draft', JSON.stringify({ idea: start, opened: Date.now() })); sessionStorage.setItem('gerz.start', start);
+  } catch { /* storage is off */ }
 });

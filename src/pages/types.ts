@@ -27,6 +27,8 @@ export interface Page {
   side?: ReactNode; sideKind?: 'phones' | 'win' | 'prices' | 'list';
   body: ReactNode;
   end?: string;
+  /** The first words in the form, for people who come from this page (page.ts). They can change them. */
+  start?: string;
   /** Two or three pages to read next, and the few words about this one when another page leads here. */
   next: string[]; teaser: string;
 }

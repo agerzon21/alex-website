@@ -8,16 +8,23 @@ import Sent from './Sent';
 import { fields, useDraft, useSend } from './send';
 import { typing } from './track';
 
-type Kind = 'game' | 'shop' | 'booking' | 'tracker' | 'community';
+type Kind = 'site' | 'shop' | 'booking' | 'game' | 'tracker' | 'community';
+/** In the order people see. `test` looks at the beginnings of words, so "carpet" has nothing to do with pets. The first one that fits wins, a plain website last. */
 const KINDS: { key: Kind; label: string; hint: string; test: RegExp; color: string; idea: string }[] = [
-  { key: 'game', label: 'Games', hint: 'Quizzes, puzzles, party nights', test: /game|play|puzzle|quiz|card|party|trivia/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
-  { key: 'shop', label: 'Online stores', hint: 'Sell what you make', test: /shop|store|sell|buy|order|product|market|bakery/i, color: '#d7263d', idea: 'A shop for my homemade cookies' },
-  { key: 'booking', label: 'Appointments', hint: 'Let clients pick a time', test: /book|appoint|salon|restaurant|photo|clean|rent|schedule|class|barber/i, color: '#6a8f3c', idea: 'Online booking for my salon' },
-  { key: 'tracker', label: 'Trackers', hint: 'Habits, health, money', test: /track|habit|log|health|fitness|workout|budget|money|diet|sleep|spend|water/i, color: '#0b8c9a', idea: 'Track how much water I drink' },
-  { key: 'community', label: 'Communities', hint: 'Bring people together', test: /friend|meet|dating|community|social|chat|club|dog|cat|pet|neighbor/i, color: '#7a4fe0', idea: 'An app that finds my dog a friend' },
+  { key: 'site', label: 'Websites', hint: 'Get found, get calls', test: /\b(web|site|homepage|landing|portfolio|business|compan|contractor|roof|plumb|paint|electric|repair|remodel|landscap|lawn|lawyer|dentist|carpet|restaurant|bakery|caf|account|bookkeep)/i, color: '#b9460f', idea: 'A website for my roofing company' },
+  { key: 'booking', label: 'Appointments', hint: 'Let clients pick a time', test: /\b(book(?!s|keep)|appoint|salon|nail|spa\b|photograph|clean|rental|schedul|class|barber|yoga|massage)/i, color: '#5c7d35', idea: 'Online booking for my salon' },
+  { key: 'shop', label: 'Online stores', hint: 'Sell what you make', test: /\b(shop|store|sell|buy|order(?! to)|product|market(?!ing))/i, color: '#d7263d', idea: 'A shop for my homemade cookies' },
+  { key: 'community', label: 'Communities', hint: 'Bring people together', test: /\b(friend|meet|dating|communit|social|chat|clubs?\b|dogs?\b|cats?\b|pets?\b|neighbor)/i, color: '#7a4fe0', idea: 'An app that finds my dog a friend' },
+  { key: 'tracker', label: 'Trackers', hint: 'Habits, health, money', test: /\b(track|habit|logs?\b|health|fitness|workout|budget|money|diet|sleep|spend|water\b)/i, color: '#0b7f8c', idea: 'An app that tracks how much water I drink' },
+  { key: 'game', label: 'Games', hint: 'Quizzes and party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
 ];
+const guess = (text: string) => text ? [...KINDS.slice(1), KINDS[0]].find((k) => k.test.test(text)) : undefined;
 const ANY = { key: 'any' as const, label: '', color: '#2b4fd8' };
 
+function Site() {
+  const [asked, setAsked] = useState(false);
+  return <><svg className="yard" viewBox="0 0 300 130" aria-hidden><rect width="300" height="130" rx="12" fill="#cfe3f2" /><circle cx="246" cy="34" r="15" fill="#ffd27a" /><path d="M0 130v-24q80-22 160-6t140-8v38z" fill="#8fae6b" /><path d="M88 66h104v48H88z" fill="#fff" /><path d="m74 70 66-44 66 44z" fill="#b9460f" /><path d="M130 84h22v30h-22z" fill="#5a2a12" /><path d="M100 80h18v16h-18zM164 80h18v16h-18z" fill="#9cc3dd" /></svg><p className="ask">Your business, online</p><ul className="lines">{['What you do', 'Where you work', 'How to reach you'].map((x) => <li key={x}>{x}</li>)}</ul><button className="cta" onClick={() => setAsked(!asked)}>{asked ? 'Sent. It is in your inbox.' : 'Ask for a quote'}</button></>;
+}
 function Game() {
   const [pick, setPick] = useState(-1), Q = ['Mercury', 'Venus', 'Mars', 'Neptune'];
   return <><p className="ask">Which planet is the hottest?</p>{Q.map((q, i) => <button key={q} className={`opt${pick >= 0 && i === 1 ? ' yes' : pick === i ? ' no' : ''}`} onClick={() => setPick(i)}>{q}</button>)}<p className="foot-note">{pick < 0 ? 'Question 1 of 10' : pick === 1 ? 'Right! Plus 100 points.' : 'So close. It is Venus.'}</p></>;
@@ -44,6 +51,7 @@ function Any({ idea, launch }: { idea: string; launch: () => void }) {
 }
 
 const GLYPH: Record<Kind, JSX.Element> = {
+  site: <><rect x="3" y="6" width="26" height="20" rx="4" /><path d="M3 12h26M7 9h.1M11 9h.1M8 17h8M8 21h5M21 17h3v4h-3z" /></>,
   game: <><rect x="3" y="9" width="26" height="15" rx="7.500" /><path d="M10 13v7M6.500 16.500h7" /><circle cx="20" cy="18.500" r="1.200" /><circle cx="24" cy="14.500" r="1.200" /></>,
   shop: <><path d="M5 13v14h22V13M3 13l3-8h20l3 8a4.300 4.300 0 0 1-8.700 0 4.300 4.300 0 0 1-8.600 0A4.300 4.300 0 0 1 3 13Z" /><path d="M13 27v-7h6v7" /></>,
   booking: <><rect x="4" y="6" width="24" height="22" rx="4" /><path d="M4 13h24M11 3v6M21 3v6M11.500 20.500l3.200 3 5.800-6" /></>,
@@ -66,7 +74,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   // Once an idea is sent, the name and address alone are not worth keeping.
   const own = idea.replace(OPENING, '').trimStart();
   const took = useDraft<Draft>('gerz.draft', own.trim() || (!sent.current && (name || email || tel || soon || pack)) ? { idea: own, name, email, tel, soon, pack } : null, (d) => { setIdea(d.idea ?? ''); setName(d.name ?? ''); setEmail(d.email ?? ''); setTel(d.tel ?? ''); setSoon(d.soon ?? ''); if (PACKS.some((p) => p.name === d.pack)) setPack(d.pack); }, state === 'done', form);
-  const kind = useMemo(() => (idea.replace(OPENING, '').trim() ? KINDS.find((k) => k.test.test(idea.replace(OPENING, ''))) : undefined) ?? ANY, [idea]);
+  const kind = useMemo(() => guess(idea.replace(OPENING, '').trim()) ?? ANY, [idea]);
   const root = useRef<HTMLElement>(null), cv = useRef<HTMLCanvasElement>(null), phone = useRef<HTMLDivElement>(null);
   const draw = useRef<ReturnType<typeof createFlow>>(null), s = useRef({ x: 0.7, y: 0.4, tx: 0.7, ty: 0.4, c: rgb(ANY.color), beat: 0 });
   useEffect(() => { draw.current = createFlow(cv.current!); const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
@@ -115,15 +123,14 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
         {hint && <p className="hint" role="status" key={hint}>{hint}</p>}
         <textarea id="idea" data-field="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { clearInterval(typer.current); setIdea(e.target.value); }} rows={chosen ? 5 : 2} maxLength={3000} readOnly={waiting} required placeholder="Who is it for, and what should it do?" />
         <div className="kinds" role="group" aria-label="Or start from one of these">{KINDS.map((k) => <button type="button" key={k.key} aria-pressed={k.key === kind.key} disabled={waiting} onClick={() => setIdea((was) => `${was.match(OPENING)?.[0] ?? ''}${k.idea}`)} style={{ '--k': k.color } as CSSProperties}><svg viewBox="0 0 32 32" aria-hidden>{GLYPH[k.key]}</svg><b>{k.label}</b><span>{k.hint}</span></button>)}</div>
-        
         <div className="soon" role="group" aria-label="When do you need it? Optional"><span>When do you need it?</span>{SOON.map((x) => <button type="button" key={x} aria-pressed={soon === x} disabled={waiting} onClick={() => setSoon(soon === x ? '' : x)}>{x}</button>)}</div>
         <input data-field="website" className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
         <div className="send"><input data-field="name" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" readOnly={waiting} required /><input data-field="email" type="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" readOnly={waiting} required /><input data-field="tel" type="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" readOnly={waiting} />{/* Not `disabled` while sending: that would throw the keyboard's focus away. */}<button type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? <>Sending<i className="dots" aria-hidden><b /><b /><b /></i></> : state === 'slow' ? 'Try again' : 'Send it to me'}</button></div>
-        {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">The first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
+        {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">I answer within 24 hours, and the first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
       </form>}
       <div className="mock-wrap"><div className="mock" ref={phone} onClick={() => setPlayed(true)}>
         <div className="mock-top"><strong>{title ? title[0].toUpperCase() + title.slice(1, 48) : 'Your idea'}</strong></div>
-        <div key={kind.key} className="mock-body">{kind.key === 'game' ? <Game /> : kind.key === 'shop' ? <Shop /> : kind.key === 'booking' ? <Booking /> : kind.key === 'tracker' ? <Tracker /> : kind.key === 'community' ? <Community /> : <Any idea={idea} launch={launch} />}</div>
+        <div key={kind.key} className="mock-body">{kind.key === 'site' ? <Site /> : kind.key === 'game' ? <Game /> : kind.key === 'shop' ? <Shop /> : kind.key === 'booking' ? <Booking /> : kind.key === 'tracker' ? <Tracker /> : kind.key === 'community' ? <Community /> : <Any idea={idea} launch={launch} />}</div>
       </div>{played ? <button type="button" className="cta real" onClick={launch}>Now build mine<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button> : <p>Go on, tap it.</p>}</div>
     </section>
   );

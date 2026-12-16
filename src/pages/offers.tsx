@@ -63,6 +63,7 @@ export const PHOTOGRAPHERS: Page = {
       <Small a={RUNS} />
     </Part>
   </>,
+  start: 'A website for my photography business',
   end: 'How do you book clients today?', next: ['/prices', '/booking', '/yours'],
 };
 
@@ -117,6 +118,7 @@ export const PRICES: Page = {
       <Ask q="Who does the work?"><p>I do. You talk to the person who designs it and builds it.</p></Ask>
     </Part>
   </>,
+  start: 'A website for my business',
   end: 'What should yours do?', next: ['/yours', '/booking', '/photographers'],
 };
 
@@ -162,6 +164,7 @@ export const YOURS: Page = {
       <p>Want to know what you would pay? Here are <a href="/prices">my prices, and what you pay others each year</a>.</p>
     </Part>
   </>,
+  start: 'A website that really belongs to me',
   end: 'Not sure what you own? Ask me.', next: ['/prices', '/photographers', '/booking'],
 };
 
@@ -199,6 +202,7 @@ export const BOOKING: Page = {
     </Part>
     <Part h="You can also do both"><p>Keep the app for the calendar and put a good website in front of it, with a button that leads there. That is <a href="/prices">a website from {WEB}</a>. If you outgrow the app one day, your site stays.</p></Part>
   </>,
+  start: 'Online booking for my business',
   end: 'How do people book with you today?', next: ['/photographers', '/prices', '/yours'],
 };
 
@@ -241,6 +245,7 @@ export const APPS: Page = {
     </Part>
     <Part h="How we get there"><How /></Part>
   </>,
+  start: 'An app that ',
   end: 'What should your app do?', next: ['/work/spysocial', '/work/what-helped', '/prices'],
 };
 
@@ -285,6 +290,7 @@ export const SEO: Page = {
       <p>If you aren't there, or it shows the wrong things, send me your address. I'll tell you what I would do, and whether it's worth {dollars(SEO_ONCE)}.</p>
     </Part>
   </>,
+  start: 'Help people find my business on Google',
   end: 'Can people find you?', next: ['/prices', '/yours', '/booking'],
 };
 
@@ -355,6 +361,7 @@ export const LEAVE: Page = {
       <Small />
     </Part>
   </>,
+  start: 'Move my website to one of my own',
   end: 'What does your site do today?', next: ['/yours', '/booking', '/prices'],
 };
 

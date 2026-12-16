@@ -175,13 +175,13 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
   );
 };
 
-/** He flies by himself, never past the edges of what you can see, and chases the pointer when there is one. */
+/** He flies by himself, never past the edges of what you can see or, on a phone, behind the name and the Open button, and chases the pointer when there is one. */
 const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
   const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null);
   const at = useRef({ x: 0, y: 0, vx: 0, tilt: 0, t: 0, size: 0, ready: false }), show = !!panel && !mini, { step, ui } = useHearts(show);
   useLoop((t) => {
     const { c, w, h } = fit2d(cv.current!), k = w / sizeOf(cv.current!).w, W = w / k, H = h / k, d = at.current, dt = Math.min(0.05, Math.max(0.001, t - d.t)); d.t = t;
-    const seen = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w || W), phone = isPhone(), L = show && !phone ? panelEdge(!!open) : (W - seen) / 2, R = (W + seen) / 2; d.size = sizeOf(dog.current!).w;
+    const seen = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w || W), phone = isPhone(), tight = phone && !show && !mini ? 104 : 0, L = show && !phone ? panelEdge(!!open) : (W - seen) / 2 + tight, R = (W + seen) / 2 - tight; d.size = sizeOf(dog.current!).w;
     const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
     const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
     const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, gy = q.on ? q.y * H : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;

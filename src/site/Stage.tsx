@@ -12,9 +12,9 @@ import { HEADLINE } from './copy';
 const Booked = SLIDES.pay;
 const lines = (OPENING?.line ?? HEADLINE).split(/(?<=[.?!]) /);
 
-interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void }
+interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void; /** Closes the project and goes to the form. */ onStart: () => void }
 
-export default function Stage({ open, setOpen, from, onLook }: Props) {
+export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
@@ -139,6 +139,8 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
   };
   useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
   const turn = (i: number) => { setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
+  /** The big projects first lead on to all their parts. */
+  const more = !!open && !!FEATURES[open] && tab !== 1;
   const shown = open ?? active, at = PROJECTS.findIndex((p) => p.id === shown), next = open && PROJECTS.length > 1 && PROJECTS[(PROJECTS.findIndex((p) => p.id === open) + 1) % PROJECTS.length];
 
   const place = strips(PROJECTS.map((p) => shown ? (p.id === shown ? 1 : 0) : p.weight), !!shown && !open);
@@ -169,13 +171,13 @@ export default function Stage({ open, setOpen, from, onLook }: Props) {
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
               {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (!ADS && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
-              {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={next || null} full={!!open} onClose={() => setOpen(null)} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} />}
+              {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={next || null} full={!!open} onClose={() => setOpen(null)} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} onStart={onStart} />}
             </article>
           );
         })}
       </div>
       {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd><span> switch projects</span></p>}
-      {open && FEATURES[open] && tab !== 1 && <button className="cta see-all" onClick={() => turn(1)}>Everything it does<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)}>Close</button>}
     </section>
   );

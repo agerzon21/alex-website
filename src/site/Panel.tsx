@@ -27,7 +27,7 @@ function Count({ value }: { value: string }) {
 const TABS = ['Story', 'What it does', 'Built with'] as const;
 
 /** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
-export default function Panel({ project: p, tab, setTab, next, full, onNext, onFull, onClose, part, held, pick }: { /** Full screen. */ full: boolean; onClose: () => void; /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
+export default function Panel({ project: p, tab, setTab, next, full, onNext, onFull, onClose, onStart, part, held, pick }: { /** To the form. On large screens its button stands beside Close. */ onStart: () => void; /** Full screen. */ full: boolean; onClose: () => void; /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const tilt = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || reducedMotion()) return;
@@ -57,6 +57,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
         <div className="actions">
           <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site</a>
           {next ? <button onClick={onNext}>Next: {next.name}</button> : full ? <button onClick={onClose}>Back</button> : <button onClick={onFull}>Full screen</button>}
+          {full && <button className="cta" onClick={onStart}>Tell me your idea<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
         </div>
       </div>
     </div>
