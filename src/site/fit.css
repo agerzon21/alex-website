@@ -163,7 +163,7 @@
 
 /* Text set to twice its size without zoom: boxes grow with their words, and the header's button takes two lines. */
 .proof{height:auto;min-height:max(660px,min(100svh,900px))}
-@media(max-width:900px),(max-height:500px){.proof{min-height:0}.nav{height:auto;min-height:64px;gap:8px}.nav nav{min-width:0}.nav .cta{height:auto;min-height:44px;min-width:0;white-space:normal;line-height:1.05;text-align:left}.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}.kinds b,.kinds span{overflow-wrap:anywhere}.send{grid-template-columns:minmax(0,1fr)}.idea,.about{grid-template-columns:minmax(0,1fr)}.stops{flex-wrap:wrap}.foot .links{grid-template-columns:repeat(2,minmax(0,1fr))}.foot .links a{overflow-wrap:anywhere}.big-name{max-width:100%;overflow:clip;overflow-clip-margin:8px}}
+@media(max-width:900px),(max-height:500px){.proof{min-height:0}.nav{height:auto;min-height:64px;gap:8px}.nav nav{min-width:0}.nav .cta{height:auto;min-height:44px;min-width:0;white-space:normal;line-height:1.05;text-align:left}.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}.kinds b,.kinds span{overflow-wrap:anywhere}.send{grid-template-columns:minmax(0,1fr)}.idea,.about{grid-template-columns:minmax(0,1fr)}.stops{flex-wrap:wrap}.foot .links{grid-template-columns:repeat(2,minmax(0,1fr))}.foot .links a{overflow-wrap:anywhere}.big-name{max-width:100%;overflow-x:clip}}
 @media(max-height:500px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:350px){.nav .cta{min-height:42px}.kinds b{font-size:15.5px}}
 /* On small laptops the row of projects in About is as wide as its column. */
