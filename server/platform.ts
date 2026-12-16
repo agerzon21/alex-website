@@ -9,7 +9,7 @@ import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, pr
 import { MailFail, sendEmail, tellClient } from './mail.js';
 import { bare, dayOf, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
-import { beforePrice, cards, MONTHLY, plansOf } from './stripe.js';
+import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { Fail, isEmail, json, str } from './util.js';
 import { publishing } from './worker.js';
@@ -142,6 +142,7 @@ async function savePerson(id: number, b: Row) {
       set.email = email;
     }
   }
+  if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
   await update('people', id, set);
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;

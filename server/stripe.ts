@@ -424,6 +424,10 @@ export async function beforePayment(id: number, b: Row, removed: boolean) {
   // If Stripe can't be reached, Alex can still go on. Should it be paid twice, `finished` notices.
   if ((await close(open).catch((e) => { console.error('checkout stays open:', e.message); return 'closed'; })) === 'complete') throw new Fail(409, WAIT);
 }
+/** The sales tax is about to change, for one client or for everybody. The page for their monthly plan would go on asking for the old sum. */
+export async function beforeTax(personId: number | null = null) {
+  for (const c of await q(`SELECT c.project_id::int AS id FROM checkouts c JOIN projects p ON p.id = c.project_id WHERE c.status = 'open' AND c.what <> 'pay' AND ($1::bigint IS NULL OR p.person_id = $1)`, [personId])) await beforePrice(c.id);
+}
 /** The monthly price is about to change. A page that still asks for the old one is closed first. */
 export async function beforePrice(projectId: number) {
   const open = cards() ? await one(`SELECT id FROM checkouts WHERE target = $1 AND status = 'open'`, [`plan:${projectId}`]) : undefined;

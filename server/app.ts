@@ -14,7 +14,7 @@ import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
-import { beforePayment, cardState, openCards } from './stripe.js';
+import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
 import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
 import { sweep, worker, workerReport } from './worker.js';
@@ -58,6 +58,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
 
+  if (a === 'tax' && post) await beforeTax();
   if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
