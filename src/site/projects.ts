@@ -63,7 +63,7 @@ const ALL: Project[] = [
     made: ['Logs a dose or a feeling in seconds', 'Compares the weeks before and after a change', 'Marks the day a dose really changed', 'Works offline, with no account', 'Prepares a report for your doctor', 'Keeps your log on your own device'],
     stack: [['React Native', 'web and phones from one codebase'], ['SQLite', 'the log lives on the device'], ['Supabase', 'optional sign-in and sync'], ['SVG charts', 'drawn for this app, not a library'], ['Service worker', 'opens without internet'], ['Zustand', 'screens that answer at once']],
     stats: [['0', 'trackers'], ['49', 'symptoms to pick from'], ['5', 'color themes'], ['4,500+', 'automated tests']],
-    url: 'https://whathelped.app', host: 'whathelped.app',
+    url: 'https://whathelped.app/?home', host: 'whathelped.app',
   },
   {
     id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
