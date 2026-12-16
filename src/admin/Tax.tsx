@@ -13,7 +13,7 @@ export function Tax() {
   const { data: d } = useData<{ tax: TaxSetting; quarters: { from: string; until: string; cents: number }[] }>('admin/tax'), [f, setF] = useState<(Omit<TaxSetting, 'rate'> & { rate: string }) | null>(null), [busy, setBusy] = useState(false);
   if (!d) return null;
   const t = d.tax, some = d.quarters.some((x) => x.cents), open = () => setF({ ...t, rate: String(t.rate) });
-  const save = async (on: boolean) => { setBusy(true); try { await api('admin/tax', on ? { ...f, on, rate: f!.rate.replace(',', '.') } : { on }); note(on ? (t.on ? 'Saved' : 'New proposals have sales tax from now on') : 'Sales tax is off'); setF(null); refresh(); } catch (e) { oops(e); } setBusy(false); };
+  const save = async (on: boolean) => { setBusy(true); try { await api('admin/tax', on ? { ...f, on, rate: f!.rate.replace(',', '.').replace('%', '') } : { on }); note(on ? (t.on ? 'Saved' : 'New proposals have sales tax from now on') : 'Sales tax is off'); setF(null); refresh(); } catch (e) { oops(e); } setBusy(false); };
   const what = [t.sites && 'websites', t.apps && 'apps', t.care && 'monthly care'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
   return <Block title="Sales tax" act={f ? <button className="txt" onClick={() => setF(null)}>Close</button> : <button className="txt" onClick={open}>{t.on ? 'Change' : 'Set it up'}</button>}>
     {!f && <p>{t.on ? <>On. <b>{t.rate}%</b> comes on top of {what}. For a client in another place, or one who pays none, change it on their page.</> : 'Off. Your prices have no tax on them, and clients read nothing about it.'}</p>}

@@ -7,7 +7,7 @@ import { Fail } from './util.js';
 export const setting = async (): Promise<TaxSetting> => ({ ...TAX, ...((await one(`SELECT value FROM settings WHERE key = 'sales_tax'`))?.value ?? {}) });
 /** For pages: nothing while it is off. */
 export const taxOn = async () => { const s = await setting(); return s.on ? s : null; };
-export const percent = (v: unknown): number => { const n = Math.round(Number(v) * 1000) / 1000; if (!(n > 0 && n <= 15)) throw new Fail(400, 'The rate has to be a number of percent, such as 6.'); return n; };
+export const percent = (v: unknown): number => { const n = Math.round(Number(v) * 1000) / 1000; if (!(n > 0 && n <= 15)) throw new Fail(400, 'The rate has to be a number up to 15, such as 6.'); return n; };
 
 /** In cents, for payments `y`: what came in, and how much of it is tax. A refund gives back both in the same proportion, and a lost dispute gives back everything. */
 export const TOTAL = `(y.amount * 100 + y.tax_cents)`;
