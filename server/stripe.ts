@@ -310,6 +310,8 @@ async function tell(projectId: number | null, subject: string, title: string, te
 }
 const nameOf = async (projectId: number) => (await one(`SELECT COALESCE(h.name, h.email) AS name FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [projectId]))?.name ?? 'A client';
 
+/** How Stripe names the line with the tax, also inside "1 × Sales tax (6%) (at $1.74 / month)". */
+const OF_TAX = /\bSales tax \(/;
 const ofTax = (cents: number) => (cents ? ` ${usd(cents)} of it is sales tax.` : '');
 
 async function finished(s: Row, created: number) {
@@ -344,7 +346,12 @@ async function subscription(id: string): Promise<Row | undefined> {
   const p = await one(`SELECT p.id::int, p.name, p.person_id::int, COALESCE(h.name, h.email) AS who FROM projects p JOIN people h ON h.id = p.person_id JOIN stripe_customers c ON c.person_id = p.person_id WHERE p.id = $1 AND c.id = $2`, [idOf(String(s.metadata?.project_id ?? '')), ref(s.customer)]);
   if (!p || (what !== 'care' && what !== 'line')) return undefined; // Not started here, or the customer and the project don't belong together.
   if (/^incomplete/.test(s.status) && !(await one(`SELECT 1 FROM plans WHERE id = $1`, [s.id]))) return undefined; // The first payment isn't through, so there is no plan yet.
-  const item = s.items?.data ?? [], cents = item.reduce((t: number, i: Row) => t + (i.price?.unit_amount ?? 0) * (i.quantity ?? 1), 0), m = s.metadata, tax = Number(m.total_cents) > 0 ? Math.round((cents * (Number(m.tax_cents) || 0)) / Number(m.total_cents)) : 0, renews = time(item[0]?.current_period_end), ends = time(s.cancel_at) ?? (s.cancel_at_period_end ? renews : null);
+  const item = s.items?.data ?? [], total = (l: Row[]): number => l.reduce((t, i) => t + (i.price?.unit_amount ?? 0) * (i.quantity ?? 1), 0), cents = total(item), m = s.metadata, renews = time(item[0]?.current_period_end), ends = time(s.cancel_at) ?? (s.cancel_at_period_end ? renews : null);
+  let tax = Number(m.tax_cents) || 0;
+  if (tax && cents !== Number(m.total_cents)) { // Alex changed the price in Stripe. The line with the tax still has its name.
+    const now = await stripe(`subscriptions/${encodeURIComponent(id)}?expand[]=items.data.price.product`);
+    tax = total((now.items?.data ?? []).filter((i: Row) => OF_TAX.test(i.price?.product?.name ?? ''))) || Math.round((cents * tax) / Number(m.total_cents));
+  }
   const r = await one(`INSERT INTO plans AS n (id, project_id, what, cents, status, renews_at, ends_at, ended_at, failed_at, seen_at, tax_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $5 IN ('past_due','unpaid') THEN now() END, $9, $10)
     ON CONFLICT (id) DO UPDATE SET cents = EXCLUDED.cents, tax_cents = EXCLUDED.tax_cents, status = EXCLUDED.status, renews_at = EXCLUDED.renews_at, ends_at = EXCLUDED.ends_at, ended_at = EXCLUDED.ended_at, failed_at = CASE WHEN EXCLUDED.failed_at IS NOT NULL THEN COALESCE(n.failed_at, EXCLUDED.failed_at) END, seen_at = EXCLUDED.seen_at, was = n.status, was_ending = n.ends_at
       WHERE n.seen_at <= EXCLUDED.seen_at AND n.status <> 'canceled'
@@ -375,8 +382,9 @@ async function invoice(id: string) {
   if (!plan && v.status === 'paid' && v.parent.subscription_details.metadata?.project_id) throw new StripeFail(`The plan of ${id} isn't running yet`, 0); // Stripe sends it again.
   if (!plan?.project_id) return;
   const from = v.lines?.data?.find((l: Row) => l.period?.start)?.period.start ?? v.created, label = `${plan.what === 'care' ? 'Care plan' : 'Without the gerz.dev line'}, ${new Date(from * 1000).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })}`;
-  // Whole dollars are the price, and what a taxed plan has above it is the tax.
-  const split = (cents: number) => { const net = Math.round((plan.tax_cents ? cents - (cents * plan.tax_cents) / plan.cents : cents) / 100); return [net, plan.tax_cents ? Math.max(0, cents - net * 100) : 0]; };
+  // Whole dollars are the price, and what a taxed plan has above it is the tax. The invoice says how much; the plan may have another price by now.
+  const lines: Row[] = v.lines?.data ?? [], sum = (l: Row[]): number => l.reduce((t, x) => t + (x.amount ?? 0), 0), own = sum(lines.filter((l) => OF_TAX.test(l.description ?? ''))), share = own > 0 ? own / sum(lines) : plan.tax_cents / plan.cents;
+  const split = (cents: number) => { const net = Math.round((plan.tax_cents ? cents - cents * share : cents) / 100); return [net, plan.tax_cents ? Math.max(0, cents - net * 100) : 0]; };
   if (v.status === 'paid') {
     if (!(v.amount_paid > 0)) return;
     const pi = ref(v.payments?.data?.find((x: Row) => x.status === 'paid')?.payment?.payment_intent), on = dayOf((v.status_transitions?.paid_at ?? v.created) * 1000);
