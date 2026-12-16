@@ -1,4 +1,4 @@
-import { ADS } from './ads';
+import { AD_WORK } from './ads';
 
 export type ProjectId = 'spysocial' | 'vero' | 'wellinhaled' | 'whathelped' | 'grumpyshib' | 'duotrackr' | 'neptolab';
 
@@ -22,8 +22,12 @@ export interface Project {
   since: [at: number, label: string];
   url: string;
   host: string;
+  /** Its own page on this site, for people who want to know how it was made. */
+  story?: string;
 }
 
+const VERO_REST = "Visitors see her work through the back of a camera and ask for a date. Clients sign their contract, pay and collect their photos in a private portal.\nBehind it, one place holds her bookings, messages, galleries and visitor numbers. An assistant sums up every conversation and drafts the reply. She edits it and sends it.";
+const VERO_FOR_ADS = `A photographer's website, and her whole office. ${VERO_REST}`;
 const ALL: Project[] = [
   {
     id: 'spysocial', name: 'SpySocial', weight: 3, color: '#f39a1d',
@@ -32,17 +36,17 @@ const ALL: Project[] = [
     since: [2025.3, 'April 2025'],
     stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages'], ['Sentry', 'I hear about a crash right away'], ['OpenAI', 'translates the chat']],
     stats: [['2', 'games'], ['3 to 21', 'players'], ['251', 'places drawn'], ['10', 'languages'], ['5,300+', 'code updates']],
-    url: 'https://www.spysocial.app', host: 'spysocial.app',
+    url: 'https://www.spysocial.app', host: 'spysocial.app', story: '/work/spysocial',
   },
   {
     id: 'vero', name: 'Vero Photography', weight: 3, color: '#6f7f4e',
     line: "A wedding photographer's website that also runs her business.",
-    about: "My wife's website, and her whole office. Visitors see her work through the back of a camera and ask for a date. Clients sign their contract, pay and collect their photos in a private portal.\nBehind it, one place holds her bookings, messages, galleries and visitor numbers. An assistant sums up every conversation and drafts the reply. She edits it and sends it.",
+    about: `My wife's website, and her whole office. ${VERO_REST}`,
     since: [2025.27, 'April 2025'],
     stack: [['React', 'site, portal and admin in one'], ['Neon Postgres', 'bookings, payments, messages'], ['Google Drive', 'she keeps her own folders'], ['Stripe', 'card payments'], ['React PDF', 'the signed contracts'], ['Resend', 'email from her own domain'], ['OpenAI', 'summaries and reply drafts'], ['Sharp', 'each photo in the right size']],
     stats: [['357', 'photos'], ['22', 'contracts signed online'], ['25', 'galleries delivered'], ['800+', 'code updates']],
     note: 'Photography by Veronika Polbina. The clients and numbers in the pictures are made up.',
-    url: 'https://vero.photography', host: 'vero.photography',
+    url: 'https://vero.photography', host: 'vero.photography', story: '/photographers',
   },
   {
     id: 'wellinhaled', name: 'Well Inhaled', weight: 1.9, color: '#3a3580',
@@ -53,7 +57,7 @@ const ALL: Project[] = [
     stack: [['Next.js', 'fast pages and scheduled jobs'], ['Postgres', 'products, prices, ingredients'], ['Tailwind CSS', 'light and dark looks'], ['OpenAI', 'reads the photos of the box'], ['Vercel', 'hosting and photo storage'], ['Playwright', 'tests it the way a visitor would']],
     stats: [['6,327', 'flavors'], ['367', 'brands'], ['49', 'stores checked'], ['224', 'ingredients explained'], ['9', 'languages']],
     note: 'For adults 21 and over. Numbers from December 2026.',
-    url: 'https://wellinhaled.com', host: 'wellinhaled.com',
+    url: 'https://wellinhaled.com', host: 'wellinhaled.com', story: '/work/well-inhaled',
   },
   {
     id: 'whathelped', name: 'What Helped', weight: 1.9, color: '#0a7784',
@@ -63,7 +67,7 @@ const ALL: Project[] = [
     made: ['Logs a dose or a feeling in seconds', 'Compares the weeks before and after a change', 'Marks the day a dose really changed', 'Works offline, with no account', 'Prepares a report for your doctor', 'Keeps your log on your own device'],
     stack: [['React Native', 'web and phones from one codebase'], ['SQLite', 'the log lives on the device'], ['Supabase', 'optional sign-in and sync'], ['SVG charts', 'drawn for this app, not a library'], ['Service worker', 'opens without internet'], ['Zustand', 'screens that answer at once']],
     stats: [['0', 'trackers'], ['49', 'symptoms to pick from'], ['5', 'color themes'], ['4,500+', 'automated tests']],
-    url: 'https://whathelped.app/?home', host: 'whathelped.app',
+    url: 'https://whathelped.app/?home', host: 'whathelped.app', story: '/work/what-helped',
   },
   {
     id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
@@ -97,8 +101,7 @@ const ALL: Project[] = [
   },
 ];
 
-/** The page that ads lead to shows fewer projects, and starts with the one most like its visitors' business. */
-const FOR_ADS: ProjectId[] = ['vero', 'spysocial', 'whathelped', 'duotrackr'];
-export const PROJECTS: Project[] = ADS ? FOR_ADS.map((id) => ALL.find((p) => p.id === id)!) : ALL;
+/** The page that ads lead to shows only the work that fits the campaign. */
+export const PROJECTS: Project[] = AD_WORK ? AD_WORK.map((id) => ({ ...ALL.find((p) => p.id === id)!, ...(id === 'vero' && { about: VERO_FOR_ADS }) })) : ALL;
 
 export const EMAIL = 'alex@gerz.dev';

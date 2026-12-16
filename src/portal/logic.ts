@@ -1,5 +1,5 @@
 import { PHASES, type PortalHome, type PortalRequest, type Proposal } from '../shared/platform';
-import { daysTo, recall } from './api';
+import { day, daysTo, recall } from './api';
 
 export type Proj = PortalHome['projects'][number];
 export type StepT = Proj['steps'][number];
@@ -10,6 +10,8 @@ export const first = (name: string | null) => name?.trim().split(/\s+/)[0] ?? ''
 /** What the thing is called in a sentence: "Your website is live." */
 export const thing = (p: Proj | null) => (p?.kind === 'app' ? 'app' : p?.kind === 'other' ? 'project' : 'website');
 export const at = (p: Proj) => PHASES.findIndex((x) => x.key === p.phase);
+/** When Alex answers. While Alex is away, the promise of a day would not be true. */
+export const soon = (home: PortalHome) => (home.back ? `when I'm back, on ${day(home.back)}` : 'within a day');
 export const isLive = (p: Proj | null) => p?.phase === 'live';
 
 /** The things only the client can do, most pressing first. The first one is the big one on the home page. Payments come last when they can't be paid here. */
@@ -21,8 +23,9 @@ export function turns(home: PortalHome, p: Proj | null): Turn[] {
   if (p) {
     // A step waits in the plan until what comes before it is done, unless it is due soon: nobody can judge a design that isn't there yet.
     const mine = p.steps.findIndex((s) => s.who === 'me' && !s.done_at);
-    for (const [i, s] of p.steps.entries()) if (s.who === 'client' && !s.done_at && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
-    for (const d of p.deliverables) if (d.status === 'ready') t.push({ key: `d${d.id}`, kind: 'deliverable', item: d, project: p, due: null, rank: 3 });
+    const on = p.phase !== 'ended' && p.phase !== 'paused';
+    for (const [i, s] of p.steps.entries()) if (on && s.who === 'client' && !s.done_at && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
+    for (const d of p.deliverables) if (on && d.status === 'ready') t.push({ key: `d${d.id}`, kind: 'deliverable', item: d, project: p, due: null, rank: 3 });
     for (const x of p.payments) if (!x.paid_on && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
   }
   return t.sort((a, b) => a.rank - b.rank);
@@ -31,7 +34,7 @@ export function turns(home: PortalHome, p: Proj | null): Turn[] {
 export const wantsFile = (s: StepT) => { const t = `${s.title} ${s.detail}`; return !/\b(check|look at|choose|pick|approve|try)\b/i.test(s.title) && (/\b(photos?|pictures?|logos?|files?|scans?|pdfs?)\b/i.test(t) || /\b(send|share|upload)\b.*\b(texts?|menus?|documents?|lists?)\b/i.test(t)); };
 
 export const STATUS: Record<PortalRequest['status'], { name: string; step: number; text: string }> = {
-  new: { name: 'Received', step: 0, text: "It's with me. I'll answer within a day." },
+  new: { name: 'Received', step: 0, text: "It's with me." },
   working: { name: 'Being worked on', step: 1, text: "I'm on it." },
   ready: { name: 'Being checked', step: 2, text: "It's done, and I'm checking it before it goes live." },
   live: { name: 'Live', step: 3, text: "It's done, and everybody can see it." },

@@ -1,0 +1,81 @@
+import { build, transformWithEsbuild, type Plugin } from 'vite'
+import react from '@vitejs/plugin-react'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/** What src/server.tsx offers. */
+interface Page { path: string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawPage(p: Page): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+
+/**
+ * Puts real text into every public page while the site is built, so search engines, AI assistants and slow phones get it in the first answer.
+ * - index.html and the pages for ads are drawn from src/App.tsx; the browser then takes them over (src/main.tsx).
+ * - The pages in src/pages/list.ts are finished HTML, made from the template pages/page.html.
+ * It also writes sitemap.xml and 404.html.
+ */
+export const prerender = (): Plugin => {
+  let out = '', root = '', building = false
+  const fill = (html: string, s: Server, p: Page) => html.replace('<!--head-->', () => s.headOf(p)).replace('<!--page-->', () => s.drawPage(p))
+  return {
+    name: 'prerender',
+    configResolved(c) { root = c.root; out = path.resolve(c.root, c.build.outDir); building = c.command === 'build' },
+    // In every page that asks for it, also while developing.
+    async transformIndexHtml(html) {
+      if (!html.includes('<!--early-->')) return html
+      const { code } = await transformWithEsbuild(fs.readFileSync(path.join(root, 'src/early.js'), 'utf8'), 'early.js', { minify: true, target: 'es2015' })
+      return html.replace('<!--early-->', () => `<script>${code.trim()}</script>`)
+    },
+    configureServer(server) {
+      // The reading pages look the same while developing. The home page starts empty there, as before.
+      server.middlewares.use(async (req, res, next) => {
+        const at = (req.url ?? '').split('?')[0].replace(/(.)\/$/, '$1')
+        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy)\b/.test(at)) return next()
+        try {
+          const s = await server.ssrLoadModule('/src/server.tsx') as Server
+          if (at === '/sitemap.xml') { res.setHeader('content-type', 'application/xml'); return res.end(s.sitemap()) }
+          const p = at === '/404' ? s.NOT_FOUND : s.PAGES.find((x) => x.path === at)
+          if (!p) return next()
+          res.setHeader('content-type', 'text/html; charset=utf-8')
+          res.end(await server.transformIndexHtml(at, fill(fs.readFileSync(path.join(root, 'pages/page.html'), 'utf8'), s, p)))
+        } catch (e) { next(e) }
+      })
+    },
+    async closeBundle() {
+      if (!building) return
+      const tmp = path.join(root, 'node_modules/.cache/gerz-pages')
+      await build({ configFile: false, root, logLevel: 'warn', plugins: [react()], build: { ssr: 'src/server.tsx', outDir: tmp, emptyOutDir: true, minify: false, rollupOptions: { output: { entryFileNames: 'server.mjs' } } } })
+      // ads.ts decides once, when it loads, which page this is. So each one gets its own copy.
+      const load = async (ad?: string): Promise<Server> => { (globalThis as { ADS_PAGE?: string }).ADS_PAGE = ad; return import(`${pathToFileURL(path.join(tmp, 'server.mjs')).href}?${Date.now()}-${ad ?? 'home'}`) }
+      const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), s) }
+      const must = (html: string, a: string, b: string) => { if (!html.includes(a)) throw new Error(`prerender: "${a}" is missing in the page`); return html.replace(a, () => b) }
+      // The one font every page needs starts loading with the page, not after the style sheet.
+      const font = fs.readdirSync(path.join(out, 'assets')).find((f) => /^archivo-latin-wdth-normal-.*\.woff2$/.test(f))
+      if (!font) throw new Error('prerender: the Archivo font is missing')
+      // The styles travel inside the page: one trip to the server less before anything shows, and they are checked again together with the page anyway.
+      const early = (html: string) => must(html, '<!--font-->', `<link rel="preload" as="font" type="font/woff2" href="/assets/${font}" crossorigin />`)
+        .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`)
+        // The words and the first photo go ahead of the scripts.
+        .replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin/g, '<link rel="modulepreload" fetchpriority="low" crossorigin')
+
+      const s = await load()
+      const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${s.drawApp()}</div>${s.greet()}`), '<!--data-->', s.homeData())
+      write('index.html', home)
+      // One page per ad campaign, so the right headline is there before anything else. vercel.json picks it by utm_campaign.
+      // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too.
+      const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'none'))
+      for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website']) {
+        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${(await load(ad)).drawApp()}</div>`)
+        // The photo that loads first on the other pages isn't on this one.
+        write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
+      }
+
+      const page = early(read('pages/page.html'))
+      for (const p of s.PAGES) write(`${p.path.slice(1)}/index.html`, fill(page, s, p))
+      write('404.html', fill(page, s, s.NOT_FOUND))
+      write('sitemap.xml', s.sitemap())
+      fs.rmSync(path.join(out, 'pages/page.html'))
+      console.log(`prerendered: home, build, 404 and ${s.PAGES.length} pages`)
+    },
+  }
+}

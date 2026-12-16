@@ -1,4 +1,7 @@
+# Everyone is welcome, AI assistants too. The admin, the client login and the page for ads say "noindex" themselves,
+# so they are not listed here: a search engine has to open a page to read that.
 User-agent: *
 Allow: /
+Disallow: /api/
 
 Sitemap: https://www.gerz.dev/sitemap.xml

@@ -1,0 +1,32 @@
+import type { ReactNode } from 'react';
+
+/** One page for reading. Its address also has to be in vercel.json ("rewrites"). */
+export interface Page {
+  path: string;
+  /** In links and in the small line above the heading. */
+  name: string;
+  /** For the browser tab and the search result: at most about 60 characters. */
+  title: string;
+  /** Under the title in the search result: at most about 155 characters. */
+  description: string;
+  published: string;
+  /** The last real change of the words or pictures. It is shown on the page and goes into the sitemap, so never move it without a reason. */
+  changed: string;
+  kind: 'work' | 'offer' | 'none';
+  /** The page's color, and what can be read on it. */
+  color: string; on?: string;
+  /** For the admin's visitor numbers. */
+  project?: string;
+  /** What the page is about, for machines: name and address. */
+  about?: [string, string];
+  /** The picture for shared links, 1200 x 630. */
+  image: string; imageAlt: string;
+  /** Extra lines for the head, such as a picture that should load first. */
+  preload?: string;
+  h1: string; lead: ReactNode; actions?: ReactNode;
+  side?: ReactNode; sideKind?: 'phones' | 'win' | 'prices' | 'list';
+  body: ReactNode;
+  end?: string;
+  /** Two or three pages to read next, and the few words about this one when another page leads here. */
+  next: string[]; teaser: string;
+}

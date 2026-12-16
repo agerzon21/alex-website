@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Request, RequestNote } from '../shared/platform';
+import type { ProjectPage, Proposal, Request, RequestNote } from '../shared/platform';
 import { api, ApiError } from './api';
 import { useAbout } from './desk';
+import { Work } from './Work';
 import { change, mailed, note, oops, refresh, useData } from './store';
-import { due as dueText, since } from './time';
+import { addDays, due as dueText, since, today } from './time';
 import { Area, Bones, Icon, Loading, Nothing, PHONE, Trouble, useMedia } from './ui';
 import { go, waits } from './where';
 
@@ -62,7 +63,7 @@ export function report(text: string | null): Report {
 }
 /** Which version Alex looked at, by request. Only that one can be published. */
 const looked = new Map<number, string | null>();
-type Mode = 'ask' | 'no' | 'answer' | 'note';
+type Mode = 'ask' | 'no' | 'answer' | 'note' | 'offer';
 function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   useAbout('requests', onScreen ? id : null);
   const { data, fail, again } = useData<{ request: Request; notes: RequestNote[] }>(`admin/requests/${id}`, 10_000), was = useRef('');
@@ -73,13 +74,15 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   if (!r) return <article className="one" aria-busy={!fail}>{fail ? <Nothing title="This didn't load" act={<button className="btn" onClick={again}>Try again</button>}>{fail}</Nothing> : <Bones n={3} h={130} />}</article>;
   const H = phone ? 'h1' : 'h2', S = phone ? 'h2' : 'h3', name = r.person.split(' ')[0], notes = data!.notes, live = open(r) && !quick;
   const forget = () => { looked.delete(id); setSeen(undefined); }, look = () => { looked.set(id, r.commit); setSeen(r.commit); setMoved(''); };
-  const start = (m: Mode) => { setCheck(false); setMode(m); setText(m === 'no' ? `Hi ${name},\n\nThank you for the idea. I would leave this one out for now, because \n\nIf it matters a lot to you, tell me more and we find a way.\n\nAlex` : m === 'ask' ? `Hi ${name},\n\n\n\nAlex` : m === 'answer' ? `Hi ${name},\n\n\n\nAlex` : ''); };
+  const start = (m: Mode) => { setCheck(false); setMode(m); setText(m === 'no' ? 'Thank you for the idea. I would leave this one out for now, because \n\nIf it matters a lot to you, tell me more and we find a way.' : m === 'offer' ? "I can build that. It is more than a small change, so I'm writing you a proposal with one fixed price. You get an email when it's ready, and nothing starts before you say yes." : ''); }; // The email adds the greeting and the name.
+  // The proposal belongs to the same project, so a yes adds to it instead of starting a second one.
+  const offer = async () => { const { project } = await api<ProjectPage>(`admin/projects/${r.project_id}`), x = await api<Proposal>('admin/proposals', { person_id: project.person_id, project_id: r.project_id, title: 'An addition to what you have', intro: `Hi ${name},\n\nYou asked: "${(r.body || r.title).split('\n')[0].slice(0, 300)}" This is what I would build for it.`, items: [], steps: ['You say yes, and half of the price gets us started.', 'I build it, and you try it.', 'It goes live when you say so. Then the other half is due.'], credit_line: true, valid_until: addDays(today(), 21) }); go(`client/${project.person_id}/proposal/${x.id}`); };
   const send = async () => {
     setBusy(true);
     try {
       const sent = await api(`admin/requests/${id}/note`, { text: text.trim(), visible: mode !== 'note' });
-      if (mode === 'no' || mode === 'answer') await api(`admin/requests/${id}`, { status: mode === 'no' ? 'declined' : 'answered' });
-      if (sent?.emailed === false) mailed(sent, r.person); else note(mode === 'note' ? 'Note saved' : `Sent to ${r.person}`); setMode(null); refresh();
+      if (mode === 'no' || mode === 'answer' || mode === 'offer') await api(`admin/requests/${id}`, { status: mode === 'no' ? 'declined' : 'answered' });
+      if (sent?.emailed === false) mailed(sent, r.person); else note(mode === 'note' ? 'Note saved' : `Sent to ${r.person}`); setMode(null); refresh(); if (mode === 'offer') await offer();
     } catch (e) { oops(e); } setBusy(false);
   };
   const publish = async () => {
@@ -91,11 +94,12 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   const live1 = async () => { setBusy(true); try { const x = await api(`admin/requests/${id}`, { status: 'live' }); if (x?.emailed === false && r.by === 'client') mailed(x, r.person); else note(r.by === 'client' ? `Published, and ${name} knows` : 'Published'); setCheck(false); refresh(); } catch (e) { oops(e); } setBusy(false); };
   const did = report(r.changes), changed = did.pairs.length + did.lines.length + did.warnings.length > 0, bad = r.level === 'flagged';
   const verdict = r.level === 'simple' ? 'Simple. The assistant can do it.' : r.level === 'alex' ? 'This needs your decision.' : bad ? 'Be careful with this one.' : 'Not judged yet.';
-  const empty = mode !== 'note' && text.replace(`Hi ${name},`, '').replace(/\n+Alex\s*$/, '').trim().length < 3, gap = mode === 'no' && /because \n/.test(text);
+  const empty = mode !== 'note' && text.trim().length < 3, gap = mode === 'no' && /because \n/.test(text);
   return (
     <article className="one">
       <button className="backlink onlyphone" onClick={() => go('requests')}><Icon n="left" s={16} />Requests</button>
       <header><div><H className="asktitle">{r.title}</H><p className="reach"><a href={`#project/${r.project_id}`}>{r.project}</a><span>{r.person}, {since(r.created_at)}</span></p></div><Status r={r} /></header>
+      <Work r={r} />
       {quick && <div className="going" role="status"><p><b>Approved.</b> It goes live next, and then {name} gets an email.</p><button className="btn small" disabled={busy} onClick={live1}>It is live already</button></div>}
       <div className="onebody"><div className="oneparts">
         <section><S>What {r.by === 'client' ? name : 'you'} asked for</S><p className="pre asked">{r.body || r.title}</p></section>
@@ -110,8 +114,8 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
       {notes.length > 0 && <section className="noteslist"><S>So far</S><ul>{notes.map((n) => <li key={n.id} className={n.who}><p><b>{WHO[n.who] || name}</b><time>{since(n.created_at)}</time>{!n.visible && <span>only you see this</span>}</p><p className="pre">{n.text}</p></li>)}</ul></section>}</div>
       <div ref={panel} className="foot">
         {check ? <div className="second" role="group" aria-label="Before it goes live" onKeyDown={(e) => { if (e.key === 'Escape') setCheck(false); }}><div><h2>{r.status === 'working' ? `Tell ${name} it is live?` : `Publish this to ${r.project}?`}</h2><p>{r.status === 'working' ? `This closes the request and emails ${r.person}.` : `It replaces what visitors see now. ${r.person} gets an email when it is live.`}</p>{bad && <p className="warn">The assistant marked this as risky: {r.reason}</p>}{did.warnings.map((w) => <p key={w} className="warn">{w}</p>)}{r.status === 'ready' && (stale ? <p className="warn" role="alert">{stale} Look again, then publish.</p> : !ready && r.preview_url && <p>You haven't opened the preview yet.</p>)}</div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Not yet</button>{r.status === 'ready' && !ready && r.preview_url ? <a className="go" href={r.preview_url} target="_blank" rel="noreferrer" onClick={look} onAuxClick={look}>Open the preview</a> : <button className="go" disabled={busy} onClick={r.status === 'working' ? live1 : publish}>{busy ? 'One moment…' : r.status === 'working' ? `Yes, tell ${name}` : 'Yes, publish it'}</button>}</div></div>
-          : mode ? <div className="second write"><h2>{mode === 'ask' ? `Ask ${name} a question` : mode === 'no' ? 'Say no kindly' : mode === 'answer' ? `Answer ${name}` : 'A note for yourself'}</h2><Area autoFocus value={text} min={3} onChange={(e) => setText(e.target.value)} aria-label="Your text" />{mode !== 'note' && <p className="soft">{name} gets this as an email{mode === 'no' ? ', and the request is closed' : mode === 'answer' ? ', and the request is done' : ''}.{gap && <b className="warn"> Finish the sentence after “because”.</b>}</p>}<div className="actions"><button className="btn" onClick={() => setMode(null)}>Cancel</button><button className="go" disabled={busy || !text.trim() || empty || gap} onClick={send}>{busy ? 'Sending…' : mode === 'note' ? 'Save note' : `Send to ${name}`}</button></div></div>
-            : <div className="actions">{live && r.status === 'ready' && <button className="go" onClick={() => { shown.current = Date.now(); if (!r.preview_url && !ready) look(); setCheck(true); }}>Approve and publish</button>}{r.status === 'new' && (bad ? <button className="go" onClick={() => start('ask')}>Ask a question</button> : <button className="go" onClick={() => change('requests', r, { status: 'working' }, `Started: ${r.title}`)}>Start on it</button>)}{r.status === 'working' && <button className="go" onClick={() => { shown.current = Date.now(); setCheck(true); }}>It is live</button>}{live && !(bad && r.status === 'new') && <button className="btn" onClick={() => start('ask')}>Ask a question</button>}{live && (r.status === 'new' || r.status === 'working') && <button className="btn" onClick={() => start('answer')}>Answer without a change</button>}{live && <button className="btn" onClick={() => start('no')}>Say no kindly</button>}<button className="txt" onClick={() => start('note')}>Note for yourself</button></div>}
+          : mode ? <div className="second write"><h2>{mode === 'ask' ? `Ask ${name} a question` : mode === 'no' ? 'Say no kindly' : mode === 'answer' ? `Answer ${name}` : mode === 'offer' ? `Tell ${name} a proposal is coming` : 'A note for yourself'}</h2><Area autoFocus value={text} min={3} onChange={(e) => setText(e.target.value)} aria-label="Your text" />{mode !== 'note' && <p className="soft">{name} gets this as an email, with a greeting and your name around it{mode === 'no' ? ', and the request is closed' : mode === 'answer' ? ', and the request is done' : mode === 'offer' ? '. Then you write the proposal' : ''}.{gap && <b className="warn"> Finish the sentence after “because”.</b>}</p>}<div className="actions"><button className="btn" onClick={() => setMode(null)}>Cancel</button><button className="go" disabled={busy || !text.trim() || empty || gap} onClick={send}>{busy ? 'Sending…' : mode === 'note' ? 'Save note' : `Send to ${name}`}</button></div></div>
+            : <div className="actions">{live && r.status === 'ready' && <button className="go" onClick={() => { shown.current = Date.now(); if (!r.preview_url && !ready) look(); setCheck(true); }}>Approve and publish</button>}{r.status === 'new' && (bad ? <button className="go" onClick={() => start('ask')}>Ask a question</button> : <button className="go" onClick={() => change('requests', r, { status: 'working' }, `Started: ${r.title}`)}>Start on it</button>)}{r.status === 'working' && <button className="go" onClick={() => { shown.current = Date.now(); setCheck(true); }}>It is live</button>}{live && !(bad && r.status === 'new') && <button className="btn" onClick={() => start('ask')}>Ask a question</button>}{live && r.by === 'client' && r.status === 'new' && r.level !== 'simple' && <button className="btn" onClick={() => start('offer')}>Make a proposal</button>}{live && (r.status === 'new' || r.status === 'working') && <button className="btn" onClick={() => start('answer')}>Answer without a change</button>}{live && <button className="btn" onClick={() => start('no')}>Say no kindly</button>}<button className="txt" onClick={() => start('note')}>Note for yourself</button></div>}
       </div>
     </article>
   );

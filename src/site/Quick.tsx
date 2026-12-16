@@ -1,0 +1,34 @@
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { EMAIL } from './projects';
+import { CAMPAIGN } from './ads';
+import Sent from './Sent';
+import { fields, useDraft, useSend } from './send';
+import { typing } from './track';
+
+/**
+ * Two fields and a button: what they need in a few words, and their email. The small price card uses it, and the first screen of the page for ads.
+ * What it sends belongs to the visit, which knows the campaign; the campaign's name goes along as well, for visits that couldn't be counted.
+ */
+export default function Quick({ id, slot = 'gerz.quick', example, small, children, onSent }: { /** The id of the heading, for screen readers. */ id?: string; /** Where the draft is kept. */ slot?: string; example: string; small: ReactNode; children?: ReactNode; onSent?: () => void }) {
+  const [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), box = useRef<HTMLInputElement>(null), form = useRef<HTMLFormElement>(null);
+  const { state, waiting, fail, mail, refused, send, again } = useSend(slot, () => onSent?.());
+  const took = useDraft(slot, idea || email ? { idea, email } : null, (d) => { setIdea(d.idea ?? ''); setEmail(d.email ?? ''); }, state === 'done', form);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const { idea, email, website } = fields(form.current);
+    setIdea(idea); setEmail(email);
+    send({ name: email.split('@')[0], email, idea: idea.trim(), source: 'card', campaign: CAMPAIGN }, { website, took: took() });
+  };
+  const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('What would my idea cost?')}&body=${encodeURIComponent(`Hi Alex,\n\n${idea.trim()}`)}`;
+  if (state === 'done') return <Sent id={id} name="" email={email} mail={mail} refused={refused} blank={!idea.trim()} again={() => { again(); requestAnimationFrame(() => { box.current?.focus(); box.current?.select(); }); }} />;
+  return (
+    <form ref={form} data-slot={slot} onSubmit={submit} onFocus={typing} aria-label={id ? undefined : 'Ask for a price'}>
+      {children}
+      <input data-field="idea" aria-label="Your idea in a few words, optional" placeholder={example} value={idea} onChange={(e) => setIdea(e.target.value)} readOnly={waiting} maxLength={500} />
+      <input ref={box} data-field="email" type="email" aria-label="Your email" placeholder="Your email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={waiting} required maxLength={254} />
+      <input data-field="website" className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
+      <button className="cta" type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : state === 'slow' ? 'Try again' : 'Ask for my price'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
+      {state === 'slow' ? <small role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</small> : fail ? <small role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</small> : <small>{small}</small>}
+    </form>
+  );
+}

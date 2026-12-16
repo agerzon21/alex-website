@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
-import { api, money, STAGES } from './api';
-import { called, first, KINDS, openAdd } from './Add';
+import { api, money, STAGES, subjectOf } from './api';
+import { called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { putReply } from './desk';
@@ -45,27 +45,31 @@ function Page({ d }: { d: PersonPage }) {
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
-  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : !lead ? null : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
-  const what = n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
+  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
+  // Alex wrote last, so there is nothing to ask twice.
+  const quiet = !n && lead && !draft && !!thread?.mine;
+  const what = quiet ? `Waiting for ${first(p)} to answer` : n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
   const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + x.amount, 0);
+  const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
+  const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Start an empty one</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
   return (
     <main className="pg">
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}<a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button></p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
-      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act ? act.to ? <a className="go" href={act.to}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>Plan something</button>}</Lead>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}</Lead>
       <div className="three">
         <div className="col">
+          {d.projects.length > 0 && projects}{d.projects.length > 0 && proposals}
           <Block title="What we know" id="facts" className="know" act={<span className="knowfor"><span>Questions for</span><Select label="Questions for" className="inline" value={kind} items={KINDS.map(([v, l]) => ({ v, label: v === 'other' ? 'something else' : v === 'app' ? 'an app' : `a ${l.toLowerCase()}` }))} set={(v) => setKind(v as Kind)} /></span>}>
             <div className="assist"><button className="btn" disabled={!!busy || !thread} title={thread ? undefined : 'There is no conversation yet'} onClick={readIt}><Icon n="assistant" s={18} />{busy === 'read' ? 'Reading…' : 'Read the conversation'}</button><button className="btn" disabled={!!busy || !need.length} onClick={askIt}><Icon n="mail" s={18} />{busy === 'ask' ? 'Writing…' : 'Write my questions'}</button><button className="btn" disabled={!!busy} onClick={draftIt}><Icon n="guide" s={18} />{busy === 'draft' ? 'Writing…' : 'Draft a proposal'}</button></div>
             <div ref={box}>{letter !== null && <div className="letter"><p><b>Your questions for {first(p)}</b><button className="ico" aria-label="Close" onClick={() => setLetter(null)}><Icon n="x" s={18} /></button></p><Area value={letter} onChange={(e) => setLetter(e.target.value)} aria-label="Your questions" /><div className="actions">{thread ? <button className="btn solid" onClick={() => putReply(Number(thread.id), letter)}>Continue in the conversation</button> : <a className="btn solid" href={`mailto:${p.email}?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(letter)}`}>Open in email</a>}<button className="btn" onClick={() => navigator.clipboard.writeText(letter).then(() => note('Copied'), () => note('Copying is blocked in this browser', { bad: true }))}><Icon n="copy" s={17} />Copy</button></div></div>}</div>
-            <Facts id={p.id} facts={d.facts} asks={asks} />
+            <Facts id={p.id} facts={d.facts} asks={asks} settled={d.projects.length > 0} />
           </Block>
-          <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>
-          <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Start an empty one</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>
+          {!d.projects.length && projects}{!d.projects.length && proposals}
         </div>
         <div className="col">
-          <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={t.unread ? 'fresh' : ''}><span><b>{t.subject || '(no subject)'}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <a href={`mailto:${p.email}`}>Write the first one</a></p>}</Block>
+          <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={t.unread ? 'fresh' : ''}><span><b>{subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
           {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}</Block>}
@@ -73,7 +77,7 @@ function Page({ d }: { d: PersonPage }) {
         <div className="col last">
           <Block title="Note" className="notebox"><Private text={p.note} hint="Only you and the assistant read this." save={(note) => change('people', p, { note })} /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
-          <Block title="Portal"><p>{d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p><button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button></Block>
+          <Block title="Portal"><p>{d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!d.portal.last_seen && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}</Block>
           <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
         </div>
       </div>
@@ -93,7 +97,7 @@ export function Private({ text, save, hint }: { text: string; save: (t: string) 
 }
 
 /** The heart of the page: each question Alex needs answered before naming a price, answered or not. */
-function Facts({ id, facts, asks }: { id: number; facts: Fact[]; asks: typeof QUOTE }) {
+function Facts({ id, facts, asks, settled }: { id: number; facts: Fact[]; asks: typeof QUOTE; /** They already said yes to a price, so nothing is missing. */ settled: boolean }) {
   const [edit, setEdit] = useState<string | null>(null), [text, setText] = useState(''), [all, setAll] = useState(false);
   const known = asks.filter((q) => facts.some((f) => f.key === q.key)), extra = facts.filter((f) => !asks.some((q) => q.key === f.key)), need = asks.filter((q) => !facts.some((f) => f.key === q.key)), must = need.filter((q) => q.must), nice = need.filter((q) => !q.must), total = asks.filter((q) => q.must).length;
   const put = async (key: string, value: string, was: string, undo = true) => {
@@ -107,9 +111,9 @@ function Facts({ id, facts, asks }: { id: number; facts: Fact[]; asks: typeof QU
   return (
     <div className="facts">
       <div><h3 className="hush">Known</h3>{known.length + extra.length === 0 ? <p className="quiet-line">Nothing yet. Let the assistant read the conversation, or fill in what you know yourself.</p> : <dl>{[...known.map((q) => ({ key: q.key, name: q.name })), ...extra.map((f) => ({ key: f.key, name: QUOTE.find((q) => q.key === f.key)?.name ?? f.key }))].map(({ key, name }) => { const f = facts.find((x) => x.key === key)!; return <div key={key}><dt>{name}</dt><dd>{edit === key ? box(key, f.value, name) : <button onClick={() => start(key, f.value)} title="Change">{f.value}</button>}{f.by === 'assistant' && edit !== key && <small>Read by the assistant</small>}</dd></div>; })}</dl>}</div>
-      <div className="need"><h3>What we still need <span>{must.length ? `${total - must.length} of ${total} known` : ''}</span></h3>
-        {must.length ? <ul>{must.map(open)}</ul> : <p className="enough"><Icon n="check" s={18} />Enough for a price.</p>}
-        {nice.length > 0 && <>{all && <ul>{nice.map(open)}</ul>}<button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `${nice.length} more that help`}</button></>}</div>
+      <div className={settled && !all ? undefined : 'need'}>{settled ? must.length > 0 && <>{all && <ul>{must.map(open)}</ul>}{!nice.length && <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Add an answer'}</button>}</> : <h3>What we still need <span>{must.length ? `${total - must.length} of ${total} known` : ''}</span></h3>}
+        {settled ? null : must.length ? <ul>{must.map(open)}</ul> : <p className="enough"><Icon n="check" s={18} />Enough for a price.</p>}
+        {nice.length > 0 && <>{all && <ul>{nice.map(open)}</ul>}<button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : settled ? 'Add an answer' : `${nice.length} more that help`}</button></>}</div>
     </div>
   );
 }
@@ -117,7 +121,7 @@ function Facts({ id, facts, asks }: { id: number; facts: Fact[]; asks: typeof QU
 /** What became of a payment, in a few words. */
 const story = (x: Payment) => {
   const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '';
-  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date'}${every}` };
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
   return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${x.method.toLowerCase()}` : ''}${then ? `, ${then}` : ''}${every}` };
 };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Project } from './projects';
 import { isPhone, reducedMotion } from './loop';
+import { ADS } from './ads';
 import { FEATURES } from './features';
 import Tour from './Tour';
 
@@ -26,7 +27,7 @@ function Count({ value }: { value: string }) {
 const TABS = ['Story', 'What it does', 'Built with'] as const;
 
 /** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
-export default function Panel({ project: p, tab, setTab, next, onNext, onFull, part, held, pick }: { /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
+export default function Panel({ project: p, tab, setTab, next, full, onNext, onFull, onClose, part, held, pick }: { /** Full screen. */ full: boolean; onClose: () => void; /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const tilt = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || reducedMotion()) return;
@@ -41,7 +42,7 @@ export default function Panel({ project: p, tab, setTab, next, onNext, onFull, p
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
   const list = FEATURES[p.id];
-  const bodies = [p.about.split('\n').map((t) => <p key={t}>{t}</p>), list ? next && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
+  const bodies = [p.about.split('\n').map((t) => <p key={t}>{t}</p>), list ? full && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
   return (
     <div className="details" data-p={p.id}>
       <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>
@@ -52,10 +53,10 @@ export default function Panel({ project: p, tab, setTab, next, onNext, onFull, p
           {TABS.map((t, i) => <button key={t} role="tab" id={`t${i}`} aria-controls={`b${i}`} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1} onClick={(e) => { setTab(i); /* After a mouse click the arrow keys go back to switching projects. */ if (e.detail) e.currentTarget.blur(); }}>{t}</button>)}
         </div>
         <div className="bodies">{bodies.map((b, i) => <div key={i} role="tabpanel" id={`b${i}`} aria-labelledby={`t${i}`} className={tab === i ? 'now' : ''}>{b}</div>)}</div>
-        {p.note && <p className="note">{p.note}</p>}
+        {(p.note || (p.story && !ADS)) && <p className="note">{p.note && <span>{p.note}</span>}{p.story && !ADS && <a href={p.story}>How I built it</a>}</p>}
         <div className="actions">
           <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site</a>
-          {next ? <button onClick={onNext}>Next: {next.name}</button> : <button onClick={onFull}>Full screen</button>}
+          {next ? <button onClick={onNext}>Next: {next.name}</button> : full ? <button onClick={onClose}>Back</button> : <button onClick={onFull}>Full screen</button>}
         </div>
       </div>
     </div>

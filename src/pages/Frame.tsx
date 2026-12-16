@@ -1,0 +1,38 @@
+import type { CSSProperties } from 'react';
+import Logo from '../site/Logo';
+import { EMAIL, PROJECTS } from '../site/projects';
+import { NOT_FOUND, PAGES, type Page } from './list';
+import { Go } from './parts';
+import Links from '../site/Links';
+
+const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+/** Everything around a reading page: the bar from the home page, where you are, what to read next, and the footer. */
+export default function Frame({ page: p }: { page: Page }) {
+  const next = p.next.map((path) => PAGES.find((x) => x.path === path)!);
+  return (
+    <div className={`page is-${p.kind}`} style={{ '--c': p.color, '--on': p.on ?? '#fff' } as CSSProperties} data-project={p.project} data-page={p.path.split('/').pop()}>
+      <a className="skip" href="#main">Skip to the text</a>
+      <header className="nav"><a href="/" className="me" aria-label="gerz.dev, home"><Logo /></a>
+        <nav aria-label="Main"><a href="/#work">Work</a><a href="/prices" aria-current={p.path === '/prices' ? 'page' : undefined}>Prices</a><Go /></nav>
+        <div className="ribbon" aria-hidden>{PROJECTS.map((x) => <i key={x.id} style={{ flexGrow: x.weight, background: x.color }} />)}</div>
+      </header>
+      <main id="main">
+        <header className={`hero${p.side ? '' : ' alone'}`}>
+          <div className="say">
+            {p !== NOT_FOUND && <nav className="crumbs" aria-label="You are here"><ol><li><a href="/">gerz.dev</a></li><li aria-current="page">{p.name}</li></ol></nav>}
+            <h1>{p.h1}</h1>
+            <div className="lead">{p.lead}</div>
+            {p.actions && <div className="acts">{p.actions}</div>}
+            {p !== NOT_FOUND && <p className="by">By Alex Gerzon. <time dateTime={p.changed}>{day(p.changed)}</time></p>}
+          </div>
+          {p.side && <div className="side" data-k={p.sideKind}>{p.side}</div>}
+        </header>
+        {p.body}
+        {p !== NOT_FOUND && <section className="end"><h2>{p.end ?? 'Tell me what you need.'}</h2><div><p>A sentence is enough. I answer within 24 hours, and the first call is free.</p><p className="two"><Go />{' '}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></section>}
+        {next.length > 0 && <nav className="next" aria-label="Read next">{next.map((n) => <a key={n.path} href={n.path} style={{ '--c': n.color, '--on': n.on ?? '#fff' } as CSSProperties}><span>{n.teaser}</span><b>{n.name}</b></a>)}</nav>}
+      </main>
+      <footer className="foot"><Links all={p.kind === 'work'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><small>© <span>{p.changed.slice(0, 4)}</span> Alex Gerzon, Pennsylvania, USA. <a href="/privacy">Privacy</a></small></div></footer>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { isPhone } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
@@ -10,10 +10,14 @@ import { saw, startTracking } from './site/track';
 import Foot from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
+import How from './site/How';
+import { OPENING } from './site/ads';
 
+/** Before the first paint in the browser; nothing while the site is built. */
+const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const asProject = (s: string | null | undefined) => PROJECTS.find((p) => p.id === s)?.id;
 const fromHash = () => asProject(location.hash.slice(1)) ?? null;
-const LINKS = [['about', 'About'], ['pricing', 'Prices'], ['start', 'Tell me your idea']] as const;
+const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start', OPENING.button]] : [['about', 'About'], ['pricing', 'Prices'], ['start', 'Tell me your idea']];
 
 /** Stays on top of the page. Its bottom edge is the stage in miniature: one color per project, sized by priority. */
 function Header() {
@@ -37,14 +41,19 @@ function Header() {
 }
 
 export default function App() {
-  const [open, setOpenState] = useState<ProjectId | null>(fromHash);
+  // The page arrives already drawn with everything closed, so a link to a project opens it right after.
+  const [open, setOpenState] = useState<ProjectId | null>(null);
+  // From here on the forms send by themselves.
+  useFirst(() => window.early?.stop(), []);
+  useFirst(() => { const id = fromHash(); if (id) setOpenState(id); if (from) setLast(from); }, []);
   // Each project's footer links here with ?from=<project>, so the visitor can be greeted.
-  const [from] = useState(() => asProject(new URLSearchParams(location.search).get('from')));
+  // The greeting is also in prerender.ts: the page is drawn before this runs.
+  const [from] = useState(() => typeof location === 'undefined' ? undefined : asProject(new URLSearchParams(location.search).get('from')));
   // The project looked at last is the one the phone in About shows.
   const [pack, setPack] = useState<string | null>(null);
   const look = useCallback((id: ProjectId) => { setLast(id); saw(id); }, []);
   useEffect(startTracking, []);
-  const [last, setLast] = useState<ProjectId>(from ?? 'spysocial');
+  const [last, setLast] = useState<ProjectId>(PROJECTS[0].id);
   // Opening a project adds one step to the history, so the Back button closes it instead of leaving the site.
   const setOpen = useCallback((id: ProjectId | null) => {
     const ours = history.state?.project === true, bare = location.pathname + location.search;
@@ -59,23 +68,23 @@ export default function App() {
     return () => removeEventListener('popstate', sync);
   }, []);
   useEffect(() => {
-    // A link straight to a section arrives before the section exists, so the browser can't scroll to it.
+    // A link straight to a section: the browser goes there by itself when the page arrives drawn, and can't when it arrives empty.
     const id = location.hash.slice(1);
-    if (id && !fromHash()) document.getElementById(id)?.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
+    if (id && !fromHash() && scrollY < 10) document.getElementById(id)?.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
     // Focus moved by the page itself only shows its ring to people using a keyboard.
     const root = document.documentElement, key = () => { root.dataset.keys = ''; }, touch = () => { delete root.dataset.keys; };
     addEventListener('keydown', key); addEventListener('pointerdown', touch);
     return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', touch); };
   }, []);
+  const about = <About id={last} setId={setLast} />, prices = <Prices open={setOpen} choose={(name) => { setPack(name); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }} />;
   return (
     <>
       <Header />
       <main>
         <Stage open={open} setOpen={setOpen} from={from} onLook={look} />
-        <About id={last} setId={setLast} />
-        <Proof open={setOpen} />
-        <Prices open={setOpen} choose={(name) => { setPack(name); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }} />
-        <Idea pack={pack} clearPack={() => setPack(null)} />
+        {/* Ads lead to people who want an offer: prices and how it works come first there. */}
+        {OPENING ? <>{prices}<How />{about}</> : <>{about}<Proof open={setOpen} />{prices}</>}
+        <Idea pack={pack} setPack={setPack} />
       </main>
       <Foot open={setOpen} />
       <Nudge busy={!!open} />

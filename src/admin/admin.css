@@ -118,4 +118,5 @@ dialog{border:0;padding:0;color:inherit}dialog::backdrop{background:rgba(11,14,2
 @media(pointer:coarse){.btn.small,.ico,.seg button,.numbers a,.reach a,.rowtext,.pcard footer button,.quick button,.backlink,.need>.txt,.addstep+.txt,.block>header>.txt{min-height:44px}.ico{min-width:44px}.numbers a,.block>header>.txt{align-content:center}.backlink{line-height:44px}}
 
 /* Sideways on a phone: keep clear of the camera and the round corners. */
-@media(max-height:500px){body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-height:500px){body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}.phonetop,.signin{margin-inline:calc(-1*env(safe-area-inset-left)) calc(-1*env(safe-area-inset-right));padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right))}}

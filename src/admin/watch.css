@@ -1,0 +1,7 @@
+/* What the daily check found: on top of Today, and only there when something is wrong. */
+.alarm{border-radius:14px;background:#fff;box-shadow:inset 0 0 0 2px var(--bad);padding:18px 22px 20px}.alarm.mild{box-shadow:inset 0 0 0 2px #e3a11a}
+.alarm>header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}.alarm h2{color:var(--bad)}.alarm.mild h2{color:#7a4b00}.alarm li{padding:14px 0 0}.alarm li+li{margin-top:14px;border-top:1px solid var(--hair)}
+.alarm li b{display:block;font-size:18px;font-weight:680;line-height:1.35;overflow-wrap:anywhere;text-wrap:pretty}.alarm li p{margin-top:4px;max-width:80ch;color:var(--soft);overflow-wrap:anywhere;text-wrap:pretty}.alarm li p.do{color:var(--text)}
+.checked{font-size:15px;color:var(--soft)}.checked summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;border-radius:8px;list-style:none;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}.checked summary::-webkit-details-marker{display:none}.checked summary:hover{color:var(--text)}
+.checked ul{display:grid;gap:6px;margin:4px 0 14px;max-width:70ch}.checked li{display:flex;gap:4px 16px;flex-wrap:wrap}.checked li b{flex:0 0 9.5em;font-weight:600;color:var(--text)}.checked li span{flex:1 1 16em;min-width:0;overflow-wrap:anywhere}
+.everything{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.everything p{flex:1 1 300px}

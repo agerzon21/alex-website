@@ -1,5 +1,7 @@
 import { MEMORY } from './memory-tables.js';
+import { WORKER } from './worker-tables.js';
 import { AGREEMENT_SCHEMA, STRIPE_SCHEMA } from './pay-tables.js';
+import { WATCH } from './watch-tables.js';
 
 /** Safe to run on every start. */
 export const SCHEMA = `
@@ -111,4 +113,4 @@ CREATE TABLE IF NOT EXISTS payments (
   id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, label text NOT NULL, amount int NOT NULL CHECK (amount >= 0), due_on date, paid_on date, method text, monthly boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS payments_project ON payments (project_id);
 CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
-${MEMORY}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}`;
+${MEMORY}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${WATCH}`;

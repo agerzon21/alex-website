@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, call, near, sendFile, useDraft } from './api';
-import { at, isLive, isOpen, newNotes, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
+import { at, isLive, isOpen, newNotes, soon, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
 import { Empty, Go, Grow, Icon, Pick, Top, usePortal } from './ui';
 
 /** The three dots are the part the client fills in; the cursor lands on them. */
 const EXAMPLES: [string, string][] = [['Opening hours', 'Change the opening hours to ...'], ['A price', 'Change the price of ... to ...'], ['A picture', 'Use this picture instead of ...'], ['Something new', 'Please add ...'], ["Something's wrong", "This doesn't work: ..."]];
 
 export default function Changes() {
-  const { project, reload, say } = usePortal(), p = project!, [text, setText] = useDraft(`change${p.id}`), [pics, setPics] = useState<{ file: File; url: string; name?: string }[]>([]);
+  const { home, project, reload, say } = usePortal(), p = project!, [text, setText] = useDraft(`change${p.id}`), [pics, setPics] = useState<{ file: File; url: string; name?: string }[]>([]);
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [got, setGot] = useState(0), [full, setFull] = useState(false), list = useRef<HTMLElement>(null), all = useRef(pics); all.current = pics;
   useEffect(() => () => all.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
   const open = p.requests.filter(isOpen), past = p.requests.filter((r) => !isOpen(r)), live = isLive(p), early = at(p) >= 0 && at(p) < 2;
@@ -24,17 +24,17 @@ export default function Changes() {
       // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice.
       const names: string[] = [];
       for (const [i, x] of pics.entries()) {
-        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`)); x.name = name; }
+        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`), true); x.name = name; }
         names.push(x.name);
       }
       setBusy('Sending');
       const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(text), body: withPictures(text.trim(), names) });
-      setText(''); pics.forEach((x) => URL.revokeObjectURL(x.url)); setPics([]); await reload(); setGot(r.id ?? -1); say("Got it. I'll answer within a day.");
+      setText(''); pics.forEach((x) => URL.revokeObjectURL(x.url)); setPics([]); await reload(); setGot(r.id ?? -1); say(`Got it. I'll answer ${soon(home)}.`);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(''); }
   };
   return <>
-    <Top title="What should I change?" sub={live ? 'Write it the way you would say it. Small or big, I read every one myself.' : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. I read every one myself.'} />
+    <Top title="What should I change?" sub={live ? `Write it the way you would say it. ${p.care ? 'Small changes are included. If it is a bigger one, I tell you the price first.' : 'If it costs something, I tell you the price first.'}` : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. I read every one myself.'} />
     <div className="wide body two even">
       <div><form className="sheet box" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label htmlFor="change" className="sr">What should I change on {p.name}?</label>

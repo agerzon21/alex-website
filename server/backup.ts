@@ -1,0 +1,104 @@
+import { crc32, createDeflateRaw, deflateRawSync } from 'node:zlib';
+import { one, q, tx, type Row } from './db.js';
+import { SCHEMA } from './schema.js';
+import { Fail, json, limit } from './util.js';
+import { noticed } from './watch.js';
+
+/**
+ * "Download everything": one zip with data.json (every table, one line per row) and the files themselves, under their own names. scripts/restore.mjs puts it back.
+ * A new table is in here by itself. Left out is what only lets somebody in or runs out: sign-in codes, sessions, devices, counters. So is every table with a column for a hash, token or secret.
+ * The answer is streamed, because Vercel allows 4.5 MB otherwise. With many files there are several parts, so that each is through within the 60 seconds of api/index.ts.
+ */
+const OUT = ['sign_codes', 'devices', 'sessions', 'portal_sessions', 'throttle', 'watch_errors', 'watch_problems'], SECRET = /(^|_)(hash|token|secret|password|key_hash)(_|$)/, PART = () => Number(process.env.BACKUP_PART) || 60_000_000;
+/** In the order they were made, so nothing points at something that comes later. */
+async function tables() {
+  const cols = await q(`SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY ordinal_position`);
+  return [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => ({ name: m[1], cols: cols.filter((c) => c.t === m[1]) })).filter((t) => t.cols.length && !OUT.includes(t.name) && !t.cols.some((c) => SECRET.test(c.c)));
+}
+const FILES = `SELECT 'attachments' AS t, id, name, octet_length(data) AS size FROM attachments WHERE data IS NOT NULL UNION ALL SELECT 'project_files', id, name, octet_length(data) FROM project_files`;
+/** The file's own name, behind its number, so two never meet. */
+const path = (t: string, id: unknown, name: string) => `files/${t === 'attachments' ? 'email' : 'project'}-${id}-${[...name.replace(/[\p{Cc}/\\:*?"<>|]/gu, '_')].slice(0, 80).join('').replace(/[. ]+$/, '') || 'file'}`;
+async function parts(): Promise<{ files: Row[][]; bytes: number }> {
+  const all = await q(`${FILES} ORDER BY 1, 2`), out: Row[][] = [[]]; let room = PART(), bytes = 0;
+  for (const f of all) { if (f.size > room && out.at(-1)!.length) { out.push([]); room = PART(); } out.at(-1)!.push(f); room -= f.size; bytes += f.size; }
+  return { files: out, bytes };
+}
+
+type Entry = { name: string; method: number; crc: number; size: number; body: Buffer[] };
+const whole = (name: string, data: Buffer): Entry => { const z = deflateRawSync(data), small = z.length < data.length; return { name, method: small ? 8 : 0, crc: crc32(data), size: data.length, body: [small ? z : data] }; };
+/** All tables at one moment, packed while they are read, so only the packed text is ever in memory. */
+const data = async (files: number): Promise<Entry> => {
+  const z = createDeflateRaw(), body: Buffer[] = []; let crc = 0, size = 0;
+  z.on('data', (b: Buffer) => body.push(b));
+  const end = new Promise<void>((ok, no) => { z.on('end', ok); z.on('error', no); }), put = (s: string) => { const b = Buffer.from(s); crc = crc32(b, crc); size += b.length; return z.write(b) ? undefined : new Promise<void>((ok) => z.once('drain', ok)); };
+  await tx(async () => {
+    await q(`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await put(`{\n"about": ${JSON.stringify({ site: 'gerz.dev', made: new Date().toISOString(), files })}`);
+    for (const t of await tables()) {
+      const bytes = t.cols.find((c) => c.d === 'bytea')?.c, list = t.cols.map((c) => (c.c === bytes ? `data IS NOT NULL AS data` : `"${c.c}"`)).join(', ');
+      await put(`,\n"${t.name}": [`);
+      await q(`DECLARE everything NO SCROLL CURSOR FOR SELECT row_to_json(x)::text AS row FROM (SELECT ${list} FROM "${t.name}"${t.name === 'settings' ? ` WHERE key NOT IN ('schema', 'watch') AND key !~* '(secret|token|password)'` : ''} ORDER BY 1) x`);
+      for (let first = true; ;) {
+        const rows = await q(`FETCH 50 FROM everything`);
+        if (!rows.length) break;
+        for (const r of rows) { let s = r.row as string; if (bytes) { const o = JSON.parse(s); o.data = o.data ? path(t.name, o.id, o.name) : null; s = JSON.stringify(o); } await put(`${first ? '' : ','}\n${s}`); first = false; }
+      }
+      await q(`CLOSE everything`);
+      await put('\n]');
+    }
+    await put('\n}\n');
+  });
+  z.end(); await end;
+  return { name: 'data.json', method: 8, crc, size, body };
+};
+const README = (n: number, of: number) => `Everything from gerz.dev, ${new Date().toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/New_York' })} (New York)${of > 1 ? `\nPart ${n} of ${of}. Keep all parts together; data.json is in part 1.` : ''}
+
+data.json   clients, messages, proposals, acceptances, projects, payments, settings and the rest. Any text editor opens it; each line is one entry.
+files/      what came with emails and what was uploaded to projects.
+
+Not in here: sign-in codes, sessions, keys. The keys are in Vercel.
+This holds private data about your clients. Keep it somewhere only you can open.
+
+To put it into a new, empty database, in the folder of the site:
+DATABASE_URL="postgres://..." node scripts/restore.mjs "${of > 1 ? 'part 1.zip" "part 2.zip' : 'this file.zip'}"
+`;
+async function* zip(n: number, files: Row[], of: number, count: number): AsyncGenerator<Uint8Array> {
+  const now = new Date(), time = (now.getUTCHours() << 11) | (now.getUTCMinutes() << 5), date = ((now.getUTCFullYear() - 1980) << 9) | ((now.getUTCMonth() + 1) << 5) | now.getUTCDate(), index: Buffer[] = []; let at = 0;
+  async function* entries(): AsyncGenerator<Entry> {
+    yield whole('READ ME.txt', Buffer.from(README(n, of)));
+    if (n === 1) yield await data(count);
+    for (const f of files) { const r = await one(`SELECT data FROM ${f.t === 'attachments' ? 'attachments' : 'project_files'} WHERE id = $1 AND data IS NOT NULL`, [f.id]); if (r) yield whole(path(f.t, f.id, f.name), Buffer.from(r.data)); }
+  }
+  for await (const e of entries()) {
+    const name = Buffer.from(e.name), packed = e.body.reduce((t, b) => t + b.length, 0), h = Buffer.alloc(26); // Both headers share these 26 bytes. 0x800: the name is UTF-8.
+    [[20, 2], [0x800, 2], [e.method, 2], [time, 2], [date, 2], [e.crc, 4], [packed, 4], [e.size, 4], [name.length, 2], [0, 2]].reduce((o, [v, b]) => h.writeUIntLE(v, o, b), 0);
+    const tail = Buffer.alloc(14); tail.writeUInt32LE(at, 10);
+    index.push(Buffer.from([0x50, 0x4b, 1, 2, 20, 0]), h, tail, name);
+    const head = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), h, name]);
+    yield head; for (const b of e.body) yield b;
+    at += head.length + packed;
+  }
+  const list = Buffer.concat(index), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(index.length / 4, 8); end.writeUInt16LE(index.length / 4, 10); end.writeUInt32LE(list.length, 12); end.writeUInt32LE(at, 16);
+  yield list; yield end;
+}
+
+/** GET admin/backup: how many parts there are, how large, and when it was last done. GET admin/backup?part=1: the first one. */
+export async function backup(url: URL): Promise<Response> {
+  const p = await parts(), of = p.files.length, n = Number(url.searchParams.get('part'));
+  if (!n) return json({ parts: of, bytes: p.bytes, last: (await one(`SELECT value FROM settings WHERE key = 'backup_at'`))?.value ?? null });
+  if (!p.files[n - 1]) throw new Fail(404, 'That part is gone. Start the download again.');
+  await limit('backup', 40, 3600);
+  const it = zip(n, p.files[n - 1], of, p.files.flat().length), day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const body = new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try {
+        const x = await it.next();
+        if (!x.done) return c.enqueue(x.value);
+        if (n === of) await q(`INSERT INTO settings VALUES ('backup_at', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+        c.close();
+      } catch (e) { console.error(e); await noticed(e, 'admin/backup'); c.error(e); } // The browser then shows a failed download instead of half a file.
+    },
+    async cancel() { await it.return(undefined); },
+  }, { highWaterMark: 1 });
+  return new Response(body, { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="gerz.dev ${day}${of > 1 ? ` part ${n} of ${of}` : ''}.zip"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}

@@ -31,6 +31,11 @@ export function monthly(p: Pick<Proposal, 'monthly' | 'credit_line'>, noCredit: 
   return { care: line && p.monthly <= noCredit ? 0 : p.monthly, line };
 }
 
+/** What the two payments are called wherever they show: in the proposal, on the client's page, in emails and on the receipt. The second one gets its date at launch. */
+export const halves = (o: Pick<Proposal, 'one_time' | 'deposit'>): { first: string; second: string } => (!o.deposit || o.deposit >= o.one_time ? { first: 'The whole price', second: 'The whole price' } : Math.abs(o.one_time - 2 * o.deposit) <= 1 ? { first: 'First half', second: 'Second half' } : { first: 'First part', second: 'The rest' });
+/** The step that putting a project live completes. */
+export const LAUNCH = /\b(go|goes|put it) live\b/i;
+
 /** The steps of a new project, as they were agreed under "How it goes". The yes has just been said, so that one is done. What Alex needs from them comes right after it. */
 export interface FirstStep { who: 'me' | 'client'; title: string; detail: string; done: boolean; sort: number }
 export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][]): FirstStep[] {
@@ -41,6 +46,6 @@ export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][
   });
   const needs = l.needs.map((x) => (l.needs.length > 1 ? `- ${x}` : x)).join('\n');
   if (!list.length) for (const [i, [who, title, detail]] of usual.entries()) list.push({ who, title, detail: !i && needs ? cut(needs, 2000) : detail, done: false });
-  else if (needs) list.splice(list[0].done ? 1 : 0, 0, { who: 'client', title: 'Send me what I need from you', detail: cut(needs, 2000), done: false });
+  else if (needs) list.splice(list[0].done ? 1 : 0, 0, { who: 'client', title: 'Send me what I need to start', detail: cut(needs, 2000), done: false });
   return list.map((s, i) => ({ ...s, sort: i + 1 }));
 }

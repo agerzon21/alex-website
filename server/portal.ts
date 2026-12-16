@@ -1,19 +1,20 @@
 import { agreedTo, agreement, withAgreement } from './agreement.js';
-import { firstSteps, letterOf, monthly } from '../src/shared/parts.js';
+import { firstSteps, halves, letterOf, monthly } from '../src/shared/parts.js';
 import type { Proposal } from '../src/shared/platform.js';
 import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
 import { one, q, type Row } from './db.js';
 import { jar, live, newCode, remember, useCode } from './door.js';
-import { alert, clientCode } from './letters.js';
+import { acceptedLetter, alert, clientCode } from './letters.js';
 import { codeOut, later } from './later.js';
-import { sendCodeMail, tellAlex } from './mail.js';
+import { sendCodeMail, tellAlex, tellClient } from './mail.js';
 import { dayOf } from './next.js';
-import { syncMoney } from './platform.js';
+import { backOn, follows, syncMoney } from './platform.js';
 import { DELIVERABLE, FILE, idOf, MAX_BODY, no, PAYMENT, PROPOSAL, saveFile, sendFile, TODAY } from './shapes.js';
-import { beforePrice, portalCards, withCards } from './stripe.js';
+import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, token } from './util.js';
+import { autoStart } from './worker.js';
 
 /**
  * The clients' side. The rule here: every query names the signed-in person, in SQL, next to whatever id came from the browser.
@@ -71,24 +72,25 @@ async function home(me: Me) {
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
     q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
     q(`SELECT n.request_id::int, n.id::int, n.who, n.text, n.created_at FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' AND n.visible ORDER BY n.id`, mine),
-    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, mine),
+    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND (y.paid_on IS NOT NULL OR y.due_on IS NOT NULL OR p.phase <> 'ended') ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, mine),
     // A call that isn't about one project shows with the newest one that is still going on.
     q(`SELECT COALESCE(e.project_id, (SELECT id FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC LIMIT 1))::int AS project_id, e.id::int, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link FROM events e LEFT JOIN projects p ON p.id = e.project_id WHERE e.visible AND e.person_id = $1 AND (e.project_id IS NULL OR p.person_id = $1) ORDER BY e.starts_at`, mine),
     q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 AND o.status <> 'draft' ORDER BY o.id DESC`, mine),
     // An email from another address can end up in the same conversation. It isn't theirs, so it isn't shown as theirs.
     q(`SELECT m.id::int, CASE WHEN m.direction = 'in' THEN 'me' ELSE 'alex' END AS "from", m.body AS text, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.channel = 'portal' AND m.status <> 'failed' AND NOT m.headers ? 'other' ORDER BY m.created_at, m.id`, mine),
   ]);
+  const back = await backOn();
   await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
   await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages,
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, ...(back ? { back } : {}),
     projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map((r) => ({ ...r, notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, ...n }) => n) })) })),
   };
 }
 
 /* ---------- Writing ---------- */
-const tell = (me: Me, subject: string, title: string, text: string, url: string, always = false) => later(tellAlex(alert({ subject, title, name: called(me), email: me.email, text, url }), me.email, always ? 'always' : 'clients', me.id), 4000);
+const tell = (me: Me, subject: string, title: string, text: string, url: string, always = false, answer = false) => later(tellAlex(alert({ subject, title, name: called(me), email: me.email, text, url, answer }), me.email, always ? 'always' : 'clients', me.id), 4000);
 /** What one client may do in an hour and in a day. Far above any real use. */
 async function pace(me: Me, what: string, hour: number, day: number) { await limit(`portal:${what}:${me.id}`, hour, 3600); await limit(`portal:${what}-day:${me.id}`, day, 86_400); }
 async function message(me: Me, b: Row) {
@@ -98,7 +100,7 @@ async function message(me: Me, b: Row) {
   const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
   const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From the portal',$4) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text]))!;
   await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
-  await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${t.id}`));
+  await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${t.id}`), false, true);
   return { id: m.id, from: 'me', text: m.text, created_at: m.created_at };
 }
 async function ask(me: Me, b: Row) {
@@ -106,8 +108,8 @@ async function ask(me: Me, b: Row) {
   if (!title) no('Say what you would like to change.');
   await pace(me, 'request', 10, 20);
   const r = (await one(`INSERT INTO requests (project_id, title, body, "by") SELECT p.id, $3, $4, 'client' FROM projects p WHERE p.id = $1 AND p.person_id = $2 RETURNING id::int, title, body, status, created_at, done_at`, [idOf(String(b.project_id ?? '')), me.id, title, body])) ?? missing();
-  await later(look(r.id), 20_000);
-  await tell(me, `New request from ${called(me)}: ${title}`, 'A client asks for a change.', `${title}${body && body !== title ? `\n\n${body}` : ''}`, admin());
+  await later(look(r.id).then(() => autoStart(r.id)), 20_000);
+  await tell(me, `New request from ${called(me)}: ${title}`, 'A client asks for a change.', body.startsWith(title) ? body : `${title}${body ? `\n\n${body}` : ''}`, admin(`#requests/${r.id}`), false, true);
   return { ...r, notes: [] };
 }
 async function note(me: Me, id: number, b: Row) {
@@ -116,13 +118,17 @@ async function note(me: Me, id: number, b: Row) {
   await pace(me, 'note', 20, 60);
   const n = (await one(`INSERT INTO request_notes (request_id, who, text, visible) SELECT r.id, 'client', $3, true FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND r."by" = 'client' RETURNING id::int, who, text, created_at`, [id, me.id, text])) ?? missing();
   const r = (await one(`UPDATE requests SET updated_at = now() WHERE id = $1 RETURNING title`, [id]))!;
-  await tell(me, `Note from ${called(me)}: ${r.title}`, 'A client added a note.', `${r.title}\n\n${text}`, admin());
+  await tell(me, `Note from ${called(me)}: ${r.title}`, 'A client added a note.', `${r.title}\n\n${text}`, admin(`#requests/${id}`), false, true);
   return n;
 }
 async function stepDone(me: Me, id: number) {
   await pace(me, 'step', 60, 200);
-  const s = await one(`UPDATE steps s SET done_at = COALESCE(s.done_at, now()) FROM projects p WHERE p.id = s.project_id AND s.id = $1 AND p.person_id = $2 AND s.visible AND s.who = 'client' RETURNING s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at`, [id, me.id]);
-  return s ?? missing();
+  const mine = `s.id = $1 AND p.person_id = $2 AND s.visible AND s.who = 'client'`, shape = `s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at`;
+  const s = await one(`UPDATE steps s SET done_at = now() FROM projects p WHERE p.id = s.project_id AND ${mine} AND s.done_at IS NULL RETURNING ${shape}, s.project_id::int AS project`, [id, me.id]);
+  if (!s) return (await one(`SELECT ${shape} FROM steps s JOIN projects p ON p.id = s.project_id WHERE ${mine}`, [id, me.id])) ?? missing();
+  const { project, ...out } = s, files = await q(`SELECT name FROM project_files WHERE project_id = $1 AND "by" = 'client' AND created_at > now() - interval '2 days' ORDER BY id LIMIT 12`, [project]);
+  await tell(me, `${called(me)} is done: ${s.title}`, 'A client finished their part.', `${s.title}${files.length ? `\n\nFiles they sent lately:\n${files.map((f) => `- ${f.name}`).join('\n')}` : ''}`, admin(`#project/${project}`));
+  return out;
 }
 async function judge(me: Me, id: number, b: Row) {
   const answer = b.answer, words = str(b.note, 5000);
@@ -132,7 +138,8 @@ async function judge(me: Me, id: number, b: Row) {
   const d = await one(`UPDATE deliverables d SET status = $3, answer = $4, answered_at = now() FROM projects p WHERE p.id = d.project_id AND d.id = $1 AND p.person_id = $2 AND d.status IN ('ready','changes') RETURNING ${DELIVERABLE}, p.name AS project`, [id, me.id, answer, words || null]);
   if (!d) { if (await one(`SELECT 1 FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = 'accepted'`, [id, me.id])) throw new Fail(409, 'You already approved this. Send me a request if something should change.'); return missing(); }
   const { project, project_id, ...out } = d;
-  await tell(me, `${called(me)} ${answer === 'accepted' ? 'approved' : 'wants changes in'}: ${d.title}`, answer === 'accepted' ? 'A client approved something.' : 'A client wants changes.', `${project}: ${d.title}${words ? `\n\n${words}` : ''}`, admin());
+  if (answer === 'accepted') await follows(d, 'accepted');
+  await tell(me, `${called(me)} ${answer === 'accepted' ? 'approved' : 'wants changes in'}: ${d.title}`, answer === 'accepted' ? 'A client approved something.' : 'A client wants changes.', `${project}\n\n${d.title}${words ? `:\n${words}` : ''}`, admin(`#project/${project_id}`));
   return out;
 }
 
@@ -157,14 +164,14 @@ async function answerProposal(me: Me, id: number, b: Row) {
   const changed = new Fail(409, 'This proposal has changed since you opened it. Reload the page and read it again.'), seen = str(b.sent_at, 40);
   if (b.answer === 'declined') {
     if (!(await one(`UPDATE proposals SET status = 'declined', answered_at = now() WHERE id = $1 AND person_id = $2 AND status = 'sent' RETURNING id`, [id, me.id]))) throw changed;
-    await tell(me, `${called(me)} said no to the proposal: ${o.title}`, 'A proposal was declined.', `${o.number}: ${o.title}`, admin(), true);
+    await tell(me, `${called(me)} said no to the proposal: ${o.title}`, 'A proposal was declined.', `${o.number}: ${o.title}`, admin(`#proposal/${id}`), true);
     return now();
   }
   const name = str(b.name, 100).replace(/\s+/g, ' ');
   if ((name.match(/\p{L}/gu) ?? []).length < 2) no('Type your full name to accept.');
   if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to me and I will renew it.');
   if (Number.isNaN(Date.parse(seen)) || +new Date(seen) !== +new Date(o.sent_at)) throw changed;
-  const letter = letterOf(o as Proposal), kind = guess(o, letter.intro), after = monthly(o as Proposal, NO_CREDIT);
+  const letter = letterOf(o as Proposal), kind = guess(o, letter.intro), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal);
   const r = await one(`WITH n AS (
       SELECT COALESCE(o.project_id, (SELECT p.id FROM projects p WHERE p.person_id = o.person_id AND p.phase = 'planning' AND NOT EXISTS (SELECT 1 FROM proposals x WHERE x.project_id = p.id AND x.status = 'accepted') ORDER BY p.id DESC LIMIT 1), nextval(pg_get_serial_sequence('projects', 'id'))) AS id
       FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status = 'sent'),
@@ -175,13 +182,16 @@ async function answerProposal(me: Me, id: number, b: Row) {
     grown AS (UPDATE projects p SET one_time = CASE WHEN p.phase = 'planning' AND f.first THEN a.one_time ELSE p.one_time + a.one_time END, monthly = CASE WHEN a.monthly > 0 AND NOT p.care AND p.line_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.project_id = p.id AND y.monthly) THEN a.monthly ELSE p.monthly END, start_on = COALESCE(p.start_on, ${TODAY}), due_on = COALESCE(p.due_on, CASE WHEN a.weeks IS NOT NULL THEN ${TODAY} + a.weeks * 7 END)
       FROM a, (SELECT NOT EXISTS (SELECT 1 FROM proposals x, n WHERE x.project_id = n.id AND x.status = 'accepted') AS first) f WHERE p.id = a.project_id AND p.person_id = $2 RETURNING p.id),
     todo AS (INSERT INTO steps (project_id, title, detail, who, sort, done_at) SELECT a.project_id, s.title, s.detail, s.who, s.sort + COALESCE((SELECT max(sort) FROM steps WHERE project_id = a.project_id), 0), CASE WHEN s.done THEN now() END FROM a, jsonb_to_recordset($7::jsonb) AS s(title text, detail text, who text, sort int, done boolean) WHERE NOT EXISTS (SELECT 1 FROM steps WHERE project_id = a.project_id AND done_at IS NULL) RETURNING id),
-    owed AS (INSERT INTO payments (project_id, label, amount, due_on) SELECT a.project_id, 'Deposit', a.deposit, ${TODAY} + 7 FROM a WHERE a.deposit > 0 RETURNING id),
+    x AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM payments y, a WHERE y.project_id = a.project_id AND NOT y.monthly) THEN ': ' || left(a.title, 60) ELSE '' END AS more FROM a),
+    owed AS (INSERT INTO payments (project_id, label, amount, due_on) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7 FROM a, x WHERE a.deposit > 0 RETURNING id),
+    rest AS (INSERT INTO payments (project_id, label, amount) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit FROM a, x WHERE a.one_time > a.deposit RETURNING id),
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
-    SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').slice(0, 2000)]);
+    SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second]);
   if (!r) throw changed;
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
-  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${o.one_time.toLocaleString('en-US')} once\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its first steps${o.deposit ? `, and the deposit of $${o.deposit.toLocaleString('en-US')} is an open payment` : ''}.`, admin(), true);
+  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${o.one_time.toLocaleString('en-US')} once\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${o.deposit.toLocaleString('en-US')}.` : ''}`, admin(`#project/${r.project_id}`), true);
+  await later(tellClient(me.email, acceptedLetter(me.name ?? '', o as Proposal, cards())), 4000);
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }
 }
@@ -189,7 +199,10 @@ async function upload(me: Me, id: number, b: Row) {
   const p = (await one(`SELECT p.id::int, (SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = p.id AND "by" = 'client')::int AS used FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [id, me.id])) ?? missing();
   await pace(me, 'file', 40, 60);
   if (p.used > 100_000_000) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
-  return saveFile(p.id, b, 'client');
+  const f = await saveFile(p.id, b, 'client');
+  // One email for a handful of files. Pictures that belong to a request come with the request.
+  if (b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND id <> $2 AND created_at > now() - interval '30 minutes'`, [p.id, f.id]))) await tell(me, `${called(me)} sent you a file: ${f.name}`, 'A client sent something.', `${f.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${p.id}`));
+  return f;
 }
 
 /** Every route under portal/. */

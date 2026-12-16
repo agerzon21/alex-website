@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { PROJECTS } from './projects';
 
 export interface Pointer { x: number; y: number; on: boolean }
@@ -7,21 +7,30 @@ export interface Show { at: number; go: (n: number) => void; held: boolean; hold
 
 /** The layout for phones, upright or sideways. Keep in step with the media query in site.css. */
 export const PHONE = '(max-width: 900px), (max-height: 500px)';
-const phone = window.matchMedia(PHONE);
+/** The pages are also drawn once while the site is built (prerender.ts), where there is no window. Anything that depends on the browser waits for an effect. */
+const phone = typeof window === 'undefined' ? { matches: false } : window.matchMedia(PHONE);
 export const isPhone = () => phone.matches;
 const sizes = new WeakMap<Element, { w: number; h: number }>();
-const ro = new ResizeObserver((es) => es.forEach(({ target: t }) => sizes.set(t, { w: (t as HTMLElement).offsetWidth, h: (t as HTMLElement).offsetHeight })));
+const ro = typeof window === 'undefined' ? null : new ResizeObserver((es) => es.forEach(({ target: t }) => sizes.set(t, { w: (t as HTMLElement).offsetWidth, h: (t as HTMLElement).offsetHeight })));
 /** An element's size, kept up to date without asking the browser to lay out the page on every frame. */
 export function sizeOf(el: HTMLElement) {
   let s = sizes.get(el);
-  if (!s) { s = { w: el.offsetWidth, h: el.offsetHeight }; sizes.set(el, s); ro.observe(el); }
+  if (!s) { s = { w: el.offsetWidth, h: el.offsetHeight }; sizes.set(el, s); ro?.observe(el); }
   return s;
 }
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/**
+ * The widths of a row of strips as numbers for CSS, which moves them (fit.css): each strip's share of the free space, and whether the others are narrow tabs.
+ * `row` goes on the row, `one(i)` on each strip.
+ */
+export const strips = (shares: number[], tabs: boolean) => {
+  const sum = (n: number) => shares.slice(0, n).map((_, i) => `var(--row-g${i})`).join(' + ') || '0';
+  return { row: { '--row-tabs': tabs ? 1 : 0, ...Object.fromEntries(shares.map((g, i) => [`--row-g${i}`, g])) } as CSSProperties, one: (i: number) => ({ '--i': i, '--row-count': shares.length, '--row-mine': `var(--row-g${i})`, '--row-before': `(${sum(i)})`, '--row-all': `max(1, ${sum(shares.length)})` }) };
+};
 /** Where the free space beside the open details begins, in pixels from the left of the screen. Follows --side, --gut and --pw in site.css. */
 export const panelEdge = (open: boolean) => {
   const W = innerWidth, clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v)), strip = open ? W : W - (PROJECTS.length - 1) * clamp(58, W * 0.05, 88);
-  return (W - strip) / 2 + clamp(18, W * 0.03, 44) + clamp(440, W * 0.34, 600) + 24;
+  return (W - strip) / 2 + clamp(18, W * 0.03, 44) + (W > 1920 ? 600 * Math.min(0.5 + W / 3840, Math.max(1, innerHeight / 1080)) : clamp(440, W * 0.34, 600)) + 24;
 };
 /** Where the middle of something `half` pixels wide belongs while the details are open: the center if it fits, otherwise just beside them. 0 to 1. */
 export const beside = (half: number, open: boolean) => Math.min(0.86, Math.max(0.5, (panelEdge(open) + half) / innerWidth));

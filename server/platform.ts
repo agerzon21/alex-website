@@ -1,14 +1,15 @@
-import { EMPTY, letterOf, type Letter } from '../src/shared/parts.js';
+import { EMPTY, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { one, q, type Row } from './db.js';
 import { forget } from './door.js';
-import { deliverableLetter, invitation, liveLetter, noteLetter, proposalLetter } from './letters.js';
+import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
-import { bare, dayOf, nextPer, things, type Matter } from './next.js';
+import { bare, dayOf, named, nextPer, things, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, cards, MONTHLY, plansOf } from './stripe.js';
 import { Fail, isEmail, json, str } from './util.js';
+import { publishing } from './worker.js';
 
 const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
 const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
@@ -22,8 +23,8 @@ const ACTIVE = `('planning','design','building','review')`;
 /** Everything open for these people, or for everybody. What it means is decided in next.ts. */
 async function matters(ids: number[] | null): Promise<Matter[]> {
   const rows = await q(`SELECT x.* FROM (
-      SELECT t.person_id::int, t.id::int, COALESCE(NULLIF(t.subject, ''), 'their message') AS title, m.created_at AS at, NULL::text AS due, (SELECT left(m.body, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' ELSE 'failed' END AS kind
-        FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (t.unread OR m.direction = 'in' OR m.status IN ('failed','bounced'))
+      SELECT t.person_id::int, t.id::int, CASE WHEN t.channel = 'site' THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(m.body, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' ELSE 'failed' END AS kind
+        FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (t.unread OR m.status IN ('failed','bounced') OR (m.direction = 'in' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = t.person_id AND status <> 'draft' AND sent_at > m.created_at))) -- A proposal is an answer too.
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, r.created_at, NULL, NULL, CASE WHEN r.status = 'ready' THEN 'preview' WHEN r.level = 'flagged' THEN 'flagged' ELSE 'request' END
         FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.status = 'new' OR (r.status = 'ready' AND r.approved_at IS NULL)
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, n.created_at, NULL, NULL, 'note'
@@ -33,12 +34,17 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
         FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.done_at IS NULL AND p.phase NOT IN ('paused','ended') AND (s.due_on IS NOT NULL OR (s.who = 'me' AND s.id = (SELECT id FROM steps WHERE project_id = p.id AND done_at IS NULL ORDER BY sort, id LIMIT 1)))
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.created_at, NULL, NULL, 'plan' FROM projects p WHERE p.phase IN ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM steps WHERE project_id = p.id AND done_at IS NULL)
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, NULL, p.due_on::text, NULL, 'project' FROM projects p WHERE p.due_on IS NOT NULL AND p.phase IN ${ACTIVE}
-      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL
+      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended')
+      ${cards() ? '' : `UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || to_char(y.amount, 'FM$999,999,999'), NULL, y.due_on::text, NULL, 'details' FROM payments y JOIN projects p ON p.id = y.project_id
+        WHERE y.paid_on IS NULL AND NOT y.monthly AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > GREATEST(y.created_at, (y.due_on - 7)::timestamptz))`}
+      UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
+      UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
+        WHERE p.phase = 'live' AND p.live_on BETWEEN (now() - interval '45 days')::date AND (now() - interval '10 days')::date AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND paid_on IS NULL) AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.body ~* '\\mreview')
       UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
       UNION ALL SELECT o.person_id::int, o.id::int, o.title, CASE WHEN o.status = 'sent' THEN GREATEST(o.sent_at, w.at) ELSE o.answered_at END, o.valid_until::text, NULL, o.status
         FROM proposals o LEFT JOIN LATERAL (SELECT max(m.created_at) AS at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = o.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL}) w ON true
         WHERE o.status IN ('draft','sent') OR (o.status = 'declined' AND COALESCE(w.at, o.sent_at) < o.answered_at)
-      UNION ALL SELECT h.id::int, COALESCE(c.thread, h.id)::int, '', COALESCE(c.at, h.created_at), NULL, NULL, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN 'hello' WHEN c.thread IS NULL THEN 'quiet' ELSE 'quiet_thread' END
+      UNION ALL SELECT h.id::int, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN h.id ELSE COALESCE(c.thread, h.id) END::int, '', COALESCE(c.at, h.created_at), NULL, NULL, CASE WHEN c.at IS NULL AND h.stage = 'new' THEN 'hello' WHEN c.thread IS NULL THEN 'quiet' ELSE 'quiet_thread' END
         FROM people h JOIN LATERAL (SELECT (SELECT id FROM threads WHERE person_id = h.id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) AS thread, GREATEST(
             (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.status <> 'failed' AND ${REAL}),
             (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now()), (SELECT max(sent_at) FROM proposals WHERE person_id = h.id),
@@ -69,7 +75,7 @@ async function personPage(id: number) {
   const [f, projects, proposals, asked, events, payments, threads, visit, portal] = await Promise.all([
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]),
-    q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
+    q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT invited_at, portal_seen AS last_seen FROM people WHERE id = $1`, [id]),
   ]);
   return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards() };
@@ -95,7 +101,7 @@ async function today() {
         UNION ALL SELECT o.answered_at, CASE o.status WHEN 'accepted' THEN 'accepted the proposal: ' ELSE 'said no to the proposal: ' END || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.status IN ('accepted','declined') AND o.answered_at IS NOT NULL
         UNION ALL SELECT o.seen_at, 'opened the proposal: ' || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.seen_at IS NOT NULL AND o.status = 'sent'
         UNION ALL SELECT d.answered_at, CASE d.status WHEN 'accepted' THEN 'approved: ' ELSE 'asked for changes in: ' END || d.title, 'project', p.id::int, p.person_id FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.status IN ('accepted','changes') AND d.answered_at IS NOT NULL
-        UNION ALL SELECT s.done_at, 'finished: ' || s.title, 'project', p.id::int, p.person_id FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.who = 'client' AND s.done_at IS NOT NULL
+        UNION ALL SELECT s.done_at, 'finished: ' || s.title, 'project', p.id::int, p.person_id FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.who = 'client' AND s.done_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND answered_at = s.done_at)
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
   ]);
@@ -156,7 +162,36 @@ async function saveProject(id: number, b: Row) {
   }
   const now = await project(id);
   await syncMoney(now.person_id);
-  return now;
+  // Something new can go live on a site that already is; then the form says so with `tell`.
+  if (!old || now.phase !== 'live' || (old.phase === 'live' && !('tell' in b))) return now;
+  const owed = await launched(id);
+  if (b.tell !== true) return now;
+  const h = (await personOf(id))!;
+  return { ...now, emailed: await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && (await plansOf([id])).get(id)?.state === 'offer')) };
+}
+/** What going live settles by itself: its step is done, and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
+async function launched(id: number): Promise<{ label: string; amount: number; due: string } | null> {
+  for (const s of await q(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me'`, [id])) if (LAUNCH.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
+  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
+  const y = dated[0] ?? await one(`SELECT label, amount, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
+  return y ? { label: y.label, amount: y.amount, due: named(y.due) } : null;
+}
+/**
+ * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:
+ * the first design shown begins the design, a link shown while building begins their review, and their yes to either finishes its step.
+ */
+export async function follows(d: Row, what: 'shown' | 'accepted') {
+  const p = await project(d.project_id), design = /\b(design|look|screens?|sketch|draft)\b/i.test(d.title);
+  if (d.kind === 'guide') return;
+  if (what === 'shown') { const to = p.phase === 'planning' && design ? 'design' : p.phase === 'building' && d.kind === 'link' ? 'review' : ''; if (to) await q(`UPDATE projects SET phase = $2 WHERE id = $1 AND phase = $3`, [p.id, to, p.phase]); return; }
+  const s = await one(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me' ORDER BY sort, id LIMIT 1`, [p.id]), early = ['planning', 'design'].includes(p.phase);
+  if (s && !LAUNCH.test(s.title) && (early && design ? /\bdesign\b/i.test(s.title) : ['review', 'live'].includes(p.phase) && /\b(build|try|test)\b/i.test(s.title))) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
+  if (early && design) await q(`UPDATE projects SET phase = 'building' WHERE id = $1 AND phase = $2`, [p.id, p.phase]);
+}
+/** The day Alex is back, if the calendar says they are away today: an event of whole days, about nobody, that clients may see. */
+export async function backOn(): Promise<string | null> {
+  const e = await one(`SELECT max(COALESCE(ends_at, starts_at)) AS till FROM events WHERE person_id IS NULL AND project_id IS NULL AND visible AND all_day AND starts_at <= now() AND COALESCE(ends_at, starts_at) > now() - interval '1 day'`);
+  return e?.till ? dayOf(+new Date(e.till) + 1.5 * DAY) : null;
 }
 
 /** Steps, deliverables, payments and events are saved the same way: a list of known fields, each with its own check. */
@@ -193,7 +228,8 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   const row = (await one(select, [id]))!;
   if (!ready) return row;
   const p = await project(row.project_id), h = (await personOf(p.id))!;
-  return { ...row, emailed: await tellClient(h.email, deliverableLetter(h.name, p.name, row.title)) };
+  await follows(row, 'shown');
+  return { ...row, emailed: await tellClient(h.email, deliverableLetter(h.name, row as any, old?.status === 'changes')) };
 }
 
 const PARTS = ['intro', 'needs', 'steps', 'without', 'after'] as const;
@@ -242,7 +278,7 @@ async function sendProposal(id: number) {
   const sent = await one(`UPDATE proposals SET status = 'sent', sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at]);
   if (!sent) throw new Fail(409, 'You sent this a moment ago.');
   let emailed = true;
-  try { await sendEmail({ ...proposalLetter(h.name ?? '', o.title, !!o.weeks), to: h.email }); }
+  try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, o as any), to: h.email }); }
   catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5 WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at]); throw e; } }
   await q(`UPDATE people SET stage = 'quoted' WHERE id = $1 AND stage IN ('new','talking','lost')`, [h.id]);
   if (!h.projects) await q(`UPDATE people SET one_time = $2 WHERE id = $1`, [h.id, o.one_time]);
@@ -261,7 +297,7 @@ export async function goLive(id: number): Promise<boolean> {
   if (r.hand) await insert('request_notes', { request_id: id, who: 'system', text: 'Done by hand, without a preview.', visible: false });
   if (r.by !== 'client') return false;
   const h = (await personOf(Number(r.project_id)))!;
-  return tellClient(h.email, liveLetter(h.name, r.title));
+  return tellClient(h.email, liveLetter(h.name, r.title, id));
 }
 async function saveRequest(id: number, b: Row) {
   const old = await request(id), set: Row = pick(b, { title: need(200, 'Give the request a title.'), level: (v) => (v == null ? null : oneOf('simple', 'alex', 'flagged')(v)), status: oneOf(...STATUSES) }), status = set.status;
@@ -288,13 +324,13 @@ async function addNote(id: number, b: Row) {
   await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
   if (!visible) return note;
   const h = (await personOf(r.project_id))!;
-  return { ...note, emailed: await tellClient(h.email, noteLetter(h.name, r.title, words)) };
+  return { ...note, emailed: await tellClient(h.email, noteLetter(h.name, r.title, words, id)) };
 }
 async function invite(id: number) {
   const h = await person(id), before = (await one(`SELECT invited_at FROM people WHERE id = $1`, [id]))!.invited_at;
   if (before && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   await q(`UPDATE people SET invited_at = now() WHERE id = $1`, [id]);
-  try { await sendEmail({ ...invitation(h.name ?? ''), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2 WHERE id = $1`, [id, before]); throw e; }
+  try { await sendEmail({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2 WHERE id = $1`, [id, before]); throw e; }
   return { ok: true, emailed: true };
 }
 async function saveFact(id: number, b: Row) {
@@ -338,14 +374,15 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (!c) return savePerson(id, b);
     if (c === 'facts') return saveFact(id, b);
     if (c === 'invite') return invite(id);
+    if (c === 'thread') { await person(id); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }
     if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
-    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
+    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { valid_until: dayOf(Date.now() + 21 * DAY), ...d, title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }
-  if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') return approve(id, b); }
+  if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') { await publishing(id, b.commit, () => approve(id, b)); return request(id); } }
   if (Object.hasOwn(ITEMS, a)) {
     if (!c) return saveItem(a, id, b);
     if (c === 'remove' && id) return (await one(`DELETE FROM ${a} WHERE id = $1 RETURNING id`, [id])) ? { ok: true } : gone(ITEMS[a].noun);

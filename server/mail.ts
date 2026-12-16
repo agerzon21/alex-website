@@ -1,6 +1,7 @@
 import { one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
+import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, type Letter } from './letters.js';
 import { values, verified } from './sender.js';
 import { Fail, isEmail, limit, same, sha, signedBySvix, str, tally } from './util.js';
@@ -254,7 +255,8 @@ async function confirm(threadId: number, o: { name: string; email: string; said:
   // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a seventh of the day's emails.
   await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
   if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
-  const mail = confirmation(o.name, o.said), id = await sendEmail({ ...mail, to: o.email, headers: { 'Auto-Submitted': 'auto-generated' } });
+  const back = await (await import('./platform.js')).backOn().catch(() => null);
+  const mail = confirmation(o.name, o.said, back ? named(back) : ''), id = await sendEmail({ ...mail, to: o.email, headers: { 'Auto-Submitted': 'auto-generated' } });
   const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
   await later(keepId(Number(m!.id), id));
   return id;

@@ -3,7 +3,8 @@ import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
 import { letters } from '../shared/kit';
 import type { PersonPage } from '../shared/platform';
-import { api, money, STAGES, when } from './api';
+import { openAdd } from './Add';
+import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember } from './Helper';
 import { pickedKind } from './Proposal';
@@ -117,7 +118,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
   const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = p.name || p.email;
-  const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastFrom = own.filter((m: Any) => m.direction === 'in').at(-1)?.from_email?.toLowerCase();
+  const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastFrom = own.filter((m: Any) => m.direction === 'in').at(-1)?.from_email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
@@ -150,11 +151,14 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   // Enter on a question asks it, so a question never changes the text.
   const submit = (e: FormEvent) => { e.preventDefault(); if (busy || !ready.agent) return; if (isTalk(ask)) question(); else if (ask.trim() || !text.trim()) write(ask.trim(), !!ask.trim()); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); review(); } };
-  const lost = own.at(-1)?.direction === 'out' && /failed|bounced/.test(own.at(-1).status) ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
+  // The address can be corrected from here, and then this page has to know.
+  const address = useData<PersonPage>(lostNow ? `admin/people/${person}` : null).data?.person.email;
+  useEffect(() => { if (address && address !== p.email) reload(); }, [address]); // eslint-disable-line
+  const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
   return (
     <div className="ib-reply">
       {learned.length > 0 && !beside && <div className="ib-learned">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
-      {lost && !text && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></p>}
+      {lost && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
       <div className={`ib-letter${busy === 'write' ? ' ib-writing' : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{p.name && <span>{p.email}</span>}</p><span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
@@ -206,7 +210,7 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
   }, [t, load]);
   const move = (folder: string) => api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); }, (e) => setFail(e.message));
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
-  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = t.subject || '(no subject)';
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   return (
     <section className="ib-thread">
       <header><button className="ib-link ib-back" onClick={back}>Back</button><h2><span>{t.person.name || t.person.email}</span><em>{subject}</em></h2>

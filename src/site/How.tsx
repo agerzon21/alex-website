@@ -1,0 +1,18 @@
+/** The page for ads only: what happens after they write, when they pay, and where they can check the work. */
+const STEPS: [string, string][] = [
+  ['Tell me what you need.', 'A sentence is enough. I answer within 24 hours.'],
+  ['We talk.', 'The first call is free. You get one fixed price in writing.'],
+  ['I build it.', 'You pay half to start. You see it grow and tell me what to change.'],
+  ['It goes live.', 'You pay the other half at launch. Everything is in your name.'],
+];
+const Arrow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M7 17 17 7M9 7h8v8" /></svg>;
+
+export default function How() {
+  return (
+    <>
+      <section id="how" className="how-it"><h2>How it works</h2><ol>{STEPS.map(([b, t]) => <li key={b}><h3>{b}</h3><p>{t}</p></li>)}</ol></section>
+      <section className="proof-it"><div><h2>Check my work yourself</h2><p>Open both on your phone. I designed and built them.</p></div>
+        <ul><li style={{ background: '#5f6e43' }}><a href="https://vero.photography" target="_blank" rel="noopener"><span>A photographer's website with bookings, contracts and payments</span><b>vero.photography<Arrow /></b></a></li><li style={{ background: '#25477c' }}><a href="https://www.spysocial.app" target="_blank" rel="noopener"><span>A party game for iPhone and Android</span><b>spysocial.app<Arrow /></b></a></li></ul></section>
+    </>
+  );
+}

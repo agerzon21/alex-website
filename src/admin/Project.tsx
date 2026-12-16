@@ -1,12 +1,13 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { PHASES, type Deliverable, type Payment, type Phase, type Plan, type ProjectPage, type Step } from '../shared/platform';
+import { LAUNCH } from '../shared/parts';
 import { api, money } from './api';
-import { called, first, openAdd } from './Add';
+import { called, first, openAdd, writeTo } from './Add';
 import { Payments, Private } from './Client';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
 import { change, create, hold, mailed, note, oops, refresh, remove, useData } from './store';
-import { between, dayOf, due, shortDay, since, today } from './time';
+import { addDays, between, dayOf, due, shortDay, since, today } from './time';
 import { Area, Block, Bones, DateField, Dollars, Field, Icon, Loading, Menu, Seg, Select, Sheet, Switch, Tick, Trouble } from './ui';
 import { waits } from './where';
 
@@ -20,21 +21,29 @@ export function PhaseLine({ phase, small = false, set }: { phase: Phase; small?:
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 export default function ProjectView({ id }: { id: number }) {
-  const { data: d, fail, again } = useData<ProjectPage>(`admin/projects/${id}`, 60_000), [pay, setPay] = useState<Payment | 'new' | null>(null), [give, setGive] = useState<Deliverable | 'new' | null>(null);
+  const { data: d, fail, again } = useData<ProjectPage>(`admin/projects/${id}`, 60_000), [pay, setPay] = useState<Payment | 'new' | null>(null), [give, setGive] = useState<Deliverable | 'new' | 'guide' | null>(null), [launch, setLaunch] = useState(false);
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   const p = d.project, who = d.person, name = first(who), steps = [...d.steps].sort((a, b) => a.sort - b.sort || a.id - b.id), open = steps.filter((s) => !s.done_at), mine = open.filter((s) => s.who === 'me').sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), theirs = open.filter((s) => s.who === 'client');
   const ask = d.requests.find((r) => waits(r)), fix = d.deliverables.find((x) => x.status === 'changes'), at = PHASES.findIndex((x) => x.key === p.phase), then = at >= 0 ? PHASES[at + 1] : undefined;
-  const phase = (k: Phase) => change('projects', p, { phase: k, ...(k === 'live' && !p.live_on ? { live_on: today() } : {}) }, k === 'live' ? `${p.name} is live` : `Now in ${phaseName(k).toLowerCase()}`);
-  const tick = (s: Step, on: boolean) => change('steps', s, { done_at: on ? new Date().toISOString() : null }, on ? `Done: ${s.title}` : `Open again: ${s.title}`);
+  const phase = (k: Phase) => k === 'live' && !p.live_on ? setLaunch(true) : change('projects', p, { phase: k }, k === 'live' ? `${p.name} is live` : `Now in ${phaseName(k).toLowerCase()}`);
+  const tick = (s: Step, on: boolean) => on && LAUNCH.test(s.title) ? setLaunch(true) : change('steps', s, { done_at: on ? new Date().toISOString() : null }, on ? `Done: ${s.title}` : `Open again: ${s.title}`);
+  const write = <button className="btn" onClick={() => writeTo(who)}>Write to {name}</button>, how = who.next?.where === 'project' && who.next.what.startsWith('Tell them how to pay') ? who.next.what.replace('Tell them', `Tell ${name}`) : '', shown = d.deliverables.find((x) => x.status === 'ready' && x.kind !== 'guide'), owed = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on && x.due_on < today()), first1 = open[0], later1 = p.phase === 'live' && !open.length ? d.payments.find((x) => !x.paid_on && !x.monthly && !x.due_on) : undefined;
+  const left = d.payments.reduce((n, x) => n + (x.paid_on || !x.due_on ? 0 : x.amount), 0), soon = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on), alone = p.phase === 'live' && (d.plan?.state === 'self' || d.plan?.state === 'ended') && !d.deliverables.some((x) => x.kind === 'guide');
   const links: [string, string, string | null, string][] = [['Live site', 'out', p.url, ''], ['Its admin', 'out', p.admin_url, ''], ['Preview', 'shown', p.preview_url, ''], ['Code', 'link', p.repo, '']];
   const lead = ask ? <Lead text={ask.title} urgent><a className="go" href={`#requests/${ask.id}`}>Review</a></Lead>
-    : p.phase === 'paused' || p.phase === 'ended' ? <Lead text={`This project is ${p.phase}.`}><button className="btn" onClick={() => phase(p.live_on ? 'live' : 'building')}>Pick it up again</button></Lead>
+    : p.phase === 'paused' || p.phase === 'ended' ? <Lead text={`This project is ${p.phase === 'ended' ? 'over' : 'paused'}.${left > 0 ? ` ${money(left)} is still open. Remove it if nothing more is due.` : ''}`}><button className="btn" onClick={() => phase(p.live_on ? 'live' : 'building')}>Pick it up again</button></Lead>
       : fix ? <Lead text={<>{name} wants changes to {fix.title}</>} urgent><button className="go" onClick={() => setGive(fix)}>Look at it</button></Lead>
-        : mine[0] ? <Lead text={mine[0].title} due={mine[0].due_on} urgent={!!mine[0].due_on && due(mine[0].due_on).late}><button className="go" onClick={() => tick(mine[0], true)}>Done</button></Lead>
-          : theirs[0] ? <Lead text={<>Waiting for {name}: {theirs[0].title}</>} due={theirs[0].due_on}>{who.thread ? <a className="btn" href={`#${who.thread}`}>Write to {name}</a> : null}</Lead>
-            : then ? <Lead text={steps.length ? 'All steps are done.' : 'No steps yet. Add the first one below, or move on.'}><button className="go" onClick={() => phase(then.key)}>Move to {phaseName(then.key).toLowerCase()}</button></Lead> : <Lead text="It is live, and nothing is open." />;
+        : how ? <Lead text={how} urgent><button className="go" onClick={() => writeTo(who)}>Write to {name}</button></Lead>
+        : owed ? <Lead text={<>{owed.label}, {money(owed.amount)}, is late</>} due={owed.due_on} urgent>{write}</Lead>
+        : shown ? <Lead text={<>Waiting for {name} to look at: {shown.title}</>}>{write}</Lead>
+        : first1?.who === 'client' && !mine.some((s) => s.due_on && due(s.due_on).late) ? <Lead text={<>Waiting for {name}: {first1.title}</>} due={first1.due_on}>{write}</Lead>
+        : mine[0] ? <Lead text={mine[0].title} due={mine[0].due_on} urgent={!!mine[0].due_on && due(mine[0].due_on).late}>{LAUNCH.test(mine[0].title) ? <button className="go" onClick={() => setLaunch(true)}>Put it live</button> : /\b(show|try|design)\b/i.test(mine[0].title) ? <button className="go" onClick={() => setGive('new')}>Show {name} something</button> : <button className="go" onClick={() => tick(mine[0], true)}>Done</button>}</Lead>
+          : theirs[0] ? <Lead text={<>Waiting for {name}: {theirs[0].title}</>} due={theirs[0].due_on}>{write}</Lead>
+          : alone ? <Lead text={<>{name} runs it alone. Hand over the accounts and a short guide</>}><button className="go" onClick={() => setGive('guide')}>Write the guide</button></Lead>
+          : later1 ? <Lead text={<>All done. {later1.label}, {money(later1.amount)}, can be due now</>}><button className="go" onClick={() => change('payments', later1, { due_on: addDays(today(), 7) }, `${later1.label} is due in a week. ${name} sees it on their page`)}>Make it due</button></Lead>
+            : then ? <Lead text={steps.length ? 'All steps are done.' : 'No steps yet. Add the first one below, or move on.'}><button className="go" onClick={() => phase(then.key)}>Move to {phaseName(then.key).toLowerCase()}</button></Lead> : <Lead text={soon ? <>It is live. {soon.label}, {money(soon.amount)}, is due {due(soon.due_on!).text}</> : 'It is live, and nothing is open.'} />;
   const rest = p.one_time - d.payments.reduce((n, x) => n + (x.monthly ? 0 : x.amount), 0);
-  const split = async () => { const half = Math.round(p.one_time / 2); await create('payments', { project_id: p.id, label: 'To start', amount: half, due_on: today(), monthly: false }); await create('payments', { project_id: p.id, label: 'At launch', amount: p.one_time - half, due_on: p.due_on, monthly: false }, 'Two payments are added'); };
+  const split = async () => { const half = Math.round(p.one_time / 2); await create('payments', { project_id: p.id, label: 'First half', amount: half, due_on: today(), monthly: false }); await create('payments', { project_id: p.id, label: 'Second half', amount: p.one_time - half, due_on: null, monthly: false }, 'Two payments are added'); };
   return (
     <main className="pg">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
@@ -45,12 +54,12 @@ export default function ProjectView({ id }: { id: number }) {
       <div className="three">
         <div className="col">
           <Block title="Steps" className="stepsblock"><div className="sides">{([['me', 'You'], ['client', name]] as const).map(([side, l]) => <Steps key={side} who={side} title={l} project={p.id} list={steps.filter((s) => s.who === side)} next={Math.max(0, ...steps.map((s) => s.sort)) + 1} tick={tick} client={name} />)}</div></Block>
-          <Block title={`What ${name} gets`} count={d.deliverables.length} act={<button className="txt" onClick={() => setGive('new')}>Add</button>}>{d.deliverables.length ? <ul className="rowlist gives">{d.deliverables.map((x) => <li key={x.id}><div><button className="rowtext" onClick={() => setGive(x)}><Icon n={x.kind} s={19} /><span><b>{x.title}</b><small className={x.status === 'changes' ? 'late' : ''}>{x.status === 'changes' ? `“${x.answer}”` : x.status === 'accepted' ? `Accepted ${x.answered_at ? since(x.answered_at) : ''}${x.answer ? `: “${x.answer}”` : ''}` : x.status === 'ready' ? `${name} can see it, no answer yet` : 'Only you see it'}</small></span></button>{x.status === 'draft' || x.status === 'changes' ? <button className="btn small" onClick={() => hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name)}>{x.status === 'draft' ? `Show ${name}` : 'Ready again'}</button> : x.status === 'accepted' ? <span className="paid"><Icon n="check" s={18} /></span> : null}</div></li>)}</ul> : <p className="quiet-line">Links, files and instructions {name} should look at and accept.</p>}</Block>
-          <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">{name} asks for changes in the portal, and they show up here.</p>}</Block>
+          <Block title={`What ${name} gets`} count={d.deliverables.length} act={<button className="txt" onClick={() => setGive('new')}>Add</button>}>{d.deliverables.length ? <ul className="rowlist gives">{d.deliverables.map((x) => <li key={x.id}><div><button className="rowtext" onClick={() => setGive(x)}><Icon n={x.kind} s={19} /><span><b>{x.title}</b><small className={x.status === 'changes' ? 'late' : ''}>{x.status === 'changes' ? `“${x.answer}”` : x.status === 'accepted' ? `Accepted ${x.answered_at ? since(x.answered_at) : ''}${x.answer ? `: “${x.answer}”` : ''}` : x.status === 'ready' ? `${name} can see it${x.kind === 'guide' ? '' : ', no answer yet'}` : 'Only you see it'}</small></span></button>{x.status === 'draft' || x.status === 'changes' ? <button className="btn small" onClick={() => hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name)}>{x.status === 'draft' ? `Show ${name}` : 'Ready again'}</button> : x.status === 'accepted' ? <span className="paid"><Icon n="check" s={18} /></span> : null}</div></li>)}</ul> : <p className="quiet-line">Links, files and instructions {name} should look at and accept.</p>}</Block>
+          <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">{name} asks for changes on their page, and they show up here.</p>}</Block>
         </div>
         <div className="col">
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: who.id, project_id: p.id })}>Add event</button>}><div className="spans"><div><span>Start</span><DateField className="inline" label="Start" value={p.start_on} set={(start_on) => change('projects', p, { start_on }, 'Start changed')} /></div><div><span>Ready by</span><DateField className="inline" label="Ready by" value={p.due_on} set={(due_on) => change('projects', p, { due_on }, 'Date changed')} /></div><div><span>Live since</span><DateField className="inline" label="Live since" none="Not yet" value={p.live_on} set={(live_on) => change('projects', p, { live_on }, 'Date changed')} /></div></div>{p.due_on && p.phase !== 'live' && between(today(), p.due_on) >= 0 && <p className="soft">{between(today(), p.due_on) === 1 ? 'One day' : `${between(today(), p.due_on)} days`} left.</p>}{d.events.some((e) => !e.from && dayOf(e.starts_at) >= today()) && <Agenda events={d.events.filter((e) => !e.from)} from={today()} who={false} />}</Block>
-          <Block title="Payments" act={<button className="txt" onClick={() => setPay('new')}>Add</button>}>{d.payments.length ? <><Payments list={d.payments} edit={setPay} cards={d.cards} />{rest > 0 && <p className="quiet-line">{money(rest)} of {money(p.one_time)} isn't planned yet. <button className="txt" onClick={() => create('payments', { project_id: p.id, label: 'At launch', amount: rest, due_on: p.due_on, monthly: false }, 'The rest is added')}>Add it for launch</button></p>}</> : <p className="quiet-line">{p.one_time ? <>{money(p.one_time)} in total. <button className="txt" onClick={split}>Half now, half at launch</button></> : 'No payments yet.'}</p>}{d.plan || d.cards ? <PlanLine plan={d.plan} monthly={p.monthly} name={name} /> : p.monthly > 0 && <p className="soft">{money(p.monthly)} a month{p.care ? ' for looking after it' : ''}.</p>}</Block>
+          <Block title="Payments" act={<button className="txt" onClick={() => setPay('new')}>Add</button>}>{d.payments.length ? <><Payments list={d.payments} edit={setPay} cards={d.cards} />{rest > 0 && <p className="quiet-line">{money(rest)} of {money(p.one_time)} isn't planned yet. <button className="txt" onClick={() => create('payments', { project_id: p.id, label: 'The rest', amount: rest, due_on: p.phase === 'live' ? addDays(today(), 7) : null, monthly: false }, 'The rest is added')}>Add it for launch</button></p>}</> : <p className="quiet-line">{p.one_time ? <>{money(p.one_time)} in total. <button className="txt" onClick={split}>Half now, half at launch</button></> : 'No payments yet.'}</p>}{d.plan || d.cards ? <PlanLine plan={d.plan} monthly={p.monthly} name={name} /> : p.monthly > 0 && <p className="soft">{money(p.monthly)} a month{p.care ? ' for looking after it' : ''}.</p>}</Block>
           {d.proposals.length > 0 && <Block title="Proposals"><ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${who.id}/proposal/${x.id}`}><span><b>{x.title}</b><small>{x.number}</small></span><em>{money(x.one_time)}</em></a></li>)}</ul></Block>}
         </div>
         <div className="col last">
@@ -59,7 +68,8 @@ export default function ProjectView({ id }: { id: number }) {
         </div>
       </div>
       {pay && <PayForm pay={pay === 'new' ? null : pay} project={p.id} close={() => setPay(null)} />}
-      {give && <GiveForm give={give === 'new' ? null : give} d={d} name={name} close={() => setGive(null)} />}
+      {give && <GiveForm give={typeof give === 'string' ? null : give} guide={give === 'guide'} d={d} name={name} close={() => setGive(null)} />}
+      {launch && <LaunchForm d={d} name={name} close={() => setLaunch(false)} />}
     </main>
   );
 }
@@ -98,11 +108,27 @@ function PayForm({ pay, project, close }: { pay: Payment | null; project: number
     <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch></div></>}
     <footer>{pay && !fixed && <button type="button" className="btn bad" onClick={() => { close(); remove('payments', pay.id, `Removed: ${pay.label}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy || !f.amount}>Save</button></footer></form></Sheet>;
 }
-function GiveForm({ give, d, name, close }: { give: Deliverable | null; d: ProjectPage; name: string; close: () => void }) {
-  const [f, setF] = useState({ title: give?.title ?? '', kind: give?.kind ?? 'link' as Deliverable['kind'], note: give?.note ?? '', url: give?.url ?? '', file_id: give?.file_id ?? null as number | null }), [show, setShow] = useState(give ? give.status !== 'draft' : true), [busy, setBusy] = useState(false);
+/** Going live is one moment with several chores. This does them together: the address, the date of the second payment and the email. */
+function LaunchForm({ d, name, close }: { d: ProjectPage; name: string; close: () => void }) {
+  const p = d.project, [url, setUrl] = useState(p.url ?? ''), [tell, setTell] = useState(true), [busy, setBusy] = useState(false), owed = d.payments.filter((x) => !x.paid_on && !x.monthly && !x.due_on);
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); const u = url.trim();
+    try { const r = await api(`admin/projects/${p.id}`, { phase: 'live', tell, ...(u ? { url: /^https?:/i.test(u) ? u : `https://${u}` } : {}) }); if (r?.emailed === false) mailed(r, name); else note(tell ? `${p.name} is live, and ${name} got an email` : `${p.name} is live`); refresh(); close(); } catch (x) { oops(x); setBusy(false); }
+  };
+  return <Sheet title="Put it live" close={close}><form className="form" onSubmit={save}>
+    <Field label="Its address" wide><input value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" placeholder="theirsite.com" required={p.kind !== 'app' && p.kind !== 'other'} autoComplete="off" data-first /></Field>
+    {owed.length > 0 && <p className="said wide">{owed.map((x) => `${x.label}, ${money(x.amount)}`).join(' and ')}: due a week from today. {name} sees it on their page.</p>}
+    <div className="f wide"><Switch on={tell} set={setTell}>Email {name} that it is live{owed.length > 0 && ', and what is due'}</Switch></div>
+    <footer><i /><button type="button" className="btn" onClick={close}>Not yet</button><button className="go" disabled={busy}>{busy ? 'One moment…' : 'It is live'}</button></footer></form></Sheet>;
+}
+const GUIDE = "Your web address: registered at [company], in your name.\n\nHosting: [company], about [$] a month, paid by you. You got an email to sign in there.\n\nChanging texts and pictures: [how]\n\nUpdates and backups: [what to do, and how often]\n\nIf something breaks, write to me.";
+function GiveForm({ give, guide, d, name, close }: { give: Deliverable | null; guide: boolean; d: ProjectPage; name: string; close: () => void }) {
+  const early = ['planning', 'design'].includes(d.project.phase), fresh = !give && !guide && !d.deliverables.some((x) => (early ? /design/i : /ready to try/i).test(x.title));
+  const [f, setF] = useState({ title: give?.title ?? (guide ? 'How to run it yourself' : fresh && early ? 'The design' : fresh && d.project.phase !== 'live' ? `Your ${d.project.kind === 'app' ? 'app' : 'website'}, ready to try` : ''), kind: give?.kind ?? (guide ? 'guide' : 'link') as Deliverable['kind'], note: give?.note ?? (guide ? GUIDE : ''), url: give?.url ?? (fresh && !early ? d.project.preview_url ?? '' : ''), file_id: give?.file_id ?? null as number | null }), [show, setShow] = useState(give ? give.status !== 'draft' : true), [busy, setBusy] = useState(false);
   const tells = show && !(give && ['accepted', 'ready'].includes(give.status));
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); const u = f.url.trim();
+    const gap = f.kind === 'guide' && show && f.note.match(/\[[^\]\n]{1,}\]/)?.[0]; if (gap) { note(`There is still a gap to fill in: ${gap}`, { bad: true }); return setBusy(false); }
     const b = { title: f.title.trim(), kind: f.kind, note: f.note, url: f.kind === 'link' && u ? (/^https?:/i.test(u) ? u : `https://${u}`) : null, file_id: f.kind === 'file' ? f.file_id : null, ...(show ? (give && ['accepted', 'ready'].includes(give.status) ? {} : { status: 'ready' as const }) : { status: 'draft' as const }) };
     const r = give ? await change('deliverables', give, b, 'status' in b && b.status === 'ready' ? undefined : 'Saved') : await create('deliverables', { project_id: d.project.id, ...b }, show ? undefined : 'Saved');
     if (r) { if (tells) { if (r.emailed === false) mailed(r, name); else note(`${name} got an email about it`); } return close(); } setBusy(false);
@@ -114,7 +140,7 @@ function GiveForm({ give, d, name, close }: { give: Deliverable | null; d: Proje
     {f.kind === 'link' && <Field label="Link" wide><input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} inputMode="url" required autoComplete="off" /></Field>}
     {f.kind === 'file' && <Field label="File" hint={d.files.length ? undefined : 'Add it under Files first.'} wide group><Select label="File" value={String(f.file_id ?? '')} items={d.files.map((x) => ({ v: String(x.id), label: x.name, hint: size(x.size) }))} none="Choose a file" set={(v) => setF({ ...f, file_id: Number(v) })} /></Field>}
     <Field label={f.kind === 'guide' ? 'The instructions' : 'A few words about it'} wide><Area value={f.note} min={f.kind === 'guide' ? 6 : 2} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-    <div className="f wide"><Switch on={show} set={setShow}>{name} can see it and answer</Switch></div>
+    <div className="f wide"><Switch on={show} set={setShow}>{name} can see it{f.kind !== 'guide' && ' and answer'}</Switch></div>
     <footer>{give && <button type="button" className="btn bad" onClick={() => { close(); remove('deliverables', give.id, `Removed: ${give.title}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{tells ? `Save and email ${name}` : 'Save'}</button></footer></form></Sheet>;
 }
 function Files({ d, name }: { d: ProjectPage; name: string }) {

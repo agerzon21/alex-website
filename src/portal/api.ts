@@ -43,8 +43,8 @@ async function shrink(file: File): Promise<{ name: string; blob: Blob }> {
   } finally { URL.revokeObjectURL(src); }
 }
 /** Sends one file. XMLHttpRequest, because fetch can't say how far it is. Resolves with the name it was saved under. */
-export async function sendFile(project: number, file: File, progress: (part: number) => void): Promise<string> {
-  const { name, blob } = await shrink(file), body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob) });
+export async function sendFile(project: number, file: File, progress: (part: number) => void, withRequest = false): Promise<string> {
+  const { name, blob } = await shrink(file), body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob), ...(withRequest ? { with: 'request' } : {}) });
   return new Promise((ok, no) => {
     const x = new XMLHttpRequest();
     x.open('POST', `/api/portal/projects/${project}/files`); x.setRequestHeader('content-type', 'application/json');

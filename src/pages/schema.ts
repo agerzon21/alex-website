@@ -1,0 +1,34 @@
+import { PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { EMAIL } from '../site/projects';
+import type { Page } from './list';
+
+/**
+ * What the pages say, for machines. Everything here is also written on the page. Left out on purpose: reviews and ratings (there are none),
+ * LocalBusiness (Google asks for a street address), and FAQPage (Google stopped showing it in May 2026).
+ */
+const O = 'https://www.gerz.dev', ME = { '@id': `${O}/#alex` }, STUDIO = { '@id': `${O}/#studio` };
+const alex = { '@type': 'Person', ...ME, name: 'Alex Gerzon', url: `${O}/`, image: `${O}/worlds/alex.webp`, jobTitle: 'Software developer', email: EMAIL, knowsAbout: ['Web design', 'Web development', 'Mobile app development'], sameAs: ['https://linkedin.com/in/gerzon', 'https://github.com/agerzon21'] };
+const studio = { '@type': 'Organization', ...STUDIO, name: 'gerz.dev', alternateName: 'Alex Gerzon', url: `${O}/`, logo: `${O}/icon-192.png`, email: EMAIL, founder: ME, description: 'A one-person studio that designs and builds websites, apps and games for small businesses.', address: { '@type': 'PostalAddress', addressRegion: 'PA', addressCountry: 'US' } };
+const from = (n: number, url: string) => ({ '@type': 'Offer', url, priceSpecification: { '@type': 'PriceSpecification', minPrice: n, priceCurrency: 'USD' } });
+const service = (path: string, name: string, type: string, price: number, about: string) => ({ '@type': 'Service', '@id': `${O}${path}#service`, name, serviceType: type, description: about, url: `${O}${path}`, provider: STUDIO, areaServed: { '@type': 'Country', name: 'United States' }, offers: from(price, `${O}${path}`) });
+const SERVICES: Record<string, object> = {
+  '/prices': service('/prices', 'A website for a small business', 'Web design', PACKAGES[0].from, PACKAGES[0].line),
+  '/booking': service('/booking', 'A website with booking and payments', 'Web development', RUNS.from, RUNS.line),
+  '/photographers': service('/photographers', 'A website for photographers, with contracts, payments and galleries', 'Web development', RUNS.from, RUNS.line),
+  '/apps': service('/apps', 'An app for iPhone and Android', 'Mobile app development', PACKAGES[2].from, PACKAGES[2].line),
+  '/seo': { ...service('/seo', 'Search help for small businesses', 'Search engine optimization', SEO_ONCE, 'A cleanup of your Google profile and up to five pages, once. Optional help each month.'), offers: [{ '@type': 'Offer', name: 'Get found, once', url: `${O}/seo`, price: SEO_ONCE, priceCurrency: 'USD' }, { '@type': 'Offer', name: 'Optional monthly help', url: `${O}/seo`, priceSpecification: { '@type': 'UnitPriceSpecification', price: 150, priceCurrency: 'USD', unitCode: 'MON' } }] },
+};
+export const homeGraph = (changed: string) => [
+  { '@type': 'WebSite', '@id': `${O}/#site`, name: 'Alex Gerzon', alternateName: ['gerz.dev'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },
+  { '@type': 'WebPage', '@id': `${O}/#page`, url: `${O}/`, isPartOf: { '@id': `${O}/#site` }, about: STUDIO, image: `${O}/share-home.jpg`, dateModified: changed, inLanguage: 'en' },
+  alex, studio, SERVICES['/prices'], SERVICES['/booking'], SERVICES['/apps'],
+];
+export function pageGraph(p: Page) {
+  const url = O + p.path, crumbs = [['gerz.dev', `${O}/`], [p.name, url]];
+  const author = { '@type': 'Person', ...ME, name: 'Alex Gerzon', url: `${O}/` }, publisher = { '@type': 'Organization', ...STUDIO, name: 'gerz.dev', url: `${O}/`, logo: `${O}/icon-192.png` };
+  return [
+    { '@type': 'Article', '@id': `${url}#article`, headline: p.h1, description: p.description, image: [O + p.image], datePublished: p.published, dateModified: p.changed, author, publisher, mainEntityOfPage: url, inLanguage: 'en', ...(p.about && { about: { '@type': 'CreativeWork', name: p.about[0], url: p.about[1] } }) },
+    { '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
+    ...(SERVICES[p.path] ? [SERVICES[p.path]] : []),
+  ];
+}

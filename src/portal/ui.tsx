@@ -48,8 +48,8 @@ export function Top({ title, sub, back, children }: { title: ReactNode; sub?: Re
 
 /** The project as a line that is being written: drawn up to today, ending in the cursor from the logo. */
 export function Line({ p }: { p: Proj }) {
-  const i = at(p), still = i < 0, n = PHASES.length, end = p.phase === 'live' || p.phase === 'ended';
-  const name = p.phase === 'paused' ? 'On pause' : p.phase === 'ended' ? 'Finished' : PHASES[i].name, text = p.phase === 'paused' ? 'Nothing is moving right now. Write to me when you want to go on.' : p.phase === 'ended' ? 'This project is finished. Thank you for building it with me.' : PHASES[i].client;
+  const i = at(p), still = i < 0, n = PHASES.length, off = p.phase === 'ended' && !p.live_on, end = p.phase === 'live' || (p.phase === 'ended' && !off);
+  const name = p.phase === 'paused' ? 'On pause' : off ? 'Stopped' : p.phase === 'ended' ? 'Finished' : PHASES[i].name, text = p.phase === 'paused' ? 'Nothing is moving right now. Write to me when you want to go on.' : off ? 'We stopped here. What you have paid and received stays on this page.' : p.phase === 'ended' ? 'This project is finished. Thank you for building it with me.' : PHASES[i].client;
   const k = end ? 1 : still ? 0 : (i + 0.5) / n;
   return (
     <div className={`line${still ? ' is-still' : ''}`} style={{ '--k': k } as React.CSSProperties}>

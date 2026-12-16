@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { EMAIL } from './projects';
-import Sent from './Sent';
-import { typing, visitId } from './track';
+import { useEffect, useRef, useState } from 'react';
+import Quick from './Quick';
+import { dropDraft, hasDraft } from './send';
 
-const KEY = 'gerz.n', DAY = 86_400_000;
+const SLOT = 'gerz.card', KEY = 'gerz.n', DAY = 86_400_000;
 const rest = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; } };
 /** Not again for this many days. */
 const quiet = (days: number) => { try { localStorage.setItem(KEY, String(Date.now() + days * DAY)); } catch { /* storage is off */ } };
@@ -15,17 +14,20 @@ const quiet = (days: number) => { try { localStorage.setItem(KEY, String(Date.no
  * In automated browsers it only shows with ?nudge in the address.
  */
 export default function Nudge({ busy }: { busy: boolean }) {
-  const [show, setShow] = useState(false), [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), [state, setState] = useState<'' | 'busy' | 'done'>(''), [fail, setFail] = useState(false), [mail, setMail] = useState<string | null>(null), [refused, setRefused] = useState(false);
-  const off = useRef(busy), opened = useRef(Date.now()), over = useRef(false);
+  const [show, setShow] = useState(false), [sent, setSent] = useState(false);
+  const off = useRef(busy), over = useRef(false);
   off.current = busy;
   useEffect(() => {
     const asked = new URLSearchParams(location.search).has('nudge'), fast = asked ? 0.1 : 1;
-    if ((navigator.webdriver && !asked) || (rest() > Date.now() && !asked)) return;
+    if (navigator.webdriver && !asked) return;
+    // They had begun to write in it before the page was loaded again.
+    if (hasDraft(SLOT)) { over.current = true; return setShow(true); }
+    if (rest() > Date.now() && !asked) return;
     const coarse = matchMedia('(pointer: coarse)').matches;
-    let here = 0, still = 0, formSeen = false;
-    const form = document.getElementById('start'), io = new IntersectionObserver((es) => { formSeen = es[es.length - 1].isIntersecting; }, { threshold: 0.15 });
-    if (form) io.observe(form);
-    const free = () => !over.current && !off.current && !formSeen && !document.hidden && !(document.getElementById('idea') as HTMLTextAreaElement | null)?.value && !document.activeElement?.matches('input, textarea');
+    let here = 0, still = 0;
+    const forms = new Set<Element>(), io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) forms.add(e.target); else forms.delete(e.target); }), { threshold: 0.15 });
+    document.querySelectorAll('#start, .quick').forEach((f) => io.observe(f));
+    const free = () => !over.current && !off.current && !forms.size && !document.hidden && !(document.getElementById('idea') as HTMLTextAreaElement | null)?.value && !document.querySelector('.quick .sent-note') && ![...document.querySelectorAll<HTMLInputElement>('.quick input')].some((i) => i.value) && !document.activeElement?.matches('input, textarea');
     const come = () => { if (!free()) return; over.current = true; quiet(7); setShow(true); };
     const moved = () => { still = 0; };
     const left = (e: MouseEvent) => { if (!e.relatedTarget && e.clientY <= 0 && here >= 20 * fast) come(); };
@@ -34,34 +36,21 @@ export default function Nudge({ busy }: { busy: boolean }) {
     kinds.forEach((k) => addEventListener(k, moved, { passive: true })); document.addEventListener('mouseout', left);
     return () => { clearInterval(tick); io.disconnect(); kinds.forEach((k) => removeEventListener(k, moved)); document.removeEventListener('mouseout', left); };
   }, []);
-  const close = () => { quiet(state === 'done' ? 365 : 30); setShow(false); };
+  const close = () => { quiet(sent ? 365 : 30); dropDraft(SLOT); setShow(false); };
   useEffect(() => {
     if (!show) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { quiet(30); setShow(false); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !off.current) { quiet(30); dropDraft(SLOT); setShow(false); } };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [show]);
-  const send = async (e: FormEvent) => {
-    e.preventDefault(); if (state === 'busy') return; setState('busy'); setFail(false);
-    try {
-      const r = await fetch('/api/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: email.split('@')[0], email, idea: idea.trim(), source: 'card', website: trap, took: Date.now() - opened.current, visit: visitId() }) });
-      if (!r.ok) throw new Error();
-      const got = await r.json().catch(() => ({})); setMail(got.mail ?? null); setRefused(!!got.refused); setState('done'); quiet(365);
-    } catch { setState(''); setFail(true); }
-  };
-  if (!show || busy) return null;
+  if (!show) return null;
   return (
-    <aside className="nudge" aria-labelledby="nudge-h">
+    <aside className="nudge" hidden={busy} aria-labelledby="nudge-h">
       <button className="nudge-x" onClick={close} aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-      {state === 'done' ? <Sent id="nudge-h" name="" email={email} mail={mail} refused={refused} blank={!idea.trim()} again={() => { setState(''); setMail(null); }} /> : <form onSubmit={send} onFocus={typing}>
+      <Quick id="nudge-h" slot={SLOT} example="An online shop for my bakery" small={<>One answer, no newsletter. <a href="/privacy">Privacy</a></>} onSent={() => { quiet(365); setSent(true); }}>
         <h2 id="nudge-h">What would yours cost?</h2>
         <p>Tell me in a few words. I'll write back with a price, or a question or two. It's free.</p>
-        <input aria-label="Your idea in a few words, optional" placeholder="An online shop for my bakery" value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={500} />
-        <input type="email" aria-label="Your email" placeholder="Your email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
-        <input className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
-        <button className="cta" type="submit" disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : 'Ask for my price'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
-        {fail ? <small role="alert">That didn't go through. <a href={`mailto:${EMAIL}?subject=${encodeURIComponent('What would my idea cost?')}&body=${encodeURIComponent(idea)}`}>Send it as an email instead</a>.</small> : <small>One answer, no newsletter. <a href="/privacy">Privacy</a></small>}
-      </form>}
+      </Quick>
     </aside>
   );
 }

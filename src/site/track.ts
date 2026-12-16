@@ -27,6 +27,8 @@ export function startTracking() {
   if (!visitor && !quiet) put(localStorage, 'gerz.v', (visitor = id()));
   const [old, at] = (get(sessionStorage, 'gerz.s') ?? '').split('|'), visit = old && now - Number(at) < 1_800_000 ? old : id();
   state = { visit, visitor, landing: location.pathname, referrer: document.referrer, from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), click: p.has('gclid') || p.has('gbraid') || p.has('wbraid') ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', width: innerWidth, seconds: 0, last: null, form: false };
+  // Right away: somebody who goes on to the next page within seconds is still the same visit.
+  put(sessionStorage, 'gerz.s', `${visit}|${now}`);
   dirty = true;
   const parts: [string, string][] = [['.stage', 'stage'], ['#about', 'about'], ['.proof', 'proof'], ['#pricing', 'pricing'], ['#start', 'start'], ['.foot', 'foot']];
   const timers = new Map<Element, number>();

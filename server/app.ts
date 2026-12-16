@@ -1,8 +1,10 @@
 import { agentReady, assist, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
+import { backup } from './backup.js';
 import { one, q } from './db.js';
 import { helper } from './helper.js';
+import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds } from './money.js';
 import { platform } from './platform.js';
@@ -11,9 +13,13 @@ import { MAX_BODY } from './shapes.js';
 import { report, track } from './stats.js';
 import { beforePayment, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
+import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
+import { sweep, worker, workerReport } from './worker.js';
 
 async function open(req: Request, path: string, url: URL): Promise<Response | null> {
+  if (path === 'watch' && req.method === 'GET') return watch();
   if (req.method !== 'POST') return null;
+  if (path === 'trouble') return trouble(req);
   if (path === 't') return track(req);
   if (path === 'ads') return takeAds(req, url);
   if (path === 'lead') {
@@ -28,6 +34,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));
   if (path === 'sign-in') return signIn(req, str((await readJson(req)).code, 12));
+  if (path === 'worker/report') return workerReport(req);
   if (path === 'mail/improvmx' || path === 'mail/resend') {
     const body = await req.text(), m = await (path.endsWith('improvmx') ? fromImprovmx : fromResend)(req, body);
     if (m) await receive(m);
@@ -40,11 +47,15 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', body = post ? await readJson(req, a === 'projects' && b === 'files' ? MAX_BODY : 100_000) : {};
   if (a === 'me') return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY }, 200, await rememberOwner(req));
   if (a === 'sign-out' && post) return signOut(req);
+  if (a === 'watch') return json(await watching(post));
+  if (a === 'backup' && !post) return backup(url);
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : await month(url.searchParams.get('month') ?? ''));
 
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
+  if (a === 'worker') return json(await worker(n, b, post, body));
+  if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 
@@ -104,6 +115,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 
 export async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url), path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/|\/$/g, '');
+  if (wasDark()) await later(light());
   try {
     const r = await open(req, path, url);
     if (r) return r;
@@ -115,6 +127,7 @@ export async function handle(req: Request): Promise<Response> {
   } catch (e) {
     if (e instanceof Fail) return json({ error: e.message }, e.status);
     console.error(e);
+    await later(noticed(e, path), 2000);
     return json({ error: 'Something went wrong on our side. Try again.' }, 500);
   }
 }

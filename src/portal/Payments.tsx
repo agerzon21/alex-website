@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { day, daysTo, money, near } from './api';
-import type { Pay } from './logic';
+import { day, daysTo, money, near, setDraft } from './api';
+import { isLive, type Pay } from './logic';
 import { kept, PayButton, PlanPart, receiptOf } from './Pay';
 import { Empty, Icon, Top, usePortal } from './ui';
 
@@ -12,13 +12,13 @@ export default function Payments() {
   // One amber button on the page: the payment that is due first. One without a date, or far away, can be paid too, but nobody is pushed.
   const now = open.find((x) => x.due_on && daysTo(x.due_on) <= 14);
   const past = paid.length > 0 && <section className="group"><h2>Paid</h2><ul className="paid">{(all ? paid : paid.slice(0, 6)).map((x) => <li key={x.id}><Icon n={kept(x) ? 'check' : 'back'} /><div><b>{x.label}</b><span>{day(x.paid_on!)}{x.method && `, ${x.method}`}{after(x) && `, ${after(x)}`}</span>{cards && x.card && <a className="link" href={receiptOf(x)} target="_blank" rel="noreferrer">Receipt</a>}</div><b>{money(x.amount)}</b></li>)}{paid.length > 1 && <li className="sum"><span /><div><b>Paid so far</b></div><b>{money(got)}</b></li>}</ul>{!all && paid.length > 6 && <button className="link" onClick={() => setAll(true)}>Show all {paid.length}</button>}</section>, main = !!p.plan || open.length > 0;
-  const notes = <p className="soft">Something doesn't look right? <a href="#messages">Write to me</a></p>;
+  const notes = <p className="soft">{cards && open.length > 0 ? 'Rather pay another way than by card, or something doesn\'t look right?' : "Something doesn't look right?"} <a href="#messages" onClick={() => cards && open.length > 0 && setDraft('message', 'About the payment: ')}>Write to me</a></p>, soon = open.filter((x) => x.due_on).reduce((n, x) => n + x.amount, 0);
   return <>
-    <Top title="Payments" sub={left ? `${money(left)} is still open${late.length ? ', and some of it is late' : ''}.` : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.'} />
+    <Top title="Payments" sub={left && !soon ? `Nothing to pay right now. ${money(left)} ${isLive(p) ? 'is still to come' : 'when it goes live'}.` : left ? `${money(soon)} is open${late.length ? ', and some of it is late' : ''}.` : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.'} />
     <div className="wide body two even"><div>
       {!p.payments.length && !p.plan && <Empty icon="card" title="Nothing to pay right now."><p>When something is due, you'll see it here first. Nothing is ever charged by itself.</p></Empty>}
-      {open.length > 0 && <section className="group"><h2>Open</h2><ul className="pays">{open.map((x) => <li className="sheet" key={x.id}><div><h3>{x.label}</h3><p className={x.due_on && daysTo(x.due_on) < 0 ? 'bad' : ''}>{x.due_on ? (daysTo(x.due_on) < 0 ? `Was due ${near(x.due_on)}` : `Due ${near(x.due_on)}`) : "I'll tell you when it's due"}{x.monthly && ', every month'}</p></div><b className="sum">{money(x.amount)}</b>
-        {cards ? <div className="how">{x.state === 'failed' && <p className="bad">Your card didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} /></div> : <p className="how"><Icon n="chat" />Alex will send you the details.</p>}</li>)}</ul>{cards && <p className="soft safe">You type your card on Stripe's page. I never see it.</p>}</section>}
+      {open.length > 0 && <section className="group"><h2>Open</h2><ul className="pays">{open.map((x) => <li className="sheet" key={x.id}><div><h3>{x.label}</h3><p className={x.due_on && daysTo(x.due_on) < 0 ? 'bad' : ''}>{x.due_on ? (daysTo(x.due_on) < 0 ? `Was due ${near(x.due_on)}` : `Due ${near(x.due_on)}`) : isLive(p) ? "I'll tell you when it's due" : 'Only when it goes live'}{x.monthly && ', every month'}</p></div><b className="sum">{money(x.amount)}</b>
+        {cards && x.due_on ? <div className="how">{x.state === 'failed' && <p className="bad">Your card didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} /></div> : !cards && x.due_on && <p className="how"><Icon n="chat" />I write to you about how to pay.</p>}</li>)}</ul>{cards && <p className="soft safe">You type your card on Stripe's page. I never see it.</p>}</section>}
       <PlanPart p={p} />
       {!main && past}{!past && notes}</div>
       {past && <div>{main && past}{notes}</div>}

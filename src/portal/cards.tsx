@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { PortalHome } from '../shared/platform';
 import { call, daysTo, fileUrl, money, near, setDraft, up, useDraft, web } from './api';
 import { ApiError } from './api';
-import { late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
+import { isLive, late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
 import { PayButton } from './Pay';
 import { Go, Grow, Icon, Pick, Uploads, Words, usePortal, useUploads } from './ui';
 
@@ -14,26 +14,26 @@ export const linkOf = (d: Deliv) => (d.file_id ? fileUrl(d.file_id) : web(d.url)
 /** Something finished: open it, then say what you think. The amber button moves along with what comes next. */
 export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; quiet?: boolean }) {
   const { later, reload, say } = usePortal(), href = linkOf(d), [opened, setOpened] = useState(!href), [asking, setAsking] = useState(false), [note, setNote] = useDraft(`d${d.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const good = () => later({ text: 'Great, thank you. I marked it as approved.', path: `deliverables/${d.id}`, body: { answer: 'accepted', note: '' }, show: inside(p.id, (x) => ({ ...x, deliverables: x.deliverables.map((y) => (y.id === d.id ? { ...y, status: 'accepted', answered_at: now() } : y)) })) });
+  const good = () => later({ text: d.kind === 'guide' ? 'Good. You find it here whenever you need it.' : p.phase === 'review' && d.kind === 'link' ? "Great, thank you. I'll put it live and email you." : 'Great, thank you. I go on with it.', path: `deliverables/${d.id}`, body: { answer: 'accepted', note: '' }, show: inside(p.id, (x) => ({ ...x, deliverables: x.deliverables.map((y) => (y.id === d.id ? { ...y, status: 'accepted', answered_at: now() } : y)) })) });
   const change = async () => {
     if (!note.trim()) { setErr('Tell me in a few words what should be different.'); return document.getElementById(`c${d.id}`)?.focus(); }
     setBusy(true); setErr('');
-    try { await call(`deliverables/${d.id}`, { answer: 'changes', note: note.trim() }); setNote(''); say("Got it. I'll change that and show you again."); await reload(); } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
+    try { await call(`deliverables/${d.id}`, { answer: 'changes', note: note.trim() }); setNote(''); say("Got it. I'll change that and email you."); await reload(); } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
   };
-  const H = big ? 'h2' : 'h3';
+  const guide = d.kind === 'guide', H = big ? 'h2' : 'h3';
   return (
     <div className="try">
       <H>{d.title}</H>
       {d.note ? <Words text={d.note} /> : <p>{d.kind === 'guide' ? 'Have a read.' : 'Open it, try everything, and tell me what you think.'}</p>}
       {asking ? <form className="ask" onSubmit={(e) => { e.preventDefault(); change(); }}>
-        <label htmlFor={`c${d.id}`}>What should be different?</label>
-        <Grow id={`c${d.id}`} value={note} onChange={(v) => { setNote(v); setErr(''); }} onSend={change} placeholder="For example: the photo at the top should be brighter." autoFocus aria-invalid={!!err} aria-describedby={`e${d.id}`} />
+        <label htmlFor={`c${d.id}`}>{guide ? 'What is unclear?' : 'What should be different?'}</label>
+        <Grow id={`c${d.id}`} value={note} onChange={(v) => { setNote(v); setErr(''); }} onSend={change} placeholder={guide ? 'For example: where do I sign in?' : 'For example: the photo at the top should be brighter.'} autoFocus aria-invalid={!!err} aria-describedby={`e${d.id}`} />
         <p className="err" id={`e${d.id}`} role="alert">{err}</p>
         <div className="acts"><Go type="submit" busy={busy}>Send it to me</Go><button type="button" className="calm" onClick={() => setAsking(false)}>Never mind</button></div>
       </form> : <div className="acts">
         {href && (opened || quiet ? <a className="calm" href={href} {...(d.file_id ? {} : { target: '_blank', rel: 'noreferrer' })} onClick={() => setOpened(true)}><Icon n={d.file_id ? 'get' : 'out'} />{d.kind === 'file' ? (opened ? 'Download it again' : 'Download it') : opened ? 'Open it again' : 'Open and try it'}</a> : <Go href={href} icon={d.kind === 'file' ? 'get' : 'out'} onClick={() => setOpened(true)}>{d.kind === 'file' ? 'Download it' : 'Open and try it'}</Go>)}
-        {opened && !quiet ? <Go icon="check" onClick={good}>Looks good</Go> : <button type="button" className="calm" onClick={good}><Icon n="check" />Looks good</button>}
-        <button type="button" className="calm" onClick={() => setAsking(true)}><Icon n="pen" />I'd like a change</button>
+        {opened && !quiet ? <Go icon="check" onClick={good}>{guide ? 'Got it' : 'Looks good'}</Go> : <button type="button" className="calm" onClick={good}><Icon n="check" />{guide ? 'Got it' : 'Looks good'}</button>}
+        <button type="button" className="calm" onClick={() => setAsking(true)}><Icon n={guide ? 'chat' : 'pen'} />{guide ? 'Something is unclear' : "I'd like a change"}</button>
       </div>}
     </div>
   );
@@ -52,7 +52,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
       <div className="acts">
         {files && !sent ? <Pick amber onFiles={up.add}>Choose files</Pick> : <Go icon="check" onClick={done}>{sent ? "That's all of them" : "I've done this"}</Go>}
         {files && !sent ? <button type="button" className="calm" onClick={done}><Icon n="check" />I've done this</button> : <Pick onFiles={up.add}>{sent ? 'Send more' : 'Send a file'}</Pick>}
-        <a className="calm" href="#messages" onClick={() => setDraft('message', `About "${s.title}": `)}><Icon n="chat" />Write to me</a>
+        <a className="calm" href="#messages"><Icon n="chat" />Type it instead</a>
       </div>
     </div>
   );
@@ -61,9 +61,9 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
 export function TurnCard({ t }: { t: Turn }) {
   const { home } = usePortal();
   if (t.kind === 'offer') return <div className="try"><h2>Your proposal is ready</h2><p>{t.offer.title}, for {money(t.offer.one_time)}. Take your time reading it, and ask me anything.</p><div className="acts"><Go href={`#proposal/${t.offer.id}`}>Read the proposal</Go></div></div>;
-  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : "You type your card on Stripe's page. I never see it."}</p><div className="acts"><PayButton x={t.pay} /><a className="calm" href="#payments">See your payments</a></div></div>;
-  if (t.kind === 'payment') return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>I will send you the details for paying. Nothing is charged by itself.</p><div className="acts"><Go href="#payments">See your payments</Go></div></div>;
+  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : "You type your card on Stripe's page. I never see it."}</p><div className="acts"><PayButton x={t.pay} /><a className="calm" href="#messages" onClick={() => setDraft('message', 'About the payment: ')}>Pay another way</a></div></div>;
+  if (t.kind === 'payment') return <div className="try"><h2>{t.pay.label}: {money(t.pay.amount)}</h2><p>{isLive(t.project) ? 'Due now that it is live. ' : ''}I write to you about how to pay. Nothing is charged by itself.</p><div className="acts"><Go href="#payments">See your payments</Go></div></div>;
   return t.kind === 'step' ? <DoIt s={t.step} p={t.project!} /> : <TryIt d={t.item} p={t.project!} big />;
 }
 export const turnName = (t: Turn) => (t.kind === 'offer' ? (late(t.offer) ? 'Your proposal' : 'Your proposal is ready') : t.kind === 'payment' ? `${t.pay.label}: ${money(t.pay.amount)}` : t.kind === 'step' ? t.step.title : t.item.title);
-export const turnDue = (t: Turn) => (t.due ? (t.kind === 'offer' ? `Good until ${near(t.due)}` : up(`${daysTo(t.due) < 0 ? (t.kind === 'payment' ? 'was due' : 'was planned for') : t.kind === 'payment' ? 'due' : 'please by'} ${near(t.due)}`)) : t.kind === 'deliverable' ? 'Waiting for your opinion' : '');
+export const turnDue = (t: Turn) => (t.due ? (t.kind === 'offer' ? `Good until ${near(t.due)}` : up(`${daysTo(t.due) < 0 ? (t.kind === 'payment' ? 'was due' : 'was planned for') : t.kind === 'payment' ? 'due' : 'please by'} ${near(t.due)}`)) : t.kind === 'deliverable' ? (t.item.kind === 'guide' ? 'To read and keep' : 'Waiting for your opinion') : '');

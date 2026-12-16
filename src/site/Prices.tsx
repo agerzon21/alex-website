@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { reducedMotion } from './loop';
-import { PACKS } from './ads';
+import { ADS, PACKS } from './ads';
 import { dollars, NO_CREDIT, PACKAGES, type Package } from './pricing';
-import type { ProjectId } from './projects';
+import { PROJECTS, type ProjectId } from './projects';
 import { ROUND, SLIDES } from './Slides';
 import './slides.css';
 
@@ -33,7 +33,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
         <p className="line">{p.line}</p>
         <ul>{p.features.map((x, i) => <li key={x.slide} className={`${i === now ? 'now' : ''}${held ? ' held' : ''}`} style={{ '--i': i, '--stay': `${stay(x.slide)}ms` } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setHeld(true); setNow(i); } }} onPointerLeave={() => setHeld(false)}>{x.text}</li>)}</ul>
         <button className="pick" onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
-        <p className="seen">Pictured: <button onClick={(e) => { e.stopPropagation(); open(); }}>{p.seen}</button>{p.note && `. ${p.note}`}</p>
+        <p className="seen">Pictured: {PROJECTS.some((x) => x.id === p.example) ? <button onClick={(e) => { e.stopPropagation(); open(); }}>{p.seen}</button> : p.seen}{p.note && `. ${p.note}`}</p>
       </div>
     </article>
   );
@@ -45,7 +45,7 @@ export default function Prices({ choose, open }: { choose: (name: string) => voi
     <section id="pricing" className="pricing" ref={root}>
       <header><h2>What it costs</h2><p>The first call is free. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
       <div className="packs">{PACKS.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
-      <div className="after"><h3>And after launch?</h3><p><b>Run it yourself.</b> Everything is in your name, and you pay the hosting companies directly.</p><p><b>Or leave it to me, from {dollars(PACKAGES[0].care)} a month.</b> Hosting, updates, backups and small changes, in one bill. Stop any month you like.</p><p className="fine">Every price includes a small gerz.dev line at the bottom of your site. Without it, it's {dollars(NO_CREDIT)} a month more.</p></div>
+      <div className="after"><h3>Then it's yours.</h3><p>You pay once: half to start, half when it goes live. You get everything, the site, the code and the accounts, and you can run it without me. Then you only pay the companies it runs on, like the one for your web address.{!ADS && <> <a href="/prices">What you get, and what it costs each year</a></>}</p><p className="fine">Would you rather not look after it? I can do that, from {dollars(PACKAGES[0].care)} a month. It's optional, and you can stop any month. Every price includes a small gerz.dev line at the bottom of your site; leaving it out is {dollars(NO_CREDIT)} a month.</p></div>
     </section>
   );
 }

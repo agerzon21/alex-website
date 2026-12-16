@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { prerender } from './prerender'
 
 /** Runs the same API as production, inside the dev server. */
 const api = (): Plugin => ({
@@ -31,7 +32,7 @@ const api = (): Plugin => ({
 export default defineConfig(({ mode }) => {
   for (const [k, v] of Object.entries(loadEnv(mode, process.cwd(), ''))) process.env[k] ??= v
   return {
-    plugins: [react(), api()],
+    plugins: [react(), api(), prerender()],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: { port: 3000, watch: { ignored: ['**/.data/**', '**/docs/**'] } },
     build: {
@@ -39,7 +40,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       minify: 'terser',
       rollupOptions: {
-        input: { main: path.resolve(__dirname, 'index.html'), admin: path.resolve(__dirname, 'admin/index.html'), build: path.resolve(__dirname, 'pages/build.html'), portal: path.resolve(__dirname, 'pages/portal.html') },
+        input: { main: path.resolve(__dirname, 'index.html'), admin: path.resolve(__dirname, 'admin/index.html'), build: path.resolve(__dirname, 'pages/build.html'), portal: path.resolve(__dirname, 'pages/portal.html'), page: path.resolve(__dirname, 'pages/page.html') },
         output: { manualChunks: { 'react-vendor': ['react', 'react-dom'] } },
       },
     },

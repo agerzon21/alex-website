@@ -17,3 +17,5 @@ export const ago = (iso: string) => {
 export const when = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 export const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 })}`;
 export const STAGES: [string, string][] = [['new', 'New'], ['talking', 'Talking'], ['quoted', 'Quoted'], ['won', 'Client'], ['lost', 'Not now']];
+/** The subject of an idea is its first 60 characters. This ends it at a word. */
+export const subjectOf = (s: string) => { const t = (s || '(no subject)').replace(/^Your idea: /, ''); return s?.startsWith('Your idea: ') && t.length >= 58 ? `${t.replace(/\s+\S*$/, '')}…` : t; };

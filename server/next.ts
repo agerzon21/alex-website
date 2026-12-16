@@ -11,10 +11,12 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread';
+  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'details' | 'handover' | 'review';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
+/** Without the greeting, and without what the portal typed for them, so the list shows what they want. */
+const point = (words: string) => words.replace(/^\s*about the proposal:\s*/i, '').replace(/^\s*(hi|hello|hey|dear|good (morning|afternoon|evening))( there)?( alex)?\b[\s,!.]*/i, '') || words;
 /** The start of what they wrote, cut at a word. */
 export function start(words: string, max = 60): string {
   const all = [...words.slice(0, 400).replace(/\s+/g, ' ').trim()], cut = all.slice(0, max + 1).join('');
@@ -31,8 +33,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   for (const m of list) {
     const late = !!m.due && m.due < today, close = !!m.due && m.due <= soon, age = m.at ? Math.floor((+now - +new Date(m.at)) / DAY) : 0, t = `"${m.title}"`;
     const add = (rank: number, what: string, where: Next['where'], urgent = false, waiting = false, due: string | null = m.due) => out.push({ person_id: m.person_id, what, where, id: m.id, due, urgent, rank, waiting, since: due ?? (m.at ? dayOf(m.at) : today) });
-    const vague = EMPTY.test(m.title.trim()), said = start(m.words ?? '');
-    if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, !vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost', 'thread', true, true);
+    const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
+    if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true);
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
     else if (m.kind === 'flagged') add(3, `Check the flagged request ${t}`, 'request', true, true);
     else if (m.kind === 'request') add(3, `Look at the new request ${t}`, 'request', true, true);
@@ -55,6 +57,9 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'draft') add(11, `Finish and send the proposal ${t}`, 'proposal');
     else if (m.kind === 'hello') add(11, 'Say hello. Nothing has been sent yet', 'person');
     else if (m.kind === 'quiet' || m.kind === 'quiet_thread') { if (age >= 14) add(11, `Write to them. No contact for ${age} days`, m.kind === 'quiet' ? 'person' : 'thread'); }
+    else if (m.kind === 'details') { if (close && !late) add(3, `Tell them how to pay: ${m.title}`, 'project', true, true); }
+    else if (m.kind === 'handover') add(10, `They run ${m.title} themselves. Hand it over`, 'project');
+    else if (m.kind === 'review') add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null);
     else if (m.kind === 'plan') add(13, `Plan the next step for ${m.title}`, 'project');
   }
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);

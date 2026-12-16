@@ -25,9 +25,9 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
     timer = window.setTimeout(ask, 1200);
     return () => { off = true; clearTimeout(timer); };
   }, [mail, refused]);
-  // The form it replaces is much taller, so without this the page would end up somewhere below.
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { const r = box.current!.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) box.current!.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); }, []);
+  // The form it replaces is much taller, so without this the page would end up somewhere below. The focus was in that form; it moves to the answer.
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => { const r = box.current!.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) box.current!.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); if (!document.activeElement || document.activeElement === document.body) head.current!.focus({ preventScroll: true }); }, []);
   const TEXT: Record<State, [string, JSX.Element]> = {
     sending: [who ? `Got it, ${who}.` : 'Got it.', blank ? <>I'm writing to <b>{email}</b> right now. Just reply with a few words about your idea.</> : <>Your idea is in my inbox. I'm sending a copy to <b>{email}</b> right now.</>],
     delivered: ['Check your email.', blank ? <>My email just arrived at <b>{email}</b>. Reply with a few words about your idea, and I'll send you a price. If it's in spam, please tap <b>Not spam</b>.</> : <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so my answer reaches you too. I'll write back within 24 hours.</>],
@@ -39,7 +39,7 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
   return (
     <div ref={box} className={`sent-note is-${state}`} role="status">
       <svg viewBox="0 0 96 72" aria-hidden><rect x="10" y="14" width="76" height="52" rx="7" /><path className="flap" d="m12 18 36 28 36-28" /><g className="seal"><circle cx="80" cy="18" r="14" /><path d={state === 'failed' ? 'M80 10.500v9M80 24.500v.2' : 'm73.500 18.500 4.500 4.500 8.500-9'} /></g></svg>
-      <h2 id={id}>{title}</h2><p key={state}>{text}</p>
+      <h2 id={id} ref={head} tabIndex={-1} style={{ outline: 'none' }}>{title}</h2><p key={state}>{text}</p>
       {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
     </div>
   );

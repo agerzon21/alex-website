@@ -4,7 +4,8 @@ import Devices from './Devices';
 import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
-import { beside, fit2d, isPhone, lerp, panelEdge, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
+import { beside, fit2d, isPhone, lerp, panelEdge, PHONE, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
+import { ADS } from './ads';
 import { createSmoke } from './smoke';
 
 const TAU = Math.PI * 2;
@@ -50,7 +51,7 @@ const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour,
     <div className="spy" ref={root}>
       <div className="spy-rays" />
       <div className="spy-agents" aria-hidden>
-        {['cyan', 'lilac', 'spy', 'lime', 'orange'].map((a) => <img key={a} src={`/worlds/agent-${a}.svg`} alt="" />)}
+        {['cyan', 'lilac', 'spy', 'lime', 'orange'].map((a) => <img key={a} src={`/worlds/agent-${a}.svg`} alt="" width={512} height={818} />)}
       </div>
       {mini ? !bare && <Card running={running} /> : !walk && <Devices id="spysocial" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || (active && !isPhone())} words={!!panel && !isPhone()} />}
       {walk && <Tour id="spysocial" ask={s.ask} onAt={s.go} />}
@@ -96,8 +97,8 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
       {!mini && <div className="vero-dim" />}
-      <img className="mark vero-mark" src={`/worlds/vero${mini || isPhone() ? '-small' : ''}.svg`} alt="Vero Photography" />
-      {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films words />}
+      <picture>{!mini && <source media={PHONE} srcSet="/worlds/vero-small.svg" />}<img className="mark vero-mark" src={`/worlds/vero${mini ? '-small' : ''}.svg`} alt="Vero Photography" /></picture>
+      {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || !!panel || !ADS} words={!!panel || !ADS} />}
       {walk && <Tour id="vero" ask={s.ask} onAt={s.go} />}
       {panel && !mini && !busy && <button className="vero-cam" aria-label="Take the next photo" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
     </div>
@@ -128,11 +129,11 @@ const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }
         <section className="rated"><h4>How it rates</h4><p className="big"><img src="/worlds/heart.svg" alt="" />8.2</p>{[['Alex', 8.6], ['Vero', 7.9]].map(([n, v]) => <div key={n} className="rate"><span>{n}</span><i><b style={{ width: `${+v * 10}%` }} /></i><em>{v}</em></div>)}<p>Out of 10, by two people who used it.</p></section>
         <section className="costs"><h4>What it really costs</h4><p className="big">$35.99</p><div className="sum"><i style={{ flexGrow: 19.99 }}>$19.99</i><i style={{ flexGrow: 16 }}>$16.00</i></div><p>The price tag, plus shipping and fees. Best total found, December 15, 2026.</p></section>
         <div className="lab"><svg viewBox="0 0 64 80" aria-hidden><path className="glass-in" d="M14 58h36l6 9a6 6 0 0 1-5 9H13a6 6 0 0 1-5-9z" /><path d="M24 5h16M27 5v26L8 66a7 7 0 0 0 6 10h36a7 7 0 0 0 6-10L37 31V5" /><circle cx="27" cy="62" r="3" /><circle cx="37" cy="68" r="2.500" /><circle cx="34" cy="55" r="2" /></svg><p><b>Next: the lab</b>The plan is to have vapes tested, publish what's inside, and make it part of the rating.</p><span>Planned</span></div>
+        <p className="warning">Contains nicotine. Nicotine is addictive.</p>
       </div>}
       <canvas ref={cv} className="fill" />
       <Vape />
       <img className="mark inhaled-mark" src="/worlds/wellinhaled.svg" alt="Well Inhaled" />
-      {!mini && <p className="warning" aria-hidden={!active}>Contains nicotine. Nicotine is addictive.</p>}
       {open && <button className="scene-btn" onClick={() => setCleared((c) => !c)}>{cleared ? 'Bring the smoke back' : 'Clear the smoke'}</button>}
     </div>
   );

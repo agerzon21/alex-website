@@ -6,6 +6,7 @@ import { Agenda } from './Dates';
 import { useData } from './store';
 import { addDays, due, longDay, since, today } from './time';
 import { Block, Bones, Loading, Trouble } from './ui';
+import { Alarm, Checked } from './Watch';
 import { linkTo, VERB } from './where';
 
 type Row = Next & { person: string | null };
@@ -22,11 +23,12 @@ export default function Today() {
   // What waits comes as "Name: what to do"; the name gets its own line here.
   const named = (n: Next): Row => { const who = d.next.find((x) => x.person && n.what.startsWith(`${x.person}: `))?.person ?? d.next.find((x) => same(x, n))?.person ?? null, what = who && n.what.startsWith(`${who}: `) ? n.what.slice(who.length + 2) : n.what; return { ...n, person: who, what: what[0].toUpperCase() + what.slice(1) }; };
   const rest = d.next.filter((n) => !d.waiting.some((w) => same(w, n))), now1 = rest.filter((n) => n.urgent), waiting = [...now1.filter((n) => n.where === 'event'), ...d.waiting.map(named), ...now1.filter((n) => n.where !== 'event')], after = rest.filter((n) => !n.urgent), c = d.counts;
-  const numbers: [string, string, string][] = ([[c.leads, c.leads === 1 ? 'lead' : 'leads', '#clients'], [c.clients, c.clients === 1 ? 'client' : 'clients', '#clients'], [c.building, 'being built', '#clients'], [c.requests, c.requests === 1 ? 'open request' : 'open requests', '#requests']] as [number, string, string][]).map(([n, l, to]) => [String(n), l, to]);
+  const numbers: [string, string, string][] = ([[c.leads, c.leads === 1 ? 'lead' : 'leads', '#clients'], [c.clients, c.clients === 1 ? 'client' : 'clients', '#clients'], [c.building, 'being built', '#clients'], [c.requests, c.requests === 1 ? 'open request' : 'open requests', '#requests']] as [number, string, string][]).filter(([n]) => n > 0).map(([n, l, to]) => [String(n), l, to]);
   return (
     <main className="pg">
+      <Alarm />
       <header className="head"><div><h1>{longDay(now)}</h1><p className="lead">{waiting.length === 0 ? (after.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : waiting.length === 1 ? 'One thing needs you.' : `${waiting.length} things need you.`}</p></div>
-        <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}<li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li></ul></header>
+        <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}{c.monthly > 0 && <li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li>}</ul></header>
       <div className="day3">
         <div className="col">
           <Block title="Needs you">{waiting.length ? <ul className="todos">{waiting.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={i === 0} />)}</ul> : null}
@@ -37,6 +39,7 @@ export default function Today() {
         <Block title="Coming days" act={<a className="txt" href="#calendar">Calendar</a>}>{d.events.length ? <Agenda events={d.events} from={now} to={addDays(now, 14)} /> : <p className="quiet-line">Nothing planned this week. <button className="txt" onClick={() => openAdd({ what: 'event' })}>Plan a call</button></p>}</Block>
         <Block title="Lately" className="lately">{d.news.length ? <ul className="news">{d.news.slice(0, all ? 40 : 7).map((n, i) => <li key={i}><a href={linkTo(n.where, n.id)}><span>{whole(n.text)}</span><time>{since(n.when)}</time></a></li>)}</ul> : <p className="quiet-line">What clients do shows up here: new ideas, answers, approvals.</p>}{d.news.length > 7 && <button className="txt" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}</Block>
       </div>
+      <Checked />
     </main>
   );
 }

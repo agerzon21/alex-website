@@ -36,7 +36,7 @@ export const REMEMBER = `"memory" is what is worth remembering for later, at mos
 - scope "client": about this one client or their project. scope "general": true for Alex's work with everybody, such as a habit, a rule or a price. If it names a client or only makes sense for one, it is "client".
 - kind: "fact" for something true, "rule" for what Alex does or never does, "style" for how Alex writes.
 - words: if Alex just told you this, copy Alex's exact words. If you noticed it yourself, leave it empty.
-- Leave out what is already remembered or stored, and everything that only matters today.`;
+- Leave out what is already remembered or stored, and everything that only matters today. Never keep passwords, card or bank details, or anything about somebody's health.`;
 export const WISHES = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'scope', 'kind', 'words'], properties: { text: { type: 'string' }, scope: { type: 'string', enum: ['client', 'general'] }, kind: { type: 'string', enum: SORTS }, words: { type: 'string', description: "Alex's exact words, or empty." } } } };
 const bare = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 /**

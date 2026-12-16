@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, call, clock, daysTo, near, remember, up, useDraft } from './api';
+import { soon } from './logic';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
 
 export default function Messages() {
@@ -19,14 +20,14 @@ export default function Messages() {
   };
   let before = '';
   return <>
-    <Top title="Messages" sub="You write to Alex, who builds your project. I'll answer within a day, and you get an email when I do." />
+    <Top title="Messages" sub={`You write to me, Alex. I answer ${soon(home)}, and you get an email when I do.`} />
     <div className="wide body chat">
       <section className="talk" aria-label="Conversation">
         {!list.length && !going && <div className="say"><Face /><span>Alex</span><div><p>Hi{home.me.name ? ` ${home.me.name.trim().split(/\s+/)[0]}` : ''}. This is the quickest way to reach me. Ask anything, there are no silly questions.</p></div></div>}
         {list.map((m) => { const d = daysTo(m.created_at), label = d === 0 ? 'Today' : up(near(m.created_at)), head = label !== before; before = label;
           return <div key={m.id}>{head && <p className="when">{label}</p>}<div className={`say${m.from === 'me' ? ' mine' : ''}`}>{m.from === 'alex' && <Face />}<span>{m.from === 'me' ? 'You' : 'Alex'}, {clock(m.created_at)}</span><div><Words text={m.text} /></div></div></div>; })}
         {going && <div className={`say mine${going.failed ? ' failed' : ' going'}`}><span>{going.failed ? 'Not sent' : 'Sending'}</span><div><Words text={going.text} /></div>{going.failed && <p className="bad" role="alert">{going.failed} <button className="link" onClick={() => send(going.text)}>Send again</button> <button className="link" onClick={() => { setText(text ? `${going.text}\n${text}` : going.text); setGoing(null); }}>Edit</button></p>}</div>}
-        {latest?.from === 'me' && !going && <p className="event">It's with me. I'll answer within a day.</p>}
+        {latest?.from === 'me' && !going && <p className="event">It's with me. I'll answer {soon(home)}.</p>}
       </section>
       <form className="write dock" onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }} onSubmit={(e) => { e.preventDefault(); send(); }}><label htmlFor="message" className="sr">Your message to Alex</label><Grow id="message" rows={1} maxLength={5000} value={text} onChange={setText} onSend={() => send()} placeholder="Write to Alex" /><Go type="submit">Send</Go></form>
       <div ref={end} className="end" />
