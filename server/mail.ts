@@ -227,10 +227,11 @@ class Twice extends Error {}
  */
 async function fromAd(visit: string, campaign: string) {
   if (campaign) await q(`INSERT INTO visits (id, landing, source, medium, campaign, ad) VALUES ($1, '/build', 'Google', 'cpc', $2, true) ON CONFLICT (id) DO NOTHING`, [visit, campaign]);
+  else await q(`INSERT INTO visits (id, source) VALUES ($1, '?') ON CONFLICT (id) DO NOTHING`, [visit]);
   await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [visit]);
   await q(`UPDATE visits v SET source = a.source, medium = a.medium, campaign = a.campaign, term = a.term, ad = true
     FROM (SELECT b.source, b.medium, b.campaign, b.term FROM visits b JOIN visits me ON me.id = $1 AND b.visitor_id = me.visitor_id AND b.started_at <= me.started_at AND b.started_at > me.started_at - interval '90 days'
-      WHERE b.ad AND b.campaign IS NOT NULL ORDER BY b.started_at DESC LIMIT 1) a WHERE v.id = $1 AND NOT v.ad AND v.campaign IS NULL`, [visit]);
+      WHERE COALESCE(b.clicked, b.ad) AND b.campaign IS NOT NULL ORDER BY b.started_at DESC LIMIT 1) a WHERE v.id = $1 AND NOT v.ad AND v.campaign IS NULL`, [visit]);
 }
 /**
  * An idea sent from the website. It is saved first; then Alex gets a notice and the client a confirmation.

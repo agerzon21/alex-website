@@ -17,7 +17,7 @@ import { go, read, useWhere, waits, type Page } from './where';
 
 const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
-const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Rest').then((m) => m.Visitors)), Assistant = split(() => import('./Rest').then((m) => m.Assistant));
+const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant));
 const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, visitors: Visitors, assistant: Assistant };
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});

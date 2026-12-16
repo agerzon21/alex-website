@@ -8,9 +8,12 @@ export async function takeAds(req: Request, url: URL) {
   const want = process.env.ADS_TOKEN;
   await limit(`ads:${who(req)}`, 30, 3600);
   if (!want || !same(url.searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
-  const b = await readJson(req, 1_500_000), day = (v: unknown) => (/^\d{4}-\d\d-\d\d$/.test(String(v)) ? String(v) : null), n = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
-  for (const r of (Array.isArray(b.days) ? b.days : []).slice(0, 2000)) if (day(r.day) && str(r.campaign, 120)) await q(`INSERT INTO ads_days VALUES ($1,$2,$3,$4,$5) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents`, [r.day, str(r.campaign, 120), n(r.clicks), n(r.views), n(r.cents)]);
-  for (const r of (Array.isArray(b.words) ? b.words : []).slice(0, 3000)) if (day(r.day) && str(r.words, 200)) await q(`INSERT INTO ads_words VALUES ($1,$2,$3,$4,$5) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents`, [r.day, str(r.campaign, 120) || '-', str(r.words, 200), n(r.clicks), n(r.cents)]);
+  const b = await readJson(req, 1_500_000), day = (v: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(v)) && !Number.isNaN(Date.parse(String(v))), n = (v: unknown) => Math.min(2e9, Math.max(0, Math.round(Number(v) || 0)));
+  // Two weeks at a time, in two statements instead of thousands. A row that comes twice counts once.
+  const rows = (v: unknown, max: number, key: (r: Row) => string) => [...new Map((Array.isArray(v) ? v : []).filter((r) => r && day(r.day) && key(r)).slice(0, max).map((r: Row) => [`${r.day}|${key(r)}`, r])).values()];
+  const days = rows(b.days, 2000, (r) => str(r.campaign, 120)), words = rows(b.words, 3000, (r) => str(r.words, 200) && `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`), of = (l: Row[], f: (r: Row) => unknown) => l.map(f);
+  if (days.length) await q(`INSERT INTO ads_days SELECT * FROM unnest($1::date[], $2::text[], $3::int[], $4::int[], $5::int[]) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents`, [of(days, (r) => r.day), of(days, (r) => str(r.campaign, 120)), of(days, (r) => n(r.clicks)), of(days, (r) => n(r.views)), of(days, (r) => n(r.cents))]);
+  if (words.length) await q(`INSERT INTO ads_words SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[]) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents`, [of(words, (r) => r.day), of(words, (r) => str(r.campaign, 120) || '-'), of(words, (r) => str(r.words, 200)), of(words, (r) => n(r.clicks)), of(words, (r) => n(r.cents))]);
   await q(`INSERT INTO settings VALUES ('ads_seen', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   return json({ ok: true });
 }

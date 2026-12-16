@@ -1,0 +1,127 @@
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { advise, campaigns, scope, spots, usd, type Ad, type Stats, type Tip } from './advice';
+import { ago, gadget, lines, origin, pageName, place, PRODUCT, source, span, story, type Trip } from './journey';
+import { useData } from './store';
+import { shortDay, since } from './time';
+import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
+import './visitors.css';
+
+interface Live { here: Trip[]; people: number; ideas: number; cents: number | null; last: string | null; ads_seen: string | null }
+const RANGE: [number, string][] = [[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']];
+const num = (n: number) => n.toLocaleString('en-US'), many = (n: number, one: string, more = `${one}s`) => `${num(n)} ${n === 1 ? one : more}`, people = (n: number) => many(n, 'person', 'people');
+const share = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+
+/** What happened, in one or two sentences. */
+function Say({ d, when }: { d: Stats; when: string }) {
+  const ads = scope(d, 'ads'), cents = d.ads.rows.reduce((s, r) => s + r.cents, 0), { people: n, ideas } = d.now;
+  if (!n) return <>Nobody has visited {when} yet.{cents > 0 && <> Google says you spent <b>{usd(cents)}</b>.</>}</>;
+  return <><b>{people(n)}</b> visited {when} and <b>{ideas ? `${num(ideas)} sent an idea` : 'nobody sent an idea'}</b>{ideas ? '.' : ' yet.'}{ads.people > 0 && <> {ads.people === n ? (n === 1 ? 'They came from an ad' : 'All of them came from your ads') : `${num(ads.people)} of them came from your ads`}{ads.sent > 0 && ads.sent < ideas && `, and ${num(ads.sent)} of the ideas`}.{cents > 0 && <> You spent <b>{usd(cents)}</b>{ads.sent > 0 && <>, so one idea cost <b>{usd(Math.round(cents / ads.sent))}</b></>}.</>}</>}</>;
+}
+
+function Now({ d }: { d: Live | undefined }) {
+  const l = d?.here ?? [];
+  return <section className="block vz-now" aria-label="Right now"><div className="vz-here"><h2 role="status"><i className={l.length ? 'on' : ''} aria-hidden />{l.length ? `${num(l.length)}${l.length === 20 ? ' or more' : ''} on the site now` : 'Nobody on the site right now'}</h2>
+    {l.length ? <ul>{l.slice(0, 4).map((t) => { const p = t.pages?.at(-1), part = p && p.path !== '/' && p.path !== '/build' ? `the page “${pageName(p.path)}”` : place(p?.steps.filter(([w]) => !/:|^(sent|mail|tel|privacy|page)$/.test(w)).at(-1)?.[0] ?? t.last_section ?? 'stage'); return <li key={t.id}><b>{origin(t)}</b>{gadget(t) && `, ${gadget(t)}`}. Looking at {part}, {span(t.seconds)} so far.</li>; })}{l.length > 4 && <li>And {l.length - 4} more.</li>}</ul>
+      : <p>{d?.last ? `The last visit was ${since(d.last)}.` : 'The first visit shows up here within seconds.'}</p>}</div>
+    <dl><div><dt>People today</dt><dd>{d ? num(d.people) : '–'}</dd></div><div><dt>Ideas today</dt><dd>{d ? num(d.ideas) : '–'}</dd></div><div><dt>Spent today</dt><dd>{d?.cents != null ? usd(d.cents) : '–'}</dd></div></dl></section>;
+}
+
+/** Buttons in one row that can be pushed sideways on a phone. */
+const Chips = ({ value, items, set, label }: { value: string; items: [string, string, number?][]; set: (v: string) => void; label: string }) => <div className="vz-chips" role="group" aria-label={label}>{items.map(([v, l, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}{n !== undefined && <span>{num(n)}</span>}</button>)}</div>;
+
+function Path({ d, k }: { d: Stats; k: string }) {
+  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
+  const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
+  const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 10 ? lost.indexOf(Math.max(...lost)) : 0;
+  return <>
+    <ol className="vz-path">{steps.map(([l, n, why], i) => <li key={l}>
+      {i > 0 && <p className={lost[i] && worst === i ? 'worst' : ''}>{lost[i] ? <><span>{num(lost[i])} {why}</span>{worst === i && <b>Biggest loss</b>}</> : <span>{s.people ? 'Nobody lost here' : ''}</span>}</p>}
+      <div><span>{l}</span><b>{num(n)}</b>{i > 0 && <em>{share(n, s.people)}</em>}</div><i aria-hidden><u style={{ transform: `scaleX(${s.people ? n / s.people : 0})` }} /></i></li>)}</ol>
+    {ad && (google > 0 || s.clicks > 0) && <p className="vz-note">{google === 0 ? `${many(s.clicks, 'click')} opened the page. Google hasn't reported this yet: its numbers come up to a few hours late.` : s.clicks > google ? `Google has reported ${many(google, 'click')} so far, ${num(s.clicks)} already opened the page. Its numbers come up to a few hours late.` : s.clicks === google ? `Google counted ${many(google, 'click')}, and all of them opened the page.` : `Google counted ${many(google, 'click')}, ${num(s.clicks)} of them opened the page. A few always get lost on the way.`}{s.people > 0 && s.clicks > s.people ? ' Somebody who clicks twice is one person.' : s.clicks < s.people ? ' Some people came back later without a new click.' : ''}</p>}
+  </>;
+}
+
+function Left({ d, k }: { d: Stats; k: string }) {
+  const l = spots(d, k), most = Math.max(1, ...l.map((x) => x.saw)), top = Math.max(0, ...l.map((x) => x.left));
+  if (!l.length) return <p className="quiet-line">Nobody to follow yet.</p>;
+  return <><p className="vz-key"><span><i className="left" />left there</span><span><i />went on</span></p>
+    <Short list={l} n={8}>{(l) => <ul className="vz-left">{l.map((x) => <li key={x.place} className={top > 2 && x.left === top ? 'most' : ''}><span>{x.name}</span><em>{x.left ? `${num(x.left)} of ${num(x.saw)} left` : `${num(x.saw)} saw it`}</em><i aria-hidden><u style={{ width: `${(x.left / most) * 100}%` }} /><s style={{ width: `${((x.saw - x.left) / most) * 100}%` }} /></i></li>)}</ul>}</Short></>;
+}
+
+const TIP: Record<Tip['kind'], string> = { check: 'Check this', act: 'Try this', good: 'All fine', wait: 'Wait' };
+const Advice = ({ list }: { list: Tip[] }) => <ul className="vz-tips">{list.map((t) => <li key={t.title} className={t.kind}><small>{TIP[t.kind]}</small><b>{t.title}</b><p>{t.text}</p>{t.meter && <div className="vz-meter"><i role="img" aria-label={`${t.meter[0]} of ${t.meter[1]}`}><u style={{ width: `${Math.min(100, (t.meter[0] / t.meter[1]) * 100)}%` }} /></i><span>{num(t.meter[0])} of {t.meter[1]}</span></div>}</li>)}</ul>;
+
+function Campaigns({ list, words, seen }: { list: Ad[]; words: Stats['ads']['words']; seen: string | null }) {
+  if (!list.length) return <p className="quiet-line">{seen ? 'No ads ran in this period.' : 'Once the ads run, each campaign is listed here with what it cost and what one idea cost.'}</p>;
+  return <><ul className="vz-ads">{list.map((a) => <li key={a.key}><div><b>{a.name}</b><p>{[a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, people(a.people), a.started > 0 && `${num(a.started)} started the form`].filter(Boolean).join(', ')}</p></div>
+    <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>)}</ul>
+    {words.length > 0 && <details><summary>What they typed into Google</summary><ul className="plainlist words">{words.map((w) => <li key={w.words}><span>{w.words}</span><b>{many(w.clicks, 'click')}, {usd(w.cents)}</b></li>)}</ul></details>}
+    <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.` : 'Costs appear once Google Ads sends its numbers.'}</p></>;
+}
+
+const DOT = (t: Trip) => (t.lead ? 'green' : t.form_started ? 'amber' : t.seconds >= 10 ? 'blue' : ''), MARK = (t: Trip) => (t.lead ? 'Sent an idea' : t.form_started ? 'Started the form' : t.seconds >= 10 ? 'Looked around' : 'Left quickly');
+function Visit({ t }: { t: Trip }) {
+  const [open, setOpen] = useState(false);
+  return <li className={open ? 'open' : ''}><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}><i className={`dot ${DOT(t)}`} role="img" aria-label={MARK(t)} /><span><b>{origin(t)}{gadget(t) && <em>{gadget(t).replace(/ (phone|computer)$/, '')}</em>}</b><time>{ago(t)}</time><Icon n="down" s={18} /></span><small>{story(t)}</small></button>
+    {open && <div className="vz-trip"><ol>{lines(t).map((x, i) => <li key={i} className={x.kind ?? ''}><span>{x.text}</span>{x.seconds ? <em>{span(x.seconds)}</em> : null}</li>)}</ol>{t.person && <a className="btn small" href={`#client/${t.person.id}`}>Open {t.person.name}</a>}</div>}</li>;
+}
+function Visits({ days }: { days: number }) {
+  const [who, setWho] = useState(''), [n, setN] = useState(8), { data, fail, again } = useData<{ visits: Trip[]; more: boolean }>(`admin/stats/visits?days=${days}&who=${who}&n=${n}`, 30_000), [kept, setKept] = useState<typeof data>(undefined);
+  if (data && data !== kept) setKept(data); const d = data ?? kept;
+  return <Block title="Single visits"><Chips label="Which visits" value={who} set={(v) => { setWho(v); setN(8); }} items={[['', 'Everybody'], ['ads', 'From ads'], ['started', 'Started, didn\'t send'], ['sent', 'Sent an idea']]} />
+    {!d ? (fail ? <p className="quiet-line">{fail} <button className="txt" onClick={again}>Try again</button></p> : <Bones n={4} h={56} />) : d.visits.length ? <ul className="vz-visits" aria-busy={!data}>{d.visits.map((t) => <Visit key={t.id} t={t} />)}</ul> : <p className="quiet-line vz-gap">{who === 'sent' ? 'Nobody sent an idea in this period yet.' : who === 'started' ? 'Nobody stopped half way in this period.' : 'None in this period yet.'}</p>}
+    {d?.more && <button className="btn vz-more" onClick={() => setN(n + 30)}>Show more</button>}</Block>;
+}
+
+function Days({ d }: { d: Stats }) {
+  const [tip, setTip] = useState<number | null>(null), [table, setTable] = useState(false), l = d.daily, most = Math.max(1, ...l.map((x) => x.people)), name = (day: string) => (d.step === 7 ? `Week from ${shortDay(day)}` : shortDay(day));
+  return <Block title={d.step === 7 ? 'People per week' : 'People per day'} act={<button className="txt" onClick={() => setTable(!table)}>{table ? 'Show the chart' : 'Show as a table'}</button>}>
+    {table ? <table><thead><tr><th>{d.step === 7 ? 'Week from' : 'Day'}</th><th>People</th><th>Ideas</th></tr></thead><tbody>{[...l].reverse().map((x) => <tr key={x.day}><td>{shortDay(x.day)}</td><td>{num(x.people)}</td><td>{num(x.ideas)}</td></tr>)}</tbody></table>
+      : <><div className="days vz-days" onPointerLeave={() => setTip(null)}>{l.map((x, i) => <button type="button" key={x.day} className="day" aria-label={`${name(x.day)}: ${people(x.people)}, ${many(x.ideas, 'idea')}`} onPointerEnter={() => setTip(i)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}><i style={{ height: `${(x.people / most) * 86}%` } as CSSProperties}>{x.ideas > 0 && <u />}</i>{tip === i && <span className="tip" style={{ [i > l.length / 2 ? 'right' : 'left']: 0 }}><b>{people(x.people)}</b>{many(x.ideas, 'idea')}<br />{name(x.day)}</span>}</button>)}</div>
+        <p className="ends"><span>{shortDay(l[0].day)}</span>{d.now.ideas > 0 && <span className="vz-idea"><u />an idea came</span>}<span>{d.step === 7 ? 'This week' : 'Today so far'}</span></p></>}</Block>;
+}
+
+/** The first few of a list, and the rest when somebody asks for it. */
+function Short<T>({ list, n, children }: { list: T[]; n: number; children: (l: T[]) => ReactNode }) {
+  const [all, setAll] = useState(false), more = list.length > n + 1;
+  return <>{children(all || !more ? list : list.slice(0, n))}{more && <button type="button" className="txt vz-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}</>;
+}
+const Rows = ({ list, none }: { list: [string, ReactNode, string?][]; none: string }) => (list.length ? <Short list={list} n={5}>{(l) => <ul className="vz-rows">{l.map(([k, v, small]) => <li key={k}><span>{k}{small && <small>{small}</small>}</span><b>{v}</b></li>)}</ul>}</Short> : <p className="quiet-line">{none}</p>);
+
+/** Before the first visit of a period there is nothing to draw. This says what works already and how to try it. */
+function Ready({ live, days, set }: { live: Live | undefined; days: number; set: (n: number) => void }) {
+  const ok = !!live?.ads_seen;
+  return <section className="block vz-ready"><h2>{live?.last ? 'Quiet so far' : 'Ready for the first visitor'}</h2>
+    <ul><li className="ok"><Icon n="check" s={18} /><div><b>Visits are counted</b><p>Your own devices are left out as soon as you have signed in here on them. To try it, open www.gerz.dev/build on somebody else's phone and look at the top of this page.</p></div></li>
+      <li className={ok ? 'ok' : ''}>{ok ? <Icon n="check" s={18} /> : <i aria-hidden />}<div><b>{ok ? 'Google Ads sends what you spend' : 'Google Ads doesn\'t send what you spend yet'}</b><p>{ok ? `Its numbers last came ${since(live!.ads_seen!)}. They can lag a few hours behind.` : 'In Google Ads, open Tools, Bulk actions, Scripts, and run the gerz.dev script once. After that it runs every hour by itself.'}</p></div></li></ul>
+    {live?.last && days < 30 && <button className="btn" onClick={() => set(30)}>Show the last 30 days</button>}</section>;
+}
+
+export default function Visitors() {
+  const [days, setDays] = useState(7), { data, fail, again } = useData<Stats>(`admin/stats?days=${days}`, 60_000), live = useData<Live>('admin/stats/now', 15_000).data, [kept, setKept] = useState<Stats | null>(null), [pick, setPick] = useState('');
+  if (data && data !== kept) setKept(data); const d = data ?? kept;
+  const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></header>;
+  if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={112} /><div className="two"><Bones n={1} h={420} /><Bones n={1} h={420} /></div></Loading>;
+  const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
+  const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.length > 1 ? list.map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
+  const k = views.some(([v]) => v === pick) ? pick : views[0][0], before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`;
+  if (!d.now.visits && !list.length) return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}<Now d={live} /><Ready live={live} days={days} set={setDays} /></main>;
+  return (
+    <main className="pg vz" aria-busy={!data}>
+      {head(<Say d={d} when={when} />)}
+      <Now d={live} />
+      <div className="two vz-first">
+        <Block title="From the first look to an idea">{views.length > 1 && <Chips label="Whose way" value={k} set={setPick} items={views} />}<Path d={d} k={k} /></Block>
+        <div className="vz-col"><Block title="What to do"><Advice list={advise(d)} /></Block><Block title="Campaigns"><Campaigns list={list} words={d.ads.words} seen={d.ads.seen} /></Block></div>
+      </div>
+      <dl className="tiles">{([['People', num(d.now.people), `${num(d.was.people)} ${before}`], ['Came back', num(d.now.came_back), `${share(d.now.came_back, d.now.people)} of them`], ['Sent an idea', num(d.now.ideas), `${num(d.was.ideas)} ${before}`], ['Typical visit', span(d.now.seconds), d.now.visits < 5 ? 'so far' : 'half stay longer']] as const).map(([l, v, s]) => <div key={l}><dt>{l}</dt><dd>{v}</dd><dd className="sub">{s}</dd></div>)}</dl>
+      <div className="two vz-low">
+        <div className="vz-col"><Visits days={days} /><Days d={d} />{d.projects.length > 0 && <Block title="Projects they looked at"><Rows none="" list={d.projects.map((p) => [PRODUCT[p.id] ?? p.id, num(p.people)])} /></Block>}</div>
+        <div className="vz-col"><Block title="Where they left" act={views.length > 1 ? <span className="soft">{views.find(([v]) => v === k)![1]}</span> : undefined}><Left key={k} d={d} k={k} /></Block>
+          <Block title="Pages"><Rows none="This fills in with the next visits." list={d.pages.map((p) => [pageName(p.path), num(p.people), `${span(p.seconds)} on it is typical${p.left ? `, ${num(p.left)} left there` : ''}`])} /></Block>
+          <Block title="Where they come from"><Rows none="Nothing yet." list={d.sources.map((s) => [source(s.source), num(s.people), [s.came_back > 0 && `${num(s.came_back)} came back`, s.ideas > 0 && many(s.ideas, 'idea')].filter(Boolean).join(', ') || undefined])} /></Block>
+          <Block title="Their devices"><Rows none="None yet." list={d.devices.map((p) => [p.device === '?' ? 'Unknown' : p.device, num(p.people), `${share(p.stayed, p.people)} stayed${p.ideas ? `, ${many(p.ideas, 'idea')}` : ''}`])} /></Block></div>
+      </div>
+    </main>
+  );
+}

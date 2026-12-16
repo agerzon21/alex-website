@@ -11,7 +11,7 @@ import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { MAX_BODY } from './shapes.js';
-import { report, track } from './stats.js';
+import { live, recent, report, track } from './stats.js';
 import { beforePayment, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
 import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
@@ -51,6 +51,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'backup' && !post) return backup(url);
+  if (a === 'stats' && id === 'now') return json(await live());
+  if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
 

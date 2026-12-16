@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { typing, visitId } from './track';
+import { did, typing, visitId } from './track';
 
 /** Long enough for a slow phone, short enough that nobody thinks the page is stuck. After GIVE_UP one try counts as failed. */
 const PATIENCE = 12_000, GIVE_UP = 60_000;
@@ -84,7 +84,7 @@ export function useSend(slot: string, onDone: () => void) {
       if (!r.ok) throw new Error(r.status < 500 && body.error ? body.error : 'That didn\'t go through.');
       // The first try that arrives counts, also one that was slow. The others have nothing more to say.
       if (mine.over) return;
-      mine.over = true; clearTimeout(patience.current); dropDraft(slot);
+      mine.over = true; clearTimeout(patience.current); dropDraft(slot); did('sent');
       setMail(body.mail ?? null); setRefused(!!body.refused); setState('done'); done.current();
     } catch (x) {
       if (mine.over || mine.open > 1) return;

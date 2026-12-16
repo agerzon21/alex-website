@@ -3,6 +3,7 @@ import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import type { Letter } from './letters.js';
 import { sendEmail, tellAlex } from './mail.js';
+import { tidy } from './stats.js';
 import { esc, Fail, json, limit as allow, sha, tally, who } from './util.js';
 import * as checks from './watch-checks.js';
 import type { Found, Seen } from './watch-checks.js';
@@ -91,6 +92,7 @@ async function run(asked: boolean) {
   await q(`INSERT INTO settings VALUES ('watch', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(now)]);
   await conclude(seen);
   await q(`DELETE FROM watch_errors WHERE day < current_date - 30`);
+  await tidy();
   // A day without a check: the database was away at that hour, or Vercel skipped it. Either way Alex hears that it is over.
   if (before && real() && Date.now() - +new Date(before.at) > 25.5 * 3_600_000) await tellAlex(letter('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
 }

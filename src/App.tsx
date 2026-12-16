@@ -6,7 +6,7 @@ import About from './site/About';
 import Proof from './site/Proof';
 import Idea from './site/Idea';
 import Prices from './site/Prices';
-import { saw, startTracking } from './site/track';
+import { did, saw, startTracking } from './site/track';
 import Foot from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
@@ -85,7 +85,7 @@ export default function App() {
     addEventListener('keydown', key); addEventListener('pointerdown', touch);
     return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', touch); };
   }, []);
-  const about = <About id={last} setId={setLast} />, prices = <Prices open={setOpen} choose={(name) => { setPack(name); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }} />;
+  const about = <About id={last} setId={setLast} />, prices = <Prices open={setOpen} choose={(name) => { setPack(name); did(`pack:${name.toLowerCase().replace(/ /g, '-')}`); document.getElementById('start')?.scrollIntoView(); document.getElementById('idea')?.focus({ preventScroll: true }); }} />;
   return (
     <>
       <Header />
