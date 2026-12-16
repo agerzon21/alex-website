@@ -43,7 +43,7 @@ const Drawn = memo(({ s, kind }: { s: Screen; kind: 'sketch' | 'design' }) => (
   </svg>
 ));
 
-/** An iPhone showing one project's screen as a sketch, a design and the real thing. About.tsx says how far the design and the real thing have come in, and where the line between them is: --part, from 0 to 1. */
+/** An iPhone showing one project's screen as a sketch, a design and the real thing. About.tsx says how far the design and the real thing have come in, each with a line at its border: --part, from 0 to 1. */
 export default memo(function Phone({ id, box }: { id: ProjectId; box: RefObject<HTMLDivElement> }) {
   const s = SCREENS[id];
   return (
@@ -56,7 +56,7 @@ export default memo(function Phone({ id, box }: { id: ProjectId; box: RefObject<
           <svg viewBox="0 0 402 874" preserveAspectRatio="none" className="fill" aria-hidden><Status c={s.light ? '#fff' : '#111'} /></svg>
           <img src={`/worlds/s-${id}.webp`} alt={`The real thing: ${s.what}`} loading="lazy" draggable={false} />
         </div></div>
-        <b className="edge" />
+        <b className="edge" /><b className="edge" />
       </div><i className="island" /></div>
     </div>
   );
