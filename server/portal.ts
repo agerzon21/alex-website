@@ -4,7 +4,7 @@ import type { Proposal } from '../src/shared/platform.js';
 import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
-import { one, q, type Row } from './db.js';
+import { one, q, tx, type Row } from './db.js';
 import { jar, live, newCode, remember, useCode } from './door.js';
 import { acceptedLetter, alert, clientCode } from './letters.js';
 import { codeOut, later } from './later.js';
@@ -98,25 +98,32 @@ async function pace(me: Me, what: string, hour: number, day: number) {
 }
 /** On a bad connection the answer can get lost although everything was saved. Sending the same again then gives back what is there, and Alex gets one email. */
 const AGAIN = `now() - interval '10 minutes'`;
+/** The second try can arrive while the first is still being written down. It waits here, and then finds it. Nothing but the database inside (see `tx`). */
+const inTurn = <T>(me: Me, work: () => Promise<T>) => tx(async () => { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`portal:${me.id}`]); return work(); });
 async function message(me: Me, b: Row) {
   const text = str(b.text, 10_000);
   if (!text) no('Write something first.');
   await pace(me, 'message', 30, 100);
-  const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
-  const was = await one(`SELECT id::int, body AS text, direction, created_at, created_at > ${AGAIN} AS fresh FROM messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 1`, [t.id]);
-  if (was?.fresh && was.direction === 'in' && was.text === text) return { id: was.id, from: 'me', text, created_at: was.created_at };
-  const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From the portal',$4) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text]))!;
-  await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
-  await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${t.id}`), false, true);
+  const { m, thread } = await inTurn(me, async () => {
+    const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
+    const was = await one(`SELECT id::int, body AS text, direction, created_at, created_at > ${AGAIN} AS fresh FROM messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 1`, [t.id]);
+    if (was?.fresh && was.direction === 'in' && was.text === text) return { m: was, thread: null };
+    const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body) VALUES ($1,'in',$2,$3,'From the portal',$4) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text]))!;
+    await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
+    return { m, thread: t.id };
+  });
+  if (thread) await tell(me, `Message from ${called(me)}`, 'A client wrote to you.', text, admin(`#${thread}`), false, true);
   return { id: m.id, from: 'me', text: m.text, created_at: m.created_at };
 }
 async function ask(me: Me, b: Row) {
-  const body = str(b.body, 8000), title = str(b.title, 160).replace(/\s+/g, ' ') || body.split('\n')[0].slice(0, 80);
+  const body = str(b.body, 8000), title = str(b.title, 160).replace(/\s+/g, ' ') || body.split('\n')[0].slice(0, 80), project = idOf(String(b.project_id ?? ''));
   if (!title) no('Say what you would like to change.');
   await pace(me, 'request', 10, 20);
-  const was = await one(`SELECT r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND r.title = $3 AND r.body = $4 AND r.done_at IS NULL AND r.created_at > ${AGAIN} LIMIT 1`, [idOf(String(b.project_id ?? '')), me.id, title, body]);
-  if (was) return { ...was, notes: [] };
-  const r = (await one(`INSERT INTO requests (project_id, title, body, "by") SELECT p.id, $3, $4, 'client' FROM projects p WHERE p.id = $1 AND p.person_id = $2 RETURNING id::int, title, body, status, created_at, done_at`, [idOf(String(b.project_id ?? '')), me.id, title, body])) ?? missing();
+  const { r, again } = await inTurn(me, async () => {
+    const was = await one(`SELECT r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND r.title = $3 AND r.body = $4 AND r.done_at IS NULL AND r.created_at > ${AGAIN} LIMIT 1`, [project, me.id, title, body]);
+    return { again: !!was, r: was ?? (await one(`INSERT INTO requests (project_id, title, body, "by") SELECT p.id, $3, $4, 'client' FROM projects p WHERE p.id = $1 AND p.person_id = $2 RETURNING id::int, title, body, status, created_at, done_at`, [project, me.id, title, body])) ?? missing() };
+  });
+  if (again) return { ...r, notes: [] };
   await later(look(r.id).then(() => autoStart(r.id)), 20_000);
   await tell(me, `New request from ${called(me)}: ${title}`, 'A client asks for a change.', body.startsWith(title) ? body : `${title}${body ? `\n\n${body}` : ''}`, admin(`#requests/${r.id}`), false, true);
   return { ...r, notes: [] };
@@ -125,12 +132,14 @@ async function note(me: Me, id: number, b: Row) {
   const text = str(b.text, 5000);
   if (!text) no('Write something first.');
   await pace(me, 'note', 20, 60);
-  const was = await one(`SELECT n.id::int, n.who, n.text, n.created_at, n.created_at > ${AGAIN} AS fresh FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND n.visible ORDER BY n.id DESC LIMIT 1`, [id, me.id]);
-  if (was?.fresh && was.who === 'client' && was.text === text) return { id: was.id, who: was.who, text, created_at: was.created_at };
-  const n = (await one(`INSERT INTO request_notes (request_id, who, text, visible) SELECT r.id, 'client', $3, true FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND r."by" = 'client' RETURNING id::int, who, text, created_at`, [id, me.id, text])) ?? missing();
-  const r = (await one(`UPDATE requests SET updated_at = now() WHERE id = $1 RETURNING title`, [id]))!;
-  await tell(me, `Note from ${called(me)}: ${r.title}`, 'A client added a note.', `${r.title}\n\n${text}`, admin(`#requests/${id}`), false, true);
-  return n;
+  const { n, title } = await inTurn(me, async () => {
+    const was = await one(`SELECT n.id::int, n.who, n.text, n.created_at, n.created_at > ${AGAIN} AS fresh FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND n.visible ORDER BY n.id DESC LIMIT 1`, [id, me.id]);
+    if (was?.fresh && was.who === 'client' && was.text === text) return { n: was, title: null };
+    const n = (await one(`INSERT INTO request_notes (request_id, who, text, visible) SELECT r.id, 'client', $3, true FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND r."by" = 'client' RETURNING id::int, who, text, created_at`, [id, me.id, text])) ?? missing();
+    return { n, title: (await one(`UPDATE requests SET updated_at = now() WHERE id = $1 RETURNING title`, [id]))!.title as string };
+  });
+  if (title !== null) await tell(me, `Note from ${called(me)}: ${title}`, 'A client added a note.', `${title}\n\n${text}`, admin(`#requests/${id}`), false, true);
+  return { id: n.id, who: n.who, text: n.text, created_at: n.created_at };
 }
 async function stepDone(me: Me, id: number) {
   await pace(me, 'step', 60, 200);
