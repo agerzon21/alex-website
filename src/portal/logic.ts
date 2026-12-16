@@ -21,16 +21,18 @@ export type Turn = { key: string; project: Proj | null; due: string | null } & (
 export const late = (o: Proposal) => !!o.valid_until && daysTo(o.valid_until) < 0;
 /** Alex asks something, as far as a program can tell. */
 const asks = (s: string) => /\?(\s|$)/.test(s);
+/** What was seen is remembered per device. On a new one everything looks unread, so only what is recent counts as news, or it would bury a payment that is due. */
+const recent = (t: string) => daysTo(t) > -14;
 /** What Alex said last about a change, as long as the client hasn't seen it, or owes an answer to a question. */
 export function said(r: PortalRequest): { text: string; asks: boolean } | null {
-  const n = r.notes.filter((x) => x.who !== 'system').at(-1), q = !!n && n.who !== 'client' && asks(n.text) && !['live', 'declined'].includes(r.status);
-  return n && n.who !== 'client' && (q || newNotes(r)) ? { text: n.text, asks: q } : null;
+  const n = r.notes.filter((x) => x.who !== 'system').at(-1), q = !!n && n.who !== 'client' && asks(n.text) && (isOpen(r) || (r.status === 'answered' && recent(n.created_at)));
+  return n && n.who !== 'client' && (q || (recent(n.created_at) && newNotes(r))) ? { text: n.text, asks: q } : null;
 }
 export function turns(home: PortalHome, p: Proj | null): Turn[] {
   const t: (Turn & { rank: number })[] = [];
   for (const o of home.proposals) if (o.status === 'sent' && !late(o) && (o.project_id === null || o.project_id === p?.id || !home.projects.some((x) => x.id === o.project_id))) t.push({ key: `o${o.id}`, kind: 'offer', offer: o, project: p, due: o.valid_until, rank: -1000 });
-  const m = home.messages.at(-1), open = m?.from === 'alex' && asks(m.text) && daysTo(m.created_at) > -14;
-  if (m?.from === 'alex' && (open || newMessages(home))) t.push({ key: `m${m.id}`, kind: 'message', message: m, asks: open, project: p, due: null, rank: 1 });
+  const m = home.messages.at(-1), open = !!m && asks(m.text);
+  if (m?.from === 'alex' && recent(m.created_at) && (open || newMessages(home))) t.push({ key: `m${m.id}`, kind: 'message', message: m, asks: open, project: p, due: null, rank: 1 });
   if (p) {
     for (const r of p.requests) { const n = said(r); if (n) t.push({ key: `r${r.id}`, kind: 'answer', request: r, ...n, project: p, due: null, rank: 0 }); }
     // A step waits in the plan until what comes before it is done, unless it is due soon: nobody can judge a design that isn't there yet.
