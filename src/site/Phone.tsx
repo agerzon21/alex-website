@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type RefObject } from 'react';
 import type { ProjectId } from './projects';
 import { SCREENS, type Item, type Screen } from './mockups';
 
@@ -43,21 +43,21 @@ const Drawn = memo(({ s, kind }: { s: Screen; kind: 'sketch' | 'design' }) => (
   </svg>
 ));
 
-/** An iPhone showing one project's screen as a sketch, a design and the real thing; `v` runs from 0 to 2. */
-export default function Phone({ id, v }: { id: ProjectId; v: number }) {
+/** An iPhone showing one project's screen as a sketch, a design and the real thing. About.tsx says how far the design and the real thing have come in, and where the line between them is: --part, from 0 to 1. */
+export default memo(function Phone({ id, box }: { id: ProjectId; box: RefObject<HTMLDivElement> }) {
   const s = SCREENS[id];
   return (
-    <div className="iphone" style={{ '--a': Math.min(1, v), '--b': Math.max(0, v - 1) } as React.CSSProperties}>
+    <div className="iphone" ref={box}>
       <i className="key k1" /><i className="key k2" /><i className="key k3" /><i className="key k4" />
       <div className="glass"><div className="screen" key={id}>
         <Drawn s={s} kind="sketch" />
         <div className="fill wipe a"><Drawn s={s} kind="design" /></div>
-        <div className="fill wipe b" style={{ background: s.top }}>
+        <div className="fill wipe b"><div className="fill" style={{ background: s.top }}>
           <svg viewBox="0 0 402 874" preserveAspectRatio="none" className="fill" aria-hidden><Status c={s.light ? '#fff' : '#111'} /></svg>
-          <img src={`/worlds/s-${id}.webp`} alt={`The real thing: ${s.what}`} loading="lazy" />
-        </div>
-        {v > 0.01 && v < 1.99 && Math.abs(v - 1) > 0.01 && <b className="edge" style={{ left: `${(v % 1) * 100}%` }} />}
+          <img src={`/worlds/s-${id}.webp`} alt={`The real thing: ${s.what}`} loading="lazy" draggable={false} />
+        </div></div>
+        <b className="edge" />
       </div><i className="island" /></div>
     </div>
   );
-}
+});
