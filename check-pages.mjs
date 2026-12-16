@@ -151,6 +151,12 @@ if (!has('404.html')) bad('404', 'is missing')
 else { routes.set('/404', '404.html'); const p = page('404.html'); common('404', '/404', p); if (!p.noindex) bad('404', 'should say noindex') }
 for (const at of PRIVATE) if (routes.has(at) && !page(routes.get(at)).noindex && !vercel.headers.some((h) => new RegExp(`^${h.source}$`).test(at) && h.headers.some((x) => /^x-robots-tag$/i.test(x.key) && /noindex/.test(x.value)))) bad(at, 'should say noindex')
 
+// vercel.json lets the admin and the client pages run only files of their own. A script inside the page would silently not run.
+for (const at of ['/admin', '/login', '/portal']) if (routes.has(at)) {
+  if (!vercel.headers.some((h) => new RegExp(`^${h.source}$`).test(at) && h.headers.some((x) => x.key === 'Content-Security-Policy'))) bad(at, 'lost its Content-Security-Policy in vercel.json')
+  if (/<script(?![^>]*\ssrc=)/i.test(page(routes.get(at)).html)) bad(at, 'has a script inside the page, which its Content-Security-Policy forbids. Put it into a file')
+}
+
 // Google bans e-cigarettes and crypto tokens on a page an ad leads to, also one click further.
 const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/login']
 for (const f of ads) {

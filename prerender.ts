@@ -1,5 +1,6 @@
 import { build, transformWithEsbuild, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,6 +8,16 @@ import { pathToFileURL } from 'node:url'
 /** What src/server.tsx offers. */
 interface Page { path: string }
 interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawPage(p: Page): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+
+/**
+ * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
+ * Something from another company, such as a Google tag, has to be allowed here first.
+ */
+const locked = (html: string) => {
+  const own = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => ` 'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join('')
+  if (!html.includes('<meta charset="UTF-8" />')) throw new Error('prerender: a page has no charset line, so the rule about scripts has no place')
+  return html.replace('<meta charset="UTF-8" />', (m) => `${m}\n    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'${own}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />`)
+}
 
 /**
  * Puts real text into every public page while the site is built, so search engines, AI assistants and slow phones get it in the first answer.
@@ -47,7 +58,7 @@ export const prerender = (): Plugin => {
       await build({ configFile: false, root, logLevel: 'warn', plugins: [react()], build: { ssr: 'src/server.tsx', outDir: tmp, emptyOutDir: true, minify: false, rollupOptions: { output: { entryFileNames: 'server.mjs' } } } })
       // ads.ts decides once, when it loads, which page this is. So each one gets its own copy.
       const load = async (ad?: string): Promise<Server> => { (globalThis as { ADS_PAGE?: string }).ADS_PAGE = ad; return import(`${pathToFileURL(path.join(tmp, 'server.mjs')).href}?${Date.now()}-${ad ?? 'home'}`) }
-      const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), s) }
+      const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), f.endsWith('.html') ? locked(s) : s) }
       const must = (html: string, a: string, b: string) => { if (!html.includes(a)) throw new Error(`prerender: "${a}" is missing in the page`); return html.replace(a, () => b) }
       // The one font every page needs starts loading with the page, not after the style sheet.
       const font = fs.readdirSync(path.join(out, 'assets')).find((f) => /^archivo-core-.*\.woff2$/.test(f))

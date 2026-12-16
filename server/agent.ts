@@ -223,7 +223,7 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
     properties: { ...(typed ? { memory: WISHES } : {}), reply: { type: 'string', description: 'The reply, ready to send, without a signature.' }, ask_alex: { type: 'array', items: { type: 'string' }, description: 'Short notes for Alex in English: what only Alex can answer or decide, and anything suspicious. Empty if none.' } },
   }, 'medium');
   await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'`, [threadId]);
-  const used = { facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => e.question.slice(0, 80)), ask: out.ask_alex.map((x) => str(x, 300)).filter(Boolean).slice(0, 5) };
+  const used = { facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), ask: out.ask_alex.map((x) => str(x, 300)).filter(Boolean).slice(0, 5) };
   const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used) VALUES ($1,$2,$3,$4) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used)]))!;
   if (!typed) return saved;
   const person = Number(c.t.person_id), kept = await keep(person, (out.memory ?? []).filter((w) => w.words?.trim()), instruction);
