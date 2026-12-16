@@ -4,6 +4,7 @@ import { LAUNCH } from '../shared/parts';
 import { api, money } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import { Payments, Private } from './Client';
+import { Care } from './Care';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
 import { change, create, hold, mailed, note, oops, refresh, remove, useData } from './store';
@@ -63,6 +64,7 @@ export default function ProjectView({ id }: { id: number }) {
           {d.proposals.length > 0 && <Block title="Proposals"><ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${who.id}/proposal/${x.id}`}><span><b>{x.title}</b><small>{x.number}</small></span><em>{money(x.one_time)}</em></a></li>)}</ul></Block>}
         </div>
         <div className="col last">
+          {p.care && p.phase === 'live' && <Care id={p.id} name={name} />}
           <Files d={d} name={name} />
           <Block title="Note" className="notebox"><Private text={p.private_note} hint="Only you see this." save={(private_note) => change('projects', p, { private_note })} /></Block>
         </div>

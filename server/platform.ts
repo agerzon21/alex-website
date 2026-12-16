@@ -1,6 +1,7 @@
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
+import { CARE_MATTERS } from './care.js';
 import { one, q, type Row } from './db.js';
 import { forget } from './door.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
@@ -40,6 +41,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
       UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
         WHERE p.phase = 'live' AND p.live_on BETWEEN (now() - interval '45 days')::date AND (now() - interval '10 days')::date AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND paid_on IS NULL) AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.body ~* '\\mreview')
+      UNION ALL ${CARE_MATTERS}
       UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
       UNION ALL SELECT o.person_id::int, o.id::int, o.title, CASE WHEN o.status = 'sent' THEN GREATEST(o.sent_at, w.at) ELSE o.answered_at END, o.valid_until::text, NULL, o.status
         FROM proposals o LEFT JOIN LATERAL (SELECT max(m.created_at) AS at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = o.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL}) w ON true

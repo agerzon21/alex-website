@@ -1,4 +1,5 @@
-import { one, q } from './db.js';
+import { solved } from './care.js';
+import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import type { Letter } from './letters.js';
 import { sendEmail, tellAlex } from './mail.js';
@@ -9,10 +10,11 @@ import type { Found, Seen } from './watch-checks.js';
 /**
  * Looks after the site by itself: once a day through Vercel (vercel.json, GET /api/watch), whenever Alex asks for it, and at once when an error repeats.
  * What is wrong is written down in watch_problems, shown on top of the admin's first page, and sent to Alex: each problem at most once a day, and once more when it works again.
+ * The sites of clients with care are looked at too (care.ts): of each problem there, Alex hears once, and once when it is over.
  * Nothing wrong: no email. Anybody may call /api/watch. It answers the same every time, and more than one call an hour does nothing.
  */
 type Name = Exclude<keyof typeof checks, 'SITE' | 'used' | 'recall'>;
-const NAMES: Name[] = ['database', 'form', 'email', 'limit', 'lost', 'incoming', 'assistant', 'budget', 'requests', 'payments', 'site', 'errors'];
+const NAMES: Name[] = ['database', 'form', 'email', 'limit', 'lost', 'incoming', 'assistant', 'budget', 'requests', 'payments', 'site', 'care', 'errors'];
 /** These cost a little, so they run once a day, when Alex asks, and for as long as they fail. */
 const DEAR: Name[] = ['email', 'assistant'];
 const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', assistant: 'The assistant works again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.certificate': 'The certificate is good again.', 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
@@ -58,14 +60,15 @@ async function conclude(seen: Partial<Record<Name, Seen>>) {
   const over = await q(`UPDATE watch_problems SET open = false WHERE open AND split_part(key, '.', 1) = ANY($1) AND NOT key = ANY($2) RETURNING *`, [Object.keys(seen), found.map((f) => f.key)]);
   if (!real()) return;
   // Marked first, so two checks at the same moment don't both write. If the email doesn't go out, the mark is taken back.
-  const news = await q(`UPDATE watch_problems w SET told_at = now(), told_sig = w.sig FROM (SELECT key, told_at, told_sig FROM watch_problems WHERE open AND (told_at IS NULL OR told_at < now() - interval '22 hours') AND (bad OR told_sig IS DISTINCT FROM sig) FOR UPDATE) old WHERE w.key = old.key RETURNING w.*, old.told_at AS at_before, old.told_sig AS sig_before`);
+  const news = await q(`UPDATE watch_problems w SET told_at = now(), told_sig = w.sig FROM (SELECT key, told_at, told_sig FROM watch_problems WHERE open AND (told_at IS NULL OR told_at < now() - interval '22 hours') AND ((bad AND key NOT LIKE 'care.%') OR told_sig IS DISTINCT FROM sig) FOR UPDATE) old WHERE w.key = old.key RETURNING w.*, old.told_at AS at_before, old.told_sig AS sig_before`);
   news.sort((a, b) => Number(b.bad) - Number(a.bad));
   if (news.length && !(await tellAlex(broken(news as Found[]), undefined, 'always'))) for (const p of news) await q(`UPDATE watch_problems SET told_at = $2, told_sig = $3 WHERE key = $1`, [p.key, p.at_before, p.sig_before]);
+  const client = (p: Row) => p.key.startsWith('care.'), again = (p: Row) => AGAIN[p.key] ?? (client(p) ? solved(p as Found) : `Solved: ${p.title}`);
   // Email that was broken couldn't be told while it was, so it is told afterwards.
-  const back = over.filter((p) => p.bad && (p.key === 'email' || (p.told_at && +new Date(p.told_at) >= +new Date(p.since))));
+  const back = over.filter((p) => (p.bad || client(p)) && (p.key === 'email' || (p.told_at && +new Date(p.told_at) >= +new Date(p.since))));
   if (!back.length) return;
-  const since = new Date(Math.min(...back.map((p) => +new Date(p.since)))).toISOString(), ideas = (await one(`SELECT count(*)::int AS n FROM messages WHERE subject = 'From your website' AND direction = 'in' AND created_at > $1`, [since]))!.n;
-  const m = letter(back.length === 1 ? AGAIN[back[0].key] ?? `Solved: ${back[0].title}` : 'It works again', back.map((p, i) => ({ title: AGAIN[p.key] ?? `Solved: ${p.title}`, lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : [])] })));
+  const since = new Date(Math.min(...back.map((p) => +new Date(p.since)))).toISOString(), ideas = back.every(client) ? 0 : (await one(`SELECT count(*)::int AS n FROM messages WHERE subject = 'From your website' AND direction = 'in' AND created_at > $1`, [since]))!.n;
+  const m = letter(back.length === 1 ? again(back[0]) : 'It works again', back.map((p, i) => ({ title: again(p), lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : [])] })));
   if (!(await tellAlex(m, undefined, 'always'))) await q(`UPDATE watch_problems SET open = true WHERE key = ANY($1)`, [back.map((p) => p.key)]);
 }
 

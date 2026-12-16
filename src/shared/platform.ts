@@ -70,6 +70,9 @@ export interface ProjectPage { project: Project; person: Person; steps: Step[]; 
 /** GET /api/admin/today. `waiting`: everything a client is waiting for, with their name in `what`. `next`: the one next thing per person, most urgent first. `events`: today and the next seven days. */
 export interface Today { waiting: Next[]; next: (Next & { person: string | null })[]; events: CalEvent[]; counts: { leads: number; clients: number; building: number; requests: number; monthly: number }; news: { when: string; text: string; where: Next['where']; id: number }[] }
 
+/** GET /api/admin/care/:project. How the site of a client with care does (server/care.ts). `site` is null until the first daily check. `notes` are quiet remarks. `note`: the month whose note waits to be read and sent. */
+export interface CareInfo { url: boolean; site: { state: 'ok' | 'bad' | 'unsure'; at: string; since: string; wrong: string; todo: string; notes: string[]; ms: number | null; cert_until: string | null; domain_until: string | null } | null; /** Set by hand, after a backup was really made. */ backup_on: string | null; backup_late: boolean; note: string | null }
+
 /** GET /api/portal/home: everything a signed-in client may see, and nothing else. No private notes, no repo, no assistant remarks. */
 export interface PortalHome { me: { name: string | null; email: string; company: string | null }; projects: (Pick<Project, 'id' | 'name' | 'kind' | 'phase' | 'summary' | 'url' | 'admin_url' | 'preview_url' | 'due_on' | 'live_on' | 'monthly' | 'care'> & { steps: Pick<Step, 'id' | 'title' | 'detail' | 'who' | 'due_on' | 'done_at'>[]; deliverables: Omit<Deliverable, 'project_id'>[]; files: FileInfo[]; requests: PortalRequest[]; payments: Payment[]; events: Pick<CalEvent, 'id' | 'kind' | 'title' | 'starts_at' | 'ends_at' | 'all_day' | 'link'>[]; /** After launch: what they choose or have chosen. */ plan?: Plan | null })[]; proposals: Proposal[]; messages: PortalMessage[]; /** The day Alex is back, while the calendar says they are away. */ back?: string; /** Whether they can pay by card here. */ cards?: boolean; /** The version that is accepted together with a proposal, once Alex has published one. */ agreement?: { id: number; created_at: string } }
 export interface PortalRequest { id: number; title: string; body: string; status: Request['status']; created_at: string; done_at: string | null; notes: { id: number; who: 'client' | 'me' | 'agent' | 'system'; text: string; created_at: string }[] }
@@ -100,6 +103,7 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST admin/requests/:id               {status?, level?, title?}
  *   POST admin/requests/:id/note          {text, visible}             a visible note is emailed to the client
  *   POST admin/requests/:id/approve       {commit} must equal the request's current commit, otherwise 409 'This changed since you looked at it.'; publishing is done by the worker, then the client is told
+ *   GET|POST admin/care/:project {backup_on} -> CareInfo   ; .../note -> {thread, text, fresh} puts the monthly note into a reply box ; .../skip
  *   GET  admin/events                     {events: CalEvent[]}        ?from= ?to=   includes dates of projects, steps, proposals and payments
  *
  * Portal:

@@ -1,5 +1,6 @@
 import { connect as tls } from 'node:tls';
 import { ask, agentReady } from './agent.js';
+import { lookAfter } from './care.js';
 import { one, q, tx } from './db.js';
 import { checkDeliveries, part, room } from './mail.js';
 import { SCHEMA } from './schema.js';
@@ -142,6 +143,9 @@ export const site: Check = async () => {
     ...(least !== null && least < 7 ? [{ key: 'site.certificate', bad: true, title: least < 0 ? 'The certificate of gerz.dev has run out' : `The certificate of gerz.dev ends in ${many(least, 'day')}`, means: least < 0 ? 'Browsers warn visitors away from the site.' : 'After that, browsers warn visitors away from the site.', todo: 'In Vercel, open Settings, Domains. It normally renews by itself, so something there needs attention. Check that the DNS records at Namecheap are unchanged.' }] : []),
   ] };
 };
+
+/** The sites of clients with care. */
+export const care: Check = () => lookAfter(online(), SITE());
 
 /** Where an error counts as repeated: see `noticed` in watch.ts. */
 export const errors: Check = async () => {

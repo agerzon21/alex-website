@@ -2,6 +2,7 @@ import { agentReady, assist, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { backup } from './backup.js';
+import { careRoute } from './care.js';
 import { one, q } from './db.js';
 import { helper } from './helper.js';
 import { later } from './later.js';
@@ -48,6 +49,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'me') return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY }, 200, await rememberOwner(req));
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'watch') return json(await watching(post));
+  if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));

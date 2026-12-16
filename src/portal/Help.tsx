@@ -3,7 +3,7 @@ import { money, setDraft, web } from './api';
 import { isLive, soon, thing } from './logic';
 import { Face, Go, Icon, Top, usePortal } from './ui';
 
-const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'A copy is kept, so nothing is lost.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
+const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 export default function Help() {
   const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || home.proposals.find((o) => o.status === 'sent')?.monthly || 0, cost = own ? `${money(own)} a month` : `From ${money(PACKAGES[0].care)} a month`;
   const ask: [string, JSX.Element][] = [

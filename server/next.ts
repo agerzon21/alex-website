@@ -11,7 +11,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'details' | 'handover' | 'review';
+  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -60,6 +60,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'details') { if (close && !late) add(3, `Tell them how to pay: ${m.title}`, 'project', true, true); }
     else if (m.kind === 'handover') add(10, `They run ${m.title} themselves. Hand it over`, 'project');
     else if (m.kind === 'review') add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null);
+    else if (m.kind === 'backup') add(10, `Make a backup of ${m.title}. ${m.at ? `The last one was ${age} days ago` : 'None is noted yet'}`, 'project');
+    else if (m.kind === 'monthly') add(11, `Read and send the monthly note about ${m.title}`, 'project');
     else if (m.kind === 'plan') add(13, `Plan the next step for ${m.title}`, 'project');
   }
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);

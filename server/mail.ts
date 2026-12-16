@@ -109,7 +109,7 @@ async function prepared(threadId: number, text: string) {
   const found = await one(`SELECT * FROM messages WHERE thread_id = $1 AND direction = 'in' AND NOT ${AUTO} ORDER BY created_at DESC LIMIT 1`, [threadId]), said = unremarked(found?.body ?? ''), last = said ? { ...found, body: said } : undefined, topic = unremarked(t.subject);
   const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
   // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had.
-  const subject = t.channel === 'portal' ? 'Alex answered your message' : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : `Re: ${topic || 'your idea'}`, mail = reply(text, last, t.channel === 'portal'), html = mail.html;
+  const subject = t.channel === 'portal' ? 'Alex answered your message' : t.channel === 'care' && !refs.length ? topic : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : `Re: ${topic || 'your idea'}`, mail = reply(text, last, t.channel === 'portal'), html = mail.html;
   // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
   const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending') RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null]))!;
   return { t, m, mail, subject, html, refs: refs as string[] };
