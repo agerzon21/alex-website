@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { EMAIL } from './projects';
-import { inQuiet, lerp, reducedMotion, useLoop } from './loop';
+import { inQuiet, isPhone, lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
 import { CAMPAIGN, PACKS } from './ads';
 import { dollars } from './pricing';
@@ -49,6 +49,8 @@ function Any({ idea, launch }: { idea: string; launch: () => void }) {
   const [on, setOn] = useState([true, false, false]), L = ['Sketch the first screen', 'Build the part that matters', 'Show it to ten people'];
   return <><p className="ask">{idea.trim() ? 'First three steps' : 'Start typing, and I start building'}</p>{L.map((l, i) => <button key={l} className="todo" role="checkbox" aria-checked={on[i]} onClick={() => setOn(on.map((v, k) => (k === i ? !v : v)))}><i />{l}</button>)}<button className="cta" onClick={() => { if (on.every(Boolean)) launch(); else { const next = on.indexOf(false); setOn(on.map((v, k) => v || k === next)); } }}>{on.every(Boolean) ? "Let's launch" : `${on.filter(Boolean).length} of 3 done`}</button></>;
 }
+
+const Body = ({ kind, idea, launch }: { kind: Kind | 'any'; idea: string; launch: () => void }) => <div key={kind} className="mock-body">{kind === 'site' ? <Site /> : kind === 'game' ? <Game /> : kind === 'shop' ? <Shop /> : kind === 'booking' ? <Booking /> : kind === 'tracker' ? <Tracker /> : kind === 'community' ? <Community /> : <Any idea={idea} launch={launch} />}</div>;
 
 const GLYPH: Record<Kind, JSX.Element> = {
   site: <><rect x="3" y="6" width="26" height="20" rx="4" /><path d="M3 12h26M7 9h.1M11 9h.1M8 17h8M8 21h5M21 17h3v4h-3z" /></>,
@@ -114,13 +116,17 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     setIdea(now.idea); setName(now.name); setEmail(now.email); setTel(now.tel);
     send({ name: now.name, email: now.email, phone: now.tel, idea: message(now.idea), campaign: CAMPAIGN }, { website: now.website, took: took() });
   };
+  // On a phone the one to play with is below the form. A small copy looks over the box, so what you write or pick shows right there.
+  const [small, setSmall] = useState(false);
+  useEffect(() => setSmall(isPhone()), []);
   const title = idea.replace(OPENING, '').trim().split('\n')[0].replace(/^(an?|the|my)\s+/i, '');
+  const heading = title ? title[0].toUpperCase() + title.slice(1, 48) : 'Your idea';
   return (
     <section id="start" className="idea" ref={root} onPointerMove={move} style={{ '--c': kind.color } as CSSProperties}>
       <canvas ref={cv} className="fill" aria-hidden />
       <noscript><div className="no-js"><h2>What do you want to build?</h2><p>The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></noscript>
       {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} refused={refused} again={() => { again(); requestAnimationFrame(() => { const i = root.current?.querySelector<HTMLInputElement>('.send input[type=email]'); i?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); i?.focus({ preventScroll: true }); i?.select(); }); }} /><button className="more-ideas" onClick={() => { again(); setIdea(''); }}>Send another idea</button></div> : <form ref={form} data-slot="gerz.draft" onSubmit={submit} onFocus={typing}>
-        <h2>What do you want to build?</h2>
+        <div className="asking"><h2>What do you want to build?</h2>{small && <div className="peek" aria-hidden {...{ inert: '' }}><div className="mock" key={kind.key}><div className="mock-top"><strong>{heading}</strong></div><Body kind={kind.key} idea={idea} launch={launch} /></div></div>}</div>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={() => setPack(null)} disabled={waiting}>Remove</button></div>}
         {hint && <p className="hint" role="status" key={hint}>{hint}</p>}
         <textarea id="idea" data-field="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { clearInterval(typer.current); setIdea(e.target.value); }} rows={chosen ? 5 : 2} maxLength={3000} readOnly={waiting} required placeholder="Who is it for, and what should it do?" />
@@ -131,8 +137,8 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
         {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">I answer within 24 hours, and the first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
       </form>}
       <div className="mock-wrap"><div className="mock" ref={phone} onClick={() => setPlayed(true)}>
-        <div className="mock-top"><strong>{title ? title[0].toUpperCase() + title.slice(1, 48) : 'Your idea'}</strong></div>
-        <div key={kind.key} className="mock-body">{kind.key === 'site' ? <Site /> : kind.key === 'game' ? <Game /> : kind.key === 'shop' ? <Shop /> : kind.key === 'booking' ? <Booking /> : kind.key === 'tracker' ? <Tracker /> : kind.key === 'community' ? <Community /> : <Any idea={idea} launch={launch} />}</div>
+        <div className="mock-top"><strong>{heading}</strong></div>
+        <Body kind={kind.key} idea={idea} launch={launch} />
       </div>{played ? <button type="button" className="cta real" onClick={launch}>Now build mine<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button> : <p>Go on, tap it.</p>}</div>
     </section>
   );
