@@ -36,8 +36,13 @@ export const halves = (o: Pick<Proposal, 'one_time' | 'deposit'>): { first: stri
 /** The step that putting a project live completes. */
 export const LAUNCH = /\b(go|goes|put it) live\b/i;
 
-/** Something the client does by looking at what they were shown: their answer to it finishes the step. */
-export const JUDGE = /^(?!.*\b(send|share|upload)\b).*\b(say|tell|try|test|check|look|choose|pick|approve)\b/i;
+/**
+ * Something the client does by looking at what they were shown: their answer to it finishes the step. "Say what you would change", "Try everything", "Approve the design".
+ * "Tell me your opening hours" or "Choose a domain name" is none of it: an answer to a design doesn't answer that, so it has to stay open.
+ */
+export const JUDGE = /^(?!.*\b(send|share|upload)\b).*\b((say|tell|choose|pick)\b.*\b(chang\w*|different|think|looks?|designs?)|(try|test|check|approve|look at)\s+(it|everything|(the|your|this)\s+(\w+\s+){0,2}(designs?|version|preview|draft|site|website|app|pages?)(?!\s+(address|name))))\b/i;
+/** Something that shows how it will look, not yet the thing itself. */
+export const DESIGN = /\b(design|look|screens?|sketch|draft)\b/i;
 /** "You send me photos" is a fine sentence in a proposal. Above a button it says what to do: "Send me photos". */
 const bid = (s: string) => { const t = s.replace(/^you(?:'ll)?\s+(?:(?:will|can|then|also|must|should|need to|have to)\s+)*(?!(?:are|were|and|or|both)\b)(?=\w)/i, ''); return t[0].toUpperCase() + t.slice(1); };
 

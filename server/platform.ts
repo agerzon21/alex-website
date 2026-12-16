@@ -1,4 +1,4 @@
-import { EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
+import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { assistant, gather, personOf } from './assistant.js';
 import { one, q, type Row } from './db.js';
@@ -182,7 +182,7 @@ async function launched(id: number): Promise<{ label: string; amount: number; du
  * the first design shown begins the design, a link shown while building begins their review, and their yes to either finishes its step.
  */
 export async function follows(d: Row, what: 'shown' | 'accepted') {
-  const p = await project(d.project_id), design = /\b(design|look|screens?|sketch|draft)\b/i.test(d.title);
+  const p = await project(d.project_id), design = DESIGN.test(d.title);
   if (d.kind === 'guide') return;
   if (what === 'shown') { const to = p.phase === 'planning' && design ? 'design' : p.phase === 'building' && d.kind === 'link' ? 'review' : ''; if (to) await q(`UPDATE projects SET phase = $2 WHERE id = $1 AND phase = $3`, [p.id, to, p.phase]); return; }
   const s = await one(`SELECT id, title FROM steps WHERE project_id = $1 AND done_at IS NULL AND who = 'me' ORDER BY sort, id LIMIT 1`, [p.id]), early = ['planning', 'design'].includes(p.phase);

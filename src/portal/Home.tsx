@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LAUNCH } from '../shared/parts';
+import { DESIGN, LAUNCH } from '../shared/parts';
 import { bare, clock, daysTo, money, near, up, web } from './api';
 import { TurnCard, turnDue, turnName } from './cards';
 import { first, isLive, isOpen, late, newMessages, said, soon, STATUS, thing, turns, type Proj } from './logic';
@@ -12,7 +12,7 @@ export default function Home() {
   const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main);
   const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => (t.kind !== 'offer' || t.offer.project_id === x.id) && t.kind !== 'message').length })).filter((o) => o.n);
   const who = first(home.me.name), next = p?.steps.filter((s) => s.who === 'me' && !s.done_at) ?? [], fix = p?.deliverables.find((d) => d.status === 'changes'), agreed = home.proposals.find((o) => o.status === 'accepted');
-  const url = web(p?.url), fresh = live && !!p?.live_on && daysTo(p.live_on) > -7, passed = p?.phase === 'review' && p.deliverables.some((d) => d.status === 'accepted' && d.kind === 'link') && !next.some((s) => !LAUNCH.test(s.title));
+  const url = web(p?.url), fresh = live && !!p?.live_on && daysTo(p.live_on) > -7, passed = p?.phase === 'review' && p.deliverables.some((d) => d.status === 'accepted' && d.kind === 'link' && !DESIGN.test(d.title)) && !next.some((s) => !LAUNCH.test(s.title));
   return <>
     <Top title={fresh ? `It's live${who ? `, ${who}` : ''}.` : `${hello()}${who ? `, ${who}` : ''}.`} sub={p ? undefined : main ? undefined : agreed ? "It's agreed. I'm setting up your project now." : 'This is where your project will live.'}>{p && <Line p={p} />}{live && url && <a className="visit" href={url} target="_blank" rel="noreferrer"><span>{bare(url)}</span><Icon n="out" /></a>}</Top>
     <div className="wide body two">
