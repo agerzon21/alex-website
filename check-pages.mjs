@@ -29,7 +29,7 @@ for (const r of vercel.rewrites) {
 }
 routes.set('/', 'index.html')
 if (ads.size !== 4) bad('/build', `expected four versions (three campaigns and a general one), found ${ads.size}`)
-const PRIVATE = ['/admin', '/login', '/portal', '/build'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
+const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
 const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [])
 for (const f of walk('.')) if (f !== '404.html' && !/^google[0-9a-f]+\.html$/.test(f) && ![...routes.values(), ...ads].includes(f)) bad(f, 'is in the build, but vercel.json has no address for it')
@@ -158,7 +158,7 @@ for (const at of ['/admin', '/login', '/portal']) if (routes.has(at)) {
 }
 
 // Google bans e-cigarettes and crypto tokens on a page an ad leads to, also one click further.
-const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/login']
+const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/login', '/examples/salon']
 for (const f of ads) {
   const p = page(f), name = `/build (${f.replace(/^pages\/build-?|\.html$/g, '') || 'general'})`, hit = p.html.match(NEVER)
   common(name, '/build', p)
@@ -169,5 +169,21 @@ for (const f of ads) {
   for (const a of tags(p.body, 'a')) if (a.href?.startsWith('/') && !MAY.includes(a.href.split(/[?#]/)[0])) bad(name, `leads to ${a.href}, where those names appear`)
 }
 
+// The example salon must never pass for a real one, and ads may lead to it.
+{
+  const at = '/examples/salon', f = routes.get(at)
+  if (!f) bad(at, 'is missing')
+  else {
+    const p = page(f), said = plain(p.body), hit = p.html.match(NEVER)
+    if (!/An example by gerz\.dev\. This salon doesn't exist\./.test(said)) bad(at, "doesn't say that the salon is made up")
+    if (!p.noindex) bad(at, 'should say noindex')
+    if (map.has(ORIGIN + at)) bad(at, "doesn't belong in the sitemap")
+    if (tags(p.body, 'h1').length !== 1) bad(at, 'needs one h1')
+    if (hit) bad(at, `mentions "${hit[0]}"`)
+    for (const a of tags(p.body, 'a')) if (!MAY.includes((a.href ?? '').split(/[?#]/)[0])) bad(at, `leads to ${a.href}`)
+    preview(at, p)
+  }
+}
+
 if (problems.length) { console.error(`\ncheck-pages: ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}\n${problems.map((x) => `  - ${x}`).join('\n')}\n`); process.exit(1) }
-console.log(`check-pages: ${open.length} pages, ${ads.size} for ads and the 404 are fine`)
+console.log(`check-pages: ${open.length} pages, ${ads.size} for ads, the example and the 404 are fine`)

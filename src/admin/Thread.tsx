@@ -47,7 +47,7 @@ function fate(m: Any): [string, boolean] {
   return [age(m.created_at) > 4 * 1440 ? 'Sent, delivery unknown' : 'Sent, not delivered yet', false];
 }
 
-const PROJECTS: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
+const PROJECTS: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => void }) {
   const p = t.person, visit = t.visit, [open, setOpen] = useState(false), [fail, setFail] = useState('');
   const save = (b: Any) => api(`admin/people/${p.id}`, b).then(() => { setFail(''); changed(); }, (e) => setFail(`Not saved. ${e.message}`));

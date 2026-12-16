@@ -9,8 +9,8 @@ export interface Trip {
 export interface Line { text: string; seconds?: number; kind?: 'start' | 'page' | 'did' | 'sent' | 'end' }
 
 const PART: Record<string, string> = { stage: 'the first screen', pricing: 'the prices', how: 'how it works', work: 'the work to check', about: 'the part about you', proof: 'what you can build', start: 'the idea form', foot: 'the very bottom' };
-const PAGE: Record<string, string> = { '/': 'Home page', '/build': 'Page for ads', '/prices': 'Prices', '/photographers': 'Websites for photographers', '/yours': 'Who owns your website?', '/booking': 'Booking websites', '/leave-wix': 'Leaving Wix', '/apps': 'Apps for iPhone and Android', '/seo': 'Help with getting found', '/work/spysocial': 'SpySocial', '/work/what-helped': 'What Helped', '/work/well-inhaled': 'Well Inhaled' };
-export const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
+const PAGE: Record<string, string> = { '/': 'Home page', '/build': 'Page for ads', '/prices': 'Prices', '/photographers': 'Websites for photographers', '/yours': 'Who owns your website?', '/booking': 'Booking websites', '/leave-wix': 'Leaving Wix', '/apps': 'Apps for iPhone and Android', '/seo': 'Help with getting found', '/work/spysocial': 'SpySocial', '/work/what-helped': 'What Helped', '/work/well-inhaled': 'Well Inhaled', '/examples/salon': 'The example salon' };
+export const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 /** The order in which the parts follow each other on the page. */
 export const PARTS = Object.keys(PART);
 export const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

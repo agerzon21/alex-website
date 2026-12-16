@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** What src/server.tsx offers. */
 interface Page { path: string }
-interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawPage(p: Page): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; drawPage(p: Page): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
 
 /**
  * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
@@ -23,6 +23,7 @@ const locked = (html: string) => {
  * Puts real text into every public page while the site is built, so search engines, AI assistants and slow phones get it in the first answer.
  * - index.html and the pages for ads are drawn from src/App.tsx; the browser then takes them over (src/main.tsx).
  * - The pages in src/pages/list.ts are finished HTML, made from the template pages/page.html.
+ * The example at /examples/salon is drawn from src/examples/salon. Search engines are asked to leave it alone, so it is not in the sitemap.
  * It also writes sitemap.xml and 404.html.
  */
 export const prerender = (): Plugin => {
@@ -41,7 +42,7 @@ export const prerender = (): Plugin => {
       // The reading pages look the same while developing. The home page starts empty there, as before.
       server.middlewares.use(async (req, res, next) => {
         const at = (req.url ?? '').split('?')[0].replace(/(.)\/$/, '$1')
-        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy)\b/.test(at)) return next()
+        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|examples)\b/.test(at)) return next()
         try {
           const s = await server.ssrLoadModule('/src/server.tsx') as Server
           if (at === '/sitemap.xml') { res.setHeader('content-type', 'application/xml'); return res.end(s.sitemap()) }
@@ -87,6 +88,12 @@ export const prerender = (): Plugin => {
         // The photo that loads first on the other pages isn't on this one.
         write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
       }
+
+      // The example has its own letters and colors. They travel inside the page as well.
+      const letters = fs.readdirSync(path.join(out, 'assets')).filter((f) => /^(caprasimo|hanken-500)-.*\.woff2$/.test(f))
+      if (letters.length !== 2) throw new Error('prerender: the fonts of the salon are missing')
+      write('pages/salon.html', must(must(read('pages/salon.html'), '<div id="root"></div>', `<div id="root">${s.drawSalon()}</div>`), '<!--font-->', letters.map((f) => `<link rel="preload" as="font" type="font/woff2" href="/assets/${f}" crossorigin />`).join(''))
+        .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`))
 
       const page = early(read('pages/page.html'))
       for (const p of s.PAGES) write(`${p.path.slice(1)}/index.html`, fill(page, s, p))

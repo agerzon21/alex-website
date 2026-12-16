@@ -14,7 +14,7 @@ import { addDays, between, dayOf, due, shortDay, since, today } from './time';
 import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Trouble } from './ui';
 import { go, linkTo, VERB } from './where';
 
-const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab' };
+const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 
 export default function Client({ id, proposal }: { id: number; proposal: number | null }) {
   const { data: d, fail, again } = useData<PersonPage>(`admin/people/${id}`);

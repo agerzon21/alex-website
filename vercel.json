@@ -12,6 +12,7 @@
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "App-ideas" }], "destination": "/pages/build-app-ideas.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "New-website" }], "destination": "/pages/build-new-website.html" },
     { "source": "/build", "destination": "/pages/build.html" },
+    { "source": "/examples/salon", "destination": "/pages/salon.html" },
     { "source": "/login", "destination": "/pages/portal.html" },
     { "source": "/portal", "destination": "/pages/portal.html" },
     { "source": "/photographers", "destination": "/photographers/index.html" },
@@ -31,6 +32,7 @@
     { "source": "/admin(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "X-Frame-Options", "value": "DENY" }, { "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "Content-Security-Policy", "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }] },
     { "source": "/(login|portal)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "X-Frame-Options", "value": "DENY" }, { "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "Content-Security-Policy", "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }] },
     { "source": "/((?!api/|admin|login|portal).*)", "headers": [{ "key": "X-Frame-Options", "value": "SAMEORIGIN" }] },
+    { "source": "/examples/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }] }
   ]
 }

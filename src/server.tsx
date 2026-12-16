@@ -6,6 +6,7 @@ import { PROJECTS } from './site/projects';
 import { NOT_FOUND, PAGES, type Page } from './pages/list';
 import Frame from './pages/Frame';
 import { homeGraph, pageGraph } from './pages/schema';
+import Salon from './examples/salon/App';
 
 export { PAGES, NOT_FOUND };
 export const ORIGIN = 'https://www.gerz.dev';
@@ -14,6 +15,8 @@ export const HOME_CHANGED = '2026-12-16';
 
 /** The living page, for the home page and the one ads lead to. The browser takes it over (main.tsx). */
 export const drawApp = () => renderToString(<StrictMode><App /></StrictMode>);
+/** The made-up salon at /examples/salon. */
+export const drawSalon = () => renderToString(<StrictMode><Salon /></StrictMode>);
 /** A page for reading. It needs no JavaScript at all. */
 export const drawPage = (p: Page) => renderToStaticMarkup(<Frame page={p} />);
 
