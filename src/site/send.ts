@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { did, typing, visitId } from './track';
 
 /** Long enough for a slow phone, short enough that nobody thinks the page is stuck. After GIVE_UP one try counts as failed. */
@@ -18,6 +18,12 @@ declare global { interface Window { early?: { slots: Record<string, boolean>; st
  * without a word. Fields are marked with data-field.
  */
 export const fields = (form: HTMLFormElement | null) => Object.fromEntries([...(form?.querySelectorAll<HTMLInputElement>('[data-field]') ?? [])].map((f) => [f.dataset.field!, f.value])) as Record<string, string>;
+/** "Next" on a phone's keyboard is the Enter key, which would send the form, or complain about the email nobody has been asked for yet. It goes on to the email. */
+export const onward = (e: KeyboardEvent<HTMLInputElement>) => {
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  e.currentTarget.form!.querySelector<HTMLInputElement>('[data-field=email]')!.focus();
+};
 /** The page is drawn anew instead of taken over: what is already in the fields, for useDraft. */
 let before: Record<string, Record<string, string>> = {};
 export const remember = () => { before = Object.fromEntries([...document.querySelectorAll<HTMLFormElement>('form[data-slot]')].map((f) => [f.dataset.slot!, fields(f)])); };
