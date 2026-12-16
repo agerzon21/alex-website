@@ -231,7 +231,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
-              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (!ADS && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
+              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (!ADS && !isPhone() && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
               {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={next || null} full={!!open} onClose={() => setOpen(null)} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} onStart={onStart} />}
             </article>
           );

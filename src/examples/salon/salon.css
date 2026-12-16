@@ -12,7 +12,7 @@ h1,h2,.mark,.wish{font-family:'Caprasimo','Cooper Black',Georgia,serif;font-weig
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* gerz.dev's line, on every screen */
-.slim{position:fixed;top:0;left:0;right:0;z-index:9;box-shadow:0 -50vh 0 50vh var(--plum);clip-path:inset(-100vh 0 0);display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:var(--slim);padding:5px 6px 5px 16px;background:var(--plum);color:#fde6e6;font-size:14px;line-height:1.25}.slim a{flex:none;display:grid;place-items:center;height:34px;padding:0 14px;border-radius:17px;background:#fde6e6;color:var(--plum);font-weight:700;text-decoration:none;white-space:nowrap}.slim :focus-visible{outline-color:#f9a03f}
+.slim{position:fixed;top:0;left:0;right:0;z-index:9;box-shadow:0 -50vh 0 50vh var(--plum);clip-path:inset(-100vh 0 0);display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:var(--slim);padding:2px 6px 2px 16px;background:var(--plum);color:#fde6e6;font-size:14px;line-height:1.25}.slim a{flex:none;display:grid;place-items:center;height:40px;padding:0 14px;border-radius:20px;background:#fde6e6;color:var(--plum);font-weight:700;text-decoration:none;white-space:nowrap}.slim :focus-visible{outline-color:#f9a03f}
 
 .world{position:relative;min-height:calc(100vh - var(--slim));min-height:calc(100dvh - var(--slim));background:var(--pink)}
 /* The hair is part of this box and cut off at its edges, so nothing of it can ever show above the bar or below the footer. */

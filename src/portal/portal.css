@@ -5,6 +5,8 @@
   --ease:cubic-bezier(.22,.8,.2,1);--gut:clamp(1rem,5vw,2.5rem);--tabs:calc(4rem + env(safe-area-inset-bottom));color-scheme:light;font-family:'Archivo Variable',system-ui,sans-serif;color:var(--body);background:var(--page);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 html{font-size:max(100%,min(.82vw,1.4rem));scroll-padding:5rem 0 6rem}
 *{box-sizing:border-box}body{margin:0;font-size:1.0625rem;line-height:1.5;overflow-x:clip}
+/* Pulled down, the sign-in page shows the color of its dark top, not the light one of the pages behind it. */
+:root:has(.sign){background:linear-gradient(var(--ink) 50%,#fff 0) var(--ink)}
 h1,h2,h3,p,ul,ol,dl,dd,blockquote{margin:0;padding:0}ul,ol{list-style:none}h1,h2,h3{color:var(--text);line-height:1.12;font-weight:760;letter-spacing:-.018em;text-wrap:balance;overflow-wrap:anywhere}p{text-wrap:pretty;overflow-wrap:anywhere}
 button,input,textarea,select{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}a{color:var(--text);text-underline-offset:.2em;text-decoration-thickness:1px;-webkit-tap-highlight-color:transparent}img{display:block}b{font-weight:680;color:var(--text)}
 :focus-visible{outline:3px solid #2b4fd8;outline-offset:3px}:is(.head,.top,.hello) :focus-visible{outline-color:var(--amber)}h1:focus{outline:none}
