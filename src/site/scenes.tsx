@@ -289,8 +289,10 @@ const Duo: FC<SceneProps> = ({ pointer, running }) => {
     if (tall) { const g = c.createLinearGradient(0, 0, w * 0.5, h); g.addColorStop(0, '#07090c'); g.addColorStop(0.45, '#0a1c26'); g.addColorStop(0.75, '#0d3a4e'); g.addColorStop(1, '#1d6a35'); c.fillStyle = g; }
     c.fillRect(0, 0, w, h);
     // The people from its page: gray until the pointer comes near, then they get a color, a smile and a ring.
-    const n = Math.round(Math.min(46, 30 * Math.max(1, w * h / (m * u)))), far0 = Math.min(u * 0.034, w * 0.034), at = (i: number) => { const x = ((rnd(i) + t * 0.004 * (rnd(i + 5) - 0.5) + 1) % 1) * w, y = rnd(i + 200) * h + Math.sin(t * 0.5 + i) * u * 0.015; return { x, y, k: Math.max(0, 1 - Math.hypot(x - px, y - py) / R) }; };
-    const all = Array.from({ length: n }, (_, i) => at(i)); c.lineCap = 'round';
+    // One in each square of a grid, a little off its middle, so nobody stands on somebody else.
+    const cell = Math.sqrt(m * u) * 0.165, cols = Math.ceil(w / cell), rows = Math.ceil(h / cell), far0 = cell * 0.125;
+    const at = (i: number) => { const x = (i % cols + 0.5 + (rnd(i) - 0.5) * 0.6) * cell + Math.cos(t * 0.31 + i * 2.1) * cell * 0.06, y = (Math.floor(i / cols) + 0.5 + (rnd(i + 200) - 0.5) * 0.6) * cell + Math.sin(t * 0.5 + i) * cell * 0.08; return { x, y, k: Math.max(0, 1 - Math.hypot(x - px, y - py) / R) }; };
+    const all = Array.from({ length: cols * rows }, (_, i) => at(i)); c.lineCap = 'round';
     for (const { x, y, k } of all) if (k) { c.strokeStyle = `rgba(112,216,55,${Math.min(1, k * 1.6)})`; c.lineWidth = Math.max(1.5, u * 0.004); c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); }
     all.forEach(({ x, y, k }, i) => {
       const r = far0 * (0.72 + rnd(i + 40) * 0.4 + k * 0.5), dot = (dx: number, dy: number, s: number) => { c.beginPath(); c.arc(x + dx * r, y + dy * r, s * r, 0, TAU); c.fill(); };
