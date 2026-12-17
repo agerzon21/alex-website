@@ -93,7 +93,7 @@ const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour,
 const ROLL = [{ n: 4, x: 44 }, { n: 1, x: 36 }, { n: 3, x: 30 }, { n: 2, x: 56 }, { n: 5, x: 46 }];
 const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo, show }) => {
   const s = useShow(show, 0), walk = open && tour && !isPhone(), busy = walk || demo;
-  const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05), box = useRef('');
+  const root = useRef<HTMLDivElement>(null), finder = useRef<HTMLDivElement>(null), sharp = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.12, 0.05), box = useRef(''), logo = useRef<HTMLImageElement>(null), edge = useRef([0, 0]);
   const [n, setN] = useState(0), [shot, setShot] = useState(0), [ahead, setAhead] = useState(false);
   // The other photos load once the page has settled and somebody is looking.
   useEffect(() => { if (!running) return; const id = setTimeout(() => setAhead(true), 2600); return () => clearTimeout(id); }, [running]);
@@ -103,10 +103,12 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
     return () => clearInterval(id);
   }, [running, open]);
   useLoop((t) => {
-    const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2, fy = p.y * H - f.h / 2;
-    finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
+    const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2;
     // Setting a size makes the browser lay the page out again, so only when it changed.
-    if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); }
+    if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); edge.current = [logo.current!.offsetTop, mini ? root.current!.closest('.strip')!.querySelector<HTMLElement>('.name')!.offsetTop : H]; }
+    // On a phone there is little room: the frame stays below the logo, and in the footer above the name.
+    const least = mini ? 0 : edge.current[0] + sizeOf(logo.current!).h + 6, most = edge.current[1] - f.h, free = p.y * H - f.h / 2, fy = isPhone() && !open && most > least ? Math.max(least, Math.min(most, free)) : free;
+    finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
     sharp.current!.style.transform = `translate3d(${-fx}px,${-fy}px,0)`;
     // The camera's screen shows what the focus frame sees.
     const view = lcd.current, v = view && sizeOf(view);
@@ -129,7 +131,7 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
       {!mini && <div className="vero-dim" />}
-      <picture>{!mini && <source media={PHONE} srcSet="/worlds/vero-small.svg" />}<img {...soon(mini)} className="mark vero-mark" src={`/worlds/vero${mini ? '-small' : ''}.svg`} alt="Vero Photography" /></picture>
+      <picture>{!mini && <source media={PHONE} srcSet="/worlds/vero-small.svg" />}<img {...soon(mini)} ref={logo} className="mark vero-mark" src={`/worlds/vero${mini ? '-small' : ''}.svg`} alt="Vero Photography" /></picture>
       {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || !!panel || !ADS} words={!!panel || !ADS} />}
       {walk && <Tour id="vero" ask={s.ask} onAt={s.go} />}
       {panel && !mini && !busy && <button className="vero-cam" aria-label="Take the next photo" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}
