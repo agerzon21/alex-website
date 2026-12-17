@@ -22,7 +22,7 @@ export default function Prices({ rest, person, close }: { rest: string[]; person
   const row = (x: Extra) => {
     const on = chosen.some((y) => y.key === x.key), included = q.free?.key === x.key, gift = q.waived.some((y) => y.key === x.key), words = <span><b>{x.name}</b><small>{x.key === 'pages' && `${money(x.price)} each. `}{x.detail}</small></span>;
     return <li key={x.key}>{x.key === 'pages' ? <div className="rate-pages">{words}<div role="group" aria-label={x.name}><button type="button" className="ico" aria-label="One page less" disabled={!more} onClick={() => put({ more: more - 1 })}>−</button><b aria-live="polite">{more}</b><button type="button" className="ico" aria-label="One page more" disabled={more >= MOST} onClick={() => put({ more: more + 1 })}><Icon n="plus" s={18} /></button></div></div>
-      : <button type="button" role="checkbox" aria-checked={on} onClick={() => put({ keys: toggle(keys, x.key), free: free.filter((k) => k !== x.key) })}><i><Icon n="check" s={15} /></i>{words}<em>{included ? 'In the price' : gift ? <><s>{money(x.price)}</s> $0</> : money(x.price)}</em></button>}
+      : <button type="button" role="checkbox" aria-checked={on} onClick={() => put({ keys: toggle(keys, x.key), free: free.filter((k) => k !== x.key) })}><i><Icon n="check" s={15} /></i>{words}<em>{included ? 'In the price' : gift ? <><s>{money(x.price)}</s> {money(0)}</> : money(x.price)}</em></button>}
       {on && <div className="rate-on"><p><b>Careful:</b> {x.trap}</p>{!included && <Switch on={gift} set={() => put({ free: toggle(free, x.key) })}>Included, no charge</Switch>}</div>}</li>;
   };
   return (
