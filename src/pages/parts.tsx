@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { screen } from '../site/pic';
 
-/* The pieces the reading pages are made of. They become plain HTML, so nothing here may need JavaScript. */
+/* The pieces the reading pages are made of. They become plain HTML, so nothing here may need JavaScript. Only the inbox on /booking moves (site/inbox.ts). */
 
 export const Arrow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>;
 export const Go = ({ to = '/#start', children = 'Tell me your idea' }: { to?: string; children?: ReactNode }) => <a className="cta" href={to}>{children}<Arrow /></a>;

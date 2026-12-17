@@ -1,9 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { hold, holdName } from './hold';
 
-/** One switch for everything on the page that moves by itself. An opened project was asked for, so it goes on and has its own pause button. */
-let still = false;
-const all = new Set<() => void>(), listen = (fn: () => void) => { all.add(fn); return () => { all.delete(fn); }; };
-export const useStill = () => useSyncExternalStore(listen, () => still, () => false);
+/** The switch is in hold.ts. An opened project was asked for, so it goes on and has its own pause button. */
+export const useStill = () => useSyncExternalStore(hold.listen, () => hold.on, () => false);
 const NEVER = {};
 /**
  * Whether a part of the page has to hold still. One that only now comes on the screen, or shows something else (`what`), first gets `time` milliseconds to draw itself,
@@ -21,9 +20,9 @@ export function useStopped(seen: boolean, what: unknown = 0, time = 1500) {
 }
 /** In the corner of the scenes in the prices. In the header, with words, it only shows when the Tab key comes to it. */
 export function Still({ words = false }: { words?: boolean }) {
-  const on = useStill(), name = on ? 'Play everything that moves' : 'Pause everything that moves';
+  const on = useStill(), name = holdName(on);
   return (
-    <button type="button" className={words ? 'hold' : 'pause'} aria-label={words ? undefined : name} onClick={(e) => { e.stopPropagation(); still = !still; document.documentElement.classList.toggle('is-still', still); all.forEach((fn) => fn()); }}>
+    <button type="button" className={words ? 'hold' : 'pause'} aria-label={words ? undefined : name} onClick={(e) => { e.stopPropagation(); hold.turn(); }}>
       {words ? name : <svg viewBox="0 0 24 24" aria-hidden>{on ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}</svg>}
     </button>
   );

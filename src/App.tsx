@@ -11,18 +11,19 @@ import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
+import InboxPart from './site/OneInbox';
 import { AD, OPENING } from './site/ads';
 import Book from './site/Book';
 import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
-const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart);
+const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart), Inbox = part(InboxPart);
 
 /** Before the first paint in the browser; nothing while the site is built. */
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const asProject = (s: string | null | undefined) => PROJECTS.find((p) => p.id === s)?.id;
 const fromHash = () => asProject(location.hash.slice(1)) ?? null;
-const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start', '']] : [['about', 'About'], ['pricing', 'Prices'], ['start', 'Tell me your idea']];
+const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start', '']] : [['about', 'About'], ['pricing', 'Prices'], ['start', '']];
 
 /** Stays on top of the page. Its bottom edge is the stage in miniature: one color per project, sized by priority. */
 function Header() {
@@ -104,7 +105,7 @@ export default function App() {
       <main>
         <Stage open={open} setOpen={setOpen} from={from} onLook={look} onStart={start} />
         {/* Ads lead to people who want an offer: prices and how it works come first there. */}
-        {OPENING ? <>{prices}<How />{about}</> : <>{about}<Proof open={setOpen} />{prices}</>}
+        {OPENING ? <>{prices}<How />{about}</> : <><Inbox />{about}<Proof open={setOpen} />{prices}</>}
         <Idea pack={pack} setPack={setPack} />
       </main>
       <Foot open={setOpen} />

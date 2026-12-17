@@ -1,9 +1,12 @@
+import { live } from '../site/inbox';
 import { saw, startTracking } from '../site/track';
 
-// The page is complete without this. It counts the visit, the same way as the home page does, and takes the topic along to the form.
+// The page is complete without this, the inbox on /booking too. It counts the visit, the same way as the home page does, and takes the topic along to the form.
 startTracking();
 const { project, start } = document.querySelector<HTMLElement>('.page')?.dataset ?? {};
 if (project) saw(project);
+const inbox = document.querySelector<HTMLElement>('.ib');
+if (inbox) live(inbox);
 // Links under an ad lead here too. From then on the way to the form goes through the page for ads: it answers the same search, and shows nothing Google doesn't let ads lead to.
 // The pages about my work have the plain address, so there the page before tells.
 const ours = (u: string) => { try { const { origin, search } = new URL(u); return origin === location.origin && new URLSearchParams(search).get('utm_medium') === 'cpc' ? search : ''; } catch { return ''; } };

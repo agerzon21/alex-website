@@ -26,7 +26,7 @@ export interface Page {
   /** Extra lines for the head, such as a picture that should load first. */
   preload?: string;
   h1: string; lead: ReactNode; actions?: ReactNode;
-  side?: ReactNode; sideKind?: 'phones' | 'win' | 'prices' | 'list';
+  side?: ReactNode; sideKind?: 'inbox' | 'phones' | 'win' | 'prices' | 'list';
   body: ReactNode;
   end?: string;
   /** The first words in the form, for people who come from this page (page.ts). They can change them. */
