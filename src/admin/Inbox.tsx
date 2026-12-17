@@ -3,12 +3,15 @@ import './inbox.css';
 import { ago, api, STAGES, subjectOf } from './api';
 import { drop, note, peek } from './store';
 import Thread from './Thread';
+import { chatName, CHATS } from '../shared/chats';
 import { Bones, Icon } from './ui';
 
 type Any = any;
 const one = (s: string) => s.replace(/\s+/g, ' ').trim();
 /** The subject of a new idea is its own beginning, so it isn't shown twice. */
 const twice = (t: Any) => t.direction !== 'out' && /^Your idea: /.test(t.subject ?? '') && one(t.last ?? '').startsWith(one(t.subject.slice(11)));
+/** Instagram's camera in its colors, as on the site (OneInbox.tsx). */
+const Insta = () => <svg className="ib-insta" width="18" height="18" viewBox="0 0 20 20" aria-hidden><rect x="4" y="4" width="12" height="12" rx="3.600" /><circle cx="10" cy="10" r="2.900" /><path d="M13.400 6.600v.01" /></svg>;
 const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Junk']] as const;
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
@@ -32,6 +35,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     for (const [k, v] of Object.entries(px)) e.style.setProperty(`--ib-${k}`, `${Math.round(v)}px`);
     setWide(e.clientWidth >= 1180 && innerHeight > 500);
   }; fit(); const w = new ResizeObserver(fit); w.observe(root.current!); addEventListener('resize', fit); return () => { w.disconnect(); removeEventListener('resize', fit); }; }, []);
+  const said = Object.entries(CHATS).filter(([k]) => ready[k]).map(([, l]) => `, ${l} messages`).join('');
   return (
     <div ref={root} className="ib-room"><div className={`ib${open ? ' ib-reading' : ''}`}>
       <section className="ib-list" aria-label="Conversations">
@@ -39,9 +43,9 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
           <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); }}>{l}</button>)}</div></div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
-        {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${ready.whatsapp ? ', WhatsApp messages' : ''} and ideas from the site land here.` : 'Nothing here.'}</p>}
+        {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${said} and ideas from the site land here.` : 'Nothing here.'}</p>}
         <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
-          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{t.channel === 'whatsapp' ? <span className="ib-subject ib-chat"><Icon n="chat" s={16} />WhatsApp</span> : !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
+          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{chatName(t.channel) ? <span className={`ib-subject ib-chat is-${t.channel}`}>{t.channel === 'instagram' ? <Insta /> : <Icon n="chat" s={16} />}{chatName(t.channel)}</span> : !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
       </section>
       {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
     </div></div>

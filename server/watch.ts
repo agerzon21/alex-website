@@ -1,6 +1,7 @@
 import { solved } from './care.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
+import { connected } from './instagram.js';
 import { report } from './letters.js';
 import { sendEmail, tellAlex } from './mail.js';
 import { unfinished } from './portal.js';
@@ -16,10 +17,12 @@ import type { Found, Seen } from './watch-checks.js';
  * Nothing wrong: no email. Anybody may call /api/watch. It answers the same every time, and more than one call an hour does nothing.
  */
 type Name = Exclude<keyof typeof checks, 'SITE' | 'used' | 'recall'>;
-const NAMES: Name[] = ['database', 'form', 'email', 'limit', 'lost', 'incoming', 'assistant', 'budget', 'requests', 'payments', 'site', 'care', 'errors'];
+const NAMES: Name[] = ['database', 'form', 'email', 'limit', 'lost', 'incoming', 'assistant', 'instagram', 'budget', 'requests', 'payments', 'site', 'care', 'errors'];
+/** What isn't set up is neither looked at nor shown. */
+const names = () => NAMES.filter((n) => n !== 'instagram' || connected());
 /** These cost a little, so they run once a day, when Alex asks, and for as long as they fail. */
 const DEAR: Name[] = ['email', 'assistant'];
-const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', assistant: 'The assistant works again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.certificate': 'The certificate is good again.', 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
+const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.certificate': 'The certificate is good again.', 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
 /** Only the real site writes to Alex. A preview or this Mac shows problems in the admin and stays quiet. */
 const real = () => (!!process.env.VERCEL && process.env.VERCEL_ENV !== 'preview') || !!process.env.WATCH_SITE;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), soon = <T>(work: Promise<T>, ms: number): Promise<T> => Promise.race([work, wait(ms).then(() => { throw new Error('no answer'); })]);
@@ -82,9 +85,9 @@ async function run(asked: boolean) {
     try { const s = await checks[name](); seen[name] = s; said[name] = s.said; if (DEAR.includes(name)) dear[name] = new Date().toISOString(); }
     catch (e) { console.error(`watch, ${name}:`, e); said[name] = "Couldn't be checked"; await count(describe(e, `watch/${name}`), 3).catch(() => {}); }
   };
-  await Promise.all(NAMES.filter((n) => n !== 'limit' && n !== 'errors').map(look));
+  await Promise.all(names().filter((n) => n !== 'limit' && n !== 'errors').map(look));
   await look('limit'); await look('errors');
-  const now: State = { at: new Date().toISOString(), dear, used: checks.used, checks: NAMES.map((name) => ({ name, said: said[name] ?? before?.checks.find((c) => c.name === name)?.said ?? '' })) };
+  const now: State = { at: new Date().toISOString(), dear, used: checks.used, checks: names().map((name) => ({ name, said: said[name] ?? before?.checks.find((c) => c.name === name)?.said ?? '' })) };
   await q(`INSERT INTO settings VALUES ('watch', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(now)]);
   await conclude(seen);
   await q(`DELETE FROM watch_errors WHERE day < current_date - 30`);

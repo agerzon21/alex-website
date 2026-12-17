@@ -1,6 +1,6 @@
 /**
  * Part of SCHEMA in schema.ts, for whatsapp.ts. Kept free of imports, because the database needs it before anything else is loaded.
- * people.email: somebody who only wrote on WhatsApp has none. Then they always have a name. Everybody else keeps theirs.
+ * people.email: somebody who only wrote on WhatsApp or Instagram has none. Then they always have a name. Everybody else keeps theirs.
  * contacts: one chat, which is one conversation. ours: Meta's ID of our number. theirs: Meta's ID of the person, and only where Meta gave none, their phone number.
  * phone: their number, if they show it. last_in_at: when they last wrote, because WhatsApp lets us answer for 24 hours. apart: people Alex said they are not.
  */

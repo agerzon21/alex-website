@@ -1,3 +1,4 @@
+import { chatName } from '../src/shared/chats.js';
 import { keepClick, type Click } from './clicks.js';
 import { one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
@@ -108,7 +109,7 @@ export async function wasAnswered(threadId: number, person: number) {
 }
 async function prepared(threadId: number, text: string) {
   const t = await one(`SELECT t.*, p.email, p.id AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1 FOR UPDATE OF t`, [threadId]);
-  if (!t || t.channel === 'whatsapp') throw new Fail(404, 'That conversation is gone.'); // A chat goes out in whatsapp.ts.
+  if (!t || chatName(t.channel)) throw new Fail(404, 'That conversation is gone.'); // A chat goes out in chat.ts.
   if (!t.email) throw new Fail(400, NO_EMAIL);
   const twin = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'out' AND body = $2 AND status <> 'failed' AND created_at > now() - interval '15 minutes'`, [threadId, text]);
   if (twin) throw new Fail(409, 'You already sent exactly this a moment ago.');
@@ -202,11 +203,11 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
 
 /** Finds or adds somebody. A missing name is only filled in when it is certain that they wrote it themselves. */
 const person = async (email: string, name: string, sure: boolean) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
-/** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp. */
+/** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp or Instagram. */
 async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
   const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
   return (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
-    ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
+    ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp','instagram') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
     ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
 }
 export async function receive(m: Incoming) {
@@ -250,7 +251,7 @@ async function fits(m: Incoming): Promise<boolean> {
   if (m.sure && (await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]))) return true;
   return spare(m.html.length + m.files.reduce((t, f) => t + f.data.length, 0));
 }
-/** Whether the day's share still has room for so many bytes. Files from WhatsApp count too. */
+/** Whether the day's share still has room for so many bytes. Files from chats count too. */
 export async function spare(bytes: number): Promise<boolean> {
   const r = await one(`SELECT (SELECT COALESCE(sum(octet_length(html)), 0) FROM messages WHERE direction = 'in' AND created_at > now() - interval '1 day') + (SELECT COALESCE(sum(octet_length(a.data)), 0) FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.created_at > now() - interval '1 day') AS n`);
   return Number(r!.n) + bytes <= STRANGERS;

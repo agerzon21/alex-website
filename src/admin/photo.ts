@@ -1,4 +1,4 @@
-/** A photo to send along: made as small as WhatsApp shows it anyway, as a JPG, because it takes few other kinds. */
+/** A photo to send along: made as small as WhatsApp and Instagram show it anyway, as a JPG, because they take few other kinds. */
 export interface Photo { data: string; url: string }
 export async function photoOf(file: File): Promise<Photo> {
   const src = URL.createObjectURL(file);

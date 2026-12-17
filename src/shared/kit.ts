@@ -87,7 +87,7 @@ export function starts(d: Known, picked?: Kind | null): { best: Start; why: stri
 /** What nobody has answered. What they already wrote is not asked again: an idea of some length says what it is for, and the form asks when. */
 export const unanswered = (d: Known, kind: Kind) => { const idea = d.threads.map((t) => t.said ?? '').join('\n'), told = (k: string) => (idea.length > 60 && (k === 'goal' || k === 'audience')) || (k === 'deadline' && /^When: /m.test(idea)); return QUOTE.filter((q) => q.for.includes(kind) && !told(q.key) && !fact(d, q.key)); };
 type Draft = Pick<Proposal, 'title' | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'weeks'>;
-const hi = (name: string | null) => { const n = /^(\+\d|Someone on WhatsApp$)/.test(name ?? '') ? '' : name?.trim().split(/\s+/)[0]; return n ? `Hi ${n},` : 'Hi,'; };
+const hi = (name: string | null) => { const n = /^(\+\d|Someone on (WhatsApp|Instagram)$)/.test(name ?? '') ? '' : name?.trim().split(/\s+/)[0]; return n ? `Hi ${n},` : 'Hi,'; };
 const low = (s: string) => (/^[A-Z][a-z]+\b/.test(s) && !/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Google|Apple|Instagram|I)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 /**
  * One tap: a whole proposal from a beginning and what is known. The care price is only named: their page offers it after launch, next to running it themselves for nothing.

@@ -130,5 +130,5 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .block>header .stepper{width:auto}@media(max-width:800px),(max-height:500px),(pointer:coarse){.usual button,.year .txt{min-height:44px}}
 .txt.away{align-self:flex-start;color:var(--soft);margin:2px 0 0 4px}.block .txt.away{margin:6px 0 0}.block .btn:has(+.txt.away){margin-right:14px}.block .btn+.txt.away{margin-top:10px}.btn.bad{background:var(--bad);border-color:var(--bad);color:#fff}.bye{display:grid;gap:14px}.bye .actions{justify-content:flex-end;margin-top:6px}
 
-/* Somebody who wrote on WhatsApp: their missing email, and whether Alex knows them already. */
+/* Somebody who wrote on WhatsApp or Instagram: their missing email, and whether Alex knows them already. */
 .reach .addmail{display:inline-flex;align-items:center;gap:7px;min-height:32px;font-weight:650;text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}.same .maybe+*{margin-top:16px}.same .maybe p span{color:var(--soft);overflow-wrap:anywhere}.same .maybe .actions{margin-top:12px}.same.asking .maybe p span{color:#533600}.same .quiet-line+.select{margin-top:12px}@media(max-width:560px),(pointer:coarse){.reach .addmail{min-height:44px}}

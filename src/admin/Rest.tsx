@@ -4,11 +4,12 @@ import { Known } from './Helper';
 import { note, oops, refresh, useData } from './store';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import { Everything } from './Watch';
-import { WhatsApp } from './WhatsApp';
+import { ChatState } from './ChatState';
+import { CHATS, type Chat } from '../shared/chats';
 
 type Any = any;
 const KIND: Record<string, string> = { fact: 'Facts', rule: 'Rules', style: 'How you write' };
-export function Assistant({ signOut, whatsapp }: { signOut: () => void; whatsapp: boolean }) {
+export function Assistant({ signOut, ready }: { signOut: () => void; ready: Any }) {
   const { data: d, fail, again } = useData<Any>('admin/knowledge'), [text, setText] = useState(''), [kind, setKind] = useState('fact');
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><h1>Assistant</h1></header><Bones n={4} h={64} /></Loading>;
   const set = (i: Any, status: string, said: string) => api(`admin/knowledge/${i.id}`, { status }).then(() => { note(said, i.status === 'active' ? { undo: () => { api(`admin/knowledge/${i.id}`, { status: 'active' }).then(refresh, oops); } } : {}); refresh(); }, oops);
@@ -20,7 +21,7 @@ export function Assistant({ signOut, whatsapp }: { signOut: () => void; whatsapp
       {waiting.length > 0 && <Block title="Should it remember this?" count={waiting.length} className="asking"><ul className="rowlist">{waiting.map((i: Any) => <li key={i.id}><div><span><b>{i.text}</b></span><button className="btn small" onClick={() => set(i, 'off', 'Left out')}>No</button><button className="btn small solid" onClick={() => set(i, 'active', 'It will use that')}>Yes, use it</button></div></li>)}</ul></Block>}
       <Block title="Teach it something"><p className="quiet-line">This counts for everybody: every client's assistant reads it. What belongs to one client is on their own page.</p><form className="teachline" onSubmit={add}><Seg label="Kind" value={kind} items={[['fact', 'A fact'], ['rule', 'A rule'], ['style', 'How I write']]} set={setKind} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'fact' ? 'I answer within one day' : kind === 'rule' ? 'Never promise a date' : 'Short sentences, no exclamation marks'} aria-label="What it should know" /><button className="go" disabled={!text.trim()}>Add</button></form></Block>
       <div className="day3 thirds">{Object.entries(KIND).map(([k, l]) => { const list = d.items.filter((i: Any) => i.kind === k && i.status === 'active'); return <Block key={k} title={l} count={list.length}>{list.length ? <Known items={list.map((i: Any) => ({ id: i.id, text: i.text, small: i.learned ? `Learned ${ago(i.created_at) === 'now' ? 'just now' : ago(i.created_at)}` : undefined }))} save={(id, text) => api(`admin/knowledge/${id}`, { text }).then(() => { note('Corrected'); refresh(); }, oops)} remove={(id) => set(list.find((i: Any) => i.id === id), 'off', 'Removed')} /> : <p className="quiet-line">Nothing yet.</p>}{k === 'fact' && <details><summary>What it already knows from your site ({d.site.length})</summary><ul className="plainlist words">{d.site.map((x: string) => <li key={x}><span>{x}</span></li>)}</ul></details>}</Block>; })}</div>
-      {whatsapp && <WhatsApp />}
+      {(Object.keys(CHATS) as Chat[]).filter((k) => ready[k]).map((k) => <ChatState key={k} of={k} />)}
       <Everything />
       <button className="btn signout" onClick={signOut}><Icon n="exit" s={18} />Sign out on this device</button>
     </main>

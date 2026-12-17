@@ -19,14 +19,20 @@ import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
 import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
 import { likely, loose } from './same.js';
-import { chatOf, files, sendChat, stage, status, whatsapp } from './whatsapp.js';
+import { chatOf, sendChat, type Channel } from './chat.js';
+import * as instagram from './instagram.js';
+import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
+
+const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
 async function open(req: Request, path: string, url: URL): Promise<Response | null> {
   if (path === LIST && req.method !== 'POST') return inquiries(req);
+  if (path.startsWith('instagram/') && /^(GET|HEAD)$/.test(req.method)) return instagram.photo(path.slice(10));
   if (req.method === 'HEAD') return new Response(null, { status: 405 });
   if (path === 'watch' && req.method === 'GET') return watch();
-  if (path === 'whatsapp') return whatsapp(req, url);
+  if (path === 'whatsapp') return whatsapp.whatsapp(req, url);
+  if (path === 'instagram') return instagram.instagram(req, url);
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 't') return track(req);
@@ -52,7 +58,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   return null;
 }
 
-/** A photo for WhatsApp, which takes these two kinds. */
+/** A photo for a chat. WhatsApp and Instagram take these two kinds. */
 function photoOf(v: any) {
   if (!v) return undefined;
   const data = Buffer.from(typeof v.data === 'string' ? v.data : '', 'base64'), type = data[0] === 0xff && data[1] === 0xd8 ? 'image/jpeg' : data.subarray(1, 4).toString() === 'PNG' ? 'image/png' : '';
@@ -63,12 +69,13 @@ function photoOf(v: any) {
 
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
   const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
-  if (a === 'me') return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: stage() }, 200, await rememberOwner(req));
+  if (a === 'me') return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, await rememberOwner(req));
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'backup' && !post) return backup(url);
-  if (a === 'whatsapp' && !post && stage()) return json(await status());
+  if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
+  if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());
   if (a === 'google') return json(await google(post ? body : null));
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
@@ -87,7 +94,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 
   if (a === 'threads' && !id) {
     await checkDeliveries().catch(() => {});
-    await later(files());
+    await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100);
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
@@ -109,21 +116,21 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     if (!t) throw new Fail(404, 'That conversation is gone.');
     const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
       (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n]);
-    const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL`, [n])).map((f) => ({ ...f, sound: t.channel === 'whatsapp' && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
+    const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL ORDER BY a.id`, [n])).map((f) => ({ ...f, sound: !!CHANNEL[t.channel] && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
     // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
     const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);
     const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
     await q(`UPDATE threads SET unread = false WHERE id = $1`, [n]);
-    const chat = t.channel === 'whatsapp' ? { chat: await chatOf(n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
+    const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
     return json({ ...t, ...chat, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {
-    const text = str(body.text, 20_000), wa = (await one(`SELECT channel FROM threads WHERE id = $1`, [n]))?.channel === 'whatsapp', photo = wa ? photoOf(body.photo) : undefined;
-    if (wa && body.ask === true) { await sendChat(n, '', { ask: true }); return json({ ok: true, learned: [] }); }
+    const text = str(body.text, 20_000), by = CHANNEL[(await one(`SELECT channel FROM threads WHERE id = $1`, [n]))?.channel], photo = by ? photoOf(body.photo) : undefined;
+    if (by && body.ask === true) { await sendChat(by, n, '', { ask: true }); return json({ ok: true, learned: [] }); }
     if (!text && !photo) throw new Fail(400, 'Write something first.');
-    await (wa ? sendChat(n, text, { photo }) : sendReply(n, text));
+    await (by === instagram.IG ? instagram.send(n, text, { photo }) : by ? sendChat(by, n, text, { photo }) : sendReply(n, text));
     if (!text) return json({ ok: true, learned: [] });
     // The email is out; a problem while learning must not look like a problem with sending.
     const learned = await learn(n, text).catch((e) => { console.error('learning failed:', e.message); return []; });

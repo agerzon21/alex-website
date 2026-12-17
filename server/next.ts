@@ -46,7 +46,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     // Money that doesn't come. Here `due` is empty: it is about the card, not about a day.
     else if (m.kind === 'card') { add(2.5, `Their card was declined: ${m.title}`, 'project', true, false, null); out.at(-1)!.card = true; }
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
-    else if (m.kind === 'lost') add(2, 'Your last WhatsApp message did not arrive. See why', 'thread', true);
+    else if (m.kind === 'lost') add(2, 'Your last message to them did not arrive. See why', 'thread', true);
     else if (m.kind === 'flagged') add(3, `Check the flagged request ${t}`, 'request', true, true);
     else if (m.kind === 'request') add(3, `Look at the new request ${t}`, 'request', true, true);
     else if (m.kind === 'note') add(3, `Answer the note on ${t}`, 'request', true, true);

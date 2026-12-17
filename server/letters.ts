@@ -114,12 +114,12 @@ export function wroteBack(o: { name: string; email: string; text: string; files:
     text: `${who}\n${o.name ? `${o.email}\n` : ''}${o.warning ? `\n${o.warning}\n` : ''}${said ? `\n${said}\n` : ''}${files ? `\nWith ${files}.\n` : ''}\nAnswer in the admin: ${o.url}\n\n${ADMIN}`,
   };
 }
-/** Tells Alex about a WhatsApp message. An answer to this email would go nowhere, so it says where to answer. */
-export function chatLetter(o: { name: string; phone: string; text: string; url: string }): Letter {
-  const who = line(o.name, 60), said = cut(o.text.trim(), 3000), phone = o.phone, foot = 'Answer in the admin, not from your mailbox. WhatsApp allows an answer for 24 hours.';
+/** Tells Alex about a message on WhatsApp or Instagram. An answer to this email would go nowhere, so it says where to answer. */
+export function chatLetter(o: { on: string; name: string; phone: string; text: string; url: string }): Letter {
+  const who = line(o.name, 60), said = cut(o.text.trim(), 3000), phone = o.phone, foot = `Answer in the admin, not from your mailbox. ${o.on} allows an answer for 24 hours.`;
   return {
-    subject: `${who} on WhatsApp: ${line(said) || '(no text)'}`,
-    html: page({ label: 'WhatsApp', body: h1(`${who} wrote on WhatsApp.`) + (phone ? p(esc(phone)) : '') + box(lines(said)) + button('Answer in the admin', o.url), foot }),
+    subject: `${who} on ${o.on}: ${line(said) || '(no text)'}`,
+    html: page({ label: o.on, body: h1(`${who} wrote on ${o.on}.`) + (phone ? p(esc(phone)) : '') + box(lines(said)) + button('Answer in the admin', o.url), foot }),
     text: `${who}\n${phone ? `${phone}\n` : ''}\n${said}\n\nAnswer in the admin: ${o.url}\n\n${foot}`,
   };
 }

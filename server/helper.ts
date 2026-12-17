@@ -1,3 +1,4 @@
+import { chatName } from '../src/shared/chats.js';
 import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js';
 import { type Proposal, QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
@@ -53,7 +54,7 @@ async function record(h: Row): Promise<string> {
   ]);
   // The newest emails matter most. Older ones drop out when there are too many, which also keeps every question affordable.
   let room = 40_000; const told: string[] = [];
-  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : m.channel === 'whatsapp' ? ', on WhatsApp' : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
+  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : chatName(m.channel) ? `, on ${chatName(m.channel)}` : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
   return `# Who
 ${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${h.email ? sure(h.email, 254) : 'No email address yet'}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
 ${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${visit.source === 'An ad' ? 'an ad' : sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}; ${visit.seconds} seconds on the site${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}

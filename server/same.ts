@@ -5,14 +5,14 @@ import { beforeTax } from './stripe.js';
 import { Fail } from './util.js';
 
 /**
- * "Same person?": somebody who wrote on WhatsApp is a new person at first, because a name or a number proves nothing.
+ * "Same person?": somebody who wrote on WhatsApp or Instagram is a new person at first, because a name or a number proves nothing.
  * Here are the people it could be, with the reason. Only Alex's click brings them together.
  */
 export const likely = (id: number) => q(`WITH me AS (SELECT h.id, lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) AS name, right(regexp_replace(COALESCE(c.phone, h.phone, ''), '\\D', '', 'g'), 10) AS phone, c.apart, c.thread_id FROM people h JOIN threads t ON t.person_id = h.id JOIN contacts c ON c.thread_id = t.id WHERE h.id = $1 AND h.email IS NULL ORDER BY c.created_at LIMIT 1)
   SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN strpos(said.text, ' ' || h.email || ' ') > 0 THEN 'They wrote this address' WHEN length(me.phone) = 10 AND right(regexp_replace(COALESCE(h.phone, ''), '\\D', '', 'g'), 10) = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
     FROM me CROSS JOIN LATERAL (SELECT ' ' || regexp_replace(regexp_replace(COALESCE(lower(string_agg(body, ' ')), ''), '[^a-z0-9._%+@-]+', ' ', 'g'), '\\.*( |$)', ' ', 'g') AS text FROM messages WHERE thread_id = me.thread_id AND direction = 'in') said JOIN people h ON h.id <> me.id AND NOT h.id = ANY(me.apart)) x WHERE x.why IS NOT NULL ORDER BY x.why = 'Same name', x.id LIMIT 3`, [id]);
 
-/** Whether `id` can become a part of somebody else: only who wrote on WhatsApp and has nothing of their own yet. */
+/** Whether `id` can become a part of somebody else: only who wrote in a chat and has nothing of their own yet. */
 export const loose = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND h.email IS NULL AND EXISTS (SELECT 1 FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)`, [id]));
 /** "Not them": isn't offered again, or with `no: false` is. */
 export async function apart(id: number, b: Row) {

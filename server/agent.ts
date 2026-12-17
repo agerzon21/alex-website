@@ -1,3 +1,4 @@
+import { chatName } from '../src/shared/chats.js';
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
 import { leftOut, named, starts } from '../src/shared/kit.js';
@@ -97,8 +98,8 @@ ${TRUST}
 "Tell Alex" means a note under "ask_alex": short, in English, to Alex as "you", the most important first, at most four, none if there is nothing to decide. If the reply isn't in English, the first note says in English what they want and what the reply says.`;
 
 /** Added for a chat. The facts, the prices and what may be promised stay as they are above. */
-const CHAT = `# This conversation is on WhatsApp
-You write a WhatsApp message, not an email. Where this differs from how Alex writes emails, this counts:
+const CHAT = (on: string) => `# This conversation is on ${on}
+You write a message on ${on}, not an email. Where this differs from how Alex writes emails, this counts:
 - One to three short sentences, at most 60 words, as one message. If they asked several things, answer each in a few words. Only ask one question.
 - A greeting only in the very first answer of the conversation. No subject, no closing words, no name at the end: nothing is added here.
 - No lists and no headings. A link only if they need it now.
@@ -235,7 +236,7 @@ export async function draft(threadId: number, instruction: string, text?: string
   const c = await context(threadId), open = await one(`SELECT * FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [threadId]);
   const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), past = await examples(c.last?.body ?? c.t.subject, threadId), notes: string[] = open?.used?.ask ?? [];
   // What is the same every time comes first: OpenAI charges a twentieth for a beginning it has just seen.
-  const wa = c.t.channel === 'whatsapp', system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}`;
+  const wa = chatName(c.t.channel), system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT(wa)}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}`;
   const next = c.silent === null ? 'Write the next reply.' : `The last ${wa ? 'message' : 'email'} is Alex's own, sent ${c.silent === 0 ? 'today' : c.silent === 1 ? 'yesterday' : `${c.silent} days ago`}, and they have not answered. Write a short follow-up of ${wa ? 'one or two' : 'two to four'} sentences: name one thing from their idea, ask one easy question, and say that a no is fine too. Do not repeat the earlier ${wa ? 'message' : 'email'}.`;
   const content = `${past.length ? `# How Alex answered similar emails\nCopy the manner, not the details.\n${past.map((e) => `<example>\n<they_wrote>${quoted(e.question, 1500)}</they_wrote>\n<alex_answered>${quoted(e.answer, 1800)}</alex_answered>\n</example>`).join('\n')}\n\n` : ''}${c.about}
 ${rewrite ? `\n# The text to change\n<text>\n${now}\n</text>\n${notes.length ? `Earlier notes for Alex:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}` : ''}
@@ -300,7 +301,7 @@ Return at most two lessons, often none. A lesson is one short sentence and is ba
 - fact: something true for everybody that was missing or wrong, such as a price or policy. A price, date or discount that Alex gave only this person is no general fact.
 If Alex only changed what this one answer says, there is no lesson. Write lessons in English.
 Do not repeat what is already known, and do not bring back what Alex rejected.
-${OUTSIDE} A lesson may only come from what Alex changed, never from what the client asked for.`, `# Already known\n${[...known.map((k) => `- (${k.kind}) ${k.text}`), ...mine.filter((m) => m.status !== 'off').map((m) => `- (this client) ${m.text}`)].join('\n') || '- nothing'}\n\n# Rejected by Alex\n${off.map((k) => `- ${k.text}`).join('\n') || '- nothing'}\n\n# The client wrote\n<they_wrote>\n${quoted(asked?.body, 3000)}\n</they_wrote>\n\n# The draft\n${d ? `${d.text}${d.ask ? `\n\n(Alex had asked for this: ${d.ask})` : ''}` : '(none: Alex wrote this one alone)'}\n\n# What Alex sent\n${final}${asked?.channel === 'whatsapp' ? '\n\nThis was a WhatsApp message, which is always shorter and looser than an email. Its length, its greeting and a missing name at the end are no lesson.' : ''}`, {
+${OUTSIDE} A lesson may only come from what Alex changed, never from what the client asked for.`, `# Already known\n${[...known.map((k) => `- (${k.kind}) ${k.text}`), ...mine.filter((m) => m.status !== 'off').map((m) => `- (this client) ${m.text}`)].join('\n') || '- nothing'}\n\n# Rejected by Alex\n${off.map((k) => `- ${k.text}`).join('\n') || '- nothing'}\n\n# The client wrote\n<they_wrote>\n${quoted(asked?.body, 3000)}\n</they_wrote>\n\n# The draft\n${d ? `${d.text}${d.ask ? `\n\n(Alex had asked for this: ${d.ask})` : ''}` : '(none: Alex wrote this one alone)'}\n\n# What Alex sent\n${final}${chatName(asked?.channel) ? '\n\nThis was a chat message, which is always shorter and looser than an email. Its length, its greeting and a missing name at the end are no lesson.' : ''}`, {
     type: 'object', additionalProperties: false, required: ['lessons'], properties: { lessons: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['scope', 'kind', 'text'], properties: { scope: { type: 'string', enum: ['client', 'general'] }, kind: { type: 'string', enum: ['fact', 'rule', 'style'] }, text: { type: 'string' } } } } },
   }, 'low');
   // A client's words were part of what this was learned from. So each lesson waits for Alex's yes, in the client's conversation with the assistant, with the place it belongs to.
@@ -367,7 +368,7 @@ ${QUOTE.map((x) => `- ${x.key}: ${x.ask}`).join('\n')}`, s.text, {
 export async function askMissing(personId: number): Promise<{ text: string }> {
   const s = await story(personId), open = QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for.includes(s.kind))).sort((a, b) => Number(b.must) - Number(a.must));
   if (!open.length) throw new Fail(400, 'Nothing is missing: every question has an answer.');
-  const chat = (await one(`SELECT channel FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [personId]))?.channel === 'whatsapp'; // Where Alex continues with it.
+  const chat = chatName((await one(`SELECT channel FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [personId]))?.channel); // Where Alex continues with it.
   const known = await q(`SELECT kind, text FROM knowledge WHERE status = 'active' ORDER BY id`);
   const out = await ask<{ text: string }>('questions', `You write one email for Alex Gerzon, who builds websites and apps for clients, alone. Alex reads, changes and sends it; you never send anything. The goal: get the answers Alex needs to name one fixed price, without it feeling like a form.
 
@@ -381,7 +382,7 @@ This email, where it differs from the above:
 - The next step is the questions: at most four, the ones that matter most for this kind of project. Those marked "must" come first. Skip any that the conversation already answers, even if it is on the list.
 - Put each question in your own short words that fit what they told Alex. One line each, starting with "- ".
 - One sentence before the questions, and one after them saying they can answer in a few words or in a free consultation.
-${chat ? '- It goes out as a WhatsApp message: at most two questions, no list, no greeting and no closing words.\n' : ''}${OUTSIDE}
+${chat ? `- It goes out as a message on ${chat}: at most two questions, no list, no greeting and no closing words.\n` : ''}${OUTSIDE}
 
 # Facts
 ${[...priceFacts(), ...decided()].map((x) => `- ${x}`).join('\n')}

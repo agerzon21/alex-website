@@ -22,7 +22,7 @@ export function Alarm() {
   return <section className={`alarm${bad.length ? '' : ' mild'}`} role="alert"><header><h2>{bad.length ? (bad.length === 1 ? 'Something is broken' : `${bad.length} things are broken`) : 'Worth a look'}</h2><Again /></header>
     <ul>{l.map((p) => <li key={p.key}><b>{p.title}</b><p>{p.means}</p><p className="do">{p.todo}</p><p>Noticed {since(p.since)}.{d!.mails && !p.told && (mail ? ' This could not be emailed to you.' : ' The email about this has not gone out.')}</p></li>)}</ul></section>;
 }
-const NAME: Record<string, string> = { database: 'Database', form: 'Idea form', email: 'Email', limit: 'Daily email limit', lost: 'Delivery', incoming: 'Incoming email', assistant: 'Assistant', budget: 'Its monthly budget', requests: 'Change requests', payments: 'Payments', site: 'Pages', care: 'Client sites', errors: 'Errors' };
+const NAME: Record<string, string> = { database: 'Database', form: 'Idea form', email: 'Email', limit: 'Daily email limit', lost: 'Delivery', incoming: 'Incoming email', assistant: 'Assistant', instagram: 'Instagram', budget: 'Its monthly budget', requests: 'Change requests', payments: 'Payments', site: 'Pages', care: 'Client sites', errors: 'Errors' };
 /** At the very end of Today: when everything was last looked at. */
 export function Checked() {
   const d = useWatch();
