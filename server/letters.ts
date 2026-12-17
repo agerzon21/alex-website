@@ -40,10 +40,15 @@ export const cut = (s: string, max: number) => [...s].slice(0, max).join('');
 /** A first name fit for a greeting, or nothing. */
 export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{M}'’-]/gu, '') ?? '', 24); return n.length > 1 ? n : ''; };
 
+/**
+ * For single programs. Outlook on Windows draws with Word: it gets a font it has, and the line heights as written. iPhones turn dates, phone numbers and addresses into blue links: these keep the color around them.
+ * The dark colors stand in a block of their own, so a program that drops them keeps the rest.
+ */
+const MSO = `<!--[if mso]><style>body,table,td,h1,p,a,b,span,div,li,img{font-family:'Segoe UI',Arial,sans-serif!important}td,h1,p{mso-line-height-rule:exactly}</style><![endif]-->`, APPLE = 'a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}';
 const page = (o: { label: string; body: string; foot: string }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>gerz.dev</title>
-<style>body{margin:0;padding:0;-webkit-text-size-adjust:100%}@media (max-width:600px){.px{padding-left:24px!important;padding-right:24px!important}.h{font-size:30px!important;line-height:34px!important}}
-@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}.l{border-color:#2a3147!important}}</style></head>
+<style>body{margin:0;padding:0;-webkit-text-size-adjust:100%}@media (max-width:600px){.px{padding-left:24px!important;padding-right:24px!important}.h{font-size:30px!important;line-height:34px!important}}</style>
+<style>${APPLE}@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}.l{border-color:#2a3147!important}.k{color:#9db1ff!important}}</style>${MSO}</head>
 <body class="bg" style="margin:0;padding:0;background-color:#eef0f4">
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef0f4" style="background-color:#eef0f4"><tr><td align="center" style="padding:28px 12px 36px">
 <!--[if mso]><table role="presentation" width="580" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
@@ -53,17 +58,17 @@ const page = (o: { label: string; body: string; foot: string }) => `<!doctype ht
 <td valign="middle" align="right" style="font-family:${SANS};font-size:14px;line-height:18px;color:#b3bbcc">${esc(o.label)}</td></tr></table></td></tr>
 <tr><td style="font-size:0;line-height:0">${ribbon(5)}</td></tr>
 <tr><td class="card px" bgcolor="#ffffff" style="background-color:#ffffff;padding:36px 40px 34px;border-radius:0 0 14px 14px">${o.body}</td></tr>
-<tr><td class="px m" style="padding:20px 40px 0;font-family:${SANS};font-size:13px;line-height:19px;color:#5b6374">${o.foot}</td></tr>
+${o.foot && `<tr><td class="px m" style="padding:20px 40px 0;font-family:${SANS};font-size:13px;line-height:19px;color:#5b6374">${o.foot}</td></tr>`}
 </table>
 <!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
-/** Long addresses and words break instead of pushing the page wider than the screen. */
-const WRAP = 'overflow-wrap:anywhere;word-break:break-word';
+/** Long addresses and words break instead of pushing the page wider than the screen. Yahoo only knows the old name, `word-wrap`. */
+const WRAP = 'word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word';
 const h1 = (s: string) => `<h1 class="h" style="margin:0 0 14px;${WRAP};font-family:${SANS};font-size:36px;line-height:40px;font-weight:800;letter-spacing:-.8px;color:#10131c">${esc(s)}</h1>`;
 const p = (s: string, more = '') => `<p class="b" style="margin:0 0 16px;${WRAP};font-family:${SANS};font-size:17px;line-height:27px;color:#2a3040;${more}">${s}</p>`;
 const small = (s: string) => `<p class="m" style="margin:0 0 8px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:600;color:#5b6374">${esc(s)}</p>`;
 const box = (s: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;table-layout:fixed"><tr><td class="box b" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:18px 20px;border-radius:10px;${WRAP};font-family:${SANS};font-size:16px;line-height:25px;color:#2a3040">${s}</td></tr></table>`;
 /** What was agreed, like a small bill: what it is, and what it costs. */
-const bill = (title: string, rows: [string, string][], end: string) => box(`<b>${esc(title)}</b><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 8px">${rows.map(([what, sum]) => `<tr><td class="b l" style="padding:8px 12px 8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;color:#2a3040">${esc(what)}</td><td class="b l" align="right" valign="top" style="padding:8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;font-weight:700;color:#2a3040">${esc(sum)}</td></tr>`).join('')}</table><span class="m" style="font-size:15px;color:#5b6374">${esc(end)}</span>`);
+const bill = (title: string, rows: [string, string][], end: string) => box(`<b>${esc(title)}</b><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 8px">${rows.map(([what, sum]) => `<tr><td class="b l" style="padding:8px 12px 8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;color:#2a3040">${esc(what)}</td><td class="b l" align="right" valign="top" nowrap style="white-space:nowrap;padding:8px 0;border-top:1px solid #d9dde5;font-family:${SANS};font-size:16px;line-height:23px;font-weight:700;color:#2a3040">${esc(sum)}</td></tr>`).join('')}</table><span class="m" style="font-size:15px;color:#5b6374">${esc(end)}</span>`);
 const steps = (list: string[]) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px">${list.map((s, i) => `<tr><td width="42" valign="top" style="padding:0 0 14px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="n" width="28" height="28" align="center" bgcolor="#ffb938" style="background-color:#ffb938;border-radius:14px;font-family:${SANS};font-size:15px;line-height:28px;font-weight:700;color:#191204">${i + 1}</td></tr></table></td><td class="b" valign="top" style="padding:1px 0 14px;font-family:${SANS};font-size:16px;line-height:25px;color:#2a3040">${esc(s)}</td></tr>`).join('')}</table>`;
 const button = (label: string, url: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px"><tr><td bgcolor="#ffb938" style="background-color:#ffb938;border-radius:10px;mso-padding-alt:14px 24px"><a class="go" href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#191204;text-decoration:none">${esc(label)}</a></td></tr></table>`;
 const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">I build apps, games and websites</span></td></tr></table>`;
@@ -102,8 +107,8 @@ export function wroteBack(o: { name: string; email: string; text: string; files:
   const who = line(o.name || o.email, 60), files = o.files ? `${o.files} ${o.files === 1 ? 'file' : 'files'}` : '', said = cut(o.text.trim(), 3000);
   return {
     subject: `${who} wrote back: ${said ? line(said) : files || '(no text)'}`,
-    html: page({ label: 'New email', body: h1(`${who} wrote back.`) + p(esc(o.email)) + (o.warning ? p(esc(o.warning)) : '') + (said ? box(lines(said)) : '') + (files ? p(`With ${files}.`) : '') + button('Answer in the admin', o.url), foot: ADMIN }),
-    text: `${who}\n${o.email}\n${o.warning ? `\n${o.warning}\n` : ''}${said ? `\n${said}\n` : ''}${files ? `\nWith ${files}.\n` : ''}\nAnswer in the admin: ${o.url}\n\n${ADMIN}`,
+    html: page({ label: 'New email', body: h1(`${who} wrote back.`) + (o.name ? p(esc(o.email)) : '') + (o.warning ? p(esc(o.warning)) : '') + (said ? box(lines(said)) : '') + (files ? p(`With ${files}.`) : '') + button('Answer in the admin', o.url), foot: ADMIN }),
+    text: `${who}\n${o.name ? `${o.email}\n` : ''}${o.warning ? `\n${o.warning}\n` : ''}${said ? `\n${said}\n` : ''}${files ? `\nWith ${files}.\n` : ''}\nAnswer in the admin: ${o.url}\n\n${ADMIN}`,
   };
 }
 const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;text-indent:8px;color:#10131c">${code}</td></tr></table>`;
@@ -115,7 +120,8 @@ export function codeLetter(code: string): Letter {
   };
 }
 
-const linked = (s: string) => esc(s).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#2b4fd8">${u.replace(/^https?:\/\//, '')}</a>`);
+/** Found before anything is escaped: a quote or bracket right after an address must not become part of it. */
+const linked = (s: string) => s.split(/(\bhttps?:\/\/[^\s<>"]+[^\s<>"'\u2019\u201D.,;:!?)])/).map((x, i) => (i % 2 ? `<a href="${esc(x)}" style="color:#2b4fd8">${esc(x.replace(/^https?:\/\//, ''))}</a>` : esc(x))).join('');
 /** Plain writing in, a tidy letter out. Lines that start with "- " become a list. */
 const letter = (text: string) => text.trim().split(/\n{2,}/).map((s) => {
   const l = s.split('\n');
@@ -130,7 +136,7 @@ export function reply(text: string, before?: Row, portal = false): { html: strin
   const sign = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td style="font-size:0;line-height:0">${ribbon(4)}</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td valign="middle" style="font-family:${SANS};font-size:16px;line-height:22px"><b>Alex Gerzon</b><br>Apps, games and websites, from idea to launch<br><a href="${SITE}/?utm_source=email&amp;utm_medium=signature" style="color:#2b4fd8;text-decoration:none">gerz.dev</a></td></tr></table>`;
   const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(String(before.body).slice(0, 6000))}</blockquote></div>` : '';
   return {
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}a.go{color:#191204!important}}</style></head><body style="margin:0;padding:20px 16px"><div style="max-width:600px;${WRAP};font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div></body></html>`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>${APPLE}@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}a.go{color:#191204!important}}</style>${MSO}</head><body style="margin:0;padding:20px 16px"><!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:600px;${WRAP};font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div><!--[if mso]></td></tr></table><![endif]--></body></html>`,
     text: `${text.trim()}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${String(before.body).slice(0, 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
   };
 }
@@ -144,7 +150,7 @@ function toClient(o: { subject: string; label: string; name: string; title: stri
   const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', to = o.pay ? `${SITE}/api/pay/${o.pay}` : `${LOGIN}${o.at ? `#${o.at}` : ''}`;
   return {
     subject: o.subject,
-    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; '))).join('') + button(o.button, to) + (o.pay ? p(`<a href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; '))).join('') + button(o.button, to) + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
     text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
@@ -152,7 +158,7 @@ const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits
 /** The first time somebody signs in, they wonder which address, and where the password is. */
 const enter = (email: string) => `To sign in, type ${email}. There is no password: you get a code by email.`;
 /** "Torres Hair: a new website" is their own name back at them, so a subject only says what it is. */
-const what = (title: string) => { const t = line(title).replace(/^[^:]{2,60}: (?=\S)/, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+const what = (title: string) => { const t = line(title.replace(/\s+/g, ' ').trim().replace(/^[^:]{2,60}: (?=\S)/, '')); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
@@ -174,7 +180,7 @@ const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */
 export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; due: string; /** Only when nothing else is open. */ link?: string } | null, cards: boolean, choice: boolean): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: 'Your project', name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and I'll fix it.",
   ...(owed ? [`The ${owed.label.toLowerCase()}, ${usd(owed.amount)}, is due by ${owed.due}, as we agreed. ${cards ? `You can pay it by card, ${owed.link && !choice ? 'without signing in' : 'on your page'}.` : 'Just reply if you need the payment details again.'}`] : []), ...(choice ? [`${owed && cards ? 'There you also tell me' : 'On your page you tell me'} who looks after it from now on, you or me. Both are fine.`] : []), 'Thank you for trusting me with it.'],
-  quote: p.url ? bare(p.url) : what(p.name), drawn: box(`<b style="font-size:19px">${esc(p.url ? bare(p.url) : what(p.name))}</b>`), button: owed && cards ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '', pay: owed && cards && !choice ? owed.link : '' });
+  quote: p.url || what(p.name), drawn: box(`<b style="font-size:19px">${esc(p.url ? bare(p.url) : what(p.name))}</b>`), button: owed && cards ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '', pay: owed && cards && !choice ? owed.link : '' });
 export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], quote: text, button: 'Read and answer', at: id ? `changes/${id}` : 'changes' });
 export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your change', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
 export function clientCode(code: string): Letter {
@@ -189,12 +195,21 @@ export function alert(o: { subject: string; title: string; name: string; email: 
   const foot = o.answer ? 'Answered there, the client also sees it on their page.' : o.email ? 'Replying to this email writes to the client.' : '';
   return {
     subject: line(o.subject, 110),
-    html: page({ label: 'Client portal', body: h1(o.title) + p(`<b>${esc(o.name)}</b><br>${esc(o.email)}`) + (o.text ? box(lines(o.text)) : '') + button(o.answer ? 'Answer in the admin' : 'Open the admin', o.url), foot }),
-    text: `${o.title}\n\n${o.name}\n${o.email}\n${o.text ? `\n${o.text}\n` : ''}\n${o.answer ? 'Answer in the admin' : 'Open the admin'}: ${o.url}\n\n${foot}`,
+    html: page({ label: 'Client portal', body: h1(o.title) + p(`<b>${esc(o.name)}</b>${o.email && `<br>${esc(o.email)}`}`) + (o.text ? box(lines(o.text)) : '') + button(o.answer ? 'Answer in the admin' : 'Open the admin', o.url), foot }),
+    text: `${o.title}\n\n${o.name}\n${o.email && `${o.email}\n`}${o.text ? `\n${o.text}\n` : ''}\n${o.answer ? 'Answer in the admin' : 'Open the admin'}: ${o.url}${foot && `\n\n${foot}`}`,
   };
 }
 /** The last notice of the day, when there were very many. */
 export function moreWaiting(who: string): Letter {
   const say = `There was so much from ${who} today that I stop sending you emails about it until tomorrow. Nothing is lost: everything is in the admin.`, url = `${SITE}/admin`;
   return { subject: 'More is waiting in the admin', html: page({ label: 'Many messages', body: h1('More is waiting.') + p(esc(say)) + button('Open the admin', url), foot: 'If this looks like spam, you can leave it there.' }), text: `${say}\n\nOpen the admin: ${url}\n\nIf this looks like spam, you can leave it there.` };
+}
+/** What the daily check found or saw end (watch.ts), one heading for each. */
+export function report(subject: string, parts: { title: string; lines: [string, string][] }[]): Letter {
+  const url = `${SITE}/admin`, rule = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 26px"><tr><td class="l" style="border-top:1px solid #d9dde5;font-size:0;line-height:1px">&nbsp;</td></tr></table>';
+  return {
+    subject,
+    html: page({ label: 'Your website', body: parts.map((x) => h1(x.title) + x.lines.map(([k, v]) => p(`${k && `<b>${esc(k)}</b><br>`}${esc(v)}`)).join('')).join(rule) + button('Open the admin', url), foot: '' }),
+    text: `${parts.map((x) => `${x.title}\n${x.lines.map(([k, v]) => `\n${k && `${k}: `}${v}`).join('\n')}`).join('\n\n---\n\n')}\n\nOpen the admin: ${url}`,
+  };
 }

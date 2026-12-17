@@ -37,7 +37,7 @@ async function sendCode(req: Request, b: Row) {
   const { code, known, cookie: ask } = await newCode(req, 'gerz-portal', email, (await personAt(email))?.id ?? null);
   // On this Mac, before email is connected, the sign-in page fills the code in by itself. Never on the real site.
   if (!process.env.RESEND_API_KEY && !live()) return json(code ? { ok: true, code } : { ok: true }, 200, ask);
-  await codeOut(known, async () => { if (code) await sendCodeMail(clientCode(code), email); });
+  await codeOut(known, async () => { if (code) await sendCodeMail(clientCode(code), email, 'alex@gerz.dev'); });
   return json({ ok: true }, 200, ask);
 }
 async function signIn(req: Request, b: Row) {

@@ -120,9 +120,9 @@ async function prepared(threadId: number, text: string) {
 }
 
 /** A code is worth nothing if it comes late, so when Resend is busy with other emails, it is asked again. */
-export async function sendCodeMail(m: Letter, to: string) {
+export async function sendCodeMail(m: Letter, to: string, /** Where an answer goes, such as "I can't sign in". */ replyTo?: string) {
   for (let i = 0; ; i++) {
-    try { return await sendEmail({ ...m, to, from: 'gerz.dev <login@gerz.dev>', headers: { 'Auto-Submitted': 'auto-generated' } }); }
+    try { return await sendEmail({ ...m, to, replyTo, from: 'gerz.dev <login@gerz.dev>', headers: { 'Auto-Submitted': 'auto-generated' } }); }
     catch (e) { if (!(e instanceof MailFail) || e.code !== 429 || /quota/i.test(e.message) || i > 2) throw e; await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
   }
 }

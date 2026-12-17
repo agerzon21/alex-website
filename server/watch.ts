@@ -1,11 +1,11 @@
 import { solved } from './care.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
-import type { Letter } from './letters.js';
+import { report } from './letters.js';
 import { sendEmail, tellAlex } from './mail.js';
 import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
-import { esc, Fail, json, limit as allow, sha, tally, who } from './util.js';
+import { Fail, json, limit as allow, sha, tally, who } from './util.js';
 import * as checks from './watch-checks.js';
 import type { Found, Seen } from './watch-checks.js';
 
@@ -26,12 +26,7 @@ const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), soon = <T>
 const clock = (t: string | number) => new Date(t).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
 /* ---------- Emails to Alex ---------- */
-const FONT = 'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif';
-function letter(subject: string, parts: { title: string; lines: [string, string][] }[], url = 'https://www.gerz.dev/admin'): Letter {
-  return { subject, text: `${parts.map((p) => `${p.title}\n${p.lines.map(([k, v]) => `\n${k ? `${k}: ` : ''}${v}`).join('\n')}`).join('\n\n---\n\n')}\n\nOpen the admin: ${url}`,
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"></head><body style="margin:0;padding:24px 16px"><div style="max-width:580px;margin:auto;${FONT};font-size:17px;line-height:26px">${parts.map((p) => `<h1 style="margin:0 0 12px;font-size:25px;line-height:31px">${esc(p.title)}</h1>${p.lines.map(([k, v]) => `<p style="margin:0 0 14px">${k ? `<b>${esc(k)}</b><br>` : ''}${esc(v)}</p>`).join('')}`).join('<hr style="margin:26px 0;border:0;border-top:1px solid #c9ced7">')}<p style="margin:24px 0 0"><a href="${url}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#ffb938;color:#191204;font-weight:700;text-decoration:none">Open the admin</a></p></div></body></html>` };
-}
-const broken = (l: Pick<Found, 'title' | 'means' | 'todo'>[]) => letter(l.length === 1 ? l[0].title : `${l[0].title}, and ${l.length - 1} more`, l.map((p) => ({ title: p.title, lines: [['What it means', p.means], ['What to do', p.todo]] })));
+const broken = (l: Pick<Found, 'title' | 'means' | 'todo'>[]) => report(l.length === 1 ? l[0].title : `${l[0].title}, and ${l.length - 1} more`, l.map((p) => ({ title: p.title, lines: [['What it means', p.means], ['What to do', p.todo]] })));
 
 /** The database can't be reached, so nothing can be counted or looked up. The key makes Resend drop every copy of this email for a day, whoever asks for it; for that, the words have to stay the same. */
 const DARK: Pick<Found, 'title' | 'means' | 'todo'> = { title: "The database doesn't answer", means: "Ideas from the form can't be saved, and nobody can sign in. The pages themselves still open.", todo: 'Pause the ads. Open console.neon.tech, project gerz-dev-db: if it says that a limit is used up, choose the paid plan. Otherwise look at neonstatus.com. If you get no email about this tomorrow morning, it works again.' };
@@ -70,7 +65,7 @@ async function conclude(seen: Partial<Record<Name, Seen>>) {
   const back = over.filter((p) => (p.bad || client(p)) && (p.key === 'email' || (p.told_at && +new Date(p.told_at) >= +new Date(p.since))));
   if (!back.length) return;
   const since = new Date(Math.min(...back.map((p) => +new Date(p.since)))).toISOString(), ideas = back.every(client) ? 0 : (await one(`SELECT count(*)::int AS n FROM messages WHERE subject = 'From your website' AND direction = 'in' AND created_at > $1`, [since]))!.n;
-  const m = letter(back.length === 1 ? again(back[0]) : 'It works again', back.map((p, i) => ({ title: again(p), lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : [])] })));
+  const m = report(back.length === 1 ? again(back[0]) : 'It works again', back.map((p, i) => ({ title: again(p), lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : [])] })));
   if (!(await tellAlex(m, undefined, 'always'))) await q(`UPDATE watch_problems SET open = true WHERE key = ANY($1)`, [back.map((p) => p.key)]);
 }
 
@@ -96,7 +91,7 @@ async function run(asked: boolean) {
   await tidy();
   await unfinished().catch((e) => console.error('watch, unfinished steps:', e.message));
   // A day without a check: the database was away at that hour, or Vercel skipped it. Either way Alex hears that it is over.
-  if (before && real() && Date.now() - +new Date(before.at) > 25.5 * 3_600_000) await tellAlex(letter('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
+  if (before && real() && Date.now() - +new Date(before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
 }
 
 /* ---------- Errors ---------- */
