@@ -4,7 +4,7 @@ import { one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
 import { named } from './next.js';
-import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, tame, wroteBack, type Letter } from './letters.js';
+import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { values, verified } from './sender.js';
 import { adSource } from './stats.js';
 import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
@@ -143,17 +143,19 @@ export async function sendCodeMail(m: Letter, to: string, /** Where an answer go
  * The last one says that more is waiting. Everything is saved either way. The address is the last of ADMIN_EMAIL, the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
  */
 const share = () => ({ form: part(0.15), back: part(0.1), clients: part(0.2), client: part(0.1) });
+const WHOM = { form: 'the form on your website', back: 'people who wrote back', clients: 'your clients' };
 export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'back' | 'clients' | 'always', client?: number): Promise<boolean> {
   const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r });
   try {
     const SHARE = share();
     if (from !== 'always') {
-      if (!(await room(from === 'back' ? 'form' : from))) { console.error('notice not sent: the day\'s emails are nearly used up'); return false; }
+      // No room for this one. Alex still hears once that something is waiting.
+      if (!(await room(from === 'back' ? 'form' : from))) { console.error('notice not sent: the day\'s emails are nearly used up'); return (await tally(`notice:full:${from}`, 86_400)) === 1 && !!(await send(moreWaiting(WHOM[from]))); }
       const mine = client ? await tally(`notice:client:${client}`, 86_400) : 0;
       if (mine > SHARE.client + 1) return false;
       const n = mine > SHARE.client ? 0 : await tally(`notice:${from}`, 86_400);
       if (n > SHARE[from] + 1) return false;
-      if (mine > SHARE.client || n > SHARE[from]) return !!(await send(moreWaiting(mine > SHARE.client ? 'one client' : from === 'form' ? 'the form on your website' : from === 'back' ? 'people who wrote back' : 'your clients')));
+      if (mine > SHARE.client || n > SHARE[from]) return !!(await send(moreWaiting(mine > SHARE.client ? 'one client' : WHOM[from])));
     }
     // An address Resend won't take can't be answered to either. Alex still has to hear about it.
     await send(m, replyTo).catch((e) => { if (replyTo && (e.code === 400 || e.code === 422)) return send(m); throw e; });
@@ -296,7 +298,7 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null }): Promise<{ mail: string | null; refused: boolean }> {
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
     // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
     if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
@@ -304,8 +306,8 @@ export async function lead(o: { name: string; email: string; said: string; note:
     const busy = !!(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
     const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
     if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
-    if (o.visit) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
-    const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, 'site') RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea']))!;
+    if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
+    const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap ? 'junk' : 'inbox']))!;
     if (o.click) await keepClick(t.id, o.click);
     await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
     return { t, warning };
@@ -313,6 +315,10 @@ export async function lead(o: { name: string; email: string; said: string; note:
   // Already here. The page only wants to know which email to follow, if it went out.
   if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false };
   const { t, warning } = made;
+  if (o.trap) {
+    if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[o.name || o.email, cut(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
+    return { mail: null, refused: false };
+  }
   const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email, 'form'),
