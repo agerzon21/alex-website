@@ -1,5 +1,6 @@
 import { test } from './clicks.js';
 import { q, type Row } from './db.js';
+import { spent } from './spend.js';
 import { KEPT_TAX, TOTAL } from './tax.js';
 import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.js';
 
@@ -13,8 +14,6 @@ const TZ = `'America/New_York'`, DAYS = [7, 30, 90];
 /** The first moment of the day `back` days ago, in New York. */
 const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::timestamp AT TIME ZONE ${TZ})`;
 const CODE = '(?i)\\mref:?\\s*([a-z2-7]{8})\\M';
-/** A cost on the Money page that belongs to a channel. Google's come from Google itself. */
-const COSTS: [RegExp, Channel][] = [[/instagram/i, 'instagram-ads'], [/facebook|\bmeta\b/i, 'facebook-ads'], [/microsoft|\bbing\b/i, 'microsoft-ads']];
 
 export type Touch = 'first' | 'last';
 interface Way { channel: Channel; detail: string | null }
@@ -42,7 +41,7 @@ const WROTE: Record<string, Channel> = { email: 'email', whatsapp: 'whatsapp', i
 
 export async function channels(days: number, touch: Touch) {
   const n = DAYS.includes(days) ? days : 0, from = n ? start(n - 1) : `'-infinity'::timestamptz`, day = n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
-  const [people, links, seen, google, money] = await Promise.all([
+  const [people, links, seen, google, weeks] = await Promise.all([
     // Everybody who first wrote in this period, or was added by hand, and what came of them.
     q(`WITH h AS (SELECT h.id, h.email, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
         (SELECT m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_in,
@@ -61,9 +60,8 @@ export async function channels(days: number, touch: Touch) {
     // Everybody who visited in this period, with every visit of theirs, so that their first one is known too.
     q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
     q(`SELECT campaign, sum(cents)::int AS cents FROM ads_days WHERE day >= ${day} GROUP BY campaign`),
-    // A cost on the Money page, once for each time it was paid in this period.
-    q(`SELECT m.label, sum(m.cents)::int AS cents FROM money m, generate_series(m.starts, LEAST(COALESCE(m.ends, (now() AT TIME ZONE ${TZ})::date), (now() AT TIME ZONE ${TZ})::date), CASE m.repeats WHEN 'month' THEN interval '1 month' WHEN 'year' THEN interval '1 year' ELSE interval '1000 years' END) d
-      WHERE m.kind = 'out' AND d::date >= ${day} GROUP BY m.label`),
+    // What Alex wrote down for the weeks of this period, for each place.
+    spent(day),
   ]);
 
   const rows = new Map<Channel, Sum & { parts: Map<string, Sum> }>(), total = zero();
@@ -86,10 +84,10 @@ export async function channels(days: number, touch: Touch) {
     add(way, (s) => { s.ideas++; if (h.call) s.calls++; if (h.proposal) s.proposals++; if (h.won) s.won++; s.cents += h.cents; });
   }
 
-  // What the ads cost: Google's for each campaign, the others from the Money page.
+  // What the ads cost: Google's for each campaign, the others for the whole place, from the weeks Alex wrote down.
   const cost = (s: Sum, c: number) => { s.cost = (s.cost ?? 0) + c; };
   for (const g of google) { if (!g.cents) continue; const r = rows.get('google-ads'), k = [...(r?.parts.keys() ?? [])].find((x) => x.toLowerCase() === String(g.campaign).toLowerCase()) ?? g.campaign; for (const s of [...at({ channel: 'google-ads', detail: k }), total]) cost(s, g.cents); }
-  for (const m of money) { const c = COSTS.find(([r]) => r.test(m.label) && /\bads?\b|advert/i.test(m.label))?.[1]; if (c && m.cents) { const r = rows.get(c) ?? (at({ channel: c, detail: null }), rows.get(c)!); cost(r, m.cents); cost(total, m.cents); } }
+  for (const [c, cents] of weeks) { if (!(c in CHANNELS) || !cents) continue; const r = rows.get(c as Channel) ?? (at({ channel: c as Channel, detail: null }), rows.get(c as Channel)!); cost(r, cents); cost(total, cents); }
 
   const out = (s: Sum) => ({ visitors: s.visitors, ideas: s.ideas, calls: s.calls, proposals: s.proposals, won: s.won, cents: s.cents, cost: s.cost });
   const order = (a: Sum, b: Sum) => b.ideas - a.ideas || b.won - a.won || b.visitors - a.visitors || (b.cost ?? 0) - (a.cost ?? 0);

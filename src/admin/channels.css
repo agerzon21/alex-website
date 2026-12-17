@@ -20,3 +20,8 @@
 }
 @container view (max-width:760px){.ch-pick{justify-content:flex-start}.ch .head>div:first-child{flex-basis:100%}}
 @container view (max-width:350px){.ch-table tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px}.ch-table td{font-size:16px}.ch-table td::before{font-size:13px}}
+/* What ads elsewhere cost: one week, one field for each place. */
+.ch-col{display:grid;gap:var(--gap);align-content:start;min-width:0}.ch-say{color:#434b59;max-width:62ch;text-wrap:pretty}
+.ch-week{display:flex;align-items:center;gap:2px;font-weight:600;white-space:nowrap}.ch-week .ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center}.ch-week .ico:hover{background:var(--bg)}.ch-week .ico:disabled{opacity:.3;cursor:default;background:none}
+.ch-spend{display:grid;gap:4px;margin-top:12px}.ch-spend li{display:flex;align-items:center;gap:12px;padding:4px 0}.ch-spend label{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}.ch-spend .dollars{width:128px}.ch-spend .dollars{order:2}.ch-spend small{order:1;font-size:14px;color:var(--good);font-weight:600}
+@container view (max-width:760px){.ch-week .ico{width:44px;height:44px}.ch-spend .dollars{width:112px}}

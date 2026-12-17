@@ -1,6 +1,8 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { usd } from './advice';
-import { useData } from './store';
+import { api } from './api';
+import { refresh, useData } from './store';
+import { addDays, shortDay } from './time';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import { and, most, type Data, type Sum } from './sources';
 import './channels.css';
@@ -25,6 +27,22 @@ function cells(s: Sum, top: number) {
   return COLS.map(([k, l]) => <td key={k} data-l={l} className={k === 'ideas' ? 'ch-ideas' : ['cost', 'idea', 'call', 'client'].includes(k) ? 'ch-c' : undefined}>{k === 'ideas' ? <><span>{v[k]}</span><Bar n={s.ideas} top={top} /></> : v[k]}</td>);
 }
 
+interface Week { week: string; current: boolean; places: { channel: string; name: string; cents: number }[] }
+/** What a week of ads outside Google cost, written down by Alex for each place (server/spend.ts). Saved when a field is left. */
+function Spend() {
+  const [week, setWeek] = useState(''), { data } = useData<Week>(`admin/spend?week=${week}`), [fail, setFail] = useState(''), [saved, setSaved] = useState('');
+  const save = async (channel: string, v: string, was: number) => {
+    const amount = v.replace(/[$,\s]/g, ''); if ((amount === '' ? 0 : Math.round(Number(amount) * 100)) === was) return;
+    setFail(''); setSaved(''); try { await api('admin/spend', { channel, week: data!.week, amount }); setSaved(channel); refresh(); } catch (e) { setFail((e as Error).message); }
+  };
+  return <Block title="What ads elsewhere cost" act={data && <div className="ch-week" role="group" aria-label="Week"><button type="button" className="ico" aria-label="Week before" onClick={() => setWeek(addDays(data.week, -7))}><Icon n="left" s={20} /></button><span>{data.current ? 'This week' : `Week of ${shortDay(data.week)}`}</span><button type="button" className="ico" aria-label="Week after" disabled={data.current} onClick={() => setWeek(addDays(data.week, 7))}><Icon n="right" s={20} /></button></div>}>
+    <p className="ch-say">Google sends its own costs. For the others, write down once a week what the week cost, from their billing page. It counts toward cost per idea, per call and per client.</p>
+    {data ? <ul className="ch-spend">{data.places.map((p) => <li key={p.channel}><label htmlFor={`spend-${p.channel}`}>{p.name}</label><span className="dollars"><i aria-hidden>$</i>
+      <input id={`spend-${p.channel}`} key={`${data.week}${p.channel}${p.cents}`} defaultValue={p.cents ? String(p.cents / 100) : ''} inputMode="decimal" placeholder="0" aria-describedby={saved === p.channel ? 'spend-saved' : undefined} onBlur={(e) => save(p.channel, e.target.value, p.cents)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></span>{saved === p.channel && <small id="spend-saved" role="status">Saved</small>}</li>)}</ul> : <Bones n={3} h={46} />}
+    {fail && <p className="warn" role="alert">{fail}</p>}
+  </Block>;
+}
+
 function Table({ d }: { d: Data }) {
   const [open, setOpen] = useState<string[]>([]), top = Math.max(1, ...d.rows.map((r) => r.ideas)), flip = (k: string) => setOpen((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
   return <table className="ch-table">
@@ -42,7 +60,7 @@ export default function Channels() {
   if (data && data !== kept) setKept(data); const d = data ?? kept;
   const head = (say: ReactNode) => <header className="head"><div><h1>Where clients come from</h1><p className="lead">{say}</p></div><div className="ch-pick"><Seg label="Period" value={days} items={RANGE} set={setDays} /><Seg label="Which visit counts" value={touch} items={[['first', 'First visit'], ['last', 'Last visit']] as const} set={setTouch} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={420} /></Loading>;
-  const w = d.wrote, paid = d.rows.filter((r) => r.paid && r.cost == null && r.ideas + r.visitors > 0);
+  const w = d.wrote;
   return (
     <main className="pg ch" aria-busy={!data}>
       {head(<Say d={d} />)}
@@ -51,7 +69,8 @@ export default function Channels() {
         {d.rows.length ? <Table d={d} /> : <p className="quiet-line">Once people visit or write, each channel shows up here with what it brought.</p>}
       </Block>
       <div className="two ch-notes">
-        <Block title="Messages without the form">{w.all ? <>
+        <Spend />
+        <div className="ch-col"><Block title="Messages without the form">{w.all ? <>
           <p><b>{many(w.all, 'person', 'people')}</b> first wrote by email, WhatsApp or Instagram {when(d.days)}.</p>
           <ul className="ch-link"><li><b>{num(w.code + w.form)}</b><span>linked to the visit they came from{w.code ? `, ${num(w.code)} by the code in the link they tapped on the site` : ''}{w.form ? `, ${num(w.form)} because they sent the form too` : ''}.</span></li>
             <li><b>{num(w.none)}</b><span>couldn't be linked, so they count under the way they wrote. They didn't tap a link on the site, or they deleted its code. Nothing is guessed.</span></li></ul></> : <p className="quiet-line">Nobody wrote by email, WhatsApp or Instagram first {when(d.days)}. When they do, a code in the site's links ties the message to the visit it came from.</p>}
@@ -59,8 +78,8 @@ export default function Channels() {
         <Block title="How it counts"><ul className="ch-how">
           <li>People count in the period in which they first wrote. Calls, proposals, clients and money are everything that came of them since.</li>
           <li><b>Calls:</b> a call with them in your calendar. <b>Clients:</b> people you moved to Client. <b>Received:</b> what they paid, without sales tax and refunds.</li>
-          <li><b>Ad cost:</b> Google sends its own. {paid.length ? <>For {and(paid.map((r) => r.name))}, add</> : <>For Instagram, Facebook or Microsoft, add</>} a cost on the <a href="#money">Money page</a> with the channel in its name, such as “Instagram ads”.</li>
-        </ul></Block>
+          <li><b>Ad cost:</b> Google sends its own; the others are the weeks you write down here, spread evenly over their days. A dash means no cost is known.</li>
+        </ul></Block></div>
       </div>
     </main>
   );

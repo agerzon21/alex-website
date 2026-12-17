@@ -13,8 +13,8 @@ export const LIST = 'google/inquiries.csv';
 const ADDRESS = `https://www.gerz.dev/api/${LIST}`, USER = 'google', NAME = 'Inquiry', TRIES = 10;
 /** The kinds of click numbers, each with its column. An iPhone sometimes gets one of the last two instead of the first. */
 const COLUMNS: Record<string, string> = { gclid: 'Google Click ID', gbraid: 'GBRAID', wbraid: 'WBRAID' }, KINDS = Object.keys(COLUMNS);
-/** Microsoft's and Meta's numbers are kept with the idea like Google's, so the page "Where clients come from" can trust them, but they are sent nowhere. */
-const KEPT = [...KINDS, 'msclkid', 'fbclid'];
+/** Microsoft's, Reddit's and Meta's numbers are kept with the idea like Google's, but they are sent nowhere. */
+const KEPT = [...KINDS, 'msclkid', 'rdt_cid', 'fbclid'];
 
 export interface Click { kind: string; id: string; at: Date }
 /** The click that comes along with an idea (src/site/track.ts), or null when anything about it is odd, it is too old, or the browser asks not to be tracked. */

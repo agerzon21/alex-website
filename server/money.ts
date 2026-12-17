@@ -1,5 +1,7 @@
 import { one, q, tx, type Row } from './db.js';
 import { ranOn } from './stats.js';
+import { spent } from './spend.js';
+import { CHANNELS, type Channel } from '../src/shared/channels.js';
 import { MONTHLY } from './stripe.js';
 import { KEPT_TAX, TOTAL } from './tax.js';
 import { how } from '../src/shared/platform.js';
@@ -60,17 +62,19 @@ export async function year(which: string) {
 export async function month(which: string) {
   const m = /^\d{4}-\d\d$/.test(which) ? which : new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7), a = `'${m}-01'::date`, z = `(${a} + interval '1 month')::date`;
   const local = (c: string) => `(${c} AT TIME ZONE '${TZ}')::date`, has = (monthly: boolean) => `EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND ${monthly ? '' : 'NOT '}y.monthly)`;
-  const [lines, paid, clients, adRows, ai, tools] = await Promise.all([
+  const [lines, paid, clients, adRows, ai, tools, elsewhere] = await Promise.all([
     q(`SELECT * FROM money WHERE starts < ${z} AND (ends IS NULL OR ends >= ${a}) AND (repeats = 'month' OR (repeats = 'once' AND starts >= ${a}) OR (repeats = 'year' AND extract(month FROM starts) = extract(month FROM ${a}))) ORDER BY cents DESC, id`),
     q(`SELECT COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, ${KEPT_TAX} AS tax, CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
     q(`SELECT h.id, COALESCE(h.name, h.email) AS name, CASE WHEN ${local('h.won_at')} >= ${a} AND NOT ${has(false)} THEN h.one_time ELSE 0 END AS once, CASE WHEN ${has(true)} THEN 0 ELSE c.monthly END AS monthly, c.monthly AS every FROM people h, LATERAL (SELECT COALESCE((SELECT sum(${MONTHLY()}) FROM projects WHERE person_id = h.id), h.monthly)::int AS monthly) c WHERE h.won_at IS NOT NULL AND ${local('h.won_at')} < ${z} AND (h.ended_at IS NULL OR ${local('h.ended_at')} >= ${a}) ORDER BY h.won_at`),
     one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_days WHERE day >= ${a} AND day < ${z}`), one(`SELECT COALESCE(sum(cents), 0)::real AS cents FROM ai_use WHERE ${local('at')} >= ${a} AND ${local('at')} < ${z}`),
     q(`SELECT label, cents, repeats, starts < ${z} AND ends IS NULL AS on FROM money WHERE kind = 'out'`),
+    // Ads elsewhere, as Alex wrote down their weeks (spend.ts).
+    spent(a, `(${z} - 1)`),
   ]);
   const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
   const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${how(y.method)}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : '', y.tax ? `and ${usd(y.tax)} sales tax` : ''].filter(Boolean).join(', ') }));
   const income = [...real, ...clients.flatMap((c) => [...(c.once > 0 ? [{ label: `${c.name}, project`, cents: c.once * 100 }] : []), ...(c.monthly > 0 ? [{ label: `${c.name}, monthly care`, cents: c.monthly * 100, repeats: 'month' }] : [])]), ...lines.filter((l) => l.kind === 'in')];
-  const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
+  const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...[...elsewhere].filter(([c, n]) => n > 0 && c in CHANNELS).map(([c, n]) => ({ label: CHANNELS[c as Channel], cents: n, auto: true })), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
   const sum = (l: Row[]): number => l.reduce((t, x) => t + Number(x.cents), 0);
   return { month: m, income, costs, in: sum(income), out: sum(costs), /** Collected for the state, so it is in no other sum. */ tax: paid.reduce((t, y) => t + y.tax, 0), every: clients.reduce((t, c) => t + c.every * 100, 0), /** What the tools cost in an average month, yearly ones included. */ fixed: Math.round(tools.filter((t) => t.on && t.repeats !== 'once').reduce((n, t) => n + (t.repeats === 'year' ? t.cents / 12 : Number(t.cents)), 0)), tools: tools.map((t) => t.label), empty: !tools.length };
 }

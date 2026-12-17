@@ -1,6 +1,6 @@
 import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
-import { channelOf } from '../src/shared/channels.js';
+import { channelOf, PAID_MEDIUM } from '../src/shared/channels.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|wget|monitor|scan|google-|googleother|mediapartners|inspectiontool/i;
 /** The parts of the home page and the page for ads, as track.ts names them. */
@@ -12,16 +12,17 @@ const KEEP_STEPS = 90, KEEP_VISITS = 400;
 const TZ = `'America/New_York'`, HERE = (v: string) => `${v}.last_at > now() - interval '100 seconds' AND NOT ${v}.gone AND ${v}.device IS NOT NULL`;
 
 const sourceOf = (referrer: string, utm: string, click: string) => {
-  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
+  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/reddit/, 'Reddit'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
   if (utm) return known(utm.toLowerCase()) ?? utm.slice(0, 40).replace(/^./, (c) => c.toUpperCase());
   if (click === 'gclid') return 'Google';
   if (click === 'msclkid') return 'Bing';
+  if (click === 'rdt_cid') return 'Reddit';
   let host = ''; try { host = new URL(referrer).hostname.replace(/^www\./, ''); } catch { return click === 'fbclid' ? 'Facebook or Instagram' : 'Direct'; }
   if (!host || /(^|\.)gerz\.dev$|^localhost$/.test(host)) return 'Direct';
   return known(host) ?? host.slice(0, 60);
 };
 /** Where an ad ran, from what the visit says about itself. Only Google adds a gclid. When nothing says it, it is "An ad", never a guess. */
-export const adSource = (referrer: string, utm: string, click: string) => { const s = click === 'gclid' ? 'Google' : click === 'msclkid' ? 'Bing' : sourceOf(referrer, utm, click); return s === 'Direct' ? 'An ad' : s; };
+export const adSource = (referrer: string, utm: string, click: string) => { const s = click === 'gclid' ? 'Google' : click === 'msclkid' ? 'Bing' : click === 'rdt_cid' ? 'Reddit' : sourceOf(referrer, utm, click); return s === 'Direct' ? 'An ad' : s; };
 /** The same for a row in visits, whose ad may be an earlier one. Rows from before ad_source can only be from Google, because no ad ran anywhere else. */
 export const ranOn = (v: string) => `CASE WHEN ${v}.ad OR ${v}.ad_from IS NOT NULL THEN COALESCE(${v}.ad_source, CASE WHEN ${v}.ad THEN ${v}.source END, 'Google') END`;
 const systemOf = (ua: string, touch: boolean) => /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (touch && /Macintosh/.test(ua)) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : /Windows/.test(ua) ? 'Windows computer' : /Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux|X11/.test(ua) ? 'Linux computer' : null;
@@ -44,9 +45,9 @@ export async function track(req: Request) {
   const p = b.page && typeof b.page === 'object' ? b.page : null, n = p ? Math.max(1, whole(p.n, 60)) : 0, path = p ? pathOf(p.path) : null, steps = (Array.isArray(p?.steps) ? p.steps : []).slice(0, 41).filter((s: unknown): s is [string, number] => Array.isArray(s) && (SECTIONS.includes(String(s[0])) || STEP.test(String(s[0])))).map(([w, s]: [string, number]) => [String(w), whole(s, 7200)]);
   const page = [n, path, whole(p?.seconds, 7200), whole(p?.depth, 100), JSON.stringify(steps)], PAGE = (from: string, at: number) => `INSERT INTO visit_pages (visit_id, n, path, seconds, depth, steps) SELECT id, $${at}::int, $${at + 1}::text, $${at + 2}::int, $${at + 3}::int, $${at + 4}::jsonb FROM ${from} WHERE $${at}::int > 0
     ON CONFLICT (visit_id, n) DO UPDATE SET steps = CASE WHEN EXCLUDED.seconds >= visit_pages.seconds THEN EXCLUDED.steps ELSE visit_pages.steps END, seconds = GREATEST(visit_pages.seconds, EXCLUDED.seconds), depth = GREATEST(visit_pages.depth, EXCLUDED.depth)`;
-  const click = ['gclid', 'fbclid', 'msclkid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
-  // A visit that turns into an ad click half way belongs to the campaign from then on. Facebook puts its click number on every link, so only Google's and Microsoft's say that it was an ad.
-  const paid = click === 'gclid' || click === 'msclkid' || /^(cpc|ppc|paid.*|ads?)$/i.test(medium ?? ''), ad = paid && !b.again, utm = str(b.from, 40) || str(b.source, 40), source = (paid ? adSource : sourceOf)(str(b.referrer, 500), utm, click);
+  const click = ['gclid', 'fbclid', 'msclkid', 'rdt_cid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
+  // A visit that turns into an ad click half way belongs to the campaign from then on. Facebook puts its click number on every link, so only Google's, Microsoft's and Reddit's say that it was an ad.
+  const paid = ['gclid', 'msclkid', 'rdt_cid'].includes(click) || PAID_MEDIUM.test(medium ?? ''), ad = paid && !b.again, utm = str(b.from, 40) || str(b.source, 40), source = (paid ? adSource : sourceOf)(str(b.referrer, 500), utm, click);
   // Of the page before only its name is kept, never its path.
   let host: string | null = null; try { host = new URL(str(b.referrer, 500)).hostname.replace(/^www\./, '').slice(0, 100) || null; } catch { /* none */ }
   const way = channelOf({ source: utm, medium, campaign, host, click }), content = str(b.content, 80) || null;
