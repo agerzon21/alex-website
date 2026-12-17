@@ -5,7 +5,7 @@ import { api, money, STAGES, subjectOf } from './api';
 import { called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
-import { putReply } from './desk';
+import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
 import Editor, { state } from './Proposal';
 import { PhaseLine } from './Project';
@@ -55,7 +55,7 @@ function Page({ d }: { d: PersonPage }) {
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
-  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : n?.what.startsWith('They said no') ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
+  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : n.draft ? 'See the draft' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : n?.what.startsWith('They said no') ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
   // Alex wrote last, so there is nothing to ask twice.
   const quiet = !n && lead && !draft && !!thread?.mine, sent = !n && p.stage === 'quoted' ? d.proposals.find((x) => x.status === 'sent') : undefined;
   const what = sent ? `Waiting for ${first(p)} to answer the proposal` : quiet ? `Waiting for ${first(p)} to answer` : n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
@@ -69,7 +69,7 @@ function Page({ d }: { d: PersonPage }) {
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}<a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button></p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
-      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}</Lead>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}</Lead>
       <div className="three">
         <div className="col">
           {d.projects.length > 0 && projects}{d.projects.length > 0 && proposals}

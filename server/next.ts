@@ -1,3 +1,4 @@
+import { remind } from '../src/shared/kit.js';
 import type { Next } from '../src/shared/platform.js';
 
 export const TZ = 'America/New_York';
@@ -11,7 +12,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
+  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -57,6 +58,11 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'draft') add(11, `Finish and send the proposal ${t}`, 'proposal');
     else if (m.kind === 'hello') add(11, 'Say hello. Nothing has been sent yet', 'person');
     else if (m.kind === 'quiet' || m.kind === 'quiet_thread') { if (age >= 14) add(11, `Write to them. No contact for ${age} days`, m.kind === 'quiet' ? 'person' : 'thread'); }
+    // Somebody new who got an answer and went quiet: asked once more after 4 days, a last time 10 days later. That line goes by itself after two weeks. Here the title is their name.
+    else if (m.kind === 'silent' || m.kind === 'reminded') {
+      const again = m.kind === 'reminded', who = m.title.trim().split(/\s+/)[0];
+      if (again ? age >= 10 && age < 24 : age >= 4) { add(11, `${who ? `${who} hasn't` : "They haven't"} answered ${again ? 'your reminder ' : ''}for ${age} days. Ask ${again ? 'one last time' : 'once more'}?`, 'thread'); out.at(-1)!.draft = remind(m.title, again); }
+    }
     else if (m.kind === 'details') { if (close && !late) add(3, `Tell them how to pay: ${m.title}`, 'project', true, true); }
     else if (m.kind === 'handover') add(10, `They run ${m.title} themselves. Hand it over`, 'project');
     else if (m.kind === 'review') add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null);
@@ -67,7 +73,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);
 }
 /** Only what the interface needs. */
-export const bare = ({ what, where, id, due, urgent, by }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}) });
+export const bare = ({ what, where, id, due, urgent, by, draft }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}), ...(draft ? { draft } : {}) });
 /** The single next thing per person, most urgent person first. */
 export function nextPer(list: Matter[], now = new Date()): Map<number, Thing> {
   const m = new Map<number, Thing>();

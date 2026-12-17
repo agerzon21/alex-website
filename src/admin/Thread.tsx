@@ -5,7 +5,7 @@ import { letters } from '../shared/kit';
 import type { PersonPage } from '../shared/platform';
 import { first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
-import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
+import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember, writeProposal } from './Helper';
 import { pickedKind } from './Proposal';
 import { note, oops, refresh, useData } from './store';
@@ -128,7 +128,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
-  const [now, setNow] = useState<Version>(() => ({ text: localStorage.getItem(key) ?? t.draft?.text ?? '', used: t.draft?.used ?? null }));
+  const [now, setNow] = useState<Version>(() => { const own = localStorage.getItem(key) ?? t.draft?.text ?? ''; return own.trim() ? { text: own, used: t.draft?.used ?? null } : { text: offered(Number(t.id)), used: null }; });
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
@@ -137,7 +137,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
-    setNow(v); setBack(b); setFwd(f); setCheck(false);
+    setNow(v); setBack(b); setFwd(f); setCheck(false); offer(Number(t.id), '');
     try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
   };
   // `typed` is what Alex told the assistant in their own words; the quick buttons are not worth keeping.
@@ -158,7 +158,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
     setBusy('send'); setFail('');
     try {
       const r = await api(`admin/threads/${t.id}/send`, { text });
-      setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned(r.learned ?? []); refresh(); clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
+      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned(r.learned ?? []); refresh(); clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
     } catch (e) { setFail((e as Error).message); await reload(); }
     setCheck(false); setBusy('');

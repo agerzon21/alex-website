@@ -23,6 +23,16 @@ const REAL = `NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 't
 /** The newest real message of a conversation, or our remark when somebody only asked for a price. */
 const LAST = `(SELECT COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') AS body, m.direction, m.status, m.created_at FROM messages m WHERE m.thread_id = t.id AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
 const ACTIVE = `('planning','design','building','review')`;
+/**
+ * New people without a proposal where Alex wrote last: since when, in which conversation, and how often. Emails within two days of each other are one time, so a "PS" is no reminder.
+ * A call after it was an answer. One that is still to come asks for nothing. Proposals have a reminder of their own.
+ */
+const SILENT = `(SELECT h.id::int AS person_id, h.name, w.at, w.thread::int, w.times, EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at > now()) AS call
+    FROM people h JOIN LATERAL (SELECT max(o.created_at) AS at, (array_agg(o.thread_id ORDER BY o.created_at DESC, o.id DESC))[1] AS thread, count(*) FILTER (WHERE o.before IS NULL OR o.before <= o.heard OR o.created_at - o.before > interval '2 days')::int AS times
+      FROM (SELECT m.id, m.thread_id, m.created_at, m.direction, lag(m.created_at) OVER (PARTITION BY m.direction ORDER BY m.created_at, m.id) AS before, max(m.created_at) FILTER (WHERE m.direction = 'in') OVER () AS heard
+        FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND t.folder <> 'junk' AND m.status NOT IN ('failed','bounced') AND ${REAL}) o
+      WHERE o.direction = 'out' AND (o.heard IS NULL OR o.created_at > o.heard)) w ON w.at IS NOT NULL
+    WHERE h.stage IN ('new','talking') AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at BETWEEN w.at AND now()))`;
 
 /* ---------- Reading ---------- */
 /** Everything open for these people, or for everybody. What it means is decided in next.ts. */
@@ -55,7 +65,8 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
             (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.status <> 'failed' AND ${REAL}),
             (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now()), (SELECT max(sent_at) FROM proposals WHERE person_id = h.id),
             (SELECT max(n.created_at) FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND n.visible)) AS at) c ON true
-        WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND ${SEEN('h')}
+        WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND ${SEEN('h')} AND NOT EXISTS (SELECT 1 FROM ${SILENT} z WHERE z.person_id = h.id)
+      UNION ALL SELECT z.person_id, z.thread, COALESCE(z.name, ''), z.at, NULL, NULL, CASE z.times WHEN 1 THEN 'silent' ELSE 'reminded' END FROM ${SILENT} z WHERE z.times < 3 AND NOT z.call
     ) x WHERE $1::bigint[] IS NULL OR x.person_id = ANY($1::bigint[])`, [ids]);
   return rows as Matter[];
 }

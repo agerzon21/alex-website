@@ -25,6 +25,10 @@ export const isTalk = (s: string) => /\?\s*$/.test(s) || /^\s*(please\s+)?(remem
 
 /* The reply box keeps its text on this device, and earlier versions until the tab closes (Thread.tsx). */
 export const boxKey = (thread: number) => `gerz.reply.${thread}`, undoKey = (thread: number) => `gerz.desk.${thread}`;
+/** Texts that wait in an empty reply when its conversation opens. They are only kept once Alex changes something. */
+const waiting = new Map<number, string>();
+export const offer = (thread: number, text: string) => { waiting.set(thread, text); };
+export const offered = (thread: number) => waiting.get(thread) ?? '';
 /** Puts a text into the reply of a conversation. What was there before comes back with Undo. */
 export function putReply(thread: number, text: string) {
   if (desk.reply?.thread === thread) { desk.reply.put(text); return; }
