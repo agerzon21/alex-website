@@ -429,7 +429,7 @@ async function invite(id: number) {
   if (!h.email) no(NO_EMAIL);
   if (before && !ended && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   await q(`UPDATE people SET invited_at = now(), access_ended_at = NULL WHERE id = $1`, [id]);
-  try { await sendTo({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
+  try { await sendTo({ ...invitation(h.name ?? '', h.email, h.projects > 0), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
   return { ok: true, emailed: true };
 }
 /** Signs a client out everywhere. New codes stop too, until Alex invites them again (MAY in door.ts). */

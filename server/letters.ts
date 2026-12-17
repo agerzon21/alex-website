@@ -172,7 +172,7 @@ export function reply(text: string, before?: Row, portal = false): { html: strin
 }
 
 /* ---------- The client platform ---------- */
-const LOGIN = `${SITE}/login`, WHY = 'You get this email because of your project with Alex Gerzon at gerz.dev. Questions? Just reply.';
+const LOGIN = `${SITE}/login`, FILES = `${LOGIN}#files`, WHY = 'You get this email because of your project with Alex Gerzon at gerz.dev. Questions? Just reply.';
 /** One line, for subjects and headings. */
 const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button. `at` is the page it opens once they are signed in. */
@@ -180,7 +180,7 @@ function toClient(o: { subject: string; label: string; name: string; title: stri
   const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', to = o.pay ? `${SITE}/api/pay/${o.pay}` : `${LOGIN}${o.at ? `#${o.at}` : ''}`;
   return {
     subject: o.subject,
-    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; '))).join('') + button(o.button, to) + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + button(o.button, to) + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
     text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
@@ -189,7 +189,7 @@ const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits
 const enter = (email: string) => `To sign in, type ${email}. There is no password: you get a code by email.`;
 /** "Torres Hair: a new website" is their own name back at them, so a subject only says what it is. */
 const what = (title: string) => { const t = line(title.replace(/\s+/g, ' ').trim().replace(/^[^:]{2,60}: (?=\S)/, '')); return t.charAt(0).toUpperCase() + t.slice(1); };
-export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
+export const invitation = (name: string, email: string, /** They have a project, so there is a place for files. */ files = false): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', ...(files ? [`Photos, texts and your logo go here, straight from your phone: ${FILES}`] : []), enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null; /** Whether it says what it costs after launch. */ later?: boolean }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? `, what it costs${o.later ? ', now and after launch,' : ''} and how long it takes` : ` and what it costs${o.later ? ', now and after launch' : ''}`}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
 export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; monthly?: number; deposit: number; tax?: OfferTax | null; later?: boolean } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = '', pay = ''): Letter => {
@@ -200,7 +200,7 @@ export const acceptedLetter = (name: string, o: { id: number; number: string; ti
   const title = `${what(o.title)} (${o.number})`;
   return toClient({ subject: `What we agreed: ${what(o.title)}`, label: 'Your project', name, title: "Let's build it.", say: ['Thank you for saying yes. This is what we agreed:',
     !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card${pay ? ', without signing in' : ', on your page'}${due && `. It is due by ${due}`}. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,
-    ...(needs.length ? [`This is what I need from you. Whatever you have already, you can send on your page:\n${needs.map((x) => `- ${x}`).join('\n')}`] : [])],
+    ...(needs.length ? [`This is what I need from you:\n${needs.map((x) => `- ${x}`).join('\n')}`] : []), `${needs.length ? 'Whatever you have already, send it here' : 'Photos, texts and your logo go here'}, straight from your phone: ${FILES}`],
   quote: [title, ...rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, rows, end), button: cards && o.deposit ? `Pay the ${half}` : 'Open your page', at: cards && o.deposit ? 'payments' : '', pay: cards && o.deposit ? pay : '' });
 };
 /** Something to look at. `again`: they asked for changes, and this is the new version. */
