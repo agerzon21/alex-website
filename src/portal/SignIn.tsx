@@ -12,7 +12,7 @@ const asked = () => { const [to, at] = recall('asked').split('|'); return to && 
 export default function SignIn({ expired, email: known, done }: { expired: boolean; email: string; done: () => Promise<void> }) {
   const [email, setEmail] = useState(() => known || asked() || new URLSearchParams(location.search).get('email') || recall('known').replace(/^[^@]*$/, '')), [sent, setSent] = useState(() => !!asked()), [code, setCode] = useState(''), [long, setLong] = useState(() => recall('asked').endsWith('|long'));
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [wait, setWait] = useState(0), [note, setNote] = useState('');
-  const box = useRef<HTMLInputElement>(null), mail = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLInputElement>(null), mail = useRef<HTMLInputElement>(null), form = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!wait) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   useEffect(() => { document.title = 'Sign in · gerz.dev'; }, []);
 
@@ -30,14 +30,28 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
   const enter = async (c: string) => {
     if (long ? c.replace(/[^A-Z0-9]/g, '').length !== LONG : c.length < 6) { setErr(long ? `The code has ${LONG} letters and digits.` : 'The code has six digits.'); return box.current?.focus(); }
     setBusy(true); setErr('');
-    try { await call('sign-in', { email: email.trim(), code: c }); remember('asked', ''); await done(); } catch (e) { setErr((e as ApiError).status === 401 ? "That code isn't right, or it has run out. Try once more, or get a new one." : (e as ApiError).message); setCode(''); requestAnimationFrame(() => box.current?.focus()); } finally { setBusy(false); }
+    try { await call('sign-in', { email: email.trim(), code: c }); remember('asked', ''); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); await done(); } catch (e) { setErr((e as ApiError).status === 401 ? "That code isn't right, or it has run out. Try once more, or get a new one." : (e as ApiError).message); setCode(''); requestAnimationFrame(() => box.current?.focus()); } finally { setBusy(false); }
   };
   useEffect(() => { if (sent) box.current?.focus(); }, [sent, long]);
+  // iPhones only bring the cursor above the keyboard, and half of the six boxes stay below its edge. The field and its button move up together, as far as the line above them stays.
+  useEffect(() => {
+    const v = window.visualViewport; if (!v) return;
+    const zoom = v.scale; // Safari's "bigger text" counts as zoom too.
+    const show = () => {
+      const f = form.current!, top = v.pageTop - scrollY;
+      if (innerHeight - v.height * v.scale / zoom < 120 || !f.contains(document.activeElement)) return;
+      const by = Math.min(f.querySelector('.go')!.getBoundingClientRect().bottom + 16 - top - v.height, f.querySelector('label')!.getBoundingClientRect().top - 12 - top);
+      if (by > 0) scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
+    };
+    const t = setTimeout(show, 500);
+    v.addEventListener('resize', show);
+    return () => { clearTimeout(t); v.removeEventListener('resize', show); };
+  }, [sent]);
 
   return (
     <div className="sign">
       <header className="hello"><a className="logo" href="/" aria-label="gerz.dev"><Logo /></a><p>Your project,<br />all in one place.</p><span>See how it's going, try what's ready, and ask for changes.</span></header>
-      <main><div className="in" key={String(sent)}>
+      <main><div className="in" key={String(sent)} ref={form}>
         {!sent ? <form noValidate onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <h1>{expired ? 'Please sign in again' : FOR[location.hash.slice(1).split('/')[0]] ?? 'Sign in'}</h1>
           <p>{expired ? 'You were away for a while. Anything you were typing is still here.' : "Type the email address I write to you at. I'll send a code there, so there is no password."}</p>
