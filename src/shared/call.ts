@@ -2,6 +2,7 @@ import type { Package } from '../site/pricing.js';
 import { charges, paysIn, spoken, told, type Thing } from './after.js';
 import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';
+import { listed } from './talk.js';
 import { rateFor } from './tax.js';
 import { callFirst, DECIDED, weeksFor, type Extra } from './scope.js';
 
@@ -87,7 +88,7 @@ export function after(d: PersonPage, kind: Kind, call?: CalEvent): { step: Step;
 /** A short email after the call. Only Alex sends it. What isn't known is a [gap], which the reply box warns about. */
 export function letter(d: PersonPage, what: 'write' | 'no' | 'missed', kind: Kind, call?: CalEvent, now = Date.now(), offer = likely(d, kind)): string {
   const name = d.person.name?.trim().split(/\s+/)[0], say = (...l: string[]) => [name ? `Hi ${name},` : 'Hi,', ...l].join('\n\n');
-  if (what === 'missed') return say("I tried to call you, but didn't reach you. When is a good time? Send me two times that suit you, and I'll call again.", "If you would rather write, that's fine too.");
+  if (what === 'missed') return say("I tried to call you, but didn't reach you. " + (d.times?.length ? `Does one of these times suit you better?\n${listed(d.times)}` : "When is a good time? Send me two times that suit you, and I'll call again."), "If you would rather write, that's fine too.");
   if (what === 'no') return say("Thank you for telling me about your project. I thought about it, and I'm not the right person for this one. I would rather say so now than after you have paid me.", 'I wish you good luck with it.');
   // What Alex noted in this call. What they can spend and who decides is for Alex, not for an email.
   const since = (call ? Math.min(+new Date(call.starts_at), now) : now - 2 * HOUR) - HOUR, noted = QUOTE.filter((q) => q.key !== 'budget' && q.key !== 'decides').flatMap((q) => d.facts.filter((f) => f.key === q.key && f.by === 'me' && f.value.trim() && +new Date(f.updated_at) >= since).map((f) => `- ${q.name}: ${f.value.trim()}`));

@@ -14,6 +14,7 @@ import { again, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
+import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { likely, loose, merge, apart } from './same.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
@@ -111,7 +112,7 @@ async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);

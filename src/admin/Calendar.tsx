@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { CalEvent } from '../shared/platform';
 import { openAdd } from './Add';
 import { Agenda, byDay, hours, inOrder, key, lastDay, openEvent, startMin, tone } from './Dates';
-import { change, note, useData } from './store';
+import type { Talk } from '../shared/talk';
+import { api } from './api';
+import { change, note, oops, refresh, useData } from './store';
 import { addDays, addMonths, between, clock, dayOf, local, longDay, moment, monthName, shortDay, today, weekday } from './time';
-import { Block, Bones, Icon, PHONE, Pop, Seg, Trouble, useDrag, useMedia, usePop } from './ui';
+import { Block, Bones, Icon, PHONE, Pop, Seg, Sheet, TimeField, Trouble, useDrag, useMedia, usePop } from './ui';
 
 type View = 'month' | 'week';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -26,7 +28,7 @@ export default function Calendar({ open }: { open: number | null }) {
   if (fail && !data) return <Trouble text={fail} again={again} />;
   const title = phone || view === 'month' ? monthName(day, phone) : start.slice(0, 7) === addDays(start, 6).slice(0, 7) ? monthName(start) : `${shortDay(start)} – ${shortDay(addDays(start, 6))}`;
   const add = (d = day, min?: number, end?: number) => openAdd({ what: 'event', day: d, min, end });
-  const head = <header className="head calhead"><div className="calnav"><h1 aria-live="polite">{title}</h1><button className="ico" aria-label={view === 'week' && !phone ? 'Week before' : 'Month before'} onClick={() => move(-1)}><Icon n="left" /></button><button className="ico" aria-label={view === 'week' && !phone ? 'Week after' : 'Month after'} onClick={() => move(1)}><Icon n="right" /></button><button className="btn" onClick={() => setDay(now)}>Today</button></div>{!phone && <Seg label="View" value={view} items={[['month', 'Month'], ['week', 'Week']]} set={setView} />}<button className="go" onClick={() => add(view === 'week' || phone || day.slice(0, 7) !== now.slice(0, 7) ? day : now)}><Icon n="plus" s={18} />New event</button></header>;
+  const head = <header className="head calhead"><div className="calnav"><h1 aria-live="polite">{title}</h1><button className="ico" aria-label={view === 'week' && !phone ? 'Week before' : 'Month before'} onClick={() => move(-1)}><Icon n="left" /></button><button className="ico" aria-label={view === 'week' && !phone ? 'Week after' : 'Month after'} onClick={() => move(1)}><Icon n="right" /></button><button className="btn" onClick={() => setDay(now)}>Today</button></div>{!phone && <Seg label="View" value={view} items={[['month', 'Month'], ['week', 'Week']]} set={setView} />}<button className="go" onClick={() => add(view === 'week' || phone || day.slice(0, 7) !== now.slice(0, 7) ? day : now)}><Icon n="plus" s={18} />New event</button><Hours /></header>;
   if (phone) return <main className="pg">{head}<Small day={day} start={start} weeks={weeks} events={events} set={setDay} />{data ? <List events={events} day={day} add={add} /> : <Bones n={4} h={56} />}</main>;
   return (
     <main className={`pg wide cal${wide ? ' beside' : ''}`}>{head}
@@ -101,4 +103,24 @@ function Small({ day, start, weeks, events, set }: { day: string; start: string;
 function List({ events, day, add }: { events: CalEvent[]; day: string; add: (d: string) => void }) {
   const here = events.filter((e) => lastDay(e) >= day), same = here.some((e) => dayOf(e.starts_at) <= day);
   return <>{!same && <p className="quiet-line">Nothing on {longDay(day)}. <button className="txt" onClick={() => add(day)}>Add something</button></p>}{here.length > 0 && <h2 className="hush">Events</h2>}{here.length > 0 && <Agenda events={here} from={day} />}</>;
+}
+
+/** "6 to 8 pm" */
+const span = ([a, z]: [number, number]) => `${clock(a).slice(-2) === clock(z).slice(-2) ? clock(a).slice(0, -3) : clock(a)} to ${clock(z)}`;
+const WEEK = [1, 2, 3, 4, 5], ENDS = [6, 0];
+/** When Alex can talk. "Suggest a call" and the assistant take their times from it, without what is in the calendar. */
+function Hours() {
+  const { data } = useData<Talk>('admin/talk'), [f, setF] = useState<Talk['hours'] | null>(null), [busy, setBusy] = useState(false), h = data?.hours;
+  if (!h) return <p className="talkline" />;
+  const some = (l: number[], all: string) => { const on = l.filter((d) => h.days[d]); return on.length === l.length ? all : on.map((d) => DAYS[d].slice(0, 3)).join(', '); };
+  const parts = ([[WEEK, 'weekdays', h.week], [ENDS, 'weekends', h.weekend]] as const).flatMap(([l, all, t]) => { const days = some([...l], all); return days ? [`${days} ${span([...t])}`] : []; });
+  const save = async () => { setBusy(true); try { await api('admin/talk', f!); note('Saved. Emails suggest these times from now on'); setF(null); refresh(); } catch (e) { oops(e); } setBusy(false); };
+  const line = (l: number[], k: 'week' | 'weekend', name: string) => f && <fieldset className="f wide talkdays"><legend>{name}</legend><div>{l.map((d) => <button key={d} type="button" aria-pressed={f.days[d]} aria-label={DAYS[d]} onClick={() => setF({ ...f, days: f.days.map((x, i) => (i === d ? !x : x)) })}>{DAYS[d].slice(0, 3)}</button>)}</div>
+    <div className="times"><div><TimeField label={`${name}, from`} value={f[k][0]} set={(m) => setF({ ...f, [k]: [m, Math.max(f[k][1], Math.min(1439, m + 30))] })} /><TimeField label={`${name}, until`} value={f[k][1]} from={f[k][0]} set={(m) => setF({ ...f, [k]: [f[k][0], m] })} /></div></div></fieldset>;
+  return <><p className="talkline">{parts.length ? <>You can talk {parts.join(', ')}.</> : 'No times for calls. Emails ask them for theirs.'} <button className="txt" onClick={() => setF(h)}>Change</button></p>
+    {f && <Sheet title="When you can talk" close={() => setF(null)}><form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <p className="soft wide">“Suggest a call” and the assistant offer times from here, Eastern time, without what is in your calendar and the days you are away. You still confirm every call.</p>
+      {line(WEEK, 'week', 'Weekdays')}{line(ENDS, 'weekend', 'Weekends')}
+      <footer><i /><button type="button" className="btn" onClick={() => setF(null)}>Cancel</button><button className="go" disabled={busy}>Save</button></footer>
+    </form></Sheet>}</>;
 }

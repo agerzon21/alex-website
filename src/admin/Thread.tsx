@@ -1,9 +1,9 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
 import { chatName } from '../shared/chats';
 import { letters } from '../shared/kit';
-import type { PersonPage } from '../shared/platform';
+import type { CalEvent, PersonPage } from '../shared/platform';
 import { called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
@@ -11,7 +11,9 @@ import { addTalk, Remember, writeProposal } from './Helper';
 import { pickedKind } from './Proposal';
 import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
-import { note, oops, refresh, useData } from './store';
+import { create, note, oops, refresh, remove, useData } from './store';
+import { answered } from './talk';
+import { clock, dayOf, local, nameDay } from './time';
 import { PHONE, useMedia } from './ui';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
@@ -132,6 +134,16 @@ function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
   return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
     {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call' }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`sms:${dial}`} aria-label={`Text ${t.person.phone}`}>Text</a></>}</div>;
+}
+
+/** They answered "Suggest a call": one tap puts the time they chose into the calendar. After that "Confirm the call" is the first ready text. */
+function Times({ t }: { t: Any }) {
+  const id = Number(t.person.id), found = useMemo(() => answered(t.messages), [t.messages]), [busy, setBusy] = useState(false), { data } = useData<PersonPage>(found ? `admin/people/${id}` : null);
+  const all = useData<{ events: CalEvent[] }>(found ? `admin/events?from=${dayOf(found.times[0])}&to=${dayOf(found.times.at(-1)!)}` : null).data?.events ?? [];
+  if (!found || !data || t.folder === 'junk' || data.events.some((e) => e.kind === 'call' && !e.from && !e.outcome && +new Date(e.starts_at) > Date.now() - 36e5)) return null;
+  const say = (x: string) => `${nameDay(dayOf(x))}, ${clock(local(x).min)}`, HALF = 18e5, full = (x: string) => all.find((e) => !e.all_day && !e.from && +new Date(e.starts_at) < +new Date(x) + HALF && +new Date(e.ends_at ?? +new Date(e.starts_at) + HALF) > +new Date(x)), best = found.other ?? found.pick, list = best ? [best, ...found.times.filter((x) => x !== best && !(found.other && dayOf(x) === dayOf(best)))] : found.times;
+  const plan = async (x: string) => { setBusy(true); const e = await create<CalEvent>('events', { kind: 'call', person_id: id, title: `Call with ${first(t.person)}`, starts_at: x, ends_at: new Date(+new Date(x) + HALF).toISOString(), visible: true }); if (e) note(`Call with ${first(t.person)}: ${say(x)}. Now confirm it to them`, { undo: () => remove('events', e.id, 'The call is removed') }); setBusy(false); };
+  return <div className="ib-times" role="group" aria-label="Plan the call"><p>{best ? <b>They seem to choose {say(best)}.</b> : <b>You offered {found.times.length === 1 ? 'this time' : 'these times'}. Which one did they choose?</b>}</p><div className="ib-moves">{list.map((x) => { const e = full(x); return <button key={x} className={x === best && !e ? 'ib-main' : undefined} disabled={busy || !!e} onClick={() => plan(x)}>{x === best && !e ? 'Plan ' : ''}{say(x)}{e && `, taken: ${e.title}`}</button>; })}<button onClick={() => openAdd({ what: 'event', person_id: id, kind: 'call', ...(best ? { day: dayOf(best), min: local(best).min } : {}) })}>Another time</button></div></div>;
 }
 
 const CHANGES: [string, string][] = [
@@ -297,7 +309,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
   const write = () => { pinned.current = false; document.querySelector('.ib-reply')?.scrollIntoView({ block: 'start' }); const r = getDesk().reply; if (ready.agent && r && !r.text.trim() && !r.busy) r.write(''); };
-  const shut = t.chat && !(t.chat.until && +new Date(t.chat.until) > Date.now()), real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Moves t={t} agent={ready.agent} write={phone && !shut ? write : undefined} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
+  const shut = t.chat && !(t.chat.until && +new Date(t.chat.until) > Date.now()), real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Times t={t} /><Moves t={t} agent={ready.agent} write={phone && !shut ? write : undefined} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   return (
     <section className="ib-thread">
       <header><button className="ib-link ib-back" onClick={back}>Back</button><h2><span>{called(t.person)}</span><em>{subject}</em></h2>

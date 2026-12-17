@@ -6,12 +6,14 @@ import { runs } from '../src/shared/after.js';
 import { monthly } from '../src/shared/parts.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { callFirst, checks, EXTRAS, scopeText, weeksFor } from '../src/shared/scope.js';
+import { listed } from '../src/shared/talk.js';
 import { careTax, plusTax, sums } from '../src/shared/tax.js';
 import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
 import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
 import { cards } from './stripe.js';
+import { freeTimes } from './talk.js';
 import { Fail, str } from './util.js';
 
 /** The same model and settings Alex's other projects use for writing. Change it with AI_MODEL; prices are dollars per million tokens. */
@@ -75,7 +77,7 @@ export const LIMITS = `What you may say:
 - Prices: say where the fitting package starts. The fixed price comes once it is clear what it has to do. If it isn't clear which package fits, name the likely one and ask the question that decides it. Don't add up, split or estimate amounts yourself.
 - Costs after launch, such as hosting, the web address, looking after it or leaving out the gerz.dev line: don't bring them up yourself. Alex explains them in the free consultation, and the proposal lists them before anybody pays. If they ask what comes after, what it costs each year or whether that is everything, answer openly in one or two short sentences with the amounts from the facts, and offer the call. Never say or suggest that nothing else will cost anything.
 - No discount, free work, other payment plan, refund or price below the list. If their budget is smaller, say kindly what the price is, and name a cheaper way that the facts support, such as a smaller first version that fits a package, or an app they can rent.
-- No promise of a day, a number of weeks, a free place in the calendar, a fixed time for a call, or a result such as customers, sales, a place on Google or a yes from Apple. No statement that something is legal, safe or meets a rule, for example for health data, vaping, children or taxes. Say what it depends on, and tell Alex what they want to know.
+- No promise of a day, a number of weeks, a free place in the calendar, a time for a call that isn't listed under "When Alex can talk", or a result such as customers, sales, a place on Google or a yes from Apple. No statement that something is legal, safe or meets a rule, for example for health data, vaping, children or taxes. Say what it depends on, and tell Alex what they want to know.
 - With a client: what the accepted proposal lists is included, and putting right what doesn't work as agreed is too. Anything else can be added, and they see its price first. Never agree to it, call it quick, or call it included.
 - If they are angry: say in one sentence what you understood went wrong, without excuses and without arguing. Say what happens next, but no time for it, and accept no blame, refund or legal claim on your own. Tell Alex it is urgent.
 - If it is illegal, deceives people or could hurt somebody, such as fake reviews, a copied brand or secretly watching a person: say no in one or two plain sentences, with the honest version if there is one. Never turn anybody else down, but say openly when something simpler is enough for them.
@@ -124,7 +126,7 @@ const decided = () => [
   `What clients pay other companies, directly: the web address, about ${dollars(ADDRESS)} a year. Hosting, about ${dollars(HOSTING)} a month as a guide, depending on the site. If people pay on the site, ${CARD_FEE} per payment at Stripe. Only for apps: Apple ${dollars(APPLE)} a year, Google ${dollars(GOOGLE)} once. Every proposal lists them for that project.`,
   `Help with Google costs ${dollars(SEO_ONCE)}, once. The site names no price for it, so name it only to somebody who asks what exactly this costs.`,
   'After "Get found" Alex can go on with the help with Google: $150 a month for about two hours of work, optional, and they can stop any month.',
-  'Alex takes calls at almost any time of day. They suggest two times, and Alex confirms one.',
+  'Alex calls them, and fifteen minutes are enough. Suggest only times that stand under "When Alex can talk", and never say that a call is fixed: Alex confirms it. If there are no such times, ask them for two that suit them.',
   ...(TEL ? [`People can call or text Alex at ${TEL_SHOWN}. During the day nobody may pick up: then they leave a message and hear back within 24 hours.`] : []),
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
   cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Whoever pays for care another way can change to the card there, and the first charge waits until the month they have is over. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
@@ -212,6 +214,7 @@ async function context(threadId: number) {
   if (!t) throw new Fail(404, 'That conversation is gone.');
   const msgs = (await q(`SELECT * FROM messages WHERE thread_id = $1 AND status <> 'failed' ORDER BY created_at DESC LIMIT 20`, [threadId])).reverse(), real = msgs.filter((m) => !m.headers?.robot);
   const known = await q(`SELECT * FROM knowledge WHERE status = 'active' ORDER BY kind, id`), list = (k: string) => known.filter((r) => r.kind === k).map((r) => `- ${r.text}`).join('\n') || '- (none yet)';
+  const times = await freeTimes();
   return {
     t, known, list, last: [...real].reverse().find((m) => m.direction === 'in'),
     silent: real.at(-1)?.direction === 'out' ? Math.floor((Date.now() - +new Date(real.at(-1)!.created_at)) / DAY) : null,
@@ -225,7 +228,9 @@ ${await remembered(t.person_id)}
 ${await agreed(t.person_id)}
 
 Today is ${new Date().toLocaleDateString('en-US', { dateStyle: 'full', timeZone: 'America/New_York' })}.
-
+${times.length ? `
+# When Alex can talk
+When you suggest a call, offer these, in an email one to a line, each with the day, the date, the hour and "Eastern" in the language of the reply, and ask which one suits or when else they can:\n${listed(times)}\n` : ''}
 # The conversation, oldest first
 ${msgs.some((m) => m.warning) ? DOUBT : ''}${msgs.map((m) => (m.headers?.robot ? '(An automatic confirmation went out here: the idea arrived, and Alex writes back within 24 hours. Alex did not write it. No need to repeat it.)' : `<message from="${writer(m, 'Alex', 'them', UNSURE)}">\n${quoted(m.body, 6000) || '(no text)'}\n</message>${m.headers?.note ? `\n(A remark by our own site, not by them: ${sure(m.headers.note, 300)})` : ''}`)).join('\n')}`,
   };

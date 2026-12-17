@@ -62,3 +62,4 @@
 
 /* Instagram: its own sign, and its own color for the word. */
 .ib .is-instagram,.ib .ib-unread .is-instagram{color:#a3205f}.ib-insta{flex:none;border-radius:5px;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;background:radial-gradient(circle at 25% 108%,#fdd35c 8%,#fa6a3c 38%,#d62f8a 64%,#6a3fd6 100%)}
+.ib-times{padding:14px 16px;border-radius:12px;background:#fff3d6}.ib-times .ib-moves{margin-top:10px}.ib-brief+.ib-times,.ib-times+.ib-moves{margin-top:12px}.ib .ib-times button{max-width:100%;text-align:left;overflow-wrap:anywhere;background:#fff}.ib .ib-times .ib-main{background:var(--amber)}

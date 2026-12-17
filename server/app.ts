@@ -11,6 +11,7 @@ import { landing } from './landing.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
+import { talk } from './talk.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
@@ -87,6 +88,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 
   if (a === 'tax' && post) await beforeTax();
   if (a === 'tax') return json(await tax(post ? body : null));
+  if (a === 'talk') return json(await talk(post ? body : null));
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
