@@ -29,7 +29,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   const [step, setStep] = useState(0), [seen, setSeen] = useState(false), [near, setNear] = useState(false), [there, setThere] = useState(false), [known, setKnown] = useState(true);
   const root = useRef<HTMLElement>(null), face = useRef<HTMLDivElement>(null), ring = useRef<HTMLElement>(null), back = useRef<HTMLDivElement>(null), drag = useRef<HTMLDivElement>(null), phone = useRef<HTMLDivElement>(null), hand = useRef<HTMLElement>(null), range = useRef<HTMLInputElement>(null), box = useRef<HTMLElement>(null);
   const at = useRef(0), raf = useRef(0), played = useRef<ProjectId | null>(null);
-  const grip = useRef<{ id: number; x: number; y: number; from: number; v: number; t: number; began: number; speed: number; width: number; on: boolean } | null>(null);
+  const grip = useRef<{ id: number; x: number; y: number; from: number; v: number; start: number; t: number; began: number; speed: number; width: number; on: boolean } | null>(null);
   const pointer = useRef<Pointer>({ x: 0.5, y: 0.5, on: false });
   const Scene = SCENES[id], stopped = useStopped(seen, id);
   const why = ['We agree on what it does and who it is for. Boxes and arrows, nothing pretty, easy to change.', 'It gets its colors, type and personality. You see it before I build it.', `Working software, tested and launched. This is ${SCREENS[id].what}.`][step];
@@ -91,7 +91,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
     face.current!.style.setProperty('--fx', `${(0.5 - (e.clientX - r.left) / r.width) * 2.2}%`); face.current!.style.setProperty('--fy', `${(0.5 - (e.clientY - r.top) / r.height) * 2.2}%`);
   };
   // A finger moves the steps by how far it goes, not by where it lands. Half the phone's width is the whole way. Up and down stays the page's (touch-action in site.css).
-  const down = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && e.isPrimary) grip.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: e.clientX, v: 0, t: e.timeStamp, began: 0, speed: 0, width: Math.max(34, phone.current!.offsetWidth / 4), on: false }; };
+  const down = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && e.isPrimary) grip.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: e.clientX, v: 0, start: 0, t: e.timeStamp, began: 0, speed: 0, width: Math.max(34, phone.current!.offsetWidth / 4), on: false }; };
   const move = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') { const r = phone.current!.getBoundingClientRect(); take(((e.clientX - r.left) / r.width) * 2.2 - 0.1); learn(); return; }
     const g = grip.current;
@@ -102,7 +102,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
       if (dy > dx) { grip.current = null; return; }
       // Caught while it still glides to a step: go on from where it is, not from where it was going.
       const gliding = root.current!.classList.contains('glide-on') ? new DOMMatrix(getComputedStyle(box.current!).transform).m41 / box.current!.offsetWidth : at.current;
-      Object.assign(g, { on: true, x: e.clientX, from: e.clientX, t: e.timeStamp, began: e.timeStamp, v: gliding }); take(gliding); learn();
+      Object.assign(g, { on: true, x: e.clientX, from: e.clientX, t: e.timeStamp, began: e.timeStamp, v: gliding, start: gliding }); take(gliding); learn();
       return;
     }
     const by = (e.clientX - g.x) / g.width, dt = Math.max(1, e.timeStamp - g.t) / 1000;
@@ -117,7 +117,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
     if (!g || g.id !== e.pointerId) return;
     grip.current = null;
     if (!g.on) return;
-    const v = at.current, way = Math.sign(e.clientX - g.from), from = g.v - (g.x - g.from) / g.width;
+    const v = at.current, way = Math.sign(e.clientX - g.from), from = g.start;
     // A flick is one step from where it began. A slower slide rests on the nearest step, a little in favor of the way it went.
     if (e.type !== 'pointercancel' && e.timeStamp - g.began < 220 && Math.abs(g.speed) > 2) settle(within(way > 0 ? Math.floor(from + 0.05) + 1 : Math.ceil(from - 0.05) - 1));
     else settle(Math.round(within(v + way * 0.15)));
