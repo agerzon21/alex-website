@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import type { PortalHome } from '../shared/platform';
 import { PHASES } from '../shared/platform';
 import { LARGEST } from '../shared/files';
+import { Tile } from '../site/Arrow';
 import { ApiError, onForget, sendFile } from './api';
 import { at, type Proj } from './logic';
 
@@ -25,14 +26,15 @@ export type IconName = keyof typeof PATHS;
 export const Icon = ({ n }: { n: IconName }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={PATHS[n]} /></svg>;
 export const Face = () => <img className="face" src="/mail/alex.png" width="48" height="48" alt="" />;
 
-/** When the big card has changed, its place is at the top of the page. */
+/** When the big card has changed, its place is at the top of the page. Called after the change, because Safari stops on its way when the page gets shorter. */
 export const toTop = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as ScrollBehavior : 'smooth' });
 
-/** The one action of a screen: amber, with the arrow from gerz.dev. */
-export function Go({ href, icon = 'arrow', busy, children, ...rest }: { href?: string; icon?: IconName; busy?: boolean; children: ReactNode; onClick?: () => void; type?: 'submit' | 'button'; id?: string }) {
-  const inner = <><span>{children}</span>{busy ? <Dots /> : <Icon n={icon} />}</>;
-  if (href) return <a className="go" href={href} {...(/^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})} {...rest} type={undefined}>{inner}</a>;
-  return <button className="go" type="button" aria-disabled={busy || undefined} {...rest} onClick={busy ? (e) => e.preventDefault() : rest.onClick}>{inner}</button>;
+/** The one action of a screen, with the finish of the main button on gerz.dev (gold.css). `rests`: without the light, where somebody writes one message after the other. */
+const LEAVES: Partial<Record<IconName, 'right' | 'send' | 'down'>> = { arrow: 'right', out: 'send', get: 'down' };
+export function Go({ href, icon = 'arrow', busy, rests, children, ...rest }: { href?: string; icon?: IconName; busy?: boolean; rests?: boolean; children: ReactNode; onClick?: () => void; type?: 'submit' | 'button'; id?: string }) {
+  const inner = <><span>{children}</span>{busy ? <Dots /> : <Tile d={PATHS[icon]} to={LEAVES[icon] ?? 'still'} />}</>, name = `go gold${rests ? ' rests' : ''}`;
+  if (href) return <a className={name} href={href} {...(/^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})} {...rest} type={undefined}>{inner}</a>;
+  return <button className={name} type="button" aria-disabled={busy || undefined} {...rest} onClick={busy ? (e) => e.preventDefault() : rest.onClick}>{inner}</button>;
 }
 export const Dots = () => <span className="dots" role="img" aria-label="One moment"><b /><b /><b /></span>;
 

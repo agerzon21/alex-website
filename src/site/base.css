@@ -1,9 +1,10 @@
 /* What every page of the site shares. site.css (the home page) and pages/page.css (the pages for reading) build on it. */
 @import '../forced.css';
+@import './gold.css';
 /* Stands in for Archivo until it arrives, with the same widths, so nothing moves. */
 @font-face{font-family:'Archivo Wait';src:local('Arial');font-weight:100 599;size-adjust:98%;ascent-override:89.8%;descent-override:21.4%;line-gap-override:0%}
 @font-face{font-family:'Archivo Wait';src:local('Arial Bold'),local('Arial-BoldMT');font-weight:600 900;size-adjust:91.7%;ascent-override:96%;descent-override:22.9%;line-gap-override:0%}
-:root{--ink:#0b0e17;--deep:#131828;--text:#f2f4f9;--soft:#b3bbcc;--line:#2b3349;--gut:clamp(18px,3vw,44px);--ease:cubic-bezier(.22,.8,.2,1);--glide:cubic-bezier(.5,.05,.2,1);--seven:linear-gradient(90deg,#f39a1d 0 23%,#7fb046 0 46%,#7a70ff 0 61%,#14a5b5 0 76%,#a27bff 0 84%,#62c931 0 92%,#2e97ee 0);--gold:linear-gradient(#ffca6b,#ffb938 52%,#ffab22);--vw:1vw;--vh:1svh;color-scheme:dark;font-family:'Archivo Variable','Archivo Wait',system-ui,sans-serif;color:var(--text);background:var(--ink);-webkit-font-smoothing:antialiased}
+:root{--ink:#0b0e17;--deep:#131828;--text:#f2f4f9;--soft:#b3bbcc;--line:#2b3349;--gut:clamp(18px,3vw,44px);--ease:cubic-bezier(.22,.8,.2,1);--glide:cubic-bezier(.5,.05,.2,1);--vw:1vw;--vh:1svh;color-scheme:dark;font-family:'Archivo Variable','Archivo Wait',system-ui,sans-serif;color:var(--text);background:var(--ink);-webkit-font-smoothing:antialiased}
 *{box-sizing:border-box}/* Android paints whatever is tapped blue, even a whole card. */html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:64px}body{margin:0;font-size:18px;line-height:1.5;overflow-x:clip;text-wrap:pretty}/* Nothing jumps to another line while somebody types. */textarea{text-wrap-style:auto}textarea::placeholder{text-wrap:pretty}
 h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-weight:780;letter-spacing:-.025em}ul{padding:0;list-style:none}/* A long press on a button is still a press: Android would mark one of its words and open its menu for text. */button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;user-select:none;-webkit-user-select:none}a{color:inherit}img{display:block}input,textarea{font:inherit;color:inherit}
 /* The dark ring inside the amber one keeps it visible on white and on amber. */
@@ -16,17 +17,6 @@ h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-we
 
 /* "Free", where somebody can act (Free.tsx): as heavy as the letters get, on the seven colors. */
 .free{font-weight:900;white-space:nowrap;padding-bottom:.12em;background:var(--seven) 0 100%/100% .15em no-repeat}
-
-/* The yellow button. Every few seconds a thin light runs over it and takes the arrow along: out on the right, in again from the left. Only `transform` moves, and nothing moves for people who switched that off. */
-.cta{text-decoration:none;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 10px 0 18px!important;border-radius:12px;border:0!important;background:#ffb938;color:#191204;font-weight:750;white-space:nowrap;transition:transform .2s var(--ease)}.cta:active{transform:scale(.97)}
-:is(.cta,.pick,.ib-send,.send [type=submit]){position:relative;overflow:hidden;background:var(--gold)}:where(.cta,.pick,.ib-send,.send [type=submit]){box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(122,66,0,.3),0 8px 20px -10px rgba(255,171,34,.6)}
-:is(.cta,.pick,.ib-send,.send [type=submit],.hit)::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(108deg,transparent 40%,rgba(255,255,255,.28) 46%,rgba(255,255,255,.9) 49.500%,rgba(255,255,255,.9) 50.500%,rgba(255,255,255,.28) 54%,transparent 60%);transform:translateX(-101%)}
-.tip{flex:none;display:block;width:28px;height:28px;border-radius:8px;overflow:hidden;background:var(--seven) 0 100%/100% 10% no-repeat #191204;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);transition:width .4s var(--ease)}.tip svg{display:block;width:100%;height:100%;padding:21%;fill:none;stroke:#ffb938;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
-.tip{--x:1;--y:0}.tip.is-down{--x:0;--y:1}.tip.is-send{--y:-1}
-@media(hover:hover){.cta:hover{background:linear-gradient(#ffd483,#ffc24f 52%,#ffb432)}.cta:hover .tip{width:40px}}
-@media(prefers-reduced-motion:no-preference){:is(.cta,.pick,.ib-send,.send [type=submit]):not([aria-disabled=true])::after{animation:light 6s var(--at,0s) linear infinite}:is(.cta,.pick,.ib-send,.send [type=submit]):not([aria-disabled=true]) .tip svg{animation:go 6s var(--at,0s) infinite}}
-@keyframes light{0%,24%{transform:translateX(-101%)}40%,to{transform:translateX(101%)}}
-@keyframes go{0%,34%{transform:none;animation-timing-function:cubic-bezier(.6,0,.9,.5)}39%{transform:translate(calc(120%*var(--x)),calc(120%*var(--y)));animation-timing-function:step-end}39.100%{transform:translate(calc(-120%*var(--x)),calc(-120%*var(--y)));animation-timing-function:cubic-bezier(.2,.7,.3,1)}46%{transform:translate(calc(14%*var(--x)),calc(14%*var(--y)));animation-timing-function:ease-in-out}52%,to{transform:none}}
 
 /* On a yellow button some of its colors would drown, so there "free" has the dark ground the arrow has, and capitals as at the end of the films (Book.tsx). */
 :is(.cta,[type=submit]) .free{display:inline-block;margin:0 .06em;padding:.2em .34em .3em;border-radius:.3em;background-color:#191204;color:#fff;line-height:1;text-transform:uppercase;background-size:100% .17em}

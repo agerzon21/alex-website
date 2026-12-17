@@ -1,7 +1,11 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { readFileSync } from 'fs'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { prerender } from './prerender'
+
+/** The finish of the main button once more under a name that stays: the page for paying by link comes from the server, which doesn't know the names of our files. */
+const gold = (): Plugin => ({ name: 'gold', generateBundle() { this.emitFile({ type: 'asset', fileName: 'gold.css', source: readFileSync('src/site/gold.css', 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '') }) } })
 
 /** Runs the same API as production, inside the dev server. */
 const api = (): Plugin => ({
@@ -33,7 +37,7 @@ const api = (): Plugin => ({
 export default defineConfig(({ mode }) => {
   for (const [k, v] of Object.entries(loadEnv(mode, process.cwd(), ''))) process.env[k] ??= v
   return {
-    plugins: [react(), api(), prerender()],
+    plugins: [react(), api(), gold(), prerender()],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: { port: 3000, watch: { ignored: ['**/.data/**', '**/docs/**'] } },
     build: {

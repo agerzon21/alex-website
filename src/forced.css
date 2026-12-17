@@ -1,7 +1,7 @@
 /* Windows' high contrast colors take every background away. So the focus, what is chosen, and what can be pressed get the system's own colors. */
 @media(forced-colors:active){
 :focus-visible{outline:3px solid Highlight!important}
-button:not(:focus-visible),.cta:not(:focus-visible){outline:1px solid ButtonBorder;outline-offset:-1px}
+button:not(:focus-visible),:is(.cta,.gold):not(:focus-visible){outline:1px solid ButtonBorder;outline-offset:-1px}
 :is([aria-pressed=true],[aria-selected=true],[aria-checked=true],.stops .now,label:has(>:checked)),:is([aria-pressed=true],[aria-selected=true],[aria-checked=true],.stops .now,label:has(>:checked)) *{forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}
 .free{text-decoration:underline 3px;text-underline-offset:.2em}
 [aria-current]{text-decoration:underline 3px!important;text-underline-offset:.3em}

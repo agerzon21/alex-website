@@ -5,7 +5,7 @@ import Logo from '../site/Logo';
 import { ApiError, call, forget, onSignedOut, recall, remember, typed } from './api';
 import { newMessages, newNotes, thing, turns } from './logic';
 import { compare, pickUp, unsent } from './outbox';
-import { Ctx, Icon, uploading, type IconName, type Portal } from './ui';
+import { Ctx, Go, Icon, uploading, type IconName, type Portal } from './ui';
 import Agreement from './Agreement';
 import Change from './Change';
 import Changes from './Changes';
@@ -136,7 +136,7 @@ export default function App() {
           <a className="who" href="#more" aria-current={here === 'more' ? 'page' : undefined} aria-label="You and your account"><span aria-hidden>{(portal.home.me.name ?? portal.home.me.email).trim().charAt(0).toUpperCase()}</span></a></>}
       </div></header>
       <main id="main">{portal ? <Ctx.Provider value={portal}>{err && <p className="off" role="status">{err}</p>}<div className="page" key={`${page}${id}${p?.id}`}>{view}</div></Ctx.Provider>
-        : err ? <div className="page"><div className="top"><div className="wide"><h1>I can't reach your project.</h1><p className="sub">{err}</p></div></div><div className="wide body"><p><button className="go" onClick={() => { setErr(''); reload(); }}><span>Try again</span><Icon n="arrow" /></button></p><p className="fine">If it stays like this, write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>.</p></div></div>
+        : err ? <div className="page"><div className="top"><div className="wide"><h1>I can't reach your project.</h1><p className="sub">{err}</p></div></div><div className="wide body"><p><Go onClick={() => { setErr(''); reload(); }}>Try again</Go></p><p className="fine">If it stays like this, write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>.</p></div></div>
         : <Bones />}</main>
       {portal && <nav aria-label="Main" className="tabs">{[...tabs.filter((t) => !t.wide), { page: 'more', name: 'More', icon: 'more' as IconName, n: 0 }].map((t) => link(t, true))}</nav>}
       <div className="toasts" role="status" aria-live="polite">{toast && <Toast key={toast.key} t={toast} close={() => setToast(null)} />}</div>

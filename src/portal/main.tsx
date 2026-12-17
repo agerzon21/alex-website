@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '../site/archivo.css';
 import App from './App';
+import '../site/gold.css';
 import './portal.css';
 import '../forced.css';
 import { keepFocus } from '../shared/focus';

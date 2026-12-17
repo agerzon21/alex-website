@@ -1,0 +1,16 @@
+/*
+ * The one finish of the main button, for every page: the site (base.css), the clients' area (portal.css) and the page for paying by link (stripe.ts loads it as /gold.css, see vite.config.ts).
+ * `.cta` is the site's button with its size. `.gold` is only the finish, for buttons with a size of their own. `.rests`: the same, but no light runs over it.
+ */
+:root{--seven:linear-gradient(90deg,#f39a1d 0 23%,#7fb046 0 46%,#7a70ff 0 61%,#14a5b5 0 76%,#a27bff 0 84%,#62c931 0 92%,#2e97ee 0);--gold:linear-gradient(#ffca6b,#ffb938 52%,#ffab22)}
+/* The yellow button. Every few seconds a thin light runs over it and takes the arrow along: out on the right, in again from the left. Only `transform` moves, and nothing moves for people who switched that off. */
+.cta{text-decoration:none;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 10px 0 18px!important;border-radius:12px;border:0!important;background:#ffb938;color:#191204;font-weight:750;white-space:nowrap;transition:transform .2s var(--ease)}.cta:active{transform:scale(.97)}
+:is(.cta,.gold,.pick,.ib-send,.send [type=submit]){position:relative;overflow:hidden;background:var(--gold)}:where(.cta,.gold,.pick,.ib-send,.send [type=submit]){box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(122,66,0,.3),0 8px 20px -10px rgba(255,171,34,.6)}
+:is(.cta,.gold,.pick,.ib-send,.send [type=submit],.hit)::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(108deg,transparent 40%,rgba(255,255,255,.28) 46%,rgba(255,255,255,.9) 49.500%,rgba(255,255,255,.9) 50.500%,rgba(255,255,255,.28) 54%,transparent 60%);transform:translateX(-101%)}
+.tip{flex:none;display:block;width:28px;height:28px;border-radius:8px;overflow:hidden;background:var(--seven) 0 100%/100% 10% no-repeat #191204;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);transition:width .4s var(--ease)}.tip svg{display:block;width:100%;height:100%;padding:21%;fill:none;stroke:#ffb938;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.tip{--x:1;--y:0}.tip.is-down{--x:0;--y:1}.tip.is-send{--y:-1}.tip.is-still{--x:0}
+@media(hover:hover){.cta:hover,.gold:hover{background:linear-gradient(#ffd483,#ffc24f 52%,#ffb432)}:is(.cta,.gold):hover .tip{width:40px}}
+@media(prefers-reduced-motion:no-preference){:is(.cta,.gold,.pick,.ib-send,.send [type=submit]):not([aria-disabled=true],.rests)::after{animation:light 6s var(--at,0s) linear infinite}:is(.cta,.gold,.pick,.ib-send,.send [type=submit]):not([aria-disabled=true],.rests) .tip svg{animation:go 6s var(--at,0s) infinite}}
+@keyframes light{0%,24%{transform:translateX(-101%)}40%,to{transform:translateX(101%)}}
+@keyframes go{0%,34%{transform:none;animation-timing-function:cubic-bezier(.6,0,.9,.5)}39%{transform:translate(calc(120%*var(--x)),calc(120%*var(--y)));animation-timing-function:step-end}39.100%{transform:translate(calc(-120%*var(--x)),calc(-120%*var(--y)));animation-timing-function:cubic-bezier(.2,.7,.3,1)}46%{transform:translate(calc(14%*var(--x)),calc(14%*var(--y)));animation-timing-function:ease-in-out}52%,to{transform:none}}
+@media(forced-colors:active){.tip svg{stroke:currentColor}}

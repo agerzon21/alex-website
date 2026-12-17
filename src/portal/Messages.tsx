@@ -27,7 +27,7 @@ export default function Messages() {
         {going.map((m) => <div key={m.key} className={`say mine${m.failed ? ' failed' : ' going'}`}><span>{m.failed ? 'Not sent' : 'Sending'}</span><div><Words text={m.text} /></div>{m.failed && <p className="bad" role="alert">{m.failed} <button className="link" onClick={() => again(m.key)}>Send again</button> <button className="link" onClick={() => { setText(text ? `${m.text}\n${text}` : m.text); drop(m.key); document.getElementById('message')?.focus(); }}>Edit</button></p>}</div>)}
         {latest?.from === 'me' && !going.length && <p className="event">It's with me. I'll answer {soon(home)}.</p>}
       </section>
-      <form className="write dock" onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }} onSubmit={(e) => { e.preventDefault(); send(); }}><label htmlFor="message" className="sr">Your message to Alex</label><Grow id="message" rows={1} value={text} onChange={setText} onSend={send} placeholder="Write to Alex" /><Go type="submit">Send</Go></form>
+      <form className="write dock" onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }} onSubmit={(e) => { e.preventDefault(); send(); }}><label htmlFor="message" className="sr">Your message to Alex</label><Grow id="message" rows={1} value={text} onChange={setText} onSend={send} placeholder="Write to Alex" /><Go type="submit" rests>Send</Go></form>
       <div ref={end} className="end" />
     </div>
   </>;
