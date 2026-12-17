@@ -11,7 +11,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 /* Stage: seven worlds side by side, sized by priority */
 .stage{--pw:clamp(440px,34vw,600px);--rest:clamp(210px,31svh,330px);--head:var(--rest);position:relative;height:100svh;min-height:560px;overflow:hidden}
 .intro{position:absolute;inset:64px 0 auto;height:calc(var(--rest) - 64px);padding:0 var(--gut) 26px;display:flex;align-items:flex-end;justify-content:space-between;gap:40px;transition:opacity .45s,transform .7s var(--ease)}
-.intro h1{font-size:clamp(36px,5.2vw,86px);font-stretch:88%;max-width:16em}.two-lines span{display:block}.intro p{max-width:17em;font-size:19px;line-height:1.35;color:var(--soft);flex:none;padding-bottom:8px}
+/* In a low window the two lines get smaller, so they stay clear of the logo. */.intro h1{font-size:clamp(36px,min(5.2vw,(var(--rest) - 98px)*.49),86px);font-stretch:88%;max-width:16em}.two-lines span{display:block}.intro p{max-width:17em;font-size:19px;line-height:1.35;color:var(--soft);flex:none;padding-bottom:8px}
 .strips{position:absolute;inset:var(--head) 0 0;display:flex;background:var(--ink);transition:top .8s var(--ease)}
 .strip{position:relative;overflow:hidden;min-width:0;flex:var(--w) 1 0;background:var(--c);color:#fff;container-type:size;transition:flex-grow .75s var(--ease)}.stage .strip{animation:rise .9s var(--ease) backwards;animation-delay:calc(var(--i)*70ms)}
 @keyframes rise{from{transform:translateY(100%)}}
