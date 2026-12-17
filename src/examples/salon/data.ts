@@ -1,4 +1,4 @@
-import type { Shade, Style } from './hair';
+import type { Kind, Shade, Style } from './hair';
 
 /** Curlew doesn't exist. Everybody and everything in this file is made up for the example. */
 export interface Service { id: Exclude<Style, 'long' | 'tied'>; name: string; line: string; /** "I'd like ..." */ want: string; minutes: number; price: number; deposit: number }
@@ -11,6 +11,9 @@ export const SERVICES: Service[] = [
   { id: 'braids', name: 'Braids', line: 'Two or ten, with or without a bow', want: 'braids', minutes: 90, price: 80, deposit: 20 },
 ];
 export const SHADE_NAMES: [Shade, string, string][] = [['ginger', 'Ginger', 'ginger hair'], ['ink', 'Ink', 'ink-blue hair'], ['candy', 'Candy', 'candy-pink hair'], ['straw', 'Straw', 'straw-blond hair']];
+const winding = (n: number, at: (t: number) => [number, number]) => `M${Array.from({ length: n + 1 }, (_, i) => at(i / n).map((v) => v.toFixed(1)).join(' ')).join('L')}`;
+/** Hair types, each with the line it is drawn with. */
+export const KIND_NAMES: [Kind, string, string][] = [['straight', 'Straight', 'M8 4v24M16 4v24M24 4v24'], ['wavy', 'Wavy', 'M9 4c-7 6 5 8 0 13s2 7-1 11M17 4c-7 6 5 8 0 13s2 7-1 11M25 4c-7 6 5 8 0 13s2 7-1 11'], ['curly', 'Curly', winding(48, (t) => [16 + 7.5 * Math.sin(t * 19), 3.5 + t * 22 + 2.2 * (1 - Math.cos(t * 19))])], ['coily', 'Coily', [[10, 9, 0], [22.5, 13.5, 2], [11, 23, 4]].map(([x, y, a]) => winding(22, (t) => [x + (0.6 + t * 5.6) * Math.cos(a + t * 8.6), y + (0.6 + t * 5.6) * Math.sin(a + t * 8.6)])).join('')]];
 
 export type Who = 'ines' | 'theo' | 'bernadette';
 export interface Person { id: Who; name: string; line: string; does: Service['id'][]; /** Days of the week they work, Sunday is 0. */ days: number[]; hue: string }
@@ -35,7 +38,7 @@ export const service = (id: Service['id']) => SERVICES.find((s) => s.id === id)!
 export const person = (id: Who) => PEOPLE.find((p) => p.id === id)!;
 
 /* ---------- The book ---------- */
-export interface Visit { who: Who; date: string; at: number; what: Service['id']; name: string; shade?: Shade; chair?: Chair; mine?: boolean }
+export interface Visit { who: Who; date: string; at: number; what: Service['id']; name: string; shade?: Shade; kind?: Kind; chair?: Chair; mine?: boolean }
 /** What this browser adds to the made-up book: the visitor's booking, and half hours the owner closed ("ines 2026-01-31 600"). */
 export interface Book { today: string; minute: number; mine: Visit | null; shut: string[] }
 export const shutKey = (who: Who, date: string, at: number) => `${who} ${date} ${at}`;

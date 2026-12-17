@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { dollars } from '../../site/pricing';
-import { CLOSE, clock, day, HALF, lasts, long, OPEN, PEOPLE, person, plus, service, shutKey, soonest, visits, weekday, works, type Book, type Visit } from './data';
+import { CLOSE, clock, day, HALF, KIND_NAMES, lasts, long, OPEN, PEOPLE, person, plus, service, shutKey, soonest, visits, weekday, works, type Book, type Visit } from './data';
 import { Head } from './Heads';
 import { Arrow, type View } from './App';
 
@@ -30,7 +30,7 @@ export default function Owner({ book, setMine, setShut, go }: { book: Book; setM
               <p className="tag">{eve ? 'The evening before' : 'New booking, just now'}</p>
               <h2>{v.name}</h2>
               <p>{v.shade ? `${s.name}, ${v.shade}` : s.name} with {person(v.who).name}<br />{long(v.date)}, {clock(v.at)}</p>
-              <ul><li>{dollars(s.deposit)} deposit paid</li><li>{dollars(s.price - s.deposit)} left to pay</li>{v.chair && v.chair !== 'either' && <li>{v.chair === 'quiet' ? 'Quiet chair, please' : 'Likes to chat'}</li>}{eve && <li>Confirmed</li>}</ul>
+              <ul><li>{dollars(s.deposit)} deposit paid</li><li>{dollars(s.price - s.deposit)} left to pay</li>{v.kind && <li>{KIND_NAMES.find(([k]) => k === v.kind)![1]} hair</li>}{v.chair && v.chair !== 'either' && <li>{v.chair === 'quiet' ? 'Quiet chair, please' : 'Likes to chat'}</li>}{eve && <li className="yes">Confirmed</li>}</ul>
             </>}</div>
             {landed && (eve ? <div className="texts"><div className="mail"><p>Curlew to {v.name}</p><h3>Tomorrow at {clock(v.at)}</h3><p>Your {s.name.toLowerCase()} with {person(v.who).name}. Still good?</p><p className="picks" aria-hidden><b>I'll be there</b><span>Pick another time</span></p></div><p className="back-in">{v.name} tapped "I'll be there".</p><p className="note">The email went out at 6:00 pm, by itself.</p><button className="txt" onClick={() => setEve(false)}>Back to now</button></div>
               : <button className="go" onClick={() => setEve(true)}>Jump to the evening before<Arrow /></button>)}

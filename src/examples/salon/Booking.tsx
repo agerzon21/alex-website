@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { dollars } from '../../site/pricing';
-import { SHADES, type Shade } from './hair';
-import { able, CHAIRS, clock, day, free, lasts, long, PEOPLE, person, plus, service, SERVICES, SHADE_NAMES, short, soonest, weekday, type Book, type Chair, type Service, type Visit, type Who } from './data';
+import { SHADES, type Kind, type Shade } from './hair';
+import { able, CHAIRS, clock, day, free, KIND_NAMES, lasts, long, PEOPLE, person, plus, service, SERVICES, SHADE_NAMES, short, soonest, weekday, type Book, type Chair, type Service, type Visit, type Who } from './data';
 import { Head } from './Heads';
 import { Arrow, type View } from './App';
 
@@ -14,28 +14,33 @@ const HINT: Record<Step, string> = { what: '', who: 'Pick a person', when: 'Pick
 const NEXT: Record<Step, string> = { what: 'With whom?', who: 'When?', when: 'Almost there', you: 'To the deposit', pay: '' };
 
 /** The whole booking is one sentence that fills itself in. Every word that was chosen can be tapped to change it. */
-export default function Booking({ step, draft: d, set, book, go, made }: { step: Step; draft: Draft; set: (d: Partial<Draft>) => void; book: Book; go: (v: View) => void; made: (v: Visit) => void }) {
-  const s = d.what && service(d.what), hands = d.hands ?? (d.who === 'any' ? null : d.who), [busy, setBusy] = useState(false), timer = useRef(0);
+export default function Booking({ step, draft: d, set, kind, setKind, book, go, made }: { step: Step; draft: Draft; set: (d: Partial<Draft>) => void; kind: Kind | null; setKind: (k: Kind | null) => void; book: Book; go: (v: View) => void; made: (v: Visit) => void }) {
+  const s = d.what && service(d.what), hands = d.hands ?? (d.who === 'any' ? null : d.who), [busy, setBusy] = useState(false), timer = useRef(0), shades = useRef<HTMLFieldSetElement>(null);
+  // The colors come up below the services, so the page makes room for them.
+  useEffect(() => { shades.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [d.what]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const gap = (to: Step, filled: string | null, empty: string, end = '') => <button type="button" className={`gap${filled ? '' : ' empty'}`} aria-current={step === to ? 'step' : undefined} disabled={!filled && step !== to} onClick={() => go(to)} aria-label={filled ? `${filled}, change` : empty}>{filled ?? empty}{end}</button>;
   const ready = step === 'what' ? !!d.what && (d.what !== 'color' || !!d.shade) : step === 'who' ? !!d.who : step === 'when' ? d.at !== null : step === 'you' ? !!d.name.trim() : true;
+  /** "ginger hair", or "ginger for my curly hair" */
+  const shade = d.shade && SHADE_NAMES.find(([x]) => x === d.shade)![2], want = shade ? kind ? shade.replace(' hair', '').replace('-', ' ') : shade : s && s.want;
   const i = STEPS.indexOf(step), next = () => go(STEPS[i + 1]);
   /** Keeps the rest of the choices only as long as they still fit. */
   const choose = (what: Service['id']) => { const keep = !d.who || d.who === 'any' || person(d.who).does.includes(what); set({ what, shade: what === 'color' ? d.shade : null, ...(!keep && { who: null }), ...(what !== d.what && { date: null, at: null, hands: null }) }); };
   const pay = () => {
     if (busy || !s || !hands || !d.date || d.at === null) return;
     setBusy(true);
-    timer.current = window.setTimeout(() => made({ who: hands, date: d.date!, at: d.at!, what: s.id, name: d.name.trim(), mine: true, ...(d.shade && { shade: d.shade }), ...(d.chair && { chair: d.chair }) }), 1400);
+    timer.current = window.setTimeout(() => made({ who: hands, date: d.date!, at: d.at!, what: s.id, name: d.name.trim(), mine: true, ...(d.shade && { shade: d.shade }), ...(kind && { kind }), ...(d.chair && { chair: d.chair }) }), 1400);
   };
   return (
     <section className="booking">
       <button className="txt back" type="button" onClick={() => history.back()}><Arrow />Back</button>
       <h1 tabIndex={-1} className="sr">{TITLES[step]} Step {i + 1} of {STEPS.length}</h1>
-      <p className="wish"><i /><i />I'd{'\u00a0'}like {gap('what', s ? d.shade ? SHADE_NAMES.find(([x]) => x === d.shade)![2] : s.want : null, 'something')} with {gap('who', hands ? person(hands).name : d.who ? 'anyone' : null, 'someone')} on {d.at !== null && d.date ? <>{gap('when', short(d.date), '')} at {gap('when', clock(d.at), '', '.')}</> : gap('when', null, 'some day', '.')}</p>
+      <p className="wish"><i /><i />I'd{'\u00a0'}like {gap('what', want, 'something')}{kind && <> for my {gap('what', `${kind} hair`, '')}</>} with {gap('who', hands ? person(hands).name : d.who ? 'anyone' : null, 'someone')} on {d.at !== null && d.date ? <>{gap('when', short(d.date), '')} at {gap('when', clock(d.at), '', '.')}</> : gap('when', null, 'some day', '.')}</p>
       <div className="ask" key={step}>
         {step === 'what' && <>
+          <Kinds kind={kind} set={setKind} />
           <Choices label="Services">{SERVICES.map((x) => <Choice key={x.id} name="what" on={d.what === x.id} pick={() => choose(x.id)}><b>{x.name}</b><em>{dollars(x.price)}</em><span>{lasts(x.minutes)}</span></Choice>)}</Choices>
-          {d.what === 'color' && <fieldset className="shades"><legend>Which way?</legend><div>{SHADE_NAMES.map(([x, n]) => <label key={x}><input type="radio" name="shade" checked={d.shade === x} onChange={() => set({ shade: x })} /><i style={{ background: `repeating-linear-gradient(90deg, ${SHADES[x].map((c, k) => `${c} ${k * 7}px ${k * 7 + 7}px`).join(',')})` }} /><b>{n}</b></label>)}</div></fieldset>}
+          {d.what === 'color' && <fieldset className="shades" ref={shades}><legend>Which way?</legend><div>{SHADE_NAMES.map(([x, n]) => <label key={x}><input type="radio" name="shade" checked={d.shade === x} onChange={() => set({ shade: x })} /><i style={{ background: `repeating-linear-gradient(90deg, ${SHADES[x].map((c, k) => `${c} ${k * 7}px ${k * 7 + 7}px`).join(',')})` }} /><b>{n}</b></label>)}</div></fieldset>}
         </>}
         {step === 'who' && <Choices label="People" big>
           <Choice name="who" on={d.who === 'any'} pick={() => set({ who: 'any', date: null, at: null, hands: null })}><Head who="any" /><b>Anyone</b><span>Most free times</span></Choice>
@@ -63,6 +68,8 @@ export default function Booking({ step, draft: d, set, book, go, made }: { step:
 
 const Choices = ({ label, big, children }: { label: string; big?: boolean; children: ReactNode }) => <div role="radiogroup" aria-label={label} className={big ? 'choices big' : 'choices'}>{children}</div>;
 const Choice = ({ name, on, off, pick, children }: { name: string; on: boolean; off?: boolean; pick: () => void; children: ReactNode }) => <label className={off ? 'off' : ''}><input type="radio" name={name} checked={on} disabled={off} onChange={pick} />{children}</label>;
+/** Four little drawings of hair. The whole page becomes the one that is picked; picking it again takes it back. */
+export const Kinds = ({ kind, set }: { kind: Kind | null; set: (k: Kind | null) => void }) => <fieldset className="kinds"><legend>Your hair</legend><div>{KIND_NAMES.map(([k, n, line]) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => set(k)} onClick={() => { if (kind === k) set(null); }} onKeyDown={(e) => { if (e.key === ' ' && kind === k) { e.preventDefault(); set(null); } }} /><svg viewBox="0 0 32 32" aria-hidden><path d={line} /></svg><span>{n}</span></label>)}</div></fieldset>;
 
 /** Three weeks at a glance, then the free times of one day. */
 function When({ what, who, d, set, book }: { what: Service['id']; who: Who | 'any'; d: Draft; set: (d: Partial<Draft>) => void; book: Book }) {

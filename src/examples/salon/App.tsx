@@ -1,31 +1,31 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dollars, RUNS } from '../../site/pricing';
 import Logo from '../../site/Logo';
-import { hair, type Frame, type Hair, type Style } from './hair';
-import { CLOSE, clock, key, lasts, long, OPEN, PEOPLE, person, plus, service, SERVICES, short, soonest, weekday, type Book, type Service, type Visit } from './data';
+import { hair, type Frame, type Hair, type Kind, type Style } from './hair';
+import { CLOSE, clock, key, KIND_NAMES, lasts, long, OPEN, PEOPLE, person, plus, service, SERVICES, short, soonest, weekday, type Book, type Service, type Visit } from './data';
 import { Head } from './Heads';
-import Booking, { blank, STEPS, type Draft, type Step } from './Booking';
+import Booking, { blank, Kinds, STEPS, type Draft, type Step } from './Booking';
 import Owner from './Owner';
 
 export type View = 'home' | Step | 'done' | 'owner';
 const VIEWS: string[] = [...STEPS, 'done', 'owner'], useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** Everything stays in this tab of this browser. Nothing is ever sent. */
-const KEEP = 'curlew', load = (): { draft: Draft; mine: Visit | null; shut: string[] } | null => { try { return JSON.parse(sessionStorage.getItem(KEEP) ?? 'null'); } catch { return null; } };
+const KEEP = 'curlew', load = (): { draft: Draft; kind?: Kind | null; mine: Visit | null; shut: string[] } | null => { try { return JSON.parse(sessionStorage.getItem(KEEP) ?? 'null'); } catch { return null; } };
 /** The way to the real form. Somebody who came through an ad goes back to the page for ads, with the campaign in the address; the visit is kept by the browser tab. */
 const form = () => { const q = location.search, ad = /[?&](utm_|gclid|gbraid|wbraid)/.test(q) || document.referrer.startsWith(`${location.origin}/build`); return `${ad ? '/build' : '/'}${q}#start`; };
 export const Arrow = () => <svg className="arrow" viewBox="0 0 24 24" aria-hidden><path d="M3 12h17M13 5l7 7-7 7" /></svg>;
 
 /** Where the hair leaves room for the page. `h` is the height of the canvas: unlike the window's, it stays the same while a phone hides its address bar. */
-function place(view: View, h: number): Frame {
+function place(view: View, h: number): [Frame, Frame?] {
   const w = innerWidth, phone = w < 700, home = view === 'home';
-  if (view === 'owner') return { half: w / 2 + 120, top: -420, arch: 300, end: h * 0.5 };
-  if (phone) { const lock = Math.min(46, w * 0.112); return home ? { half: w / 2 - lock, top: Math.min(104, h * 0.13), arch: Math.min(290, h * 0.34), end: h - 60 } : { half: w / 2 - lock, top: 58, arch: 128, end: 400 }; }
+  if (view === 'owner') return [{ half: w / 2 + 120, top: -420, arch: 300, end: h * 0.5 }];
+  if (phone) { const lock = Math.min(46, w * 0.112); return home ? [{ half: w / 2 - lock, top: Math.min(104, h * 0.13), arch: Math.min(290, h * 0.34), end: h - 60 }] : [{ half: w / 2 - lock, top: 56, arch: 110, end: Math.min(258, 172 + w * 0.22) }, { half: w / 2 - 12, top: 34, arch: 46, end: 70 }]; }
   const half = Math.min(w / 2 - 78, Math.max(w * 0.285, 310), 660);
-  return home ? { half, top: h * 0.17 - 12, arch: h * 0.42, end: h } : { half: Math.min(half, 470), top: 64, arch: h * 0.36, end: h };
+  return [home ? { half, top: h * 0.17 - 12, arch: h * 0.42, end: h } : { half: Math.min(half, 470), top: 64, arch: h * 0.36, end: h }];
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('home'), [draft, setDraft] = useState<Draft>(blank), [mine, setMine] = useState<Visit | null>(null), [shut, setShut] = useState<string[]>([]);
+  const [view, setView] = useState<View>('home'), [draft, setDraft] = useState<Draft>(blank), [mine, setMine] = useState<Visit | null>(null), [shut, setShut] = useState<string[]>([]), [kind, setKind] = useState<Kind | null>(null);
   // The clock only runs in the browser: the page arrives drawn without it.
   const [now, setNow] = useState<{ today: string; minute: number } | null>(null), [peek, setPeek] = useState<Style | null>(null), [to, setTo] = useState('/#start');
   const canvas = useRef<HTMLCanvasElement>(null), head = useRef<Hair | null>(null), main = useRef<HTMLElement>(null), moved = useRef(false), seen = useRef<View>('home');
@@ -35,14 +35,14 @@ export default function App() {
     const d = new Date(), today = key(d), kept = load();
     setNow({ today, minute: d.getHours() * 60 + d.getMinutes() }); setTo(form());
     const mine = kept?.mine && kept.mine.date >= today ? kept.mine : null, draft = kept && (!kept.draft.date || kept.draft.date >= today) ? kept.draft : blank;
-    if (kept) { setDraft(draft); setMine(mine); setShut(kept.shut); }
+    if (kept) { setDraft(draft); setMine(mine); setShut(kept.shut); setKind(kept.kind ?? null); }
     const sync = () => setView(allowed(location.hash.slice(1), load()?.draft ?? blank, load()?.mine ?? null));
     const first = allowed(location.hash.slice(1), draft, mine);
     setView(first);
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, []);
-  useEffect(() => { if (now) try { sessionStorage.setItem(KEEP, JSON.stringify({ draft, mine, shut })); } catch { /* storage is off */ } }, [now, draft, mine, shut]);
+  useEffect(() => { if (now) try { sessionStorage.setItem(KEEP, JSON.stringify({ draft, kind, mine, shut })); } catch { /* storage is off */ } }, [now, draft, kind, mine, shut]);
 
   const go = useCallback((v: View, swap = false) => {
     history[swap ? 'replaceState' : 'pushState'](null, '', `${location.pathname}${location.search}${v === 'home' ? '' : `#${v}`}`);
@@ -53,9 +53,9 @@ export default function App() {
 
   // The hair follows along.
   useEffect(() => { if (!canvas.current) return; const h = hair(canvas.current, matchMedia('(prefers-reduced-motion: reduce)').matches); head.current = h; return () => { h.stop(); head.current = null; }; }, []);
-  const doing = view === 'home' ? null : mine && (view === 'done' || view === 'owner') ? { what: mine.what, shade: mine.shade ?? null } : draft, style: Style = peek ?? (view === 'owner' ? 'tied' : doing?.what ?? 'long');
-  useEffect(() => { const set = () => head.current?.face(place(view, canvas.current?.clientHeight || innerHeight)); set(); addEventListener('resize', set); return () => removeEventListener('resize', set); }, [view]);
-  useEffect(() => { head.current?.style(style); }, [style]);
+  const doing = view === 'home' ? null : mine && (view === 'done' || view === 'owner') ? { what: mine.what, shade: mine.shade ?? null, kind: mine.kind ?? null } : { ...draft, kind }, own = doing ? doing.kind : kind, style: Style = peek ?? (view === 'owner' ? 'tied' : doing?.what ?? 'long');
+  useEffect(() => { const set = () => head.current?.face(...place(view, canvas.current?.clientHeight || innerHeight)); set(); addEventListener('resize', set); return () => removeEventListener('resize', set); }, [view]);
+  useEffect(() => { head.current?.style(style, own); }, [style, own]);
   useEffect(() => { head.current?.shade((doing?.what === 'color' && doing.shade) || 'ginger'); }, [doing?.what, doing?.shade]);
 
   // A new screen starts at its top, and a screen reader hears its heading.
@@ -73,11 +73,11 @@ export default function App() {
       <div className={`world at-${view === 'home' || view === 'owner' ? view : 'book'}`}>
         <div className="hair" aria-hidden><canvas ref={canvas} /></div>
         <main ref={main}>
-          {view === 'home' ? <Home book={book} start={start} peek={setPeek} />
+          {view === 'home' ? <Home book={book} start={start} peek={setPeek} kind={kind} setKind={setKind} />
             : !book ? null
             : view === 'owner' ? <Owner book={book} setMine={setMine} setShut={setShut} go={go} />
             : view === 'done' && mine ? <Done v={mine} go={go} cancel={() => { setMine(null); go('home'); }} />
-            : <Booking key="booking" step={view as Step} draft={draft} set={(d) => setDraft((o) => ({ ...o, ...d }))} book={book} go={go} made={made} />}
+            : <Booking key="booking" step={view as Step} draft={draft} set={(d) => setDraft((o) => ({ ...o, ...d }))} kind={kind} setKind={setKind} book={book} go={go} made={made} />}
         </main>
       </div>
       {view === 'home' ? <Foot to={to} go={go} /> : (view === 'done' || view === 'owner') && <footer className="ours small"><div><Mark /><p>This salon is an example. <a href={to}>Start your own</a></p></div></footer>}
@@ -95,7 +95,7 @@ function allowed(h: string, d: Draft, mine: Visit | null): View {
 
 const when = (b: Book, date: string) => date === b.today ? 'today' : date === plus(b.today, 1) ? 'tomorrow' : date < plus(b.today, 7) ? weekday(date) : short(date);
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-function Home({ book, start, peek }: { book: Book | null; start: (d?: Partial<Draft>) => void; peek: (s: Style | null) => void }) {
+function Home({ book, start, peek, kind, setKind }: { book: Book | null; start: (d?: Partial<Draft>) => void; peek: (s: Style | null) => void; kind: Kind | null; setKind: (k: Kind | null) => void }) {
   const next = useMemo(() => book && soonest('any', 'cut', book), [book]);
   const show = (s: Service) => ({ onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') peek(s.id); }, onPointerLeave: () => peek(null), onFocus: (e: React.FocusEvent) => { if (e.currentTarget.matches(':focus-visible')) peek(s.id); }, onBlur: () => peek(null) });
   return (
@@ -104,6 +104,7 @@ function Home({ book, start, peek }: { book: Book | null; start: (d?: Partial<Dr
         <p className="mark">curlew</p>
         <h1 tabIndex={-1}>Big hair. <span>Small talk optional.</span></h1>
         <p className="lead">Cuts, color and curls. Pick a quiet chair, or tell us everything.</p>
+        <Kinds kind={kind} set={setKind} />
         <button className="go" onClick={() => start()}>Book a chair<Arrow /></button>
         <p className="soon">{book && next && <button onClick={() => start({ what: 'cut', who: next.who, date: next.date, at: next.at })}>Next free cut: <b>{when(book, next.date)}, {clock(next.at)}</b></button>}</p>
       </section>
@@ -139,6 +140,7 @@ function Done({ v, go, cancel }: { v: Visit; go: (v: View) => void; cancel: () =
         <dl>
           <div><dt>What</dt><dd>{v.shade ? `${s.name}, ${v.shade}` : s.name}</dd></div>
           <div><dt>With</dt><dd>{person(v.who).name}</dd></div>
+          {v.kind && <div className="wide"><dt>Your hair</dt><dd>{KIND_NAMES.find(([k]) => k === v.kind)![1]}, and {person(v.who).name} knows</dd></div>}
           <div className="wide"><dt>When</dt><dd>{long(v.date)}<br />{clock(v.at)} to {clock(v.at + s.minutes)}</dd></div>
           <div><dt>Deposit</dt><dd>{dollars(s.deposit)} paid</dd></div>
           <div><dt>At the salon</dt><dd>{dollars(s.price - s.deposit)}</dd></div>
