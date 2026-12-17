@@ -19,7 +19,7 @@ const OWNER = /^(alex|gerzon|alex gerzon|gerz(\.dev)?)$/i;
 /** Who a text names: by full name, first name, company or address. Capitals count, so "will" is a word and "Will" is a person. */
 export async function named(text: string): Promise<Row[]> {
   const says = (w: unknown) => typeof w === 'string' && w.trim().length > 2 && !OWNER.test(w.trim()) && new RegExp(`(?<![\\p{L}\\p{N}])${escape(w.trim())}(?![\\p{L}\\p{N}])`, 'u').test(text);
-  return (await q(`SELECT id::int, name, email, company FROM people`)).filter((p) => says(p.name) || says(p.name?.trim().split(/\s+/)[0]) || says(p.company) || text.toLowerCase().includes(p.email));
+  return (await q(`SELECT id::int, name, email, company FROM people`)).filter((p) => says(p.name) || says(p.name?.trim().split(/\s+/)[0]) || says(p.company) || (p.email && text.toLowerCase().includes(p.email)));
 }
 
 type Ref = { type: 'memory'; scope: Scope; id: number; person: number | null };

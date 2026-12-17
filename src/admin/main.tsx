@@ -83,7 +83,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
         {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
-        {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
+        {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} whatsapp={!!me.whatsapp} />}
       </Suspense></div>
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />
@@ -100,7 +100,7 @@ const READY = 'gerz.ready', remembered = () => { try { return JSON.parse(localSt
 function App() {
   const [me, setMe] = useState<any>(remembered), [fail, setFail] = useState('');
   const gone = useCallback(() => { forget(); try { localStorage.removeItem(READY); } catch { /* private mode */ } setMe(null); }, []);
-  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
+  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
   useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
   if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
   if (me === null) return <SignIn done={check} />;

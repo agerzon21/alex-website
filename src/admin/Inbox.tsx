@@ -3,7 +3,7 @@ import './inbox.css';
 import { ago, api, STAGES, subjectOf } from './api';
 import { drop, note, peek } from './store';
 import Thread from './Thread';
-import { Bones } from './ui';
+import { Bones, Icon } from './ui';
 
 type Any = any;
 const one = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -39,9 +39,9 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
           <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); }}>{l}</button>)}</div></div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
-        {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? 'All answered. New emails and ideas from the site land here.' : 'Nothing here.'}</p>}
+        {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${ready.whatsapp ? ', WhatsApp messages' : ''} and ideas from the site land here.` : 'Nothing here.'}</p>}
         <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
-          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{!twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
+          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{t.channel === 'whatsapp' ? <span className="ib-subject ib-chat"><Icon n="chat" s={16} />WhatsApp</span> : !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
       </section>
       {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
     </div></div>

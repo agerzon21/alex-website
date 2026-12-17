@@ -2,6 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { q } from './db.js';
 
 export class Fail extends Error { constructor(public status: number, message: string) { super(message); } }
+/** Somebody who only wrote on WhatsApp has no address. What can only go out by email says so. */
+export const NO_EMAIL = 'Add their email first.';
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');

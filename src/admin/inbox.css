@@ -53,3 +53,9 @@
 /* While the assistant writes into an empty letter, lines show where the words will be. */
 .ib .ib-blank textarea{background:linear-gradient(#e4e8ef 0 0) 16px 22px/34% 10px,linear-gradient(#e4e8ef 0 0) 16px 46px/84% 10px,linear-gradient(#e4e8ef 0 0) 16px 70px/68% 10px,#fff;background-repeat:no-repeat}
 @media(prefers-reduced-motion:no-preference){.ib-blank textarea{animation:ib-breathe 1.4s ease-in-out infinite alternate}@keyframes ib-breathe{from{opacity:.45}}}
+
+/* A chat: its mark in the list, the time that is left, and what can go out after that. */
+.ib-chat{display:flex;align-items:center;gap:6px;color:#0b5a32}.ib .ib-unread .ib-chat{color:#0b5a32}.ib-to .ib-soon{color:#8a4b00;font-weight:650}.ib-to>span{flex:none}.ib-to>span:empty{margin-left:-16px}.ib-add{padding:0 16px 8px}.ib-photo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:4px 16px 12px}.ib-photo img{display:block;max-width:100%;max-height:140px;border-radius:8px}.ib-sound{display:block;width:100%;max-width:420px;margin-top:12px}
+.ib .ib-shut>*+*{margin-top:12px}.ib-ask{padding:12px 16px;border-radius:12px;background:var(--bg);overflow-wrap:anywhere;max-width:72ch}.ib .ib-moves .ib-main{background:var(--amber);color:#191204;box-shadow:none;font-weight:750}.ib .ib-moves .ib-main:hover:enabled{background:#ffc95f}.ib-person dd .ib-link{min-height:0!important}
+.ib-to p .ib-on{display:inline;margin-left:8px}
+@media(max-width:700px){.ib-to:has(.ib-on){flex-wrap:wrap;gap:0 16px}.ib-to p:has(.ib-on){flex:1 1 100%}}

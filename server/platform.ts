@@ -14,7 +14,8 @@ import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { paymentTax, percent, taxOn } from './tax.js';
-import { Fail, isEmail, json, str } from './util.js';
+import { likely, loose, merge, apart } from './same.js';
+import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
 
 const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
@@ -39,7 +40,7 @@ const SILENT = `(SELECT h.id::int AS person_id, h.name, w.at, w.thread::int, w.t
 /** Everything open for these people, or for everybody. What it means is decided in next.ts. */
 async function matters(ids: number[] | null): Promise<Matter[]> {
   const rows = await q(`SELECT x.* FROM (
-      SELECT t.person_id::int, t.id::int, CASE WHEN t.channel = 'site' THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(m.body, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' ELSE 'failed' END AS kind
+      SELECT t.person_id::int, t.id::int, CASE WHEN t.channel IN ('site','whatsapp') THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(CASE WHEN t.channel = 'whatsapp' THEN COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') ELSE m.body END, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' WHEN t.channel = 'whatsapp' THEN 'lost' ELSE 'failed' END AS kind
         FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (m.status IN ('failed','bounced') OR ((t.unread OR m.direction = 'in') AND NOT (m.direction = 'in' AND EXISTS (SELECT 1 FROM proposals WHERE person_id = t.person_id AND status <> 'draft' AND sent_at > m.created_at AND (NOT t.unread OR created_at > m.created_at))) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = t.person_id AND kind = 'call' AND outcome IN ('proposal','again','done') AND starts_at > m.created_at))) -- A proposal is an answer too, and so is a call. What nobody has opened is only answered by a proposal that was begun after it.
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, r.created_at, NULL, NULL, CASE WHEN r.status = 'ready' THEN 'preview' WHEN r.level = 'flagged' THEN 'flagged' ELSE 'request' END
         FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.status = 'new' OR (r.status = 'ready' AND r.approved_at IS NULL)
@@ -104,7 +105,7 @@ async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards(), tax: await taxOn() };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards(), tax: await taxOn(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);
@@ -121,7 +122,7 @@ async function today() {
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests FROM people h`),
     q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
-        SELECT m.created_at AS "when", CASE WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
+        SELECT m.created_at AS "when", CASE WHEN m.body = '' AND t.channel = 'whatsapp' THEN 'wrote on WhatsApp' WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
         UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client' AND r.message_id IS NULL -- Their message is there already.
         UNION ALL SELECT n.created_at, 'added a note to: ' || r.title, 'request', r.id::int, p.person_id FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE n.who = 'client'
         UNION ALL SELECT o.answered_at, CASE o.status WHEN 'accepted' THEN 'accepted the proposal: ' ELSE 'said no to the proposal: ' END || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.status IN ('accepted','declined') AND o.answered_at IS NOT NULL
@@ -155,11 +156,12 @@ async function savePerson(id: number, b: Row) {
   if (set.tax_rate === 0 && !(set.tax_why ?? old.tax_why)) no('Say why they pay no sales tax. You need the reason if the state ever asks.');
   if ('tax_rate' in set && set.tax_rate !== 0) set.tax_why = '';
   for (const k of ['one_time', 'monthly']) if (k in set && old.projects > 0) { if (set[k] !== old[k]) throw new Fail(409, 'This amount comes from the projects now. Change it there.'); delete set[k]; }
-  if ('email' in b) {
-    const email = str(b.email, 254).toLowerCase();
+  const email = str(b.email, 254).toLowerCase();
+  if (!old.email && !email && 'name' in set && !set.name) no('Add a name first.'); // Somebody without an address is only known by it.
+  if ('email' in b && (email || old.email)) {
     if (!isEmail(email)) no('That email address could not be read.');
     if (email !== old.email) {
-      if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, 'Somebody else already has this address.');
+      if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, `Somebody else already has this address.${old.email ? '' : ' If they are the same person, choose them under "Do you know them?".'}`);
       // Whoever reads the old mailbox must not stay signed in.
       await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
       set.email = email;
@@ -263,6 +265,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     const all = { ...old, ...set }, status = set.status ?? old?.status ?? 'draft';
     if (set.status && set.status !== old?.status && !['draft', 'ready'].includes(set.status)) no('Only the client can accept it or ask for changes.');
     if (set.file_id && !(await one(`SELECT 1 FROM project_files WHERE id = $1 AND project_id = $2`, [set.file_id, all.project_id]))) no('That file is gone.');
+    if (set.status === 'ready' && !(await personOf(all.project_id))?.email) no(NO_EMAIL);
     if (status !== 'draft' && (all.kind ?? 'link') === 'link' && !all.url) no('Add the link first.');
     if (status !== 'draft' && all.kind === 'file' && !all.file_id) no('Add the file first.');
     if (status !== 'draft' && all.kind === 'guide' && !all.note) no('Write the instructions first.');
@@ -325,6 +328,7 @@ async function sendProposal(id: number) {
   if (o.status === 'accepted') throw new Fail(409, 'This proposal was already accepted.');
   if (o.status === 'sent' && Date.now() - +new Date(o.sent_at) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   if (await one(`SELECT 1 FROM people WHERE id = $1 AND access_ended_at IS NOT NULL`, [h.id])) throw new Fail(409, 'Their access has ended, so they could not open it. Invite them again first.');
+  if (!h.email) no(NO_EMAIL);
   if (!o.items.length) no('Add at least one line that says what the client gets.');
   if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
@@ -405,6 +409,7 @@ async function approve(id: number, b: Row) {
 async function addNote(id: number, b: Row) {
   const r = await request(id), words = str(b.text, 5000), visible = b.visible === true;
   if (!words) no('Write something first.');
+  if (visible && !(await personOf(r.project_id))?.email) no(NO_EMAIL);
   const note = await one(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1,'me',$2,$3) RETURNING id::int, who, text, visible, created_at`, [id, words, visible]);
   await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
   if (!visible) return note;
@@ -413,6 +418,7 @@ async function addNote(id: number, b: Row) {
 }
 async function invite(id: number) {
   const h = await person(id), { invited_at: before, access_ended_at: ended } = (await one(`SELECT invited_at, access_ended_at FROM people WHERE id = $1`, [id]))!;
+  if (!h.email) no(NO_EMAIL);
   if (before && !ended && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   await q(`UPDATE people SET invited_at = now(), access_ended_at = NULL WHERE id = $1`, [id]);
   try { await sendEmail({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
@@ -462,13 +468,13 @@ async function read(a: string, id: number, url: URL): Promise<unknown> {
 }
 /**
  * Takes a person out for good, with everything that hangs on them: conversations, files, offers, projects, dates, payments, what the assistant knows, and the visit they came with.
- * `sure` is their address, so a wrong number in a request can't hit somebody else. A running monthly payment has to end first, or their card would go on being charged.
+ * `sure` is their address, or the name of somebody without one, so a wrong number in a request can't hit somebody else. A running monthly payment has to end first, or their card would go on being charged.
  * The record of an accepted offer stays, because it can't be changed by anybody; it is the proof of what was agreed.
  */
 async function removePerson(id: number, b: Row) {
   return tx(async () => {
-    const p = (await one(`SELECT id::int, email, visit_id FROM people WHERE id = $1 FOR UPDATE`, [id])) ?? gone('person');
-    if (str(b.sure, 254).toLowerCase() !== p.email) throw new Fail(400, 'That is not their address.');
+    const p = (await one(`SELECT id::int, email, name, visit_id FROM people WHERE id = $1 FOR UPDATE`, [id])) ?? gone('person');
+    if (str(b.sure, 254).toLowerCase() !== (p.email ?? str(p.name, 254).toLowerCase())) throw new Fail(400, p.email ? 'That is not their address.' : 'That is not their name.');
     if (await one(`SELECT 1 FROM plans s JOIN projects j ON j.id = s.project_id WHERE j.person_id = $1 AND s.status NOT IN ('canceled','incomplete','incomplete_expired')`, [id])) throw new Fail(409, 'Their monthly payment is still running. Stop it first, then delete them.');
     await q(`DELETE FROM people WHERE id = $1`, [id]);
     if (p.visit_id && !(await one(`SELECT 1 FROM people WHERE visit_id = $1`, [p.visit_id]))) { await q(`DELETE FROM visit_pages WHERE visit_id = $1`, [p.visit_id]); await q(`DELETE FROM visits WHERE id = $1`, [p.visit_id]); }
@@ -483,6 +489,9 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (c === 'remove') return removePerson(id, b);
     if (c === 'invite') return invite(id);
     if (c === 'end-access') return endAccess(id);
+    if (c === 'merge') return merge(id, b);
+    if (c === 'apart') return apart(id, b);
+    if (c === 'thread' && b.email === true) { if (!(await person(id)).email) no(NO_EMAIL); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' AND channel <> 'whatsapp' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (c === 'thread') { await person(id); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }

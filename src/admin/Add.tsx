@@ -15,10 +15,10 @@ export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?
 let show: (a: Asked | null) => void = () => {};
 /** Opens the form for something new, or for something that exists, from anywhere. */
 export const openAdd = (a: Asked) => show(a);
-export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || p.email;
+export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || p.email || 'Somebody';
 /** Opens the conversation with somebody, also when nobody has written yet. */
 export const writeTo = async (p: Pick<Person, 'id' | 'thread'>) => { try { go(String(p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id)); } catch (e) { oops(e); } };
-export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || p.email;
+export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || p.email || 'them';
 
 export function Adding() {
   const [asked, set] = useState<Asked | null>(null);
@@ -31,21 +31,21 @@ function Foot({ left, save, busy, close }: { left?: ReactNode; save: string; bus
   return <footer>{left}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{save}</button></footer>;
 }
 const usePeople = () => useData<{ people: Person[] }>('admin/people').data?.people ?? [];
-const peopleItems = (l: Person[]) => l.map((p) => ({ v: String(p.id), label: called(p), hint: p.company ?? (p.name ? p.email : undefined) }));
+const peopleItems = (l: Person[]) => l.map((p) => ({ v: String(p.id), label: called(p), hint: p.company ?? (p.name ? p.email ?? undefined : undefined) }));
 
 function ClientForm({ person, close }: { person?: Person; close: () => void }) {
   const [f, setF] = useState({ name: person?.name ?? '', email: person?.email ?? '', phone: person?.phone ?? '', company: person?.company ?? '', note: '', one_time: person?.one_time ?? 0, monthly: person?.monthly ?? 0 }), [busy, setBusy] = useState(false);
   const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
-    if (person) { const { note: _, one_time, monthly, ...own } = f, rest = person.projects ? own : { ...own, one_time, monthly }; if (await change('people', person, { ...rest, name: f.name.trim() || null, phone: f.phone.trim() || null, company: f.company.trim() || null }, 'Saved')) return close(); }
+    if (person) { const { note: _, one_time, monthly, ...own } = f, rest = person.projects ? own : { ...own, one_time, monthly }; if (await change('people', person, { ...rest, email: f.email.trim() || null, name: f.name.trim() || null, phone: f.phone.trim() || null, company: f.company.trim() || null }, 'Saved')) return close(); }
     else { const { one_time: _, monthly: __, ...rest } = f, r = await create<{ id: number }>('people', rest, `${f.name || f.email} is added`); if (r) { close(); go(`client/${r.id}`); return; } }
     setBusy(false);
   };
   return (
     <Sheet title={person ? 'Their details' : 'New client'} close={close}><form onSubmit={save} className="form">
-      <Field label="Name"><input value={f.name} onChange={put('name')} autoComplete="off" required={!person} data-first /></Field>
-      <Field label="Email"><input type="email" value={f.email} onChange={put('email')} autoComplete="off" required /></Field>
+      <Field label="Name"><input value={f.name} onChange={put('name')} autoComplete="off" required={!person?.email} data-first /></Field>
+      <Field label="Email"><input type="email" value={f.email} onChange={put('email')} autoComplete="off" required={!person || !!person.email} /></Field>
       <Field label="Phone"><input type="tel" value={f.phone} onChange={put('phone')} autoComplete="off" /></Field>
       <Field label="Company"><input value={f.company} onChange={put('company')} autoComplete="off" /></Field>
       {person ? person.projects ? <p className="soft wide">Their price comes from {person.projects === 1 ? 'the project' : 'the projects'}.</p> : <><Field label="Project price" group><Dollars label="Project price" value={f.one_time} set={(n) => setF({ ...f, one_time: n })} /></Field><Field label="Every month" group><Dollars label="Every month" value={f.monthly} set={(n) => setF({ ...f, monthly: n })} /></Field></>

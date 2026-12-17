@@ -111,6 +111,15 @@ export function wroteBack(o: { name: string; email: string; text: string; files:
     text: `${who}\n${o.name ? `${o.email}\n` : ''}${o.warning ? `\n${o.warning}\n` : ''}${said ? `\n${said}\n` : ''}${files ? `\nWith ${files}.\n` : ''}\nAnswer in the admin: ${o.url}\n\n${ADMIN}`,
   };
 }
+/** Tells Alex about a WhatsApp message. An answer to this email would go nowhere, so it says where to answer. */
+export function chatLetter(o: { name: string; phone: string; text: string; url: string }): Letter {
+  const who = line(o.name, 60), said = cut(o.text.trim(), 3000), phone = o.phone, foot = 'Answer in the admin, not from your mailbox. WhatsApp allows an answer for 24 hours.';
+  return {
+    subject: `${who} on WhatsApp: ${line(said) || '(no text)'}`,
+    html: page({ label: 'WhatsApp', body: h1(`${who} wrote on WhatsApp.`) + (phone ? p(esc(phone)) : '') + box(lines(said)) + button('Answer in the admin', o.url), foot }),
+    text: `${who}\n${phone ? `${phone}\n` : ''}\n${said}\n\nAnswer in the admin: ${o.url}\n\n${foot}`,
+  };
+}
 const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;text-indent:8px;color:#10131c">${code}</td></tr></table>`;
 export function codeLetter(code: string): Letter {
   return {

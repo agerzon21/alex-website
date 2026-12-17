@@ -114,14 +114,14 @@ export async function withCards<T extends Row>(h: T): Promise<T> {
 }
 
 /* ---------- Opening Stripe's pages ---------- */
-interface Due { target: string; what: 'pay' | 'care' | 'line'; /** With the tax. */ cents: number; name: string; tax?: { cents: number; rate: number; /** Dollars of a month of care that are hosting, which isn't taxed. */ hosting?: number }; payment: number | null; project: number; person: { id: number; email: string; name: string | null }; via: 'portal' | 'link'; ok: string; no: string; /** For a plan: the day of the first charge, when that isn't today. `hand`: they paid another way until now. */ first?: string | null; hand?: boolean }
+interface Due { target: string; what: 'pay' | 'care' | 'line'; /** With the tax. */ cents: number; name: string; tax?: { cents: number; rate: number; /** Dollars of a month of care that are hosting, which isn't taxed. */ hosting?: number }; payment: number | null; project: number; person: { id: number; /** None for somebody who only wrote on WhatsApp. Then Stripe's page asks for it. */ email: string | null; name: string | null }; via: 'portal' | 'link'; ok: string; no: string; /** For a plan: the day of the first charge, when that isn't today. `hand`: they paid another way until now. */ first?: string | null; hand?: boolean }
 async function customer(p: Due['person']): Promise<string> {
-  const live = isLive(), old = await one(`SELECT id, email FROM stripe_customers WHERE person_id = $1 AND live = $2`, [p.id, live]), about = { email: p.email, name: p.name ?? undefined, metadata: { person_id: p.id } };
-  if (old?.email === p.email) return old.id;
+  const live = isLive(), old = await one(`SELECT id, email FROM stripe_customers WHERE person_id = $1 AND live = $2`, [p.id, live]), mail = p.email ?? '', about = { email: p.email ?? undefined, name: p.name ?? undefined, metadata: { person_id: p.id } };
+  if (old?.email === mail) return old.id;
   let id = old?.id as string | undefined;
   if (id) await stripe(`customers/${id}`, about); // Receipts go to the address they use now.
   else id = (await stripe('customers', about, `gerz-person-${hash(JSON.stringify(about))}`)).id as string;
-  return (await one(`INSERT INTO stripe_customers (person_id, live, id, email) VALUES ($1,$2,$3,$4) ON CONFLICT (person_id, live) DO UPDATE SET email = EXCLUDED.email RETURNING id`, [p.id, live, id, p.email]))!.id;
+  return (await one(`INSERT INTO stripe_customers (person_id, live, id, email) VALUES ($1,$2,$3,$4) ON CONFLICT (person_id, live) DO UPDATE SET email = EXCLUDED.email RETURNING id`, [p.id, live, id, mail]))!.id;
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 40);
 /** Where the old checkout page of this payment stands. Only one is ever open, so nobody can pay twice in two tabs. */
@@ -147,7 +147,7 @@ async function checkout(d: Due): Promise<string> {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
     allowed_payment_method_types: ['card'], wallet_options: { link: { display: 'never' } }, adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for. Link would bring bank payments and Klarna along.
     line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
-    ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name, ...(first ? { trial_end: noon(first) } : {}) }, custom_text: { submit: { message: (first ? `Nothing is charged today. The first ${usd(d.cents)} is charged on ${named(first)}. Stripe calls the days until then a free trial. They belong to the month you already have with me. ` : '') + 'This repeats every month until you stop it. You can stop any month, on your page at gerz.dev, under Payments.' } } }),
+    ...(once ? { payment_intent_data: { metadata, description: d.name, ...(d.person.email ? { receipt_email: d.person.email } : {}) } } : { subscription_data: { metadata, description: d.name, ...(first ? { trial_end: noon(first) } : {}) }, custom_text: { submit: { message: (first ? `Nothing is charged today. The first ${usd(d.cents)} is charged on ${named(first)}. Stripe calls the days until then a free trial. They belong to the month you already have with me. ` : '') + 'This repeats every month until you stop it. You can stop any month, on your page at gerz.dev, under Payments.' } } }),
   };
   // Two quick clicks send the same key and get the same page. The number of earlier pages is part of it, so a closed one never comes back.
   const n = (await one(`SELECT count(*)::int AS n FROM checkouts WHERE target = $1`, [d.target]))!.n, s = await stripe('checkout/sessions', body, `gerz-${hash(`${n}:${Math.floor(Date.now() / 300_000)}:${JSON.stringify(body)}`)}`);

@@ -211,19 +211,19 @@ async function tellClients() {
   for (const w of await q(`SELECT w.id::int, w.request_id::int, w.project_id::int, w.ended_at, r.title, r.status FROM worker_runs w JOIN requests r ON r.id = w.request_id WHERE w.tell = 'due' ORDER BY w.id LIMIT 5`)) {
     const h = await personOf(w.project_id), done = (tell: string | null) => one(`UPDATE worker_runs SET tell = $2 WHERE id = $1 AND tell = 'due' RETURNING id`, [w.id, tell]);
     if (!h || w.status !== 'live') { await done(null); continue; } // taken back before the email went out
-    try { await sendEmail({ ...liveLetter(h.name, w.title, w.request_id), to: h.email, key: `gerz-live-${w.id}` }); await done('sent'); }
+    try { if (!h.email) throw new MailFail('They have no email address.', 0, true); await sendEmail({ ...liveLetter(h.name, w.title, w.request_id), to: h.email, key: `gerz-live-${w.id}` }); await done('sent'); }
     catch (e) {
       console.error('email about a live change not sent:', (e as Error).message);
       if (((e instanceof MailFail && e.refused) || Date.now() - +new Date(w.ended_at) > 20 * 3_600_000) && (await done('failed'))) {
         await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, 'system', 'This is live, but the email to the client did not go out. Please tell them yourself.', false)`, [w.request_id]);
-        await tell(w.request_id, 'A client was not told', 'The email to your client did not go out.', `"${w.title}" is live, but ${h.email} could not be reached. Please tell them another way.`);
+        await tell(w.request_id, 'A client was not told', 'The email to your client did not go out.', `"${w.title}" is live, but ${h.email ?? h.name} could not be reached. Please tell them another way.`);
       }
     }
   }
 }
 async function tell(request: number, subject: string, title: string, text: string) {
   const r = await one(`SELECT r.title, h.email, COALESCE(h.name, h.email) AS name, p.name AS project FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE r.id = $1`, [request]);
-  if (r) await later(tellAlex(alert({ subject: `${subject}: ${r.title}`, title, name: r.name, email: r.email, text: `${r.project}: ${r.title}\n\n${text}`, url: `https://www.gerz.dev/admin#requests/${request}` }), undefined, 'always'), 4000);
+  if (r) await later(tellAlex(alert({ subject: `${subject}: ${r.title}`, title, name: r.name, email: r.email ?? '', text: `${r.project}: ${r.title}\n\n${text}`, url: `https://www.gerz.dev/admin#requests/${request}` }), undefined, 'always'), 4000);
 }
 
 /** The admin's routes: admin/worker/:request, with /start and /undo. The owner was checked before. */

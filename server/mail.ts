@@ -6,7 +6,7 @@ import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, tame, wroteBack, type Letter } from './letters.js';
 import { values, verified } from './sender.js';
 import { adSource } from './stats.js';
-import { Fail, isEmail, limit, parsed, same, sha, signedBySvix, str, tally } from './util.js';
+import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
 
 const FROM = () => process.env.EMAIL_FROM ?? 'Alex Gerzon <alex@gerz.dev>';
 const RESEND = () => process.env.RESEND_URL ?? 'https://api.resend.com';
@@ -98,13 +98,18 @@ export async function sendReply(threadId: number, text: string) {
     await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1`, [m.id, (e as Error).message]);
     throw e;
   }
-  await q(`UPDATE threads SET last_at = now(), unread = false, folder = 'inbox' WHERE id = $1`, [threadId]);
-  await q(`UPDATE people SET stage = 'talking' WHERE id = $1 AND stage = 'new'`, [t.person]);
+  await wasAnswered(threadId, t.person);
   return Number(m.id);
+}
+/** After anything Alex sent, whichever way. */
+export async function wasAnswered(threadId: number, person: number) {
+  await q(`UPDATE threads SET last_at = now(), unread = false, folder = 'inbox' WHERE id = $1`, [threadId]);
+  await q(`UPDATE people SET stage = 'talking' WHERE id = $1 AND stage = 'new'`, [person]);
 }
 async function prepared(threadId: number, text: string) {
   const t = await one(`SELECT t.*, p.email, p.id AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1 FOR UPDATE OF t`, [threadId]);
-  if (!t) throw new Fail(404, 'That conversation is gone.');
+  if (!t || t.channel === 'whatsapp') throw new Fail(404, 'That conversation is gone.'); // A chat goes out in whatsapp.ts.
+  if (!t.email) throw new Fail(400, NO_EMAIL);
   const twin = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'out' AND body = $2 AND status <> 'failed' AND created_at > now() - interval '15 minutes'`, [threadId, text]);
   if (twin) throw new Fail(409, 'You already sent exactly this a moment ago.');
   const ids = await q(`SELECT message_id FROM messages WHERE thread_id = $1 AND message_id LIKE '<%' AND NOT ${AUTO} ORDER BY created_at`, [threadId]);
@@ -150,7 +155,7 @@ export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'fo
   } catch (e) { console.error('notice not sent:', (e as Error).message); return false; }
 }
 /** An email to a client about something that is already saved. Says whether it went out. */
-export const tellClient = (email: string, m: Letter) => sendEmail({ ...m, to: email }).then(() => true, (e) => { console.error('email to a client not sent:', e.message); return false; });
+export const tellClient = (email: string | null, m: Letter) => (!email ? Promise.resolve(false) : sendEmail({ ...m, to: email })).then(() => !!email, (e) => { console.error('email to a client not sent:', e.message); return false; });
 
 /* ---------- Receiving ---------- */
 interface Incoming { /** How far this email was checked on its way here, see sender.ts. */ sure: boolean; proof: unknown; fromName: string; from: string; to: string; subject: string; text: string; html: string; headers: Record<string, unknown>; messageId: string | null; inReplyTo: string | null; references: string[]; date: Date; files: { name: string; type: string; cid: string | null; data: Buffer }[] }
@@ -197,11 +202,11 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
 
 /** Finds or adds somebody. A missing name is only filled in when it is certain that they wrote it themselves. */
 const person = async (email: string, name: string, sure: boolean) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
-/** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. */
+/** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp. */
 async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
   const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
   return (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
-    ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel <> 'portal' AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
+    ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
     ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
 }
 export async function receive(m: Incoming) {
@@ -243,8 +248,12 @@ async function heard(at: { thread: number; message: number }, m: Incoming, text:
 const STRANGERS = 60_000_000;
 async function fits(m: Incoming): Promise<boolean> {
   if (m.sure && (await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]))) return true;
+  return spare(m.html.length + m.files.reduce((t, f) => t + f.data.length, 0));
+}
+/** Whether the day's share still has room for so many bytes. Files from WhatsApp count too. */
+export async function spare(bytes: number): Promise<boolean> {
   const r = await one(`SELECT (SELECT COALESCE(sum(octet_length(html)), 0) FROM messages WHERE direction = 'in' AND created_at > now() - interval '1 day') + (SELECT COALESCE(sum(octet_length(a.data)), 0) FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.created_at > now() - interval '1 day') AS n`);
-  return Number(r!.n) + m.html.length + m.files.reduce((t, f) => t + f.data.length, 0) <= STRANGERS;
+  return Number(r!.n) + bytes <= STRANGERS;
 }
 /** The same email arrived twice at the same moment. The second one leaves nothing behind. */
 class Twice extends Error {}

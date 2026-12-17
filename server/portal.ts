@@ -117,7 +117,7 @@ export async function unfinished() {
     WHERE s.who = 'client' AND s.visible AND s.done_at IS NULL`);
   for (const s of open) {
     if ((await tally(`unfinished:${s.id}`, 30 * 86_400)) > 1) continue;
-    const me: Me = { id: s.person, email: s.email, name: s.name, company: s.company, read: 0 }, words = await wrote(s.id), files: string[] = s.files ?? [];
+    const me: Me = { id: s.person, email: s.email ?? '', name: s.name, company: s.company, read: 0 }, words = await wrote(s.id), files: string[] = s.files ?? [];
     await tell(me, `${called(me)} sent you something for: ${s.title}`, 'A client sent something.', [s.title, "They haven't said yet that it's everything.", files.length ? `Files:\n${files.slice(0, 12).map((f) => `- ${f}`).join('\n')}` : '', words].filter(Boolean).join('\n\n'), admin(`#project/${s.project_id}`));
   }
 }

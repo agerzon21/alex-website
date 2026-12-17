@@ -53,9 +53,9 @@ async function record(h: Row): Promise<string> {
   ]);
   // The newest emails matter most. Older ones drop out when there are too many, which also keeps every question affordable.
   let room = 40_000; const told: string[] = [];
-  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
+  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : m.channel === 'whatsapp' ? ', on WhatsApp' : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
   return `# Who
-${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${sure(h.email, 254)}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
+${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${h.email ? sure(h.email, 254) : 'No email address yet'}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
 ${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${visit.source === 'An ad' ? 'an ad' : sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}; ${visit.seconds} seconds on the site${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}
 
 # What is known for a price
@@ -107,7 +107,7 @@ async function overview(): Promise<string> {
   ]);
   const days = (d: string) => { const n = Math.floor((now - +new Date(d)) / DAY); return n < 1 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
   return `# Clients and leads
-${list(people.map((h) => `- client ${h.id}: ${sure(callName(h), 60)}${h.company ? ` (${sure(h.company, 60)})` : ''}. Stage ${h.stage}. ${h.last_at ? `Last email ${days(h.last_at)}, ${h.direction === 'in' ? 'from them, so it is not answered' : 'from Alex'}.` : `No emails. Added ${days(h.created_at)}.`}${h.unread ? ` ${h.unread} unread.` : ''}${projects.filter((p) => p.person_id === h.id).map((p) => ` Project ${sure(p.name, 80)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, due ${p.due_on}` : ''}.`).join('')}${h.proposals ? ` Proposals: ${h.proposals}.` : ''}${h.requests ? ` ${h.requests} open requests${h.previews ? `, ${h.previews} waiting for Alex's approval` : ''}.` : ''}${h.overdue ? ` ${usd(h.overdue)} overdue.` : ''}${h.one_time || h.monthly ? ` Worth ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}`))}
+${list(people.map((h) => `- client ${h.id}: ${sure(callName(h), 60)}${h.company ? ` (${sure(h.company, 60)})` : ''}. Stage ${h.stage}. ${h.last_at ? `Last message ${days(h.last_at)}, ${h.direction === 'in' ? 'from them, so it is not answered' : 'from Alex'}.` : `No messages. Added ${days(h.created_at)}.`}${h.unread ? ` ${h.unread} unread.` : ''}${projects.filter((p) => p.person_id === h.id).map((p) => ` Project ${sure(p.name, 80)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, due ${p.due_on}` : ''}.`).join('')}${h.proposals ? ` Proposals: ${h.proposals}.` : ''}${h.requests ? ` ${h.requests} open requests${h.previews ? `, ${h.previews} waiting for Alex's approval` : ''}.` : ''}${h.overdue ? ` ${usd(h.overdue)} overdue.` : ''}${h.one_time || h.monthly ? ` Worth ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}`))}
 
 # Alex's own steps with a date
 ${list(steps.map((s) => `- ${s.due_on}, ${sure(s.project, 80)} (client ${s.person_id}): ${sure(s.title, 160)}`))}
@@ -130,7 +130,7 @@ const ALWAYS = `- Answer first, in plain, simple words. Short: usually one to fi
 const CLIENT = `You are Alex Gerzon's assistant for one single client. Alex builds websites and apps alone, and talks to you while working. Only Alex reads you. Everything below is about this client; you know nothing about other clients. If Alex asks about somebody else, say that you only know this one, and that the other client's page has their own assistant.
 
 ${ALWAYS}
-- When it helps, say where something comes from, such as "in their email of December 3".
+- When it helps, say where something comes from, such as "in their email of December 3" or "on WhatsApp, December 3".
 - If Alex asks what to do next, name one step and why.
 - Tell Alex plainly what they may not like: a budget that can't work, a date that is too close, a client who asks for more than was agreed.
 

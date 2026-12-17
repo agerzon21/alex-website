@@ -30,7 +30,7 @@ const test = (email: string) => owners().map(mailbox).includes(mailbox(email)) |
 async function lines(): Promise<string[]> {
   const rows = await q(`SELECT h.id, h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
     WHERE c.clicked_at > now() - interval '${BACK} days' GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`);
-  return rows.filter((r) => !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
+  return rows.filter((r) => !r.email || !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 
 const setting = async () => (await one(`SELECT value FROM settings WHERE key = 'google_password'`))?.value as Row | undefined;
