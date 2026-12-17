@@ -102,6 +102,9 @@ export const prerender = (): Plugin => {
       const page = early(read('pages/page.html'))
       for (const p of s.PAGES) write(`${p.path.slice(1)}/index.html`, fill(page, s, p))
       write('404.html', fill(page, s, s.NOT_FOUND))
+      // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
+      const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'none')
+      for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), must(read(`${n}/index.html`), '<!--site-->', dress))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
       console.log(`prerendered: home, build, 404 and ${s.PAGES.length} pages`)

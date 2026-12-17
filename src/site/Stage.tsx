@@ -175,7 +175,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     if (need < keep) strip.style.setProperty('--keep', `${need}px`);
     const top = card.offsetTop - strip.scrollTop, world = strip.querySelector<HTMLElement>('.world')!, sky = world.querySelector('.sky');
     Object.assign(pointers.current[i].current, { scroll: -world.getBoundingClientRect().top, card: [card.offsetLeft, top, card.offsetLeft + card.offsetWidth, top + card.offsetHeight], mid: sky ? [0.5 * world.offsetWidth / sky.clientWidth, 0.48 * world.offsetHeight / sky.clientHeight] : undefined });
-    stage.current!.toggleAttribute('data-under', top < 74 && strip.scrollTop > 4);
+    stage.current!.toggleAttribute('data-under', top < (innerWidth > innerHeight ? 0 : 74) && strip.scrollTop > 4);
   }, []);
   useEffect(() => {
     const strip = open && stage.current!.querySelector<HTMLElement>('.strip.on');

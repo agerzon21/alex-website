@@ -9,6 +9,8 @@ import { ADS } from './ads';
 import { createSmoke } from './smoke';
 
 const TAU = Math.PI * 2;
+/** The first two logos are on a phone's first screen, so they don't wait behind the pictures. */
+const soon = (mini?: boolean) => mini || ADS ? {} : { fetchPriority: 'high' as const };
 const rnd = (i: number) => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
 /** A pointer that trails the real one, and wanders near the middle when nobody is there. */
@@ -82,7 +84,7 @@ const Spy: FC<SceneProps> = ({ pointer, active, open, running, mini, bare, tour,
       </div>
       {mini ? !bare && <Card running={running} /> : !walk && <Devices id="spysocial" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || (active && !isPhone())} words={!!panel && !isPhone()} />}
       {walk && <Tour id="spysocial" ask={s.ask} onAt={s.go} />}
-      <img className="mark spy-mark" src="/worlds/spysocial.svg" alt="SpySocial" />
+      <img {...soon(mini)} className="mark spy-mark" src="/worlds/spysocial.svg" alt="SpySocial" />
     </div>
   );
 };
@@ -127,7 +129,7 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}
       {!mini && <div className="vero-dim" />}
-      <picture>{!mini && <source media={PHONE} srcSet="/worlds/vero-small.svg" />}<img className="mark vero-mark" src={`/worlds/vero${mini ? '-small' : ''}.svg`} alt="Vero Photography" /></picture>
+      <picture>{!mini && <source media={PHONE} srcSet="/worlds/vero-small.svg" />}<img {...soon(mini)} className="mark vero-mark" src={`/worlds/vero${mini ? '-small' : ''}.svg`} alt="Vero Photography" /></picture>
       {demo && <Devices id="vero" at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || !!panel || !ADS} words={!!panel || !ADS} />}
       {walk && <Tour id="vero" ask={s.ask} onAt={s.go} />}
       {panel && !mini && !busy && <button className="vero-cam" aria-label="Take the next photo" onClick={(e) => { e.stopPropagation(); shoot(); }}><span>Take the next photo</span><div ref={lcd}><div><img src={`/worlds/vero-${ROLL[n].n}-1000.webp`} alt="" style={{ objectPosition: `${ROLL[n].x}% 45%` }} /></div></div><img src="/worlds/camera.webp" alt="" />{shot > 0 && <i key={shot} />}</button>}

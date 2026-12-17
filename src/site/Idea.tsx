@@ -16,7 +16,7 @@ const KINDS: { key: Kind; label: string; hint: string; test: RegExp; color: stri
   { key: 'shop', label: 'Online stores', hint: 'Sell what you make', test: /\b(shop|store|sell|buy|order(?! to)|product|market(?!ing))/i, color: '#d7263d', idea: 'A shop for my homemade cookies' },
   { key: 'community', label: 'Communities', hint: 'Bring people together', test: /\b(friend|meet|dating|communit|social|chat|clubs?\b|dogs?\b|cats?\b|pets?\b|neighbor)/i, color: '#7a4fe0', idea: 'An app that finds my dog a friend' },
   { key: 'tracker', label: 'Trackers', hint: 'Habits, health, money', test: /\b(track|habit|logs?\b|health|fitness|workout|budget|money|diet|sleep|spend|water\b)/i, color: '#0b7f8c', idea: 'An app that tracks how much water I drink' },
-  { key: 'game', label: 'Games', hint: 'Quizzes and party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
+  { key: 'game', label: 'Games', hint: 'Quizzes, party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
 ];
 const guess = (text: string) => text ? [...KINDS.slice(1), KINDS[0]].find((k) => k.test.test(text)) : undefined;
 const ANY = { key: 'any' as const, label: '', color: '#2b4fd8' };

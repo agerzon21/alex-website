@@ -3,7 +3,7 @@
 @font-face{font-family:'Archivo Wait';src:local('Arial');font-weight:100 599;size-adjust:98%;ascent-override:89.8%;descent-override:21.4%;line-gap-override:0%}
 @font-face{font-family:'Archivo Wait';src:local('Arial Bold'),local('Arial-BoldMT');font-weight:600 900;size-adjust:91.7%;ascent-override:96%;descent-override:22.9%;line-gap-override:0%}
 :root{--ink:#0b0e17;--deep:#131828;--text:#f2f4f9;--soft:#b3bbcc;--line:#2b3349;--gut:clamp(18px,3vw,44px);--ease:cubic-bezier(.22,.8,.2,1);--glide:cubic-bezier(.5,.05,.2,1);--vw:1vw;--vh:1svh;color-scheme:dark;font-family:'Archivo Variable','Archivo Wait',system-ui,sans-serif;color:var(--text);background:var(--ink);-webkit-font-smoothing:antialiased}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:64px}body{margin:0;font-size:18px;line-height:1.5;overflow-x:clip}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:64px}body{margin:0;font-size:18px;line-height:1.5;overflow-x:clip;text-wrap:pretty}/* Nothing jumps to another line while somebody types. */textarea{text-wrap-style:auto}textarea::placeholder{text-wrap:pretty}
 h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-weight:780;letter-spacing:-.025em}ul{padding:0;list-style:none}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}a{color:inherit}img{display:block}input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid #ffb938;outline-offset:3px}
 
@@ -15,8 +15,9 @@ h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-we
 
 /* Footer */
 .links{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:30px 40px;padding:48px var(--gut) 0}.links h2{font-size:16px;font-stretch:100%;font-weight:600;letter-spacing:0;line-height:1.3;color:var(--soft)}.links ul{margin-top:8px}.links a{display:inline-block;padding:5px 0;font-size:18px;font-weight:600;line-height:1.35;text-decoration:none}@media(hover:hover){.links a:hover{text-decoration:underline;text-underline-offset:.2em}}
-.foot-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 40px;padding:40px var(--gut) 36px}.big-name{font-size:clamp(52px,8vw,124px);line-height:.95;text-decoration:none}.foot-row small{width:100%;font-size:15px;color:var(--soft)}
-@media(max-width:560px){.links{grid-template-columns:1fr 1fr;gap:28px 20px;padding-top:40px}.links a{padding:9px 0;font-size:16.5px}.links ul{margin-top:4px}}
+.foot-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 40px;padding:40px var(--gut) 36px}.big-name{font-size:clamp(52px,8vw,124px);line-height:.95;text-decoration:none}.foot-row small{width:100%;text-wrap-style:auto;font-size:15px;color:var(--soft)}
+@media(max-width:560px){.links{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px;padding-top:40px}/* A last group on its own has the whole width. */.links>:last-child:nth-child(odd){grid-column:1/-1}.links a{padding:9px 0;font-size:16.5px}.links ul{margin-top:4px}}
+@media(max-width:300px){.links{grid-template-columns:1fr}.big-name{font-size:20vw}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 /* early.js turns this on once the page has loaded */
 @media(prefers-reduced-motion:no-preference){.glide{scroll-behavior:smooth}}
