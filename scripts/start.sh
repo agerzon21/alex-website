@@ -19,7 +19,7 @@ mkdir "$to" 2>/dev/null || stop "There is already something called $name in $(di
 # From here on the folder is ours, so a copy that breaks off can be taken away again.
 if ! cp -R "$kit/." "$to/" || ! cp "$brief" "$to/$name-brief.md"; then rm -rf "$to"; stop "The copy didn't work. Is the disk full?"; fi
 # These are for Alex: prices, hours, open questions. The folder becomes the client's, so they don't go along. Nor does what was only built to try the kit.
-rm -rf "$to/GUIDE.md"; [ $kind = app ] && rm -rf "$to/SCOPE.md" "$to/QUESTIONS.md" "$to/node_modules" "$to/.expo" "$to/dist" "$to/shots"
+rm -rf "$to/GUIDE.md" "$to/PARTS.md"; [ $kind = app ] && rm -rf "$to/SCOPE.md" "$to/QUESTIONS.md" "$to/node_modules" "$to/.expo" "$to/dist" "$to/shots"
 rm -f "$brief" # It holds a client's own words, so one copy is enough.
 # What the client sent was downloaded together with the brief, under the same name. Safari unpacks it by itself. A large one may still be on its way.
 files="${brief%.md}-files"; for i in $(seq 60); do compgen -G "$files*.crdownload" >/dev/null || compgen -G "$files*.download" >/dev/null || break; [ "$i" = 1 ] && echo 'Waiting for their files to finish downloading...'; sleep 1; done
