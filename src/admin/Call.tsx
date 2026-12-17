@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { after, afterLaunch, AWKWARD, callOf, EVERYTHING, isClient, letter, likely, toAsk, type Step } from '../shared/call';
 import { begin, kindOf, starts } from '../shared/kit';
 import { QUOTE, type CalEvent, type Kind, type PersonPage, type Proposal } from '../shared/platform';
-import { linkTo } from '../shared/rates';
+import { linkTo, quote } from '../shared/rates';
 import { packOf } from '../shared/scope';
 import './call.css';
 import { called, first, KINDS } from './Add';
@@ -11,14 +11,15 @@ import { hours } from './Dates';
 import { putReply } from './desk';
 import { writeProposal } from './Helper';
 import { jot, sendJots, useJots, withJots } from './jot';
+import { chosenFor, forgetChoice } from './chosen';
 import { unsure } from './Proposal';
 import { change, create, note, oops, refresh } from './store';
 import { addDays, clock, dayOf, local, moment, nameDay, shortDay, today } from './time';
 import { Area, DateField, Field, Icon, Seg, Select, Sheet, TimeField } from './ui';
 import { go } from './where';
 
-/** The price list, with what they seem to want chosen already. */
-const pricesFor = (o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return pack ? linkTo(pack, [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), o.more) : linkTo(); };
+/** The price list, with what Alex chose there for them, or else with what they seem to want. */
+const pricesFor = (id: number, o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return linkTo(o && chosenFor(id) || (pack ? { pack, keys: [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), more: o.more } : undefined)); };
 type Props = { d: PersonPage; id: number | null; kind: Kind | null; setKind: (k: Kind) => void };
 const digits = (s: string | null) => (s ?? '').replace(/[^\d+]/g, '');
 const soonOver = (e: CalEvent) => +new Date(e.starts_at) - Date.now() < 36e5;
@@ -52,7 +53,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
         {offer.paid.slice(0, 2).map((x) => <p key={x.key}><b>{x.name}: {money(x.price)}{offer.mark}.</b> {x.trap}</p>)}{offer.paid.length > 2 && <p className="soft">And {offer.paid.slice(2).map((x) => `${x.short ?? x.name.toLowerCase()} (${money(x.price)})`).join(', ')}.</p>}{offer.free && <p>{offer.free.name} is in the price.</p>}</section>}
       {later && <section className="call-say"><h3>Then say what comes after</h3>{later.say.map((x) => <p key={x}>{x}</p>)}</section>}
       {later && <section ref={awkward}><h3>If they ask</h3><dl>{[[EVERYTHING, later.answer], ...AWKWARD].map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
-      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<a className="txt" href={pricesFor(offer)}>Price list</a><span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
+      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<a className="txt" href={pricesFor(p.id, offer)}>Price list</a><span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
     </div></Sheet>
   );
 }
@@ -60,7 +61,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
 const STEPS: [Step, string][] = [['write', 'Write to them'], ['proposal', 'Make the proposal'], ['again', 'Call again'], ['no', 'Not a fit']];
 /** After a call: one thing comes next, and it is chosen already. */
 export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: boolean }) {
-  const { open } = useJots(), now = withJots(d, open), p = d.person, name = first(p), call = callOf(d.events, id), kind = picked ?? kindOf(now), [best] = useState(() => after(now, kind, call)), settled = isClient(d), offer = likely(now, picked), draft = d.proposals.find((x) => x.status === 'draft');
+  const { open } = useJots(), now = withJots(d, open), p = d.person, name = first(p), call = callOf(d.events, id), kind = picked ?? kindOf(now), [best] = useState(() => after(now, kind, call)), settled = isClient(d), offer = likely(now, picked), want = settled ? null : chosenFor(p.id), chose = want && quote(want), draft = d.proposals.find((x) => x.status === 'draft');
   const [step, setStep] = useState<Step>(best.step), [busy, setBusy] = useState(false);
   const [when, setWhen] = useState(() => { const m = call ? local(call.starts_at).min : 600, at = Math.round(m / 15) * 15; return { day: addDays(today(), 1), min: at >= 540 && at <= 1200 ? at : 600 }; });
   /** Says what came of it. A call that nobody planned, or that came early, happened now. */
@@ -75,9 +76,9 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
     if (!(await sendJots())) throw new Error('No connection. Check your internet and try again.');
     if (draft) { await mark('proposal'); return go(`client/${p.id}/proposal/${draft.id}`); }
     // The assistant writes it from the conversation. Without it, or when it can't, the ready-made one does.
-    if (agent) try { await writeProposal(p.id); await mark('proposal'); return; } catch { /* below */ }
-    const b = begin(starts(now, picked).best, now), x = await create<Proposal>('proposals', { person_id: p.id, ...b.form, valid_until: addDays(today(), 21) }); if (!x) return;
-    unsure.set(x.id, b.check); await mark('proposal'); go(`client/${p.id}/proposal/${x.id}`);
+    if (agent && !want) try { await writeProposal(p.id); await mark('proposal'); return; } catch { /* below */ }
+    const b = begin(starts(now, picked).best, now, want ?? undefined), x = await create<Proposal>('proposals', { person_id: p.id, ...b.form, valid_until: addDays(today(), 21) }); if (!x) return;
+    unsure.set(x.id, b.check); forgetChoice(p.id); await mark('proposal'); go(`client/${p.id}/proposal/${x.id}`);
   });
   const again = () => run(async () => { const starts_at = moment(when.day, when.min), x = await create('events', { kind: 'call', person_id: p.id, project_id: call?.project_id ?? null, title: `Call with ${name}`, starts_at, ends_at: moment(when.day, when.min + 15), link: call?.link ?? null, visible: call?.visible ?? false }); if (!x) return; await mark('again'); note(`Call with ${name}: ${shortDay(when.day)}, ${clock(when.min)}`); close(d); });
   const text = step === 'write' || step === 'no' ? letter(now, step, kind, call, undefined, offer) : '', [label, act] = ({ write: ['Put it into the reply', () => write('write')], no: ['Put it into the reply', () => write('no')], proposal: [draft ? 'Open your draft' : busy ? 'Writing…' : 'Make the proposal', propose], again: ['Plan the call', again] } as const)[step];
@@ -86,10 +87,10 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
       <div tabIndex={-1} data-first><Seg label="What comes next" className="call-steps" value={step} items={STEPS.filter(([s]) => s !== 'no' || !settled)} set={setStep} /></div>
       {step === best.step && best.why && <p className="soft">{best.why}</p>}
       {text && <><p className="letter pre">{text}</p><p className="soft">You read and change it in the reply. Nothing is sent before you press Send.{step === 'no' && ` ${name} moves to “Not now”.`}</p></>}
-      {step === 'proposal' && <div>{!draft && <p><b>{offer.name}, {money(offer.sum)}.</b>{offer.paid.length > 0 && ` With ${offer.paid.map((x) => (x.short ?? x.name).toLowerCase()).join(', ')}${offer.mark}.`}</p>}<p className="soft">{name} sees nothing before you send it.</p></div>}
+      {step === 'proposal' && <div>{chose ? <p>{draft ? 'What you chose in the price list is not in this draft: ' : 'From the price list: '}<b>{chose.of.name}, {money(chose.total)}.</b>{chose.waived.length > 0 && ` Worth ${money(chose.worth)}. No charge for ${chose.waived.map((x) => x.short ?? x.name.toLowerCase()).join(', ')}.`}</p> : !draft && <p><b>{offer.name}, {money(offer.sum)}.</b>{offer.paid.length > 0 && ` With ${offer.paid.map((x) => (x.short ?? x.name).toLowerCase()).join(', ')}${offer.mark}.`}</p>}<p className="soft">{name} sees nothing before you send it.</p></div>}
       {step === 'again' && <><div className="form"><Field label="Day" group><DateField label="Day" value={when.day} clear={false} set={(day) => day && setWhen({ ...when, day })} /></Field><Field label="Time" group><TimeField label="Time" value={when.min} set={(min) => setWhen({ ...when, min })} /></Field></div><button className="txt" disabled={busy} onClick={() => write('missed')}>Didn't reach them? Write that you tried</button></>}
       <div className="call-ends"><a className="txt" href={`#client/${p.id}/call${call ? `/${call.id}` : ''}`}>Back to the call</a><button className="txt" disabled={busy} onClick={() => run(async () => { await mark('done'); close(d); })}>Nothing more to do</button></div>
-      <footer><a className="txt" href={pricesFor(settled ? null : offer)}>Price list</a><button className="go" disabled={busy} onClick={act}>{label}</button></footer>
+      <footer><a className="txt" href={pricesFor(p.id, settled ? null : offer)}>Price list</a><button className="go" disabled={busy} onClick={act}>{label}</button></footer>
     </div></Sheet>
   );
 }

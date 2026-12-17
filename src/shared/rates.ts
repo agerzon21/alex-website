@@ -22,19 +22,19 @@ export function groupsOf(pack: Pack): [string, Extra[]][] {
   return [...GROUPS.map(([name, keys]): [string, Extra[]] => [name, keys.flatMap((k) => all.filter((x) => x.key === k))]), ['Also', all.filter((x) => !known.includes(x.key))] as [string, Extra[]]].filter(([, l]) => l.length > 0);
 }
 
-/** What somebody wants: a package, parts of it, and how many pages more than the ones in the price. */
-export interface Want { pack: Pack; keys: string[]; more: number }
-/** The same sum that a proposal comes to. Parts that don't exist in the package don't count. */
-export function quote({ pack, keys, more }: Want) {
-  const of = LIST.find(([k]) => k === pack)![1], lines = linesOf(pack, keys, PAGES + more), total = of.from + lines.sum;
+/** What somebody wants: a package, parts of it, and how many pages more than the ones in the price. `free`: parts Alex doesn't charge for. */
+export interface Want { pack: Pack; keys: string[]; more: number; free?: string[] }
+/** The same sum that a proposal comes to. Parts that don't exist in the package don't count. `worth`: by the list, `total`: what they pay. */
+export function quote({ pack, keys, more, free: gift = [] }: Want) {
+  const of = LIST.find(([k]) => k === pack)![1], lines = linesOf(pack, keys, PAGES + more), worth = of.from + lines.sum, waived = lines.paid.filter((x) => gift.includes(x.key)), total = worth - waived.reduce((t, x) => t + x.price, 0);
   const thing: Thing = { app: pack === 'app', pays: pack === 'runs' || paysIn(lines.paid.map((x) => x.name).join('\n')) };
-  return { of, ...lines, total, start: Math.round(total / 2), weeks: weeksFor(pack, lines.sum), thing };
+  return { of, ...lines, worth, waived, total, start: Math.round(total / 2), weeks: weeksFor(pack, lines.sum), thing };
 }
 
-/** The address of the list: #prices, or #prices/runs/inbox,drafts,pages3 with something chosen already. */
-export const linkTo = (pack?: Pack, keys: string[] = [], more = 0) => ['#prices', ...(pack ? [pack] : []), ...(pack && (keys.length || more) ? [[...keys.filter((k) => k !== 'pages'), ...(more ? [`pages${more}`] : [])].join()] : [])].join('/');
-export function wanted([pack, parts = '']: string[]): Want {
-  const l = parts.split(',');
-  return { pack: LIST.find(([k]) => k === pack)?.[0] ?? 'runs', keys: l.filter((k) => k !== 'pages' && EXTRAS.some((x) => x.key === k)), more: Math.min(MOST, Number(l.find((k) => /^pages\d+$/.test(k))?.slice(5)) || 0) };
+/** The address of the list: #prices, or #prices/runs/inbox,drafts,pages3 with something chosen already. At the end, after one more slash, what costs nothing. */
+export const linkTo = (w?: Want) => ['#prices', ...(w ? [w.pack, [...w.keys.filter((k) => k !== 'pages'), ...(w.more ? [`pages${w.more}`] : [])].join(), (w.free ?? []).join()] : [])].join('/').replace(/\/+$/, '');
+export function wanted([pack, parts = '', free = '']: string[]): Want {
+  const l = parts.split(','), known = (k: string) => EXTRAS.some((x) => x.key === k);
+  return { pack: LIST.find(([k]) => k === pack)?.[0] ?? 'runs', keys: l.filter((k) => k !== 'pages' && known(k)), free: free.split(',').filter(known), more: Math.min(MOST, Number(l.find((k) => /^pages\d+$/.test(k))?.slice(5)) || 0) };
 }
 export const MOST = 34;
