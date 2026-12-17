@@ -33,7 +33,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 .is-deep{--head:0px!important}.is-deep .intro{opacity:0;transform:translateY(-50px);pointer-events:none}.is-deep .strip::after,.is-deep .strip.on::before,.is-deep .strip.on .name{opacity:0}
 /* Over the page, not in it: a page that is still gliding, or goes back to its place after a reload, would push the open project and its Close button out of sight, where nobody can scroll. */
 .stage.is-open{position:fixed;inset:0;z-index:31}.is-open .strip.on{flex-grow:1}.is-open .strip:not(.on){flex-grow:.00001;visibility:hidden}.is-open .name,.is-open .side{opacity:0!important}
-.close svg{display:none;width:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}.close{position:absolute;z-index:8;top:20px;right:var(--gut);height:48px;padding:0 22px;border-radius:6px;background:#fff;color:var(--ink);font-weight:700}@media(hover:hover){.close:hover{background:#ffb938}}
+.close svg{display:none;width:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}.close{position:absolute;z-index:8;top:22px;right:var(--gut);height:44px;padding:0 22px;border-radius:12px;background:#fff;color:var(--ink);font-weight:700}@media(hover:hover){.close:hover{background:var(--gold)}}
 
 /* Panel: the same content, printed on each project's own material */
 .details{position:absolute;z-index:6;left:var(--gut);bottom:var(--gut);width:var(--pw);animation:deal .7s .1s var(--ease) backwards}@keyframes deal{from{opacity:0;transform:translateY(60px) rotate(-3deg)}}
@@ -56,7 +56,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 /* Worlds. Sizes use --vw and --vh, so the same scene also works in a small window. */
 .world>div{position:absolute;inset:0;overflow:hidden}/* Every logo is centered on the same line. */
 .mark{position:absolute;z-index:3;left:50%;top:var(--line);transform:translate(-50%,-50%);white-space:nowrap;transition:opacity .3s}.world{--line:calc(38px + 7cqh);--side:calc((100*var(--vw) - 100cqw)/2)}
-.scene-btn{position:absolute;z-index:3;right:var(--gut);bottom:var(--gut);height:50px;padding:0 24px;background:rgba(11,14,23,.88);color:#fff;border-radius:6px;font-weight:650}@media(hover:hover){.scene-btn:hover{background:var(--ink)}}
+.scene-btn{position:absolute;z-index:3;right:var(--gut);bottom:var(--gut);height:48px;padding:0 20px;background:linear-gradient(rgba(38,44,64,.94),rgba(11,14,23,.94));color:#fff;border-radius:13px;font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 1px 0 rgba(255,255,255,.3),0 10px 24px -8px rgba(4,6,14,.7);transition:transform .2s var(--ease)}.scene-btn:active{transform:scale(.95)}@media(hover:hover){.scene-btn:hover{background:var(--ink)}}
 .spy{background:#2d4f86}.spy-rays{position:absolute;left:50%;top:50%;width:170vmax;height:170vmax;margin:-85vmax;will-change:transform;background:repeating-conic-gradient(#3a64a6 0 9deg,#2b4c82 9deg 18deg);animation:spin 160s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 .spy-agents{position:absolute;inset:auto var(--side) calc(-3*var(--vh));display:flex;justify-content:space-between;padding:0 calc(4*var(--vw));transition:opacity .5s}.spy-agents img{height:calc(42*var(--vh));width:auto}.spy-agents img:nth-child(3){visibility:hidden}.aside .spy-agents{opacity:0}
 .calm :is(.spy-agents,.sheet,.warning,.log){opacity:0;pointer-events:none}:is(.calm,.world:not(.panel-on)) .lab circle{animation:none}
@@ -64,7 +64,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 .spy-card img{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden;filter:drop-shadow(0 18px 22px rgba(5,10,24,.5))}.spy-card .front{transform:rotateY(180deg);opacity:0;transition:opacity 0s .5s}.spy-card .front.now{opacity:1}.spy-mark{width:min(86cqw,calc(27*var(--vw)))}
 .aside{--edge:calc(var(--side) + var(--gut) + var(--pw) + 26px)}
 .actions>.cta{display:none}.actions .cta .tip{width:42px;height:42px;border-radius:9px}
-.see-all{position:absolute!important;z-index:8;right:calc(var(--gut) + 108px);top:22px}
+.see-all{position:absolute!important;z-index:8;right:calc(var(--gut) + 108*var(--big));top:22px}
 /* A big project on its devices. --u is one hundredth of the iPhone's screen width, --ww the width of the browser window. */
 .play{--dark:#0a0a0a;position:absolute;z-index:2;left:calc(var(--side) + 4cqw);right:calc(var(--side) + 4cqw);top:calc(var(--line) + 17px + min(14cqw,4.4*var(--vw)));bottom:72px;container:play/size;perspective:1600px;transition:left .9s var(--glide),right .9s var(--glide),bottom .9s var(--glide),top .9s var(--glide)}.aside .play{left:var(--edge);right:calc(var(--side) + var(--gut));bottom:calc(var(--gut)*.7)}
 .devs{--room:100cqw;--cap:0px;--u:min(calc((100cqh - var(--cap))/232),calc(var(--room)/190));--ww:min(calc(var(--room) - 4px),calc((100cqh - var(--cap))*1.42));--d:clamp(82*var(--u),calc(var(--room) - 110*var(--u)),120*var(--u));position:absolute;left:0;top:0;width:var(--room);bottom:var(--cap);will-change:transform}.worded .devs{--cap:clamp(92px,14cqh,150px)}
