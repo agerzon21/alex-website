@@ -356,7 +356,7 @@ async function declined(pi: Row) {
   const id = idOf(String(pi.metadata?.payment_id ?? ''));
   if (!id) return;
   const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
-  if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${str(pi.last_payment_error?.message, 200) || 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
+  if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${pi.last_payment_error?.message ? `They read: "${str(pi.last_payment_error.message, 200)}"` : 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
 }
 
 async function closeAhead(projectId: number) {
