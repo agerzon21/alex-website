@@ -168,12 +168,12 @@ async function out(to: Row, id: number, { text, photo }: { text: string; photo?:
 const fits = (text: string) => { const n = Buffer.byteLength(text); if (n > 1000) throw new Fail(400, `Instagram takes about 1,000 letters at most. This has ${n.toLocaleString('en-US')}. Shorten it, or send it in two parts.`); };
 export const IG: Channel = { key: 'instagram', mark: 'ig', on: connected, ours, why, over: WHY[0][1], fits, out, file: async (media) => { const f = await download(media); if (!/^(image|video|audio|application)\/[\w.+-]+$/.test(f.type ?? '')) throw new Error('that is a page, not a file'); return f; } };
 /** On Instagram a photo can't have words with it, so it goes first and the words follow as their own message. */
-export async function send(threadId: number, text: string, o: { photo?: Photo }): Promise<number> {
+export async function send(threadId: number, text: string, o: { photo?: Photo; seen?: number }): Promise<number> {
   fits(text);
   if (!o.photo || !text) return sendChat(IG, threadId, text, o);
   // If the words failed the last time, the photo is already there and doesn't go again.
   await sendChat(IG, threadId, '', o).catch((e) => { if (!(e instanceof Fail && e.status === 409)) throw e; });
-  return sendChat(IG, threadId, text);
+  return sendChat(IG, threadId, text, { seen: o.seen });
 }
 
 /** The entry in the admin: whether it works, asked anew each time it is opened. */

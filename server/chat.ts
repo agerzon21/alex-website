@@ -182,7 +182,7 @@ export async function chatOf(c: Channel, thread: number, person: number) {
   return { phone: shown(r?.phone ?? ''), username: r?.username ?? null, until: r?.last_in_at && r.ours === ours ? new Date(+new Date(r.last_in_at) + WINDOW).toISOString() : null, ask: (await c.prepared?.(person))?.text ?? null, asked: r?.asked ?? null };
 }
 /** Only ever called when Alex presses Send. `ask` sends the prepared sentence instead of a text, for after the 24 hours. */
-export async function sendChat(c: Channel, threadId: number, text: string, o: { ask?: boolean; photo?: Photo } = {}): Promise<number> {
+export async function sendChat(c: Channel, threadId: number, text: string, o: { ask?: boolean; photo?: Photo; /** The last message Alex had on the screen. */ seen?: number } = {}): Promise<number> {
   if (!c.on()) throw new Fail(503, `${CHATS[c.key]} isn't connected.`);
   c.fits(text);
   const ours = await c.ours();
@@ -209,7 +209,7 @@ export async function sendChat(c: Channel, threadId: number, text: string, o: { 
     if (!(e instanceof Silent)) await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1 AND status = 'sending'`, [m.id, (e as Error).message]);
     throw e;
   }
-  await wasAnswered(threadId, m.person);
+  await wasAnswered(threadId, m.person, Math.min(o.seen ?? Infinity, Number(m.id)));
   return Number(m.id);
 }
 /** When the last message came in on this channel. */

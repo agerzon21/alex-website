@@ -16,6 +16,8 @@ import { campaign } from './journey';
 import { go } from './where';
 
 type Any = any;
+/** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
+const seen = (t: Any) => Number(t.messages.filter((m: Any) => m.direction === 'in').at(-1)?.id ?? 0);
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const atInsta = (name: string) => `https://www.instagram.com/${encodeURIComponent(name)}/`;
 const age = (iso: string) => (Date.now() - +new Date(iso)) / 60_000;
@@ -141,7 +143,7 @@ function Closed({ t, text, ready, reload, clear }: { t: Any; text: string; ready
   const run = async (work: () => Promise<unknown>) => { setBusy(true); setFail(''); try { await work(); } catch (e) { setFail((e as Error).message); } setBusy(false); };
   const review = () => { shown.current = Date.now(); setFail(''); setCheck(true); };
   const early = () => Date.now() - shown.current < 500; // As below: a double tap must not skip the check, or close it.
-  const send = () => { if (early()) return; run(async () => { try { await api(`admin/threads/${t.id}/send`, { ask: true }); refresh(); } finally { setCheck(false); await reload(); } }); };
+  const send = () => { if (early()) return; run(async () => { try { await api(`admin/threads/${t.id}/send`, { ask: true, seen: seen(t) }); refresh(); } finally { setCheck(false); await reload(); } }); };
   const email = () => run(async () => { const x = await api<{ id: number }>(`admin/people/${p.id}/thread`, { email: true }); if (text.trim()) { clear(); putReply(Number(x.id), text); } else go(String(x.id)); });
   return (
     <div className="ib-shut">
@@ -197,7 +199,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
     if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
     setBusy('send'); setFail('');
     try {
-      const r = await api(`admin/threads/${t.id}/send`, { text, ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
+      const r = await api(`admin/threads/${t.id}/send`, { text, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
       offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned(r.learned ?? []); refresh(); clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
     } catch (e) { setFail((e as Error).message); await reload(); }
@@ -270,12 +272,13 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   // An email that just left: look again until it has arrived.
   useEffect(() => {
     const m = t?.messages.filter((x: Any) => x.direction === 'out' && /^(sent|sending)$/.test(x.status)).at(-1); if (!m || age(m.created_at) > 15) return;
-    const w = setTimeout(load, age(m.created_at) < 0.5 ? 4000 : 20_000); return () => clearTimeout(w);
+    // Not while the page is hidden: what came in meanwhile would count as read.
+    const look = () => { if (document.hidden) document.addEventListener('visibilitychange', look, { once: true }); else load(); }, w = setTimeout(look, age(m.created_at) < 0.5 ? 4000 : 20_000); return () => { clearTimeout(w); document.removeEventListener('visibilitychange', look); };
   }, [t, load]);
   // A photo or a voice note comes a moment after its message.
   const coming = t?.files.some((f: Any) => f.coming && age(t.messages.find((m: Any) => m.id === f.message_id)?.created_at) < 15);
   useEffect(() => { if (!coming) return; const w = setTimeout(load, 4000); return () => clearTimeout(w); }, [coming, t, load]);
-  const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, (e) => setFail(e.message)); };
+  const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder, seen: seen(t) }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, async (e) => { if (e.status === 409) await load(); setFail(e.message); }); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });

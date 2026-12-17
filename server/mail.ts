@@ -87,7 +87,7 @@ const AUTO = `COALESCE(headers->>'auto', '') = 'true'`;
 /** Until December 16, 2026, our own remarks stood in the client's text, and cut short in the subject. They are for Alex only. */
 const REMARK = '(Sent from the small card: wants to know what it would cost.)';
 const unremarked = (s: string) => { let n = REMARK.length; while (n && !s.endsWith(REMARK.slice(0, n))) n--; return s.slice(0, s.length - n).trimEnd().replace(/(^|: )No idea written yet\. Ask what they have in mind\.$/, ''); };
-export async function sendReply(threadId: number, text: string) {
+export async function sendReply(threadId: number, text: string, seen?: number) {
   // The conversation is held for a moment, so the same reply from two tabs is written down once. Sending comes after that.
   const { t, m, mail, subject, html, refs } = await tx(() => prepared(threadId, text));
   try {
@@ -99,12 +99,17 @@ export async function sendReply(threadId: number, text: string) {
     await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1`, [m.id, (e as Error).message]);
     throw e;
   }
-  await wasAnswered(threadId, t.person);
+  await wasAnswered(threadId, t.person, Math.min(seen ?? Infinity, Number(m.id)));
   return Number(m.id);
 }
-/** After anything Alex sent, whichever way. */
-export async function wasAnswered(threadId: number, person: number) {
-  await q(`UPDATE threads SET last_at = now(), unread = false, folder = 'inbox' WHERE id = $1`, [threadId]);
+/** Whether they wrote after the message with this number. Asked while the conversation is held, so that one arriving right now counts too. */
+export async function newer(threadId: number, seen: number): Promise<boolean> {
+  await q(`SELECT 1 FROM threads WHERE id = $1 FOR UPDATE`, [threadId]);
+  return !!(await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2 LIMIT 1`, [threadId, seen]));
+}
+/** After anything Alex sent, whichever way. `seen`: the last message Alex can have read. What came after it, while the answer was on its way, stays unread. */
+export async function wasAnswered(threadId: number, person: number, seen?: number) {
+  await tx(async () => { const more = seen !== undefined && (await newer(threadId, seen)); await q(`UPDATE threads SET last_at = now(), unread = unread AND $2, folder = 'inbox' WHERE id = $1`, [threadId, more]); });
   await q(`UPDATE people SET stage = 'talking' WHERE id = $1 AND stage = 'new'`, [person]);
 }
 async function prepared(threadId: number, text: string) {

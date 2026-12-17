@@ -5,10 +5,10 @@ import { backup } from './backup.js';
 import { brief, news } from './build.js';
 import { careRoute } from './care.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
-import { one, q } from './db.js';
+import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { later } from './later.js';
-import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, newer, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
@@ -104,7 +104,11 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'threads' && n && !b) {
     if (post) {
       if (['inbox', 'done', 'junk'].includes(body.folder)) {
-        await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
+        await tx(async () => {
+          // What came in since Alex last looked must not disappear together with what is done.
+          if (body.folder === 'done' && Number.isInteger(body.seen) && (await newer(n, body.seen))) throw new Fail(409, 'They wrote again. Read that first.');
+          await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
+        });
         // Junk is no idea, or every robot would make the ads look better than they are.
         await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);
       }
@@ -121,16 +125,16 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);
     const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
-    await q(`UPDATE threads SET unread = false WHERE id = $1`, [n]);
+    await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
     const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
     return json({ ...t, ...chat, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {
-    const text = str(body.text, 20_000), by = CHANNEL[(await one(`SELECT channel FROM threads WHERE id = $1`, [n]))?.channel], photo = by ? photoOf(body.photo) : undefined;
-    if (by && body.ask === true) { await sendChat(by, n, '', { ask: true }); return json({ ok: true, learned: [] }); }
+    const text = str(body.text, 20_000), by = CHANNEL[(await one(`SELECT channel FROM threads WHERE id = $1`, [n]))?.channel], photo = by ? photoOf(body.photo) : undefined, seen = idOf(String(body.seen ?? '')) || undefined;
+    if (by && body.ask === true) { await sendChat(by, n, '', { ask: true, seen }); return json({ ok: true, learned: [] }); }
     if (!text && !photo) throw new Fail(400, 'Write something first.');
-    await (by === instagram.IG ? instagram.send(n, text, { photo }) : by ? sendChat(by, n, text, { photo }) : sendReply(n, text));
+    await (by === instagram.IG ? instagram.send(n, text, { photo, seen }) : by ? sendChat(by, n, text, { photo, seen }) : sendReply(n, text, seen));
     if (!text) return json({ ok: true, learned: [] });
     // The email is out; a problem while learning must not look like a problem with sending.
     const learned = await learn(n, text).catch((e) => { console.error('learning failed:', e.message); return []; });
