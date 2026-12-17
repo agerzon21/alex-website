@@ -132,17 +132,20 @@ function Starters({ t, use }: { t: Any; use: (text: string) => void }) {
 
 /** After 24 hours without a word from them, WhatsApp takes only a sentence that Meta approved before. Or Alex writes an email. */
 function Closed({ t, text, ready, reload, clear }: { t: Any; text: string; ready: Any; reload: () => Promise<void>; /** The text has moved into the email. */ clear: () => void }) {
-  const p = t.person, { ask, asked, until } = t.chat, [busy, setBusy] = useState(false), [fail, setFail] = useState(''), who = first(p);
+  const p = t.person, { ask, asked, until } = t.chat, [busy, setBusy] = useState(false), [fail, setFail] = useState(''), [check, setCheck] = useState(false), shown = useRef(0), who = first(p);
   const run = async (work: () => Promise<unknown>) => { setBusy(true); setFail(''); try { await work(); } catch (e) { setFail((e as Error).message); } setBusy(false); };
-  const send = () => run(async () => { try { await api(`admin/threads/${t.id}/send`, { ask: true }); refresh(); } finally { await reload(); } });
+  const review = () => { shown.current = Date.now(); setFail(''); setCheck(true); };
+  const early = () => Date.now() - shown.current < 500; // As below: a double tap must not skip the check, or close it.
+  const send = () => { if (early()) return; run(async () => { try { await api(`admin/threads/${t.id}/send`, { ask: true }); refresh(); } finally { setCheck(false); await reload(); } }); };
   const email = () => run(async () => { const x = await api<{ id: number }>(`admin/people/${p.id}/thread`, { email: true }); if (text.trim()) { clear(); putReply(Number(x.id), text); } else go(String(x.id)); });
   return (
     <div className="ib-shut">
       <p><b>{until ? 'The 24 hours are over.' : 'This chat is closed.'}</b> WhatsApp lets you write freely again as soon as {who === 'them' ? 'they write' : `${who} writes`}.</p>
       {asked ? <p className="ib-soft">You asked them to write back on {when(asked)}.</p> : ask && ready.whatsapp === 'on' && <><p className="ib-soft">Until then, only this one can go out:</p><p className="ib-ask">{ask}</p></>}
       {fail && <p className="ib-warn" role="alert">{fail}</p>}
-      <div className="ib-moves">{!asked && ask && ready.whatsapp === 'on' && <button className="ib-main" disabled={busy} onClick={send}>{busy ? 'One moment…' : 'Send this on WhatsApp'}</button>}
-        {p.email ? <button disabled={busy} onClick={email}>{text.trim() ? 'Send your text as an email' : 'Write an email'}</button> : <button onClick={() => openAdd({ what: 'client', person: { ...p, id: Number(p.id) } })}>Add their email</button>}</div>
+      {check && !asked ? <div className="ib-check" role="group" aria-label="Check before sending"><div><p>Send this to <b>{called(p)}</b> on WhatsApp?</p></div><button className="ib-quiet" disabled={busy} onClick={() => early() || setCheck(false)}>Cancel</button><button className="ib-go" autoFocus disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send now'}</button></div>
+        : <div className="ib-moves">{!asked && ask && ready.whatsapp === 'on' && <button className="ib-main" disabled={busy} onClick={review}>Send this on WhatsApp</button>}
+        {p.email ? <button disabled={busy} onClick={email}>{text.trim() ? 'Send your text as an email' : 'Write an email'}</button> : <button onClick={() => openAdd({ what: 'client', person: { ...p, id: Number(p.id) } })}>Add their email</button>}</div>}
     </div>
   );
 }
