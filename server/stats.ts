@@ -1,4 +1,4 @@
-import { one, q } from './db.js';
+import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|wget|monitor|scan|google-|googleother|mediapartners|inspectiontool/i;
@@ -51,6 +51,7 @@ export async function track(req: Request) {
     WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null]);
   if (known) return done;
 
+  if ((await full()).percent >= NO_ROOM) return done; // The last room is for ideas and messages.
   await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
     click AS (SELECT COALESCE(ad_from, campaign, '') AS camp, COALESCE(ad_source, source) AS source FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1),

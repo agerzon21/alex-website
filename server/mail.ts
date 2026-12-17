@@ -336,7 +336,7 @@ async function heard(at: { thread: number; message: number }, m: Incoming, text:
  */
 const STRANGERS = 60_000_000;
 async function fits(m: Incoming): Promise<boolean> {
-  if (m.files.length && (await full()).percent >= NO_ROOM) return false;
+  if ((await full()).percent >= NO_ROOM) return false;
   if (m.sure && (await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]))) return true;
   return spare(m.html.length + m.files.reduce((t, f) => t + f.data.length, 0));
 }
