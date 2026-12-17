@@ -32,7 +32,7 @@ export default function Frame({ page: p }: { page: Page }) {
         {p !== NOT_FOUND && <section className="end"><h2>{p.end ?? 'Tell me what you need.'}</h2><div><p>A sentence is enough. I answer within 24 hours, and the first call is free.</p><p className="two"><Go />{' '}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></section>}
         {next.length > 0 && <nav className="next" aria-label="Read next">{next.map((n) => <a key={n.path} href={n.path} style={{ '--c': n.color, '--on': n.on ?? '#fff' } as CSSProperties}><span>{n.teaser}</span>{' '}<b>{n.name}</b></a>)}</nav>}
       </main>
-      <footer className="foot"><Links all={p.kind === 'work'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><small>© <span>{p.changed.slice(0, 4)}</span> Alex Gerzon, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div></footer>
+      <footer className="foot"><Links all={p.kind === 'work' && p.path !== '/work/spysocial'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><small>© <span>{p.changed.slice(0, 4)}</span> Alex Gerzon, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div></footer>
     </div>
   );
 }

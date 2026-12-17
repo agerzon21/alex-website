@@ -183,7 +183,7 @@ for (const f of ads) {
 }
 
 // The links under the ads, as they stand in Google Ads (December 17, 2026). A place that goes away here has to be changed there first, or Google stops the ad.
-const UNDER_ADS = ['/build#start', '/build#how', '/build#spysocial', '/examples/salon', '/booking', '/prices', '/photographers', '/yours', '/apps', '/seo', '/leave-wix', '/designer-gone']
+const UNDER_ADS = ['/build#start', '/build#how', '/build#spysocial', '/examples/salon', '/booking', '/prices', '/photographers', '/work/spysocial', '/yours', '/apps', '/seo', '/leave-wix', '/designer-gone']
 for (const to of UNDER_ADS) {
   const [at, place] = to.split('#'), f = routes.get(at)
   if (!f) { bad(to, 'is linked from the ads, but is gone'); continue }
