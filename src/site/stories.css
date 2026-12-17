@@ -1,0 +1,31 @@
+/* The Story tab of the three smaller projects (Story.tsx, story.css). main.tsx fetches this once the home page stands: nobody sees it before opening one of them, and the pages for ads, where none of them are, stay as light as they were. */
+:is([data-p=duotrackr],[data-p=neptolab],[data-p=grumpyshib]) .story .end{display:block}
+
+/* DuoTrackr: its channels in Discord, with the owl's server on the left. */
+[data-p=duotrackr] .parts{position:relative;padding:.4em .4em .45em 3.6em;overflow:hidden;border-radius:10px;background:linear-gradient(90deg,#0a0e12 3.2em,#1f272f 0)}
+[data-p=duotrackr] .parts::before{content:'';position:absolute;left:0;top:0;width:3.2em;height:2.5em;background:radial-gradient(circle at 1.24em 1.54em,#12395c .17em,#fff .2em .33em,transparent .36em),radial-gradient(circle at 2em 1.54em,#12395c .17em,#fff .2em .33em,transparent .36em),url(/worlds/duotrackr.svg) 50% .6em/2.15em no-repeat,linear-gradient(#fff,#fff) 0 1.05em/.2em 1.2em no-repeat}
+[data-p=duotrackr] .parts dl::before{content:'';position:absolute;left:.8em;top:3.1em;width:1.6em;height:1.6em;border-radius:50%;background:#1f97ea;box-shadow:0 2.1em #e08a14,0 4.2em #8b5cf6,0 6.3em #e2558f,0 8.4em #14a089}
+[data-p=duotrackr] .parts::after{content:'';position:absolute;left:0;top:2.8em;width:3.2em;height:10.5em;background:radial-gradient(circle at 1.32em 1em,#fff .13em,transparent .17em) 0 0/100% 2.1em,radial-gradient(circle at 1.88em 1em,#fff .13em,transparent .17em) 0 0/100% 2.1em}
+[data-p=duotrackr] .parts dl>div{padding:.34em .55em .4em;border-radius:6px}[data-p=duotrackr] .parts dl>div:first-child{background:#323e4a}[data-p=duotrackr] .parts dt::before{content:'# ';color:#8fdc55}
+
+/* NeptoLab: the rings of its logo, and on the outermost one its kinds of work like planets. */
+[data-p=neptolab] .parts{--h:3.5em;--l:calc(var(--h)*2.75);position:relative;overflow:hidden;border-radius:12px;background:#eef5fb}
+[data-p=neptolab] .parts::before{--w:calc(var(--l)*.09);content:'';position:absolute;left:calc(var(--h)*-4.45);top:calc(50% - var(--l));width:calc(var(--l)*2);height:calc(var(--l)*2);border-radius:50%;background:#0069b8;box-shadow:inset 0 0 0 var(--w) #004f96,inset 0 0 0 calc(var(--w)*1.9) #fff,inset 0 0 0 calc(var(--w)*2.8) #0b76c6,inset 0 0 0 calc(var(--w)*3.7) #fff}
+[data-p=neptolab] .parts dl{position:relative;display:grid;padding:.3em 0;grid-auto-rows:minmax(var(--h),1fr)}
+[data-p=neptolab] .parts dl>div{--p:calc(var(--h)*1.04);position:relative;display:grid;align-content:center;padding:.2em .6em .2em calc(var(--p) + .95em)}[data-p=neptolab] .parts dl>:is(:first-child,:last-child){--p:calc(var(--h)*.6)}
+[data-p=neptolab] .parts dl>div::before{content:'';position:absolute;left:calc(var(--p) - .5em);top:calc(50% - .5em);width:.6em;height:.6em;border:.2em solid #fff;border-radius:50%;background:#0b76c6;box-shadow:0 0 0 .12em #004f96}
+
+/* GrumpyShib: a page from a comic. */
+[data-p=grumpyshib] .story>p:first-child{--d:8.6em;padding:.65em 6.3em .7em .8em;background:url(/worlds/shiba.svg) right -1.5em top calc(50% + .3em)/var(--d) no-repeat,radial-gradient(circle,#8f6ff3 1.5px,transparent 2px) 0 0/9px 9px,#6f48dd;color:#fff}
+[data-p=grumpyshib] .parts{margin-top:6px}[data-p=grumpyshib] .parts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+[data-p=grumpyshib] .parts dl>div{display:block;padding:.45em .65em .55em;background:#ffe07a}[data-p=grumpyshib] :is(.parts dl>div,.story>p:first-child){border:2.5px solid #1d1450;border-radius:10px}
+[data-p=grumpyshib] .parts div:nth-child(2){background:#ffc9b3}[data-p=grumpyshib] .parts div:nth-child(3){background:#ddd2ff}[data-p=grumpyshib] .parts div:nth-child(4){background:#bfeedd}[data-p=grumpyshib] .parts dd{color:#3d3268}
+@media(max-width:374px){[data-p=grumpyshib] .parts dl{display:block}[data-p=grumpyshib] .parts div+div{margin-top:6px}[data-p=grumpyshib] .story>p:first-child{--d:6.9em;padding-right:4.9em}}
+
+/* Beside the projects on a computer, as in story.css. */
+@media(min-width:901px) and (min-height:501px){
+ [data-p=duotrackr] .parts dl>div{padding-block:.24em .28em;grid-template-columns:6.3em minmax(0,1fr)}[data-p=duotrackr] .parts dl::before{box-shadow:0 2.1em #e08a14,0 4.2em #8b5cf6}[data-p=duotrackr] .parts::after{height:6.3em}
+ [data-p=neptolab] .parts{--h:2em}[data-p=neptolab] .parts dl{padding:0}
+ /* The list on the next tab fills the height this one needs. */
+ .does{display:grid;min-height:100%}.does li{align-items:center}
+}

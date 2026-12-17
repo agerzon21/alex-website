@@ -90,7 +90,9 @@ const ALL: Project[] = [
   {
     id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
     line: 'A grumpy dog with a soft heart.',
-    about: 'A community crypto project built around fundraising.\nI co-led development and ran the cloud infrastructure behind it.',
+    about: "Why so grumpy? The world isn't fair, and this dog is tired of waiting. So he put on a cape.",
+    parts: [['The token', 'Crypto, made for giving to good causes.'], ['ShibHope', 'Planned for fundraisers by anybody.'], ['#FellowShib', 'His pack, from around the world.'], ['GrumpyPaper', 'The whole plan, for anyone to read.']],
+    end: 'I co-led development and ran the cloud infrastructure behind it.',
     since: [2021.4, '2021'],
     made: ['Explains the token and how to buy it', 'Supports charities, people and big projects', 'Shows where every share of the supply goes'],
     stack: [['React', 'the website'], ['TypeScript', 'fewer mistakes'], ['Chakra UI', 'the interface'], ['Blockchain', 'the token and its rules']],
@@ -100,7 +102,9 @@ const ALL: Project[] = [
   {
     id: 'duotrackr', name: 'DuoTrackr', weight: 1.05, color: '#58b82c',
     line: 'The social side of Duolingo, handled.',
-    about: 'A Discord bot and a dashboard that work as a team.\nTogether they find learners who are likely to follow back, check who did, and cheer on your friends.',
+    about: 'Keeping up with friends on Duolingo takes time. So I gave the job to an owl.',
+    parts: [['bot', 'Does the rounds and reports in Discord.'], ['dashboard', 'Sets the schedule, shows how it went.'], ['archive', 'Keeps posts the feed forgets.'], ['favorites', 'Checks the posts you mark for replies.'], ['in-doubt', 'Stops, so nobody gets unfollowed.']],
+    end: 'The demo is open to everyone, with sample data and no account.',
     since: [2026.06, 'January 2026'],
     made: ['Finds learners likely to follow back', 'Checks a week later who did', 'Writes short comments for friends', 'Pauses when Duolingo says slow down'],
     stack: [['Next.js', 'the dashboard'], ['Supabase', 'accounts and data'], ['Python', 'the automation'], ['Discord.py', 'the bot'], ['TypeScript', 'fewer mistakes'], ['Tailwind CSS', 'the look']],
@@ -110,7 +114,9 @@ const ALL: Project[] = [
   {
     id: 'neptolab', name: 'NeptoLab', weight: 1.05, color: '#0069b8',
     line: 'The company I run with a friend.',
-    about: 'Our shared studio for websites, apps and automations.\nI helped build the company, its site and many of the projects on it.',
+    about: 'What do a party game, car parts and goat milk kefir have in common? One lab, and two friends behind it.',
+    parts: [['Games', 'SpySocial, and a card game called Straza.'], ['Websites', 'OKSY-G for kefir, WCO Market for car parts.'], ['Tools', 'QiQ Social, for posting to 11+ platforms.'], ['Community', 'DuoTrackr for learners, GrumpyShib for giving.']],
+    end: 'I helped build the company and its site. The rest is teamwork.',
     since: [2026.14, 'February 2026'],
     made: ['Builds websites, apps and automations', 'Shows a working demo first, for free', 'Runs its own products too'],
     stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
