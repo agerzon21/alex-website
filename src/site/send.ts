@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { came, did, typing, visitId } from './track';
 
 /** Long enough for a slow phone, short enough that nobody thinks the page is stuck. After GIVE_UP one try counts as failed. */
@@ -23,6 +23,14 @@ export const onward = (e: KeyboardEvent<HTMLInputElement>) => {
   if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
   e.preventDefault();
   e.currentTarget.form!.querySelector<HTMLInputElement>('[data-field=email]')!.focus();
+};
+/** Safari only goes to a field with a mistake when it isn't the one they are in already. Scrolled down to the button, they would tap "Send" and see nothing happen. It puts the page back once more after this event, so this comes a moment later. */
+export const toMistake = (e: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const f = e.currentTarget;
+  setTimeout(() => {
+    const v = window.visualViewport, r = f.getBoundingClientRect(), top = v ? v.pageTop - scrollY : 0;
+    if (document.activeElement === f && (r.top < top + 64 || r.bottom > top + (v?.height ?? innerHeight))) scrollBy({ top: r.top - top - 130, behavior: 'instant' as ScrollBehavior });
+  });
 };
 /** The page is drawn anew instead of taken over: what is already in the fields, for useDraft. */
 let before: Record<string, Record<string, string>> = {};
