@@ -1,5 +1,5 @@
 /* Only for pages without a script: the fine print (prerender.ts) and the page for paying by link (at the end of /gold.css, vite.config.ts). */
-/* Where no script runs (the payment page, the fine print) the one button has the same light all the time. Off the screen the browser skips what is in it, and the movement with it. */
-@media(prefers-reduced-motion:no-preference){.glows{content-visibility:auto;contain-intrinsic-size:auto 200px auto 44px}.glows::after{animation:light-on 6s linear infinite}.glows .tip svg{animation:go-on 6s infinite}}
+/* Where no script runs (the payment page, the fine print) the one button has the same light all the time. It is never skipped off the screen (content-visibility): Safari then leaves its words out, and one of them is the button people pay with. */
+@media(prefers-reduced-motion:no-preference){.glows::after{animation:light-on 6s linear infinite}.glows .tip svg{animation:go-on 6s infinite}}
 @keyframes light-on{0%,24%{transform:translateX(-101%)}40%,to{transform:translateX(101%)}}
 @keyframes go-on{0%,34%{transform:none;animation-timing-function:cubic-bezier(.6,0,.9,.5)}39%{transform:translate(calc(120%*var(--x)),calc(120%*var(--y)));animation-timing-function:step-end}39.100%{transform:translate(calc(-120%*var(--x)),calc(-120%*var(--y)));animation-timing-function:cubic-bezier(.2,.7,.3,1)}46%{transform:translate(calc(14%*var(--x)),calc(14%*var(--y)));animation-timing-function:ease-in-out}52%,to{transform:none}}
