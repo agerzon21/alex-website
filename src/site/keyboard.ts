@@ -12,11 +12,12 @@ export const closeKeyboard = () => {
     const f = field(), p = e.touches[0];
     // Inside the field itself a finger moves the text or the cursor, unless there is nothing to scroll in it.
     const own = f && f.contains(e.target as Node) && f.scrollHeight > f.clientHeight + 2;
-    from = f && e.touches.length === 1 && !own ? { x: p.clientX, y: p.clientY, top: top() } : null;
+    // On the screen, not on the page: while the visible part moves along with the finger, its place on the page stays the same.
+    from = f && e.touches.length === 1 && !own ? { x: p.screenX, y: p.screenY, top: top() } : null;
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     const p = e.touches[0];
-    if (!from || Math.abs(p.clientY - from.y) < AWAY || Math.abs(p.clientY - from.y) < Math.abs(p.clientX - from.x) || Math.abs(top() - from.top) < 8) return;
+    if (!from || Math.abs(p.screenY - from.y) < AWAY || Math.abs(p.screenY - from.y) < Math.abs(p.screenX - from.x) || Math.abs(top() - from.top) < 8) return;
     from = null;
     field()?.blur();
   }, { passive: true });
