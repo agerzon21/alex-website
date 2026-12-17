@@ -22,7 +22,7 @@ export const campaign = (c: string) => c.replace(/-/g, ' ');
 /** What server/stats.ts says when nothing tells where an ad ran. */
 export const SOMEWHERE = 'An ad';
 /** 'the Booking sites ad', 'the Google ad', 'the Booking sites ad on Facebook', or 'an ad'. Only ads outside Google say where they ran. */
-const advert = (t: Trip) => (t.ad_from ? `the ${campaign(t.ad_from)} ad${t.ad_source && t.ad_source !== 'Google' && t.ad_source !== SOMEWHERE ? ` on ${t.ad_source}` : ''}` : t.ad_source === SOMEWHERE ? 'an ad' : `the ${t.ad_source ?? 'Google'} ad`);
+const advert = (t: Trip) => (t.ad_from ? `the ${campaign(t.ad_from).replace(/ ads?$/i, '')} ad${t.ad_source && t.ad_source !== 'Google' && t.ad_source !== SOMEWHERE ? ` on ${t.ad_source}` : ''}` : t.ad_source === SOMEWHERE ? 'an ad' : `the ${t.ad_source ?? 'Google'} ad`);
 export const source = (s: string) => ({ ads: 'Your ads', Google: 'Google search', Direct: 'Straight to the address', '?': 'Unknown' })[s] ?? s;
 const living = (path: string) => path === '/' || path === '/build';
 const country = (c: string | null) => { try { return c ? new Intl.DisplayNames('en', { type: 'region' }).of(c) ?? c : ''; } catch { return c ?? ''; } };
