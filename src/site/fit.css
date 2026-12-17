@@ -43,6 +43,7 @@
 }
 /* Windows up to 720 px high: the logo makes room for the details, which begin with the same name. */
 @media(min-width:901px) and (min-height:501px) and (max-height:720px){.stage .panel-on .mark{opacity:0}}@media(min-width:901px) and (min-height:501px) and (max-height:940px),(min-width:901px) and (max-width:1200px) and (min-height:501px) and (max-height:1100px){.stage .panel-on:is(.spy-mark,.vero-mark),.stage .panel-on :is(.spy-mark,.vero-mark){opacity:0}}
+/* In a low window the card reaches up to the shade behind the two buttons, which would lie on it like dust. */@media(min-width:901px) and (max-height:790px){.is-open .strips::before{-webkit-mask:linear-gradient(90deg,transparent calc(var(--gut) + var(--pw)),#000 calc(var(--gut) + var(--pw) + 160px));mask:linear-gradient(90deg,transparent calc(var(--gut) + var(--pw)),#000 calc(var(--gut) + var(--pw) + 160px))}}
 @media(min-width:901px) and (min-height:501px) and (max-height:790px){.stage .panel-on :is(.inhaled-mark,.nepto-mark){opacity:0}.stage .panel-on .lineup{top:76px}.stage .sheet{top:72px!important}}
 @media(min-width:901px) and (min-height:501px) and (max-height:680px){.paper,[data-p] .paper{padding-block:12px 14px!important}.stats,.tabs,.bodies,.actions{margin-top:8px!important}.actions>*{min-height:40px}.does li{padding:3px 0}.note{margin-top:3px!important}}
 
