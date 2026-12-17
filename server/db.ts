@@ -32,15 +32,23 @@ async function connect(): Promise<Db> {
   // The database closes connections that rest, and Neon goes to sleep. The pool opens a new one; without a listener, Node would end the whole process.
   pool.on('error', (e) => console.error('a resting database connection was closed:', e.message));
   await prepare(() => pool.connect());
+  /**
+   * Between two requests Vercel lets this server stand still, and it can't hear that the database hung up. So a connection that rested for a second says something harmless first, and if it is dead, the next one is taken.
+   * Only before the work, never after: whether a statement that got no answer was carried out, nobody knows.
+   */
+  const used = new WeakMap<PoolClient, number>();
+  const using = async <T>(work: (c: PoolClient) => Promise<T>, others = 3): Promise<T> => {
+    const c = await pool.connect(); let broken: Error | undefined;
+    const lost = (e: Error) => { broken = e; }, back = () => { c.off('error', lost); used.set(c, Date.now()); c.release(broken); }; c.on('error', lost);
+    if (Date.now() - (used.get(c) ?? Date.now()) > 1000) try { await c.query('SELECT 1'); } catch (e) { broken = e as Error; back(); if (others) return using(work, others - 1); throw e; }
+    try { return await work(c); } finally { back(); }
+  };
   return {
-    query: (t, p) => pool.query(t, p as any[]),
-    async together(work) {
-      const c = await pool.connect(); let broken: Error | undefined;
-      const lost = (e: Error) => { broken = e; }; c.on('error', lost);
+    query: (t, p) => using((c) => c.query(t, p as any[])),
+    together: (work) => using(async (c) => {
       try { await c.query('BEGIN'); const r = await work((t, p) => c.query(t, p as any[])); await c.query('COMMIT'); return r; }
-      catch (e) { await c.query('ROLLBACK').catch((x) => { broken = x; }); throw e; }
-      finally { c.off('error', lost); c.release(broken); }
-    },
+      catch (e) { await c.query('ROLLBACK').catch((x) => c.emit('error', x)); throw e; } // A connection that can't even do that is not used again.
+    }),
   };
 }
 /**
