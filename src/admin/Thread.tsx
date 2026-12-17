@@ -175,7 +175,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
   const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
-  const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastFrom = chat ? '' : own.filter((m: Any) => m.direction === 'in').at(-1)?.from_email?.toLowerCase(), other = !!lastFrom && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
+  const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
@@ -235,7 +235,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
         <div className="ib-check" role="group" aria-label="Check before sending" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setCheck(false); box.current?.focus(); } }}>
           <div><p>Send this to <b>{name}</b>{chat ? onChat(p, t.channel) : p.name && <> at <b>{p.email}</b></>}?</p>
             {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
-            {other && <p className="ib-warn">Their last email came from {lastFrom}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
+            {other && <p className="ib-warn">{lastIn.reply ? `They ask for answers at ${lastFrom}` : `Their last email came from ${lastFrom}`}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
             {gap && <p className="ib-warn">There is still a gap to fill in: {gap}</p>}
             {notes.length > 0 && <p className="ib-soft">The assistant left you {notes.length === 1 ? 'a note' : `${notes.length} notes`} above.</p>}</div>
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>

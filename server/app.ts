@@ -118,7 +118,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
-    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
+    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
       (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n]);
     const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL ORDER BY a.id`, [n])).map((f) => ({ ...f, sound: !!CHANNEL[t.channel] && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
     // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
