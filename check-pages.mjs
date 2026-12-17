@@ -36,6 +36,11 @@ const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e)
 for (const f of walk('.')) if (f !== '404.html' && !/^google[0-9a-f]+\.html$/.test(f) && ![...routes.values(), ...ads].includes(f)) bad(f, 'is in the build, but vercel.json has no address for it')
 if (!fs.readdirSync(DIST).some((f) => /^google[0-9a-f]+\.html$/.test(f))) bad('google….html', 'the file that proves the site is ours to Google Search Console is gone')
 
+/* ---------- Older iPhones ---------- */
+// Before iOS 16.4, Safari can't read a pattern that looks back, (?<=...) or (?<!...). One of them stops the whole script: no form, no projects.
+const scripts = new Set([...routes].filter(([p]) => p !== '/admin').map(([, f]) => f).concat([...ads]).flatMap((f) => read(f).match(/\/assets\/[\w.-]+\.js/g) ?? []))
+for (const f of scripts) if (has(f) && /\(\?<[=!]/.test(read(f))) bad(f, 'has a pattern that looks back, (?<=...), and iPhones before iOS 16.4 stop there')
+
 /* ---------- Links and pictures ---------- */
 const seen = new Map(), page = (f) => seen.get(f) ?? seen.set(f, look(f)).get(f)
 function target(from, href) {

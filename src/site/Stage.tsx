@@ -17,7 +17,8 @@ import { useStopped } from './still';
 const Booked = SLIDES.pay;
 /** To the made-up salon with its working booking. The campaign goes along in the address. */
 const Try = () => { const [q, setQ] = useState(''); useEffect(() => setQ(location.search), []); return <a className="try" href={`/examples/salon${q}`}>Try a booking site<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a>; };
-const lines = (OPENING?.line ?? HEADLINE).split(/(?<=[.?!]) /);
+/** One sentence on each line. iPhones before iOS 16.4 can't look back in a pattern, (?<=...), and stop the whole script over it. */
+const lines = (OPENING?.line ?? HEADLINE).match(/\S.*?([.?!](?= |$)|$)/g)!;
 
 interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void; /** Closes the project and goes to the form. */ onStart: () => void }
 
