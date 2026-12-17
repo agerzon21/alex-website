@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import type { CalEvent, Next, Request } from '../shared/platform';
 
 /** The address after the # says what is on the screen. A bare number is a conversation, as in the emails that link here. */
-export type Page = 'today' | 'inbox' | 'clients' | 'calendar' | 'requests' | 'money' | 'visitors' | 'assistant' | 'client' | 'project' | 'proposal' | 'prices';
+export type Page = 'today' | 'inbox' | 'clients' | 'calendar' | 'requests' | 'money' | 'costs' | 'integrations' | 'visitors' | 'assistant' | 'client' | 'project' | 'proposal' | 'prices';
 export interface Where { page: Page; id: number | null; rest: string[] }
-const PAGES: string[] = ['today', 'inbox', 'clients', 'calendar', 'requests', 'money', 'visitors', 'assistant', 'client', 'project', 'proposal', 'prices'];
+const PAGES: string[] = ['today', 'inbox', 'clients', 'calendar', 'requests', 'money', 'costs', 'integrations', 'visitors', 'assistant', 'client', 'project', 'proposal', 'prices'];
 export const read = (): Where => {
   const h = location.hash.slice(1); if (/^\d+$/.test(h)) return { page: 'inbox', id: Number(h), rest: [] };
   const [p, ...rest] = h.split('/'), page = (PAGES.includes(p) ? p : 'today') as Page;

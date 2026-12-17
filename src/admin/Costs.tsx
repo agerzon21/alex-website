@@ -1,0 +1,88 @@
+import { useState, type CSSProperties, type FormEvent } from 'react';
+import './costs.css';
+import { api } from './api';
+import { note, oops, refresh, useData } from './store';
+import { monthName } from './time';
+import { Block, Bones, Field, Icon, Loading, Seg, Select, Trouble } from './ui';
+
+type Cell = { key: string; name: string; cents: number; about: boolean; basis: string };
+type Month = { month: string; rows: Cell[]; cents: number; about: boolean };
+type Price = { id: number; cents: number; repeats: 'month' | 'year' | 'once'; from: string; until: string | null };
+type Data = { month: string; months: Month[]; next: Month; missing: { key: string; name: string; per: 'month' | 'year' }[]; mail: { month: number; plan: number | null }; services: { key: string; name: string; cost: string; per: 'month' | 'year'; prices: Price[] }[] };
+type Tile = { key: string; name: string; does: string; link: string; button: string; state: 'ok' | 'off' | 'bad' | 'look' | 'unknown'; said: string };
+
+const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+/** "about" goes in front of every number the site worked out by itself. */
+const sum = (c: number, about: boolean) => `${about ? 'about ' : ''}${usd(c)}`;
+const name = (m: string) => monthName(`${m}-01`), short = (m: string) => name(m).split(' ')[0].slice(0, 3);
+const shift = (m: string, n: number) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7);
+
+export default function Costs() {
+  const { data: d, fail, again } = useData<Data>('admin/costs'), [pick, setPick] = useState(''), [edit, setEdit] = useState('');
+  const head = (say: React.ReactNode) => <header className="head"><div><h1>Costs</h1><p className="lead">{say}</p></div></header>;
+  if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={220} /><Bones n={5} h={56} /></Loading>;
+  const now = d.months.at(-1)!, m = d.months.find((x) => x.month === pick) ?? now, plans = d.services.filter((s) => s.cost === 'plan');
+  return (
+    <main className="pg costs">
+      {head(<>This month so far: <b>{sum(now.cents, now.about)}</b>. Next month likely <b>{sum(d.next.cents, d.next.about)}</b>. You pay all of it directly; no care plan is in between.{d.missing.length > 0 && <> Not counted yet, because no price is entered: {d.missing.map((x) => x.name).join(', ')}.</>}</>)}
+      <Chart months={d.months} pick={m.month} set={setPick} />
+      <div className="two">
+        <Block title={m.month === now.month ? `${name(m.month)}, so far` : name(m.month)} act={<em className="sum">{sum(m.cents, m.about)}</em>}>
+          <Rows rows={m.rows} none="Nothing was paid this month." />
+          {m.month === now.month && d.mail.month > 0 && <p className="soft cs-foot">{d.mail.month.toLocaleString('en-US')} emails to people this month{d.mail.plan ? `, of ${d.mail.plan.toLocaleString('en-US')} on Resend's free plan` : ''}. Sign-in codes and notes to you come on top.</p>}
+        </Block>
+        <Block title={`${name(d.next.month)}, likely`} act={<em className="sum">{sum(d.next.cents, d.next.about)}</em>}>
+          <Rows rows={d.next.rows} none="Nothing is expected yet." />
+          <p className="soft cs-foot">Prices that run then, plus what is used, as an average of the last months. A guess, not a bill.</p>
+        </Block>
+      </div>
+      <Block title="Prices" className="cs-prices">
+        <p className="soft">Each plan's price, entered once. When a price changes, enter the new one with the month it starts; the months before keep the old one.</p>
+        <ul className="rowlist">{plans.map((s) => { const p = s.prices.filter((x) => !x.until || x.until >= d.month).at(-1), open = edit === s.key;
+          return <li key={s.key}><div><span><b>{s.name}</b><small>{p ? `${usd(p.cents)} ${p.repeats === 'year' ? 'a year' : p.repeats === 'once' ? 'once' : 'a month'}${p.cents === 0 ? ', free plan' : ''}, since ${name(p.from)}` : 'No price entered, so it is not counted'}</small></span><button className="btn small" aria-expanded={open} onClick={() => setEdit(open ? '' : s.key)}>{open ? 'Close' : p ? 'New price' : 'Enter its price'}</button></div>
+            {open && <PriceForm s={s} now={d.month} done={() => setEdit('')} />}</li>; })}</ul>
+        <p className="soft cs-foot">Google Ads comes from its own report. Card fees and the assistant are worked out by the site, so they say "about". Other things you pay for are written down on the <a href="#money">Money</a> page.</p>
+      </Block>
+    </main>
+  );
+}
+
+function Rows({ rows, none }: { rows: Cell[]; none: string }) {
+  return rows.length ? <ul className="rowlist">{rows.map((r) => <li key={r.key}><div><span><b>{r.name}</b><small>{r.basis}</small></span><em>{sum(r.cents, r.about)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
+}
+
+/** One hue for one measure: what was paid in a month. Every bar says its month and sum when pointed at, and a table says the same. */
+function Chart({ months, pick, set }: { months: Month[]; pick: string; set: (m: string) => void }) {
+  const [tip, setTip] = useState<number | null>(null), [table, setTable] = useState(false), most = Math.max(1, ...months.map((x) => x.cents)), last = months.length - 1;
+  return <Block title="Month by month" act={<button className="txt" onClick={() => setTable(!table)}>{table ? 'Show the chart' : 'Show as a table'}</button>}>
+    {table ? <div className="scroll"><table><thead><tr><th>Month</th><th className="r">Paid</th><th>What</th></tr></thead><tbody>{[...months].reverse().map((x) => <tr key={x.month}><td>{name(x.month)}{x.month === months[last].month ? ', so far' : ''}</td><td className="r">{sum(x.cents, x.about)}</td><td className="cs-what">{x.rows.map((r) => r.name).join(', ') || 'Nothing'}</td></tr>)}</tbody></table></div>
+      : <><div className="days cs-days" onPointerLeave={() => setTip(null)}>{months.map((x, i) => <button type="button" key={x.month} className="day" aria-pressed={x.month === pick} aria-label={`${name(x.month)}${i === last ? ', so far' : ''}: ${sum(x.cents, x.about)}. Show it below`} onClick={() => set(x.month)} onPointerEnter={() => setTip(i)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}>
+          <i style={{ height: x.cents ? `max(3px, ${(x.cents / most) * 86}%)` : 0 } as CSSProperties} />{tip === i && <span className="tip" style={{ [i > months.length / 2 ? 'right' : 'left']: 0 }}><b>{sum(x.cents, x.about)}</b>{name(x.month)}{i === last ? ', so far' : ''}</span>}</button>)}</div>
+        <p className="ends cs-ends">{months.map((x, i) => <span key={x.month} aria-hidden className={x.month === pick ? 'on' : ''}>{i === last ? 'Now' : short(x.month)}</span>)}</p></>}
+  </Block>;
+}
+
+function PriceForm({ s, now, done }: { s: Data['services'][number]; now: string; done: () => void }) {
+  const [f, setF] = useState({ amount: '', repeats: s.per as 'month' | 'year', from: now }), [busy, setBusy] = useState(false);
+  const months = Array.from({ length: 31 }, (_, i) => shift(now, 6 - i)).map((v) => ({ v, label: name(v) }));
+  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); try { await api('admin/costs', { service: s.key, ...f }); note(`${s.name}: ${usd(Math.round(Number(f.amount.replace(/[$,\s]/g, '')) * 100))} from ${name(f.from)}`); refresh(); done(); } catch (x) { oops(x); } setBusy(false); };
+  return <form className="form line cs-form" onSubmit={save}>
+    <Field label="Price"><span className="dollars"><i aria-hidden>$</i><input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="0" required autoFocus /></span></Field>
+    <Field label="How often?" group><Seg className="full" label="How often?" value={f.repeats} items={[['month', 'Monthly'], ['year', 'Yearly']]} set={(repeats) => setF({ ...f, repeats })} /></Field>
+    <Field label="From"><Select label="From" value={f.from} items={months} set={(from) => setF({ ...f, from })} /></Field>
+    <button className="go" disabled={busy}>Save</button>
+  </form>;
+}
+
+const STATE: Record<Tile['state'], [string, string]> = { ok: ['Connected', 'check'], off: ['Not set up', 'minus'], bad: ['Failing', 'x'], look: ['Needs a look', 'alert'], unknown: ['Can\'t check', 'help'] };
+/** Every service the site runs on, and one press to the right page there. */
+export function Integrations() {
+  const { data, fail, again } = useData<{ services: Tile[] }>('admin/integrations', 60_000);
+  const head = <header className="head"><div><h1>Integrations</h1><p className="lead">Everything this site runs on. One press opens the right page there; you sign in there as usual. What each costs is under <a href="#costs">Costs</a>.</p></div></header>;
+  if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head}<Bones n={6} h={150} /></Loading>;
+  return <main className="pg costs">{head}
+    <ul className="cs-tiles">{data.services.map((s) => { const [word, icon] = STATE[s.state]; return <li key={s.key} className={`cs-tile ${s.state}`}>
+      <h2>{s.name}</h2><p className={`cs-state ${s.state}`}><Icon n={icon} s={16} />{word}</p><p className="cs-does">{s.does}</p><p className="soft cs-said">{s.said}</p>
+      <a className="btn" href={s.link} target="_blank" rel="noopener noreferrer">{s.button}<span className="hush">, at {s.name}, opens in a new tab</span><Icon n="out" s={16} /></a></li>; })}</ul>
+  </main>;
+}

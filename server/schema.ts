@@ -47,6 +47,7 @@ ALTER TABLE people ADD COLUMN IF NOT EXISTS ended_at timestamptz;
 CREATE TABLE IF NOT EXISTS money (
   id bigserial PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('in','out')), label text NOT NULL, cents int NOT NULL CHECK (cents >= 0),
   repeats text NOT NULL DEFAULT 'once' CHECK (repeats IN ('once','month','year')), starts date NOT NULL DEFAULT current_date, ends date, created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE money ADD COLUMN IF NOT EXISTS service text;
 CREATE TABLE IF NOT EXISTS ads_days (day date NOT NULL, campaign text NOT NULL, clicks int NOT NULL, views int NOT NULL, cents int NOT NULL, PRIMARY KEY (day, campaign));
 CREATE TABLE IF NOT EXISTS ads_words (day date NOT NULL, campaign text NOT NULL, words text NOT NULL, clicks int NOT NULL, cents int NOT NULL, PRIMARY KEY (day, campaign, words));
 CREATE TABLE IF NOT EXISTS ai_use (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), what text NOT NULL, cents real NOT NULL);

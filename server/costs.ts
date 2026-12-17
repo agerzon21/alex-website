@@ -1,0 +1,121 @@
+import { q, tx, type Row } from './db.js';
+import { inUse, SERVICES, type Service } from './services.js';
+import { cardState } from './stripe.js';
+import { TOTAL } from './tax.js';
+import { Fail, str } from './util.js';
+import * as instagram from './instagram.js';
+import * as whatsapp from './whatsapp.js';
+
+const TZ = 'America/New_York', env = (k: string) => !!process.env[k]?.trim();
+/** Stripe's standard price for a card from the US. Stripe takes it from every payment and doesn't send it here, so it is "about". */
+export const FEE = { percent: 2.9, cents: 30, monthly: 0.7 };
+const thisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
+const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
+
+type State = 'ok' | 'off' | 'bad' | 'look' | 'unknown';
+/** What the site knows by itself, without asking the service and without showing a key. The daily check's open findings come first. */
+async function stateOf(s: Service, found: Row[], seen: Row): Promise<[State, string]> {
+  const mine = found.filter((f) => s.watch.some((w) => f.key === w || f.key.startsWith(`${w}.`))), worst = mine.find((f) => f.bad) ?? mine[0];
+  if (worst) return [worst.bad ? 'bad' : 'look', worst.title];
+  switch (s.key) {
+    case 'vercel': return env('VERCEL') ? ['ok', 'The site runs there'] : ['unknown', 'This copy runs somewhere else, so it can\'t tell'];
+    case 'neon': return env('DATABASE_URL') ? ['ok', 'The database answers'] : ['unknown', 'This copy keeps its data on this computer'];
+    case 'resend': return env('RESEND_API_KEY') ? ['ok', seen.mail ? `Last email sent ${ago(seen.mail)}` : 'Ready to send'] : ['off', 'Its key is missing, so no email goes out'];
+    case 'improvmx': return env('INBOX_TOKEN') ? ['ok', seen.got ? `Last email came in ${ago(seen.got)}` : 'Ready, no email has come in yet'] : ['off', 'Emails to you don\'t reach the inbox here'];
+    case 'stripe': { const c = cardState(); return c === 'on' ? ['ok', 'Takes real payments'] : c === 'sandbox' ? ['ok', 'In test mode: no real money'] : c === 'off' ? ['off', 'Clients can\'t pay by card yet'] : ['bad', 'A setting is wrong, so clients can\'t pay by card']; }
+    case 'ads': return !seen.ads ? ['off', 'Its script hasn\'t sent anything yet'] : hoursSince(seen.ads) > 26 ? ['look', `Its script last sent numbers ${ago(seen.ads)}`] : ['ok', `Its script sent numbers ${ago(seen.ads)}`];
+    case 'openai': return ['ok', 'The assistant has its key'];
+    case 'github': return env('WORKER_REPO') && env('WORKER_TOKEN') ? ['ok', 'Changes for clients start there'] : ['unknown', 'The site can\'t check this'];
+    case 'meta': { const w = whatsapp.stage(), i = instagram.stage(), on = [w === 'on' && 'WhatsApp', i === 'on' && 'Instagram'].filter(Boolean); return w === 'part' || i === 'part' ? ['off', 'Some of its settings are missing'] : ['ok', `${on.join(' and ')} connected`]; }
+    default: return ['unknown', 'The site can\'t check this'];
+  }
+}
+function ago(at: string) { const h = hoursSince(at); return h < 1 ? 'less than an hour ago' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; }
+
+/** The tiles of the Integrations page. */
+export async function integrations() {
+  const [found, seen] = await Promise.all([
+    q(`SELECT key, bad, title FROM watch_problems WHERE open AND key NOT LIKE 'care.%' ORDER BY bad DESC, since`).catch(() => [] as Row[]),
+    q(`SELECT (SELECT value #>> '{}' FROM settings WHERE key = 'ads_seen') AS ads, (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.delivery_id IS NOT NULL AND t.channel NOT IN ('whatsapp','instagram')) AS mail,
+      (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.channel = 'email') AS got`).then((r) => r[0]),
+  ]);
+  return { services: await Promise.all(inUse().map(async (s) => { const [state, said] = await stateOf(s, found, { ...seen, mail: seen.mail && new Date(seen.mail).toISOString(), got: seen.got && new Date(seen.got).toISOString() }); return { key: s.key, name: s.name, does: s.does, link: s.link(), button: s.button, state, said }; })) };
+}
+
+/** A written-down price belongs to a service when it says so, or when its name begins like the service. */
+const ownerOf = (l: Row) => SERVICES.find((s) => s.key === l.service) ?? (l.service ? undefined : SERVICES.find((s) => s.also?.some((a) => l.label.toLowerCase().startsWith(a.toLowerCase()))));
+/** Like the Money page: monthly lines every month they run, yearly ones in the month they renew, once in their month. */
+const counts = (l: Row, m: string) => { const s = l.starts.slice(0, 7), e = l.ends?.slice(0, 7); return s <= m && (!e || e >= m) && (l.repeats === 'month' || (l.repeats === 'once' && s === m) || (l.repeats === 'year' && s.slice(5) === m.slice(5))); };
+
+type Cell = { key: string; name: string; cents: number; about: boolean; basis: string };
+/**
+ * What each service costs, month by month, for up to twelve months, and what next month will likely cost.
+ * Real where the site has the number (Google's own report), "about" where it counts by itself (card fees, the assistant),
+ * otherwise the price Alex entered. A service without a price is named and left out of the sums, never guessed.
+ */
+export async function costs() {
+  const now = thisMonth(), used = inUse();
+  const [lines, ads, ai, cards, mails] = await Promise.all([
+    q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service FROM money WHERE kind = 'out' ORDER BY starts, id`),
+    q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
+    q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
+    q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${TOTAL})::float8 AS c, COALESCE(sum(${TOTAL}) FILTER (WHERE y.monthly), 0)::float8 AS mc FROM payments y WHERE y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y.stripe_invoice IS NOT NULL) GROUP BY 1`),
+    q(`SELECT to_char(m.created_at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, count(*)::int AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.delivery_id IS NOT NULL AND m.status <> 'failed' AND t.channel NOT IN ('whatsapp','instagram') GROUP BY 1`),
+  ]);
+  const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails);
+  const fee = (r?: Row) => (r ? Math.round(r.c * (FEE.percent / 100) + r.n * FEE.cents + r.mc * (FEE.monthly / 100)) : 0);
+  const own = new Map<string, Row[]>(), other: Row[] = [];
+  for (const l of lines) { const s = ownerOf(l); if (s) own.set(s.key, [...(own.get(s.key) ?? []), l]); else other.push(l); }
+  const plain = (n: number) => n.toLocaleString('en-US');
+
+  /** One service in one month. Null: nothing to say, the service wasn't paid for or not used. */
+  const cell = (s: Service, m: string): Cell | null => {
+    const base = { key: s.key, name: s.name };
+    if (s.cost === 'ads') { const r = A.get(m); return r ? { ...base, cents: r.c, about: false, basis: 'As Google\'s script reported it' } : null; }
+    if (s.cost === 'ai') { const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
+    if (s.cost === 'fees') { const r = C.get(m); return r ? { ...base, cents: fee(r), about: true, basis: `${FEE.percent}% + ${FEE.cents}¢ of ${r.n === 1 ? 'one card payment' : `${r.n} card payments`}${r.mc ? `, ${FEE.monthly}% more for monthly ones` : ''}: Stripe's standard price, taken before the money arrives` } : null; }
+    const l = (own.get(s.key) ?? []).filter((x) => counts(x, m)); if (!l.length) return null;
+    const mail = s.key === 'resend' && M.get(m) ? `. ${plain(M.get(m)!.n)} emails to people this month, sign-in codes not counted` : '';
+    return { ...base, cents: l.reduce((t, x) => t + Number(x.cents), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${mail}` };
+  };
+  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: Number(l.cents), about: false, basis: l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page' }));
+
+  // From the first month with any cost, at most twelve.
+  const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards].map((r) => r.m)].filter((m) => m <= now).sort();
+  const start = firsts.length ? (firsts[0] > shift(now, -11) ? firsts[0] : shift(now, -11)) : now, list: string[] = [];
+  for (let m = start; m <= now; m = shift(m, 1)) list.push(m);
+  const months = list.map((m) => { const rows = [...used.map((s) => cell(s, m)).filter((c): c is Cell => !!c), ...others(m)]; return { month: m, rows, cents: rows.reduce((t, r) => t + r.cents, 0), about: rows.some((r) => r.about) }; });
+
+  // Next month: the prices that run then, and for what is used, the average of the last three whole months.
+  const next = shift(now, 1), whole = list.filter((m) => m < now).slice(-3), avg = (f: (m: string) => number) => (whole.length ? Math.round(whole.reduce((t, m) => t + f(m), 0) / whole.length) : 0);
+  const ahead = [...used.flatMap((s): Cell[] => {
+    if (s.cost === 'plan') { const c = cell(s, next); return c ? [{ ...c, basis: c.basis.replace(/\. .*/, '') }] : []; }
+    const cents = avg((m) => cell(s, m)?.cents ?? 0); return cents ? [{ key: s.key, name: s.name, cents, about: true, basis: `The average of ${whole.length === 1 ? 'the last month' : `the last ${whole.length} months`}` }] : [];
+  }), ...others(next, false)];
+  const priced = new Set(lines.map((l) => ownerOf(l)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
+  const mailNow = M.get(now)?.n ?? 0;
+  return {
+    month: now, months, missing, fee: FEE,
+    next: { month: next, rows: ahead, cents: ahead.reduce((t, r) => t + r.cents, 0), about: ahead.some((r) => r.about) },
+    /** How much of the email plan is used. Resend's free plan: 3,000 a month and 100 a day. MAIL_A_DAY is set once the plan is bigger. */
+    mail: { month: mailNow, plan: process.env.MAIL_A_DAY ? null : 3000 },
+    services: used.map((s) => ({ key: s.key, name: s.name, cost: s.cost, per: s.per ?? 'month', prices: (own.get(s.key) ?? []).map((l) => ({ id: l.id, cents: Number(l.cents), repeats: l.repeats, from: l.starts.slice(0, 7), until: l.ends?.slice(0, 7) ?? null })) })),
+  };
+}
+
+/** A service's price from a month on. The price before it ends the month before; one entered for the same months is replaced. 0 is a free plan. */
+export async function setPrice(b: Record<string, any>) {
+  const s = inUse().find((x) => x.key === b.service && x.cost === 'plan'), from = str(b.from, 7), dollars = Number(String(b.amount ?? '').replace(/[$,\s]/g, '')), cents = Math.round(dollars * 100), repeats = b.repeats === 'year' ? 'year' : 'month';
+  if (!s) throw new Fail(400, 'That service has no price to enter.');
+  if (String(b.amount ?? '').trim() === '' || !Number.isFinite(dollars) || cents < 0 || cents > 1e8) throw new Fail(400, 'Type what it costs. 0 is fine for a free plan.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(from) || from < shift(thisMonth(), -36) || from > shift(thisMonth(), 12)) throw new Fail(400, 'Choose the month this price starts.');
+  return tx(async () => {
+    const mine = (await q(`SELECT id::int, label, service, starts::text, ends FROM money WHERE kind = 'out' FOR UPDATE`)).filter((l) => ownerOf(l)?.key === s.key), day = `${from}-01`;
+    const later = mine.filter((l) => l.starts >= day).map((l) => l.id), before = mine.filter((l) => l.starts < day).map((l) => l.id);
+    if (later.length) await q(`DELETE FROM money WHERE id = ANY($1)`, [later]);
+    if (before.length) await q(`UPDATE money SET ends = $2::date - 1 WHERE id = ANY($1) AND (ends IS NULL OR ends >= $2::date)`, [before, day]);
+    const row = (await q(`INSERT INTO money (kind, label, cents, repeats, starts, service) VALUES ('out', $1, $2, $3, $4::date, $5) RETURNING id::int`, [s.name, cents, repeats, day, s.key]))[0];
+    return { ok: true, id: row.id, replaced: later.length };
+  });
+}
