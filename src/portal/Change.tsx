@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, call, fileUrl, near, remember, useDraft, web } from './api';
+import { ApiError, call, fileUrl, markRead, near, useDraft, web } from './api';
 import { said, soon, splitPictures, STATUS, type Proj } from './logic';
 import { Track } from './Changes';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
@@ -8,7 +8,7 @@ import { Face, Go, Grow, Top, Words, usePortal } from './ui';
 export default function Change({ r, p }: { r: Proj['requests'][number]; p: Proj }) {
   const { home, reload, say } = usePortal(), [text, setText] = useDraft(`note${r.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [body, names] = splitPictures(r.body), s = STATUS[r.status], waits = said(r)?.asks, url = web(p.url);
   const last = Math.max(0, ...r.notes.map((n) => n.id)), answered = r.notes.some((n) => n.who === 'me' || n.who === 'agent');
-  useEffect(() => { if (last) remember(`seen:r${r.id}`, String(last)); }, [last, r.id]);
+  useEffect(() => markRead(`seen:r${r.id}`, `requests/${r.id}`, last, r.read), [last, r.id]); // eslint-disable-line
   const send = async () => {
     if (!text.trim()) { setErr('Write something first.'); return document.getElementById('note')?.focus(); }
     setBusy(true); setErr('');

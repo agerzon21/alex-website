@@ -21,7 +21,7 @@ export type Turn = { key: string; project: Proj | null; due: string | null } & (
 export const late = (o: Proposal) => !!o.valid_until && daysTo(o.valid_until) < 0;
 /** Alex asks something, as far as a program can tell. */
 const asks = (s: string) => /\?(\s|$)/.test(s);
-/** What was seen is remembered per device. On a new one everything looks unread, so only what is recent counts as news, or it would bury a payment that is due. */
+/** Only what is recent counts as news, or somebody's first visit in a long time would bury a payment that is due. */
 const recent = (t: string) => daysTo(t) > -14;
 /** What Alex said last about a change, as long as the client hasn't seen it, or owes an answer to a question. */
 export function said(r: PortalRequest): { text: string; asks: boolean } | null {
@@ -60,6 +60,6 @@ export const isOpen = (r: PortalRequest) => ['new', 'working', 'ready'].includes
 
 export { splitPictures, titleOf, withPictures } from '../shared/change';
 
-/** What Alex wrote since this device last looked. */
-export const newMessages = (home: PortalHome) => { const seen = Number(recall('seen')) || 0; return home.messages.filter((m) => m.from === 'alex' && m.id > seen).length; };
-export const newNotes = (r: PortalRequest) => { const seen = Number(recall(`seen:r${r.id}`)) || 0; return r.notes.some((n) => n.who !== 'client' && n.who !== 'system' && n.id > seen); };
+/** What Alex wrote since they last looked. The server knows it for all their devices; this one already knows before it was told. */
+export const newMessages = (home: PortalHome) => { const seen = Math.max(Number(recall('seen')) || 0, home.read ?? 0); return home.messages.filter((m) => m.from === 'alex' && m.id > seen).length; };
+export const newNotes = (r: PortalRequest) => { const seen = Math.max(Number(recall(`seen:r${r.id}`)) || 0, r.read ?? 0); return r.notes.some((n) => n.who !== 'client' && n.who !== 'system' && n.id > seen); };

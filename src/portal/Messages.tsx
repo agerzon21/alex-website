@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, call, clock, daysTo, near, remember, up, useDraft } from './api';
+import { ApiError, call, clock, daysTo, markRead, near, up, useDraft } from './api';
 import { soon } from './logic';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
 
 export default function Messages() {
   const { home, reload } = usePortal(), [text, setText] = useDraft('message'), [going, setGoing] = useState<{ text: string; failed?: string } | null>(null), end = useRef<HTMLDivElement>(null);
   const list = [...home.messages].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)), last = Math.max(0, ...list.filter((m) => m.from === 'alex').map((m) => m.id)), latest = list[list.length - 1];
-  useEffect(() => { if (last) remember('seen', String(last)); }, [last]);
+  useEffect(() => markRead('seen', 'messages', last, home.read), [last]); // eslint-disable-line
   // Opens at the newest message, and follows along when one arrives.
   useLayoutEffect(() => { if (list.length || going) end.current?.scrollIntoView({ block: 'end' }); }, [list.length, going]);
   useEffect(() => { const t = document.getElementById('message') as HTMLTextAreaElement | null; if (t?.value && document.documentElement.dataset.moved) { t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); } }, []);

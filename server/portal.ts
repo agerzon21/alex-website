@@ -24,7 +24,7 @@ import { autoStart } from './worker.js';
  */
 const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
-interface Me { id: number; email: string; name: string | null; company: string | null }
+interface Me { id: number; email: string; name: string | null; company: string | null; read: number }
 const called = (me: Me) => me.name || me.email;
 const admin = (where = '') => `https://www.gerz.dev/admin${where}`;
 
@@ -54,7 +54,7 @@ async function signOut(req: Request) {
 }
 /** Every route below the sign-in passes through here. Checked anew each time, so taking somebody's access away works at once. */
 async function requireClient(req: Request): Promise<Me> {
-  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
+  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
   if (!me) throw new Fail(401, 'Please sign in.');
   return me as Me;
 }
@@ -69,7 +69,7 @@ async function home(me: Me) {
     q(`SELECT s.project_id::int, s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.visible ORDER BY s.sort, s.id`, mine),
     q(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND d.status <> 'draft' ORDER BY d.id DESC`, mine),
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
-    q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
+    q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at, r.read_note::int AS read FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
     q(`SELECT n.request_id::int, n.id::int, n.who, n.text, n.created_at FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' AND n.visible ORDER BY n.id`, mine),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND (y.paid_on IS NOT NULL OR y.due_on IS NOT NULL OR p.phase <> 'ended') ORDER BY y.paid_on IS NOT NULL, y.due_on, y.label, y.id`, mine),
     // A call that isn't about one project shows with the newest one that is still going on.
@@ -83,12 +83,18 @@ async function home(me: Me) {
   await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, ...(back ? { back } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}),
     projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map((r) => ({ ...r, notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, ...n }) => n) })) })),
   };
 }
 
 /* ---------- Writing ---------- */
+/** How far they have read, so it isn't new again on their other device. It only moves forward, and never past what is there. */
+async function seen(me: Me, request: number | null, upTo: number | null) {
+  if (request) await q(`UPDATE requests r SET read_note = x.id FROM (SELECT n.request_id, max(n.id) AS id FROM request_notes n WHERE n.visible AND n.id <= $3 GROUP BY 1) x, projects p WHERE x.request_id = r.id AND p.id = r.project_id AND r.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND x.id > r.read_note`, [request, me.id, upTo]);
+  else await q(`UPDATE people h SET read_message = x.id FROM (SELECT max(m.id) AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.channel = 'portal' AND m.id <= $2) x WHERE h.id = $1 AND x.id > h.read_message`, [me.id, upTo]);
+  return { ok: true };
+}
 const tell = (me: Me, subject: string, title: string, text: string, url: string, always = false, answer = false) => later(tellAlex(alert({ subject, title, name: called(me), email: me.email, text, url, answer }), me.email, always ? 'always' : 'clients', me.id), 4000);
 /** What one client may do in an hour and in a day. Far above any real use. */
 async function pace(me: Me, what: string, hour: number, day: number) {
@@ -110,7 +116,7 @@ export async function unfinished() {
     WHERE s.who = 'client' AND s.visible AND s.done_at IS NULL`);
   for (const s of open) {
     if ((await tally(`unfinished:${s.id}`, 30 * 86_400)) > 1) continue;
-    const me: Me = { id: s.person, email: s.email, name: s.name, company: s.company }, words = await wrote(s.id), files: string[] = s.files ?? [];
+    const me: Me = { id: s.person, email: s.email, name: s.name, company: s.company, read: 0 }, words = await wrote(s.id), files: string[] = s.files ?? [];
     await tell(me, `${called(me)} sent you something for: ${s.title}`, 'A client sent something.', [s.title, "They haven't said yet that it's everything.", files.length ? `Files:\n${files.slice(0, 12).map((f) => `- ${f}`).join('\n')}` : '', words].filter(Boolean).join('\n\n'), admin(`#project/${s.project_id}`));
   }
 }
@@ -256,8 +262,10 @@ export async function portal(req: Request, path: string): Promise<Response> {
   }
   const body = await readJson(req, a === 'projects' && c === 'files' ? MAX_BODY : 50_000);
   if (path === 'messages') return json(await message(me, body));
+  if (path === 'messages/read') return json(await seen(me, null, idOf(String(body.id ?? ''))));
   if (path === 'requests') return json(await ask(me, body));
   if (!id) return missing();
+  if (a === 'requests' && c === 'read') return json(await seen(me, id, idOf(String(body.id ?? ''))));
   if (a === 'requests' && c === 'note') return json(await note(me, id, body));
   if (a === 'steps' && c === 'done') return json(await stepDone(me, id));
   if (a === 'deliverables' && !c) return json(await judge(me, id, body));

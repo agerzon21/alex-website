@@ -65,6 +65,8 @@ export function useDraft(key: string): [string, (v: string) => void] {
 export const setDraft = (key: string, v: string) => store.set(`portal:draft:${key}`, v);
 export const remember = (k: string, v: string) => store.set(`portal:${k}`, v);
 export const recall = (k: string) => store.get(`portal:${k}`);
+/** Read here, so it isn't new on their other devices either. Without a connection this device still knows, and the server hears it next time. */
+export const markRead = (key: string, path: string, id: number, known = 0) => { if (!id) return; remember(key, String(id)); if (id > known) call(`${path}/read`, { id }).catch(() => {}); };
 /** On signing out nothing stays behind, because the device may be shared. */
 export const forget = () => { try { Object.keys(localStorage).filter((k) => k.startsWith('portal:')).forEach((k) => localStorage.removeItem(k)); } catch { /* private window */ } };
 
