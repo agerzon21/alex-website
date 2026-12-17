@@ -1,3 +1,4 @@
+import { CARE } from '../shared/after';
 import { monthly } from '../shared/parts';
 import { careTax, plusTax } from '../shared/tax';
 import { NO_CREDIT, PACKAGES } from '../site/pricing';
@@ -5,7 +6,6 @@ import { money, setDraft, web } from './api';
 import { isLive, soon, thing } from './logic';
 import { Face, Go, Icon, Top, usePortal } from './ui';
 
-const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 export default function Help() {
   const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), offers = home.proposals.filter((o) => o.status !== 'declined'), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || offers.find((o) => o.status === 'sent')?.monthly || 0, offer = offers.find((o) => o.monthly === own), care = offer ? monthly(offer, NO_CREDIT).care : own, tax = p?.plan?.tax ?? careTax(care, p?.plan ? null : offer?.tax),
     // Somebody whose project or proposal names no price for care gets none here either.

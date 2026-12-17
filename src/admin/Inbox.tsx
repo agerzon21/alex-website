@@ -16,7 +16,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   const [open, setOpen] = useState<number | null>(() => Number(location.hash.slice(1)) || null);
   const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}`).then((r) => { setList(r.threads); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, unread]);
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), look = () => { if (!document.hidden) load(); }, every = setInterval(look, 30_000); document.addEventListener('visibilitychange', look); /* Read on the phone meanwhile. */ return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', look); }; }, [load, find]);
-  useEffect(() => { const on = () => setOpen(Number(location.hash.slice(1)) || null); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   // Back in the list, the focus is on the conversation they come from.
   const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
   const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };

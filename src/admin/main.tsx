@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
 import '../site/archivo.css';
 import './admin.css';
@@ -15,16 +15,16 @@ import { split } from './split';
 import { forget, oops, patch, settled, undoLast, useData } from './store';
 import Today from './Today';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
-import { go, read, useWhere, waits, type Page } from './where';
+import { go, read, useWhere, waits, type Page, type Where } from './where';
 
 const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome)), WriteHome = split(() => import('./Client').then((m) => m.WriteHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
-const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant));
-const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, visitors: Visitors, assistant: Assistant };
+const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
+const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, visitors: Visitors, assistant: Assistant, prices: Prices };
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});
 
-const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['money', 'Money', 'money'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
+const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 const Ribbon = () => <div className="ribbon" aria-hidden />;
 
@@ -47,10 +47,13 @@ function SignIn({ done }: { done: () => void }) {
 }
 
 function Desk({ me, signOut }: { me: any; signOut: () => void }) {
-  const w = useWhere(), [find, setFind] = useState(false), helper = useDesk().open;
+  // The price list lies over the page somebody comes from, which stays as it is: a call sheet keeps its place and its words.
+  const at = useWhere(), under = useRef<Where | null>(null), priced = at.page === 'prices', home = !!under.current; const same = (a: Where, b: Where | null) => a.page === b?.page && a.id === b.id && a.rest.join() === b.rest.join(); if (!priced && !same(at, under.current)) under.current = at;
+  const [start] = useState<Where>({ page: 'today', id: null, rest: [] }), w = under.current ?? start, shut = useCallback(() => (home ? history.back() : go('today')), [home]);
+  const [find, setFind] = useState(false), helper = useDesk().open;
   const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
   const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length };
-  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page, title = TABS.find(([k]) => k === tab)![1];
+  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page, title = TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
   const heard = useCallback((n: number) => patch((d, p) => (p === THREADS && d.unread !== n ? { ...d, unread: n } : d)), []);
   useEffect(() => { document.title = `${unread ? `(${unread}) ` : ''}${title} · gerz.dev`; }, [unread, title]);
   useEffect(() => { scrollTo(0, 0); }, [w]);
@@ -82,6 +85,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
         {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
       </Suspense></div>
+      {priced && <Suspense fallback={null}><Prices rest={at.rest} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
         <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>

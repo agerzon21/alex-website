@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { after, afterLaunch, AWKWARD, callOf, isClient, letter, likely, toAsk, type Step } from '../shared/call';
+import { after, afterLaunch, AWKWARD, callOf, EVERYTHING, isClient, letter, likely, toAsk, type Step } from '../shared/call';
 import { begin, kindOf, starts } from '../shared/kit';
 import { QUOTE, type CalEvent, type Kind, type PersonPage, type Proposal } from '../shared/platform';
+import { linkTo } from '../shared/rates';
+import { packOf } from '../shared/scope';
 import './call.css';
 import { called, first, KINDS } from './Add';
 import { api, money } from './api';
@@ -15,6 +17,8 @@ import { addDays, clock, dayOf, local, moment, nameDay, shortDay, today } from '
 import { Area, DateField, Field, Icon, Seg, Select, Sheet, TimeField } from './ui';
 import { go } from './where';
 
+/** The price list, with what they seem to want chosen already. */
+const pricesFor = (o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return pack ? linkTo(pack, [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), o.more) : linkTo(); };
 type Props = { d: PersonPage; id: number | null; kind: Kind | null; setKind: (k: Kind) => void };
 const digits = (s: string | null) => (s ?? '').replace(/[^\d+]/g, '');
 const soonOver = (e: CalEvent) => +new Date(e.starts_at) - Date.now() < 36e5;
@@ -47,8 +51,8 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
         {offer.first.length > 0 && <ul>{offer.first.map((x) => <li key={x}>{x}</li>)}</ul>}
         {offer.paid.slice(0, 2).map((x) => <p key={x.key}><b>{x.name}: {money(x.price)}{offer.mark}.</b> {x.trap}</p>)}{offer.paid.length > 2 && <p className="soft">And {offer.paid.slice(2).map((x) => `${x.short ?? x.name.toLowerCase()} (${money(x.price)})`).join(', ')}.</p>}{offer.free && <p>{offer.free.name} is in the price.</p>}</section>}
       {later && <section className="call-say"><h3>Then say what comes after</h3>{later.say.map((x) => <p key={x}>{x}</p>)}</section>}
-      {later && <section ref={awkward}><h3>If they ask</h3><dl>{[['Is that everything I pay?', later.answer], ...AWKWARD].map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
-      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
+      {later && <section ref={awkward}><h3>If they ask</h3><dl>{[[EVERYTHING, later.answer], ...AWKWARD].map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
+      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<a className="txt" href={pricesFor(offer)}>Price list</a><span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
     </div></Sheet>
   );
 }
@@ -85,7 +89,7 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
       {step === 'proposal' && <div>{!draft && <p><b>{offer.name}, {money(offer.sum)}.</b>{offer.paid.length > 0 && ` With ${offer.paid.map((x) => (x.short ?? x.name).toLowerCase()).join(', ')}${offer.mark}.`}</p>}<p className="soft">{name} sees nothing before you send it.</p></div>}
       {step === 'again' && <><div className="form"><Field label="Day" group><DateField label="Day" value={when.day} clear={false} set={(day) => day && setWhen({ ...when, day })} /></Field><Field label="Time" group><TimeField label="Time" value={when.min} set={(min) => setWhen({ ...when, min })} /></Field></div><button className="txt" disabled={busy} onClick={() => write('missed')}>Didn't reach them? Write that you tried</button></>}
       <div className="call-ends"><a className="txt" href={`#client/${p.id}/call${call ? `/${call.id}` : ''}`}>Back to the call</a><button className="txt" disabled={busy} onClick={() => run(async () => { await mark('done'); close(d); })}>Nothing more to do</button></div>
-      <footer><button className="go" disabled={busy} onClick={act}>{label}</button></footer>
+      <footer><a className="txt" href={pricesFor(settled ? null : offer)}>Price list</a><button className="go" disabled={busy} onClick={act}>{label}</button></footer>
     </div></Sheet>
   );
 }

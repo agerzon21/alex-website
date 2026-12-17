@@ -1,5 +1,5 @@
 import type { Package } from '../site/pricing.js';
-import { charges, paysIn, spoken, told } from './after.js';
+import { charges, paysIn, spoken, told, type Thing } from './after.js';
 import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';
 import { rateFor } from './tax.js';
@@ -37,21 +37,27 @@ export const toAsk = (d: Known, kind: Kind) => { const open = unanswered(d, kind
 export const needed = (kind: Kind) => FIRST[kind].slice(0, 6).filter((k) => k !== 'budget');
 export const missing = (d: Known, kind: Kind) => { const open = unanswered(d, kind); return needed(kind).flatMap((k) => open.filter((q) => q.key === k)); };
 
+/** "Call them first" makes no sense while they are on the phone. */
+export const inCall = (say: string) => say.replace(/^(Say no, or )?call them (first|before you send a price)\. /i, (_, no) => (no ? 'Maybe say no. ' : ''));
+
 /** The likely package, cut to what is known so far. */
-export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; free?: Extra; sum: number; weeks: number | null; mark: string; warn: string[] } {
+export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; /** Pages beyond the ones in the price. */ more: number; free?: Extra; sum: number; weeks: number | null; mark: string; warn: string[] } {
   const s = suited(starts(d, kind).best, d), l = s.lines;
-  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], free: l?.free, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map((x) => x.replace(/^(Say no, or )?call them (first|before you send a price)\. /i, (_, no) => (no ? 'Maybe say no. ' : ''))) : [] };
+  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], more: l?.more ?? 0, free: l?.free, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map(inCall) : [] };
 }
 
+/** The question that comes in every call, and its answer. `thing`: null when nobody can know yet what it will be. */
+export const EVERYTHING = 'Is that everything I pay?';
+export const everything = (thing: Thing | null) => `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it and leaving out the gerz.dev line cost extra, and only if you want them.`;
+
 /**
- * What Alex says about the time after launch, right after the price, and what the email repeats. `answer`: to "Is that everything I pay?".
+ * What Alex says about the time after launch, right after the price, and what the email repeats. `answer`: to EVERYTHING.
  * No amount where nobody can know it yet: something custom, or a call in which no price is named. Help with Google is paid once, and nothing comes after it.
  */
 export function afterLaunch(d: PersonPage, kind: Kind, offer = likely(d, kind)): { say: string[]; answer: string; write: string } {
   if (!offer.pack) return { say: ['This is one price, paid once. Nothing monthly comes after it.'], answer: 'Yes. One price, paid once.', write: 'This is one price, paid once. Nothing monthly comes after it.' };
   const thing = kind === 'other' || offer.warn.length ? null : { app: kind === 'app', pays: paysIn([...offer.first, ...offer.paid.map((x) => x.name), offer.free?.name ?? ''].join('\n')) }, taxed = rateFor(d.tax, d.person, 'care') > 0;
-  return { say: spoken(thing, offer.pack.care, taxed), write: told(thing, offer.pack.care, taxed),
-    answer: `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it and leaving out the gerz.dev line cost extra, and only if you want them.` };
+  return { say: spoken(thing, offer.pack.care, taxed), write: told(thing, offer.pack.care, taxed), answer: everything(thing) };
 }
 
 /** From gerz.dev/yours, /prices and /leave-wix, nearly word for word. Change them there first. */

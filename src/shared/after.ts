@@ -10,11 +10,15 @@ export interface Thing { app: boolean; /** Whether people pay on it by card. */ 
 const PAYS = /\b(pays?|paying|payments?|deposits?|shop|gift cards?|memberships?)\b/i;
 export const paysIn = (s: string) => PAYS.test(s);
 const all = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '');
+/** Who else charges for it: `what` and `amount` for a list, `amount` and `say` inside a sentence. */
+export const bills = (t: Thing) => ([
+  [true, 'Hosting', `about ${dollars(HOSTING)} a month`, 'for hosting', /\bhosting\b/i], [true, 'Web address', `about ${dollars(ADDRESS)} a year`, 'for your web address', /\b(web address|domain)\b/i],
+  [t.app, 'Apple', `${dollars(APPLE)} a year`, 'at Apple', /\bapple\b/i], [t.app, 'Google Play', `${dollars(GOOGLE)} once`, 'at Google', /\bgoogle\b/i], [t.pays, 'Stripe', CARD_FEE, 'of each card payment at Stripe', /\bstripe\b/i],
+] as [boolean, string, string, string, RegExp][]).filter(([on]) => on).map(([, what, amount, say, named]) => ({ what, amount, say, named }));
 /** "about $20 a month for hosting and about $12 a year for your web address". `own`: what Alex wrote about it for this client. An amount that is named there isn't repeated, so two can't disagree. */
-export const charges = (t: Thing, hosting = true, own = '') => all(([
-  [hosting, /\bhosting\b/i, `about ${dollars(HOSTING)} a month for hosting`], [true, /\b(web address|domain)\b/i, `about ${dollars(ADDRESS)} a year for your web address`],
-  [t.app, /\bapple\b/i, `${dollars(APPLE)} a year at Apple`], [t.app, /\bgoogle\b/i, `${dollars(GOOGLE)} once at Google`], [t.pays, /\bstripe\b/i, `${CARD_FEE} of each card payment at Stripe`],
-] as [boolean, RegExp, string][]).filter(([on, named]) => on && !named.test(own)).map(([, , s]) => s));
+export const charges = (t: Thing, hosting = true, own = '') => all(bills(t).filter((b) => (hosting || b.what !== 'Hosting') && !b.named.test(own)).map((b) => `${b.amount} ${b.say}`));
+/** What looking after it means, for the client's page and for the call. */
+export const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 
 const month = (n: number, taxed: boolean) => `${dollars(n)} a month${taxed ? ' plus sales tax' : ''}`;
 /** In writing, as one paragraph. `care`: 0 when there is no price for it. Without a `thing` nobody knows yet what it will be, so only the line has an amount. */
