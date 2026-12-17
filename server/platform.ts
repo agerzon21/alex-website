@@ -182,13 +182,18 @@ async function saveProject(id: number, b: Row) {
   const h = (await personOf(id))!;
   return { ...now, emailed: await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && (await plansOf([id])).get(id)?.state === 'offer')) };
 }
+/** The link to pay without signing in, for an email about money: only when exactly one payment is due or will be, so it can't be the wrong one. */
+export async function onlyOpen(id: number): Promise<string | undefined> {
+  const open = await q(`SELECT link::text FROM payments WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NOT NULL`, [id]);
+  return open.length === 1 ? open[0].link : undefined;
+}
 /** What going live settles by itself: its step is done and so is Alex's work before it (a note only Alex sees stays open), and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
-async function launched(id: number): Promise<{ label: string; amount: number; due: string } | null> {
+async function launched(id: number): Promise<{ label: string; amount: number; due: string; link?: string } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
   const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
   const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
-  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), due: named(y.due) } : null;
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), due: named(y.due), link: await onlyOpen(id) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:

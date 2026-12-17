@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS stripe_customers (person_id bigint NOT NULL REFERENCE
 CREATE TABLE IF NOT EXISTS checkouts (
   id text PRIMARY KEY, target text NOT NULL, what text NOT NULL CHECK (what IN ('pay','care','line')), payment_id bigint REFERENCES payments ON DELETE SET NULL, project_id bigint REFERENCES projects ON DELETE SET NULL,
   cents int NOT NULL, url text NOT NULL, via text NOT NULL, status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','closed','odd')), pi text, waiting_since timestamptz, warned_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS first_on date;
 CREATE UNIQUE INDEX IF NOT EXISTS checkouts_open ON checkouts (target) WHERE status = 'open';
 CREATE TABLE IF NOT EXISTS plans (
   id text PRIMARY KEY, project_id bigint REFERENCES projects ON DELETE SET NULL, what text NOT NULL CHECK (what IN ('care','line')), cents int NOT NULL, status text NOT NULL,

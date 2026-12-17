@@ -107,7 +107,7 @@ const priceFacts = () => [
 const decided = () => [
   'Alex takes calls at almost any time of day. They suggest two times, and Alex confirms one.',
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
-  cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
+  cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Whoever pays for care another way can change to the card there, and the first charge waits until the month they have is over. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
     : 'How to send the money, by card or another way: only what Alex wrote in the conversation. Otherwise it is a question for Alex.',
 ];
 // <facts>

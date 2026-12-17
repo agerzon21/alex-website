@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
 import { plusTax, untaxed, whole } from '../shared/tax';
-import { ApiError, call, day, money } from './api';
+import { ApiError, call, day, daysTo, money } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
 
@@ -41,9 +41,9 @@ function useStand(path: string) {
   }, [path, reload]);
   return { state, slow };
 }
-const Waiting = ({ went, slow }: { went: boolean; slow: boolean }) => <>
-  <Top title={went ? 'Thank you. One moment.' : 'One moment.'} sub={went ? "Your payment went through. I'm waiting for the confirmation." : 'I look up your payment.'} />
-  <div className="wide body narrow"><section className="sheet waits" role="status"><Dots /><p>{slow ? "This takes a little longer than usual. You can close this page: you don't need to pay again, and I see it too." : "This page updates by itself. You don't need to pay again."}</p></section></div>
+const Waiting = ({ went, slow, card }: { went: boolean; slow: boolean; /** Only the card was given, and nothing was paid yet. */ card?: boolean }) => <>
+  <Top title={went ? 'Thank you. One moment.' : 'One moment.'} sub={went ? `${card ? 'Your card is in' : 'Your payment went through'}. I'm waiting for the confirmation.` : 'I look up your payment.'} />
+  <div className="wide body narrow"><section className="sheet waits" role="status"><Dots /><p>{slow ? `This takes a little longer than usual. You can close this page: you don't need to ${card ? 'do it' : 'pay'} again, and I see it too.` : `This page updates by itself. You don't need to ${card ? 'do it' : 'pay'} again.`}</p></section></div>
 </>;
 const Check = () => <><Top title="Thank you. I have to check something." /><div className="wide body narrow"><section className="sheet"><p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p><div className="acts"><Go href="#messages">Write to me</Go></div></section></div></>;
 
@@ -59,13 +59,13 @@ export function Paid({ x, p }: { x: Pay; p: Proj }) {
   </>;
 }
 export function PlanStarted({ p }: { p: Proj }) {
-  const { state, slow } = useStand(`plan/${p.id}`), plan = p.plan, runs = !!plan && ['active', 'late', 'ending'].includes(plan.state);
+  const { state, slow } = useStand(`plan/${p.id}`), plan = p.plan, runs = !!plan && ['active', 'late', 'ending'].includes(plan.state), first = plan?.first_on;
   if (state === 'check') return <Check />;
   if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing has started." /><div className="wide body narrow"><PlanPart p={p} /></div></>;
-  if (!runs) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} />;
+  if (!runs) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} card={!!first} />;
   return <>
-    <Top back={['#payments', 'Payments']} title={plan.what === 'care' ? 'I look after it from now on.' : 'The line comes off.'} sub={`${money(plan.amount)}${plusTax(plan.tax)} a month, until you stop it.`} />
-    <div className="wide body narrow"><section className="sheet"><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${thing(p)} are with me now.` : `I take the small gerz.dev line off your ${thing(p)}.`}{plan.renews_on && ` The next payment is on ${day(plan.renews_on)}.`} You can stop any month, under Payments.</p><div className="acts"><Go href="#">See your project</Go><a className="calm" href="#payments">Your payments</a></div></section></div>
+    <Top back={['#payments', 'Payments']} title={first ? "Done. It's by card from now on." : plan.what === 'care' ? 'I look after it from now on.' : 'The line comes off.'} sub={`${money(plan.amount)}${plusTax(plan.tax)} a month, until you stop it.`} />
+    <div className="wide body narrow"><section className="sheet"><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${thing(p)} are with me${first ? '' : ' now'}.` : `I take the small gerz.dev line off your ${thing(p)}.`}{first ? ` Nothing is charged until ${day(first)}.` : plan.renews_on && ` The next payment is on ${day(plan.renews_on)}.`} You can stop any month, under Payments.</p><div className="acts"><Go href="#">See your project</Go><a className="calm" href="#payments">Your payments</a></div></section></div>
   </>;
 }
 
@@ -75,21 +75,23 @@ const name = (plan: Plan) => (plan.what === 'care' ? 'Your care plan' : 'Without
 /** The monthly plan: a free choice after launch, and later the place to change or stop it. */
 export function PlanPart({ p }: { p: Proj }) {
   const { home, later } = usePortal(), [busy, leave] = useLeave(), plan = p.plan, w = thing(p);
-  const pay = useCallback((choice: 'care' | 'line') => leave(`plan/${p.id}`, { choice }), [leave, p.id]);
+  const pay = useCallback((choice: 'care' | 'line') => leave(`plan/${p.id}`, { choice, first_on: choice === 'care' ? plan?.first_on ?? null : null }), [leave, p.id, plan?.first_on]);
   if (!plan) return null;
   // Without cards nothing is charged here: the choice is saved, and Alex writes about the payment.
   const tell = (choice: 'care' | 'line') => later({ text: choice === 'care' ? "Thank you. I'll look after it, and write to you about the payment." : "All right. I'll write to you about the payment.", path: `plan/${p.id}`, body: { choice }, show: (h) => ({ ...h, projects: h.projects.map((x) => (x.id === p.id && x.plan ? { ...x, care: choice === 'care', plan: { ...x.plan, state: 'hand' as const, what: choice, amount: choice === 'care' ? x.plan.amount : x.plan.line!, tax: choice === 'care' ? x.plan.tax : x.plan.line_tax } } : x)) }) });
   // Said before anything starts: it repeats, and how it ends.
   const terms = home.cards ? 'You pay by card, today and then every month by itself. Stop any month, here under Payments.' : 'Stop any month.';
+  const wait = plan.first_on && `Nothing is charged before ${day(plan.first_on)}. From then on it's ${money(whole(plan))} every month, by itself.`;
   const start = (choice: 'care' | 'line') => (home.cards ? pay(choice) : tell(choice));
   const own = () => later({ text: 'All right, you run it yourself. I hand over what you need.', path: `plan/${p.id}`, body: { choice: 'self' }, show: (h) => ({ ...h, projects: h.projects.map((x) => (x.id === p.id && x.plan ? { ...x, plan: { ...x.plan, state: 'self' as const } } : x)) }) });
   const button = (choice: 'care' | 'line', text: string) => <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && start(choice)}>{busy.includes(choice) && <Dots />}{text}</button>;
   const manage = (text: string) => { const go = () => leave(`card/${p.id}`); return <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}{text}</button>; };
-  if (plan.state === 'hand') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3>{price(plan)} a month</h3><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${w}. ` : ''}You can stop any month.{plan.what === 'care' && <> <a href="#help">What it includes</a></>}</p><div className="acts"><button className="calm" onClick={own}>{plan.what === 'care' ? "I'd rather run it myself" : 'Bring the line back'}</button></div></div></section>;
-  if (plan.state === 'active') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3>{price(plan)} a month</h3><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${w}. ` : ''}{plan.renews_on && `The next payment is on ${day(plan.renews_on)}. `}You can stop any month.</p><div className="acts">{manage('Change the card or stop')}</div></div></section>;
+  const card = home.cards && plan.state === 'hand' && plan.first_on !== undefined;
+  if (plan.state === 'hand') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3>{price(plan)} a month</h3><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${w}. ` : ''}{!card && 'You can stop any month.'}{plan.what === 'care' && <> <a href="#help">What it includes</a></>}</p>{card && <p>You can also pay by card from now on. {wait || `The first ${money(whole(plan))} is charged today, and then every month by itself.`} Stop any month, here under Payments.{p.payments.some((x) => x.monthly && !x.paid_on && x.due_on && daysTo(x.due_on) <= 0) && ' What is open above stays open.'}</p>}<div className="acts">{card && button('care', 'Pay by card from now on')}<button className="calm" onClick={own}>{plan.what === 'care' ? "I'd rather run it myself" : 'Bring the line back'}</button></div></div></section>;
+  if (plan.state === 'active') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3>{price(plan)} a month</h3><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${w}. ` : ''}{wait ? `${wait} ` : plan.renews_on && `The next payment is on ${day(plan.renews_on)}. `}You can stop any month.</p><div className="acts">{manage('Change the card or stop')}</div></div></section>;
   if (plan.state === 'ending') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3>It stops on {day(plan.ends_on!)}.</h3><p>Until then everything stays as it is, and nothing more is charged.{plan.what === 'care' ? ` After that you run it yourself. I hand over what you need.${plan.line ? ' The small gerz.dev line comes back.' : ''}` : ' After that the small line comes back.'}</p><div className="acts">{manage('I want to keep it')}</div></div></section>;
   if (plan.state === 'late') return <section className="group"><h2>{name(plan)}</h2><div className="sheet"><h3 className="bad">Your card didn't go through{plan.failed_on && ` on ${day(plan.failed_on)}`}.</h3><p>The {money(whole(plan))} for this month couldn't be charged. Nothing is switched off. Pay the open month above, and use another card from now on.{plan.ends_on && ` You stopped the plan, so it ends on ${day(plan.ends_on)}.`}</p><div className="acts">{manage(plan.ends_on ? 'Change the card or keep the plan' : 'Change the card or stop')}</div></div></section>;
-  if (plan.state !== 'offer') return <section className="group"><h2>Keeping it running</h2><div className="sheet"><h3>You run it yourself.</h3><p>{plan.state === 'ended' && plan.ends_on ? `Your plan ended on ${day(plan.ends_on)}. ` : ''}It's all yours.{plan.amount > 0 && ` If you change your mind, I can look after it for ${price(plan)} a month: hosting, updates, backups and small changes.`}{(plan.amount > 0 || plan.line) && ` ${terms}`}</p><div className="acts">{plan.amount > 0 && button('care', 'Let Alex look after it')}{plan.line && button('line', `Only without the line, ${bare(plan)} a month`)}</div></div></section>;
+  if (plan.state !== 'offer') return <section className="group"><h2>Keeping it running</h2><div className="sheet"><h3>You run it yourself.</h3><p>{plan.state === 'ended' && plan.ends_on ? `Your plan ended on ${day(plan.ends_on)}. ` : ''}It's all yours.{plan.amount > 0 && ` If you change your mind, I can look after it for ${price(plan)} a month: hosting, updates, backups and small changes.`}{(plan.amount > 0 || plan.line) && ` ${wait ? `You pay by card. ${wait} Stop any month, here under Payments.${plan.line ? ' Leaving out only the line starts today.' : ''}` : terms}`}</p><div className="acts">{plan.amount > 0 && button('care', 'Let Alex look after it')}{plan.line && button('line', `Only without the line, ${bare(plan)} a month`)}</div></div></section>;
   return <section className="group"><h2>Who looks after it now?</h2><p className="soft lead">Your {w} is live. Both ways are fine, and you can change your mind later.</p><div className="ways">
     <div className="sheet"><h3>I'll run it myself</h3><p className="sum">{money(0)} <small>to me</small></p><p>I move the hosting to an account in your name, and you pay that company directly. You get everything you need, with a short guide.{plan.line && ` The small gerz.dev line comes back, or stays off for ${bare(plan)} a month${home.cards ? ', by card, until you stop it here' : ''}.`}</p><div className="acts"><button className="calm" onClick={own}>I'll run it myself</button>{plan.line && button('line', `No line, ${bare(plan)} a month`)}</div></div>
     {plan.amount > 0 && <div className="sheet"><h3>Alex looks after it</h3><p className="sum">{money(plan.amount)} <small>a month</small></p><p>Hosting, updates, backups and small changes. {terms}{plan.tax && ` Sales tax is ${money(plan.tax)} a month on top.${plan.by ? untaxed(plan.amount, plan.by.rate, plan.by.hosting) : ''}`}</p><div className="acts">{button('care', `Start for ${money(whole(plan))} a month`)}</div></div>}

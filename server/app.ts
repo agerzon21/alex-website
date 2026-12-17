@@ -61,7 +61,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'tax' && post) await beforeTax();
   if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
-  if (a === 'payments' && post && n) await beforePayment(n, body, b === 'remove');
+  if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
   if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
