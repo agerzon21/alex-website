@@ -104,5 +104,3 @@ const ALL: Project[] = [
 
 /** The page that ads lead to shows only the work that fits the campaign. */
 export const PROJECTS: Project[] = AD_WORK ? AD_WORK.map((id) => ({ ...ALL.find((p) => p.id === id)!, ...(id === 'vero' && { about: VERO_FOR_ADS }) })) : ALL;
-
-export const EMAIL = 'alex@gerz.dev';

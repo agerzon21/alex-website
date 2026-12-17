@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
+import { Fragment, memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { isPhone, whileScrolling } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
@@ -14,6 +14,7 @@ import How from './site/How';
 import InboxPart from './site/OneInbox';
 import { AD, OPENING } from './site/ads';
 import Book from './site/Book';
+import { Card, Quickly } from './site/Ways';
 import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
@@ -43,7 +44,8 @@ function Header() {
     <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
       <Still words />
-      <nav aria-label="Main">{LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label || <Book />}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a>)}</nav>
+      <nav aria-label="Main">{LINKS.map(([id, label]) => <Fragment key={id}>{id === 'start' && <Quickly />}<a href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label || <Book />}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a></Fragment>)}</nav>
+      <Card we={AD === 'film'} start="#start" />
       <div className="ribbon" aria-hidden>{PROJECTS.map((p) => <i key={p.id} style={{ flexGrow: p.weight, background: p.color }} />)}</div>
     </header>
   );

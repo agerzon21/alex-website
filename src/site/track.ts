@@ -36,6 +36,8 @@ const soon = (s: number) => { wait = Math.min(wait, s); };
 
 /** Writes down something they did, in order: a form started, a project opened, a link followed. */
 export const did = (what: string) => { if (visit && page.steps.length < 40) { page.steps.push([what, 0]); soon(3); } };
+/** Tapped a way to reach Alex, or copied one. After a long visit the list is full, and this matters more than its last line. */
+export const reached = (way: string) => { if (visit && page.steps.length >= 40) page.steps.pop(); did(way); soon(0); };
 export const saw = (p: string) => { if (visit && !projects.has(p)) { projects.add(p); did(`p:${p}`); } };
 export const typing = (e?: { currentTarget: Element }) => { if (visit && !form) { form = true; did(`form:${(e?.currentTarget as HTMLElement | undefined)?.dataset?.slot?.replace('gerz.', '') ?? 'draft'}`); soon(0); } };
 /** Goes along with an idea. If the visit itself couldn't be counted, the server counts it then. */
@@ -93,6 +95,8 @@ function tick() {
   if ((wait -= d) <= 0) { save(); send(); wait = 45; }
 }
 
+/** Ways to reach Alex besides the form. Only the fact that somebody tapped one is counted. */
+const WAY: Record<string, string> = { 'mailto:': 'mail', 'tel:': 'tel', 'sms:': 'text', 'wa.me': 'whatsapp', 'www.instagram.com': 'instagram' };
 const PARTS: [string, string][] = [['.stage', 'stage'], ['#about', 'about'], ['.proof', 'proof'], ['#pricing', 'pricing'], ['#how', 'how'], ['.proof-it', 'work'], ['#start', 'start']];
 function start() {
   if (visit) return;
@@ -116,7 +120,7 @@ function start() {
   addEventListener('pageshow', (e) => { if (e.persisted) begin(false, true); });
   addEventListener('click', (e) => {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (!a) return;
-    if (a.protocol === 'mailto:') did('mail'); else if (a.protocol === 'tel:') did('tel'); else if (a.host && a.host !== location.host) did(`out:${a.host.replace(/^www\./, '')}`); else if (a.pathname === '/privacy') did('privacy');
+    const way = WAY[a.protocol] ?? WAY[a.host]; if (way) reached(way); else if (a.host && a.host !== location.host) did(`out:${a.host.replace(/^www\./, '')}`); else if (a.pathname === '/privacy') did('privacy');
   }, true);
 }
 export function startTracking() {

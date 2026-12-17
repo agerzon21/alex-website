@@ -3,6 +3,7 @@ import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request }
 import { leftOut, named, starts } from '../src/shared/kit.js';
 import { runs } from '../src/shared/after.js';
 import { monthly } from '../src/shared/parts.js';
+import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { callFirst, checks, EXTRAS, scopeText, weeksFor } from '../src/shared/scope.js';
 import { careTax, plusTax, sums } from '../src/shared/tax.js';
 import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
@@ -123,6 +124,7 @@ const decided = () => [
   `Help with Google costs ${dollars(SEO_ONCE)}, once. The site names no price for it, so name it only to somebody who asks what exactly this costs.`,
   'After "Get found" Alex can go on with the help with Google: $150 a month for about two hours of work, optional, and they can stop any month.',
   'Alex takes calls at almost any time of day. They suggest two times, and Alex confirms one.',
+  ...(TEL ? [`People can call or text Alex at ${TEL_SHOWN}. During the day nobody may pick up: then they leave a message and hear back within 24 hours.`] : []),
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
   cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Whoever pays for care another way can change to the card there, and the first charge waits until the month they have is over. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
     : 'How to send the money, by card or another way: only what Alex wrote in the conversation. Otherwise it is a question for Alex.',

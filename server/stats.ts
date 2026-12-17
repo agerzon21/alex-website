@@ -4,7 +4,7 @@ import { json, limit, readJson, str, who } from './util.js';
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|wget|monitor|scan|google-|googleother|mediapartners|inspectiontool/i;
 /** The parts of the home page and the page for ads, as track.ts names them. */
 const SECTIONS = ['stage', 'about', 'proof', 'pricing', 'how', 'work', 'start', 'foot'], LIVING = `('/', '/build')`;
-const ID = /^[\w-]{16,40}$/, STEP = /^(page|sent|mail|tel|privacy|tick|phone|form:(quick|card|draft)|p:[a-z]{3,20}|pack:[a-z-]{2,50}|out:[a-z0-9.-]{3,60})$/;
+const ID = /^[\w-]{16,40}$/, STEP = /^(page|sent|mail|tel|text|whatsapp|instagram|copy:(tel|mail)|privacy|tick|phone|form:(quick|card|draft)|p:[a-z]{3,20}|pack:[a-z-]{2,50}|out:[a-z0-9.-]{3,60})$/;
 /** Somebody who writes this many days after the click still counts for the ad. Google can look back as far. */
 export const BACK = 90;
 const KEEP_STEPS = 90, KEEP_VISITS = 400;
@@ -83,7 +83,7 @@ export async function report(days: number) {
   const total = `count(DISTINCT who)::int AS people, count(*)::int AS visits, count(DISTINCT who) FILTER (WHERE came_back)::int AS came_back, count(DISTINCT who) FILTER (WHERE lead)::int AS ideas, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds), 0)::int AS seconds`;
   // Three months are shown as weeks, or the bars get too thin.
   const step = n === 90 ? 7 : 1, bars = n === 90 ? 13 : Math.max(n, 7);
-  const [sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked] = await Promise.all([
+  const [sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked, reached] = await Promise.all([
     one(`WITH v AS (${now}) SELECT ${total} FROM v`), one(`WITH v AS (${before}) SELECT ${total} FROM v`),
     q(`WITH v AS (${now}), ${SCOPES}, p AS (SELECT scope, who, bool_or(stayed) AS stayed, bool_or(form_started OR lead) AS started, bool_or(lead) AS sent, count(*) FILTER (WHERE COALESCE(clicked, ad)) AS clicks, max(NULLIF(COALESCE(ad_from, campaign), '')) AS name, max(ad_by) AS "by" FROM s GROUP BY scope, who)
       SELECT scope, max(name) AS name, CASE WHEN scope LIKE 'c:%' THEN max("by") END AS "by", sum(clicks)::int AS clicks, count(*)::int AS people, count(*) FILTER (WHERE stayed)::int AS stayed, count(*) FILTER (WHERE started)::int AS started, count(*) FILTER (WHERE sent)::int AS sent FROM p GROUP BY scope ORDER BY people DESC LIMIT 25`),
@@ -96,8 +96,11 @@ export async function report(days: number) {
     q(`WITH v AS (${now}) SELECT COALESCE(system, device, '?') AS device, count(DISTINCT who)::int AS people, count(DISTINCT who) FILTER (WHERE stayed)::int AS stayed, count(DISTINCT who) FILTER (WHERE lead)::int AS ideas FROM v GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8`),
     // Whether the phone beside the form helps: who ticked something on it, and how many of them wrote.
     q(`WITH v AS (${now}), ${SCOPES} SELECT scope, count(DISTINCT who)::int AS people, count(DISTINCT who) FILTER (WHERE lead)::int AS sent FROM s WHERE EXISTS (SELECT 1 FROM visit_pages g WHERE g.visit_id = s.id AND g.steps @> '[["tick"]]') GROUP BY 1`),
+    // Who tapped the phone number, a text, WhatsApp, Instagram or the email address, or copied one of them. way is empty for all of them together.
+    q(`WITH v AS (${now}), ${SCOPES}, r AS (SELECT DISTINCT s.scope, s.who, replace(e->>0, 'copy:', '') AS way FROM s JOIN visit_pages g ON g.visit_id = s.id CROSS JOIN LATERAL jsonb_array_elements(g.steps) e WHERE e->>0 IN ('tel', 'text', 'whatsapp', 'instagram', 'mail', 'copy:tel', 'copy:mail'))
+      SELECT scope, way, count(DISTINCT who)::int AS people FROM r GROUP BY GROUPING SETS ((scope), (scope, way)) ORDER BY scope, way IS NOT NULL, people DESC, way`),
   ]);
-  return { days: n, step, now: sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked };
+  return { days: n, step, now: sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked, reached };
 }
 
 const JOURNEY = `v.id, v.started_at, v.last_at, v.came_back, v.landing, v.source, v.campaign, v.term, COALESCE(v.clicked, v.ad) AS ad, COALESCE(v.ad_from, CASE WHEN v.ad THEN COALESCE(v.campaign, '') END) AS ad_from, ${ranOn('v')} AS ad_source, v.device, v.system, v.country, v.seconds, v.device IS NULL AS blind, v.seen, v.projects, v.last_section, v.form_started, v.lead, (${HERE('v')}) AS here,

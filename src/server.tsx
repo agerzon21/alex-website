@@ -5,6 +5,8 @@ import App from './App';
 import { PROJECTS } from './site/projects';
 import { NOT_FOUND, PAGES, type Page } from './pages/list';
 import Frame from './pages/Frame';
+import Reach from './site/Ways';
+import { INSTAGRAM, QUICK, TEL, WHATSAPP } from './shared/contact';
 import { homeGraph, pageGraph } from './pages/schema';
 import Salon from './examples/salon/App';
 
@@ -19,6 +21,11 @@ export const drawApp = () => renderToString(<StrictMode><App /></StrictMode>);
 export const drawSalon = () => renderToString(<StrictMode><Salon /></StrictMode>);
 /** A page for reading. It needs no JavaScript at all. */
 export const drawPage = (p: Page) => renderToStaticMarkup(<Frame page={p} />);
+
+/** For /support, whose first lines already name the email address: nothing as long as there is no other way. */
+export const drawReach = () => (QUICK || INSTAGRAM ? renderToStaticMarkup(<Reach />) : '');
+/** For /privacy: who else a call or a message goes through, as soon as one of these ways is on. */
+export const callsNote = () => `${TEL ? ' If you call or text me, that goes through Google Voice. I see your number, and I keep messages the same way as emails.' : ''}${WHATSAPP || INSTAGRAM ? ` If you write to me on ${[WHATSAPP && 'WhatsApp', INSTAGRAM && 'Instagram'].filter(Boolean).join(' or ')}, your message goes through Meta.` : ''}`;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const ld = (graph: object[]) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;

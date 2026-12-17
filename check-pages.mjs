@@ -39,7 +39,7 @@ if (!fs.readdirSync(DIST).some((f) => /^google[0-9a-f]+\.html$/.test(f))) bad('g
 /* ---------- Links and pictures ---------- */
 const seen = new Map(), page = (f) => seen.get(f) ?? seen.set(f, look(f)).get(f)
 function target(from, href) {
-  if (/^(mailto:|tel:|data:|https?:)/.test(href) && !href.startsWith(ORIGIN)) return
+  if (/^(mailto:|tel:|sms:|data:|https?:)/.test(href) && !href.startsWith(ORIGIN)) return
   const u = new URL(href, `${ORIGIN}${from}`), at = u.pathname === '/' ? '/' : decodeURIComponent(u.pathname).replace(/\/$/, ''), f = routes.get(at) ?? (has(at) ? at.slice(1) : null)
   if (!f) return bad(from, `leads to ${at}, which doesn't exist`)
   if (u.hash && f.endsWith('.html') && !page(f).ids.includes(decodeURIComponent(u.hash.slice(1)))) bad(from, `leads to ${at}${u.hash}, but there is no such place on that page`)
@@ -89,7 +89,7 @@ function common(name, at, p) {
 const THING = ['name', 'alternateName', 'description', 'url', 'image', 'sameAs', 'mainEntityOfPage'], WORK = [...THING, 'headline', 'datePublished', 'dateModified', 'author', 'publisher', 'inLanguage', 'about', 'isPartOf']
 const KNOWN = {
   WebSite: WORK, WebPage: WORK, CreativeWork: WORK, Article: WORK, Country: THING, BreadcrumbList: ['itemListElement'], ListItem: ['position', 'name', 'item'],
-  Person: [...THING, 'jobTitle', 'email', 'knowsAbout'], Organization: [...THING, 'logo', 'email', 'founder', 'address'], PostalAddress: ['addressRegion', 'addressCountry', 'addressLocality', 'postalCode', 'streetAddress'],
+  Person: [...THING, 'jobTitle', 'email', 'knowsAbout'], Organization: [...THING, 'logo', 'email', 'telephone', 'contactPoint', 'founder', 'address'], ContactPoint: ['contactType', 'telephone', 'email', 'areaServed', 'availableLanguage'], PostalAddress: ['addressRegion', 'addressCountry', 'addressLocality', 'postalCode', 'streetAddress'],
   Service: [...THING, 'serviceType', 'provider', 'areaServed', 'offers'], Offer: [...THING, 'price', 'priceCurrency', 'priceSpecification'], PriceSpecification: ['minPrice', 'maxPrice', 'price', 'priceCurrency'], UnitPriceSpecification: ['minPrice', 'maxPrice', 'price', 'priceCurrency', 'unitCode'],
 }
 const NEEDS = { WebSite: ['name', 'url'], Article: ['headline', 'image', 'datePublished', 'dateModified', 'author'], Person: ['name', 'url'], Organization: ['name', 'url', 'logo'], ListItem: ['position', 'name', 'item'], BreadcrumbList: ['itemListElement'], Service: ['name', 'provider'], PriceSpecification: ['priceCurrency'], UnitPriceSpecification: ['price', 'priceCurrency'] }

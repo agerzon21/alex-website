@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { EMAIL } from './projects';
+import { EMAIL } from '../shared/contact';
 import { ADS, CAMPAIGN } from './ads';
 import Book, { BOOK } from './Book';
 import { isPhone } from './loop';

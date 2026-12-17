@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { advise, campaigns, scope, spots, usd, type Ad, type Stats, type Tip } from './advice';
+import { advise, campaigns, contacts, scope, spots, usd, type Ad, type Stats, type Tip } from './advice';
 import { ago, gadget, lines, origin, pageName, place, PRODUCT, source, span, story, type Trip } from './journey';
 import { useData } from './store';
 import { shortDay, since } from './time';
@@ -22,7 +22,7 @@ function Say({ d, when }: { d: Stats; when: string }) {
 function Now({ d }: { d: Live | undefined }) {
   const l = d?.here ?? [];
   return <section className="block vz-now" aria-label="Right now"><div className="vz-here"><h2><i className={l.length ? 'on' : ''} aria-hidden /><span role="status">{l.length ? `${num(l.length)}${l.length === 20 ? ' or more' : ''} on the site now` : 'Nobody on the site right now'}</span></h2>
-    {l.length ? <ul>{l.slice(0, 4).map((t) => { const p = t.pages?.at(-1), part = p && p.path !== '/' && p.path !== '/build' ? `the page “${pageName(p.path)}”` : place(p?.steps.filter(([w]) => !/:|^(sent|mail|tel|privacy|page)$/.test(w)).at(-1)?.[0] ?? t.last_section ?? 'stage'); return <li key={t.id}><b>{origin(t)}</b>{gadget(t) && `, ${gadget(t)}`}. Looking at {part}, {span(t.seconds)} so far.</li>; })}{l.length > 4 && <li>And {l.length - 4} more.</li>}</ul>
+    {l.length ? <ul>{l.slice(0, 4).map((t) => { const p = t.pages?.at(-1), part = p && p.path !== '/' && p.path !== '/build' ? `the page “${pageName(p.path)}”` : place(p?.steps.filter(([w]) => !/:|^(sent|mail|tel|text|whatsapp|instagram|privacy|page)$/.test(w)).at(-1)?.[0] ?? t.last_section ?? 'stage'); return <li key={t.id}><b>{origin(t)}</b>{gadget(t) && `, ${gadget(t)}`}. Looking at {part}, {span(t.seconds)} so far.</li>; })}{l.length > 4 && <li>And {l.length - 4} more.</li>}</ul>
       : <p>{d?.last ? `The last visit was ${since(d.last)}.` : 'The first visit shows up here within seconds.'}</p>}</div>
     <dl><div><dt>People today</dt><dd>{d ? num(d.people) : '–'}</dd></div><div><dt>Ideas today</dt><dd>{d ? num(d.ideas) : '–'}</dd></div><div><dt>Spent today</dt><dd>{d?.cents != null ? usd(d.cents) : '–'}</dd></div></dl></section>;
 }
@@ -31,13 +31,14 @@ function Now({ d }: { d: Live | undefined }) {
 const Chips = ({ value, items, set, label }: { value: string; items: [string, string, number?][]; set: (v: string) => void; label: string }) => <div className="vz-chips" role="group" aria-label={label}>{items.map(([v, l, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}{n !== undefined && <span>{num(n)}</span>}</button>)}</div>;
 
 function Path({ d, k }: { d: Stats; k: string }) {
-  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), ticked = d.ticked?.find((x) => x.scope === k), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
+  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), ticked = d.ticked?.find((x) => x.scope === k), reach = contacts(d, k), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
   const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
   const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 30 ? lost.indexOf(Math.max(...lost)) : 0;
   return <>
     <ol className="vz-path">{steps.map(([l, n, why], i) => <li key={l}>
       {i > 0 && <p className={lost[i] && worst === i ? 'worst' : ''}>{lost[i] ? <><span>{num(lost[i])} {why}</span>{worst === i && <b>Biggest loss</b>}</> : <span>{s.people ? 'Nobody lost here' : ''}</span>}</p>}
       <div><span>{l}</span><b>{num(n)}</b>{i > 0 && <em>{share(n, s.people)}</em>}</div><i aria-hidden><u style={{ transform: `scaleX(${s.people ? n / s.people : 0})` }} /></i></li>)}</ol>
+    {reach.people > 0 && <p className="vz-note">{people(reach.people)} tapped another way to reach you: {reach.ways}. Whether they really called or wrote isn't counted here.</p>}
     {ticked && <p className="vz-note">{people(ticked.people)} ticked parts on the phone in the form, {ticked.sent ? num(ticked.sent) : 'none'} of them sent an idea.</p>}
     {ad && said && (google > 0 || said.clicks > 0) && <p className="vz-note">{google === 0 ? `${many(said.clicks, 'click')} opened the page. Google hasn't reported this yet: its numbers come up to a few hours late.` : said.clicks > google ? `Google has reported ${many(google, 'click')} so far, ${num(said.clicks)} already opened the page. Its numbers come up to a few hours late.` : said.clicks === google ? `Google counted ${many(google, 'click')}, and all of them opened the page.` : `Google counted ${many(google, 'click')}, ${num(said.clicks)} of them opened the page. A few always get lost on the way.`}{said.people > 0 && said.clicks > said.people ? ' Somebody who clicks twice is one person.' : said.clicks < said.people ? ' Some people came back later without a new click.' : ''}</p>}
   </>;
@@ -55,7 +56,7 @@ const Advice = ({ list }: { list: Tip[] }) => <ul className="vz-tips">{list.map(
 
 function Campaigns({ list, words, seen }: { list: Ad[]; words: Stats['ads']['words']; seen: string | null }) {
   if (!list.length) return <p className="quiet-line">{seen ? 'No ads ran in this period.' : 'Once the ads run, each campaign is listed here with what it cost and what one idea cost.'}</p>;
-  return <><ul className="vz-ads">{list.map((a) => <li key={a.key}><div><b>{a.name}</b><p>{[a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, people(a.people), a.started > 0 && `${num(a.started)} started the form`].filter(Boolean).join(', ')}</p></div>
+  return <><ul className="vz-ads">{list.map((a) => <li key={a.key}><div><b>{a.name}</b><p>{[a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, people(a.people), a.started > 0 && `${num(a.started)} started the form`, a.reached > 0 && `${num(a.reached)} tapped call, text or email`].filter(Boolean).join(', ')}</p></div>
     <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>)}</ul>
     {words.length > 0 && <details><summary>What they typed into Google</summary><ul className="plainlist words">{words.map((w) => <li key={w.words}><span>{w.words}</span><b>{many(w.clicks, 'click')}, {usd(w.cents)}</b></li>)}</ul></details>}
     <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.${list.some((a) => a.by !== 'Google') ? ' What ads elsewhere cost is not counted.' : ''}` : 'Costs appear once Google Ads sends its numbers.'}</p></>;

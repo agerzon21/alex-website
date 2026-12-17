@@ -1,4 +1,5 @@
 import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
+import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { sums, type OfferTax } from '../src/shared/tax.js';
 import type { Row } from './db.js';
 import { named } from './next.js';
@@ -73,6 +74,8 @@ const steps = (list: string[]) => `<table role="presentation" width="100%" cellp
 const button = (label: string, url: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px"><tr><td bgcolor="#ffb938" style="background-color:#ffb938;border-radius:10px;mso-padding-alt:14px 24px"><a class="go" href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#191204;text-decoration:none">${esc(label)}</a></td></tr></table>`;
 const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">I build apps, games and websites</span></td></tr></table>`;
 
+/** Near the end of that first email. The number only while it is on (contact.ts). */
+const ADD = `Want to add something? Just reply to this email${TEL && `, or call or text ${TEL_SHOWN}`}.`;
 /** The subject of the first email a client gets. Later replies repeat it, so the whole conversation stays together in their mailbox. */
 export const FIRST_SUBJECT = 'I got your idea';
 
@@ -85,10 +88,10 @@ export function confirmation(name: string, idea: string, back = ''): Letter {
     subject: FIRST_SUBJECT,
     html: page({
       label: 'Your idea',
-      body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p('Want to add something? Just reply to this email.', 'margin-bottom:0') + me,
+      body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p(ADD, 'margin-bottom:0') + me,
       foot: `You get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
     }),
-    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nWant to add something? Just reply to this email.\n\nAlex Gerzon\ngerz.dev\n\nYou get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
+    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\nYou get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
   };
 }
 /** Said under emails that a mail program could answer by itself. */

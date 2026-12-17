@@ -31,7 +31,7 @@ const an = (s: string) => (/^(iP|An|app)/i.test(s) ? `an ${s}` : `a ${s}`);
 export const origin = (t: Trip) => (t.ad ? advert(t).replace(/^the /, '').replace(/^an ad$/, 'An ad') : t.ad_from !== null ? `Back after ${advert(t)}` : t.came_back ? `Back, ${source(t.source).toLowerCase() === 'straight to the address' ? 'straight to the address' : `from ${source(t.source)}`}` : source(t.source));
 export const gadget = (t: Trip) => t.system ?? t.device ?? '';
 
-const DID: Record<string, string> = { 'form:quick': 'Started the short form on the first screen', 'form:card': 'Started the small card in the corner', 'form:draft': 'Started the idea form', mail: 'Tapped your email address', tel: 'Tapped your phone number', privacy: 'Opened the privacy page', tick: 'Ticked parts on the phone in the form', phone: 'Pressed the button on that phone', sent: 'Sent their idea' };
+const DID: Record<string, string> = { 'form:quick': 'Started the short form on the first screen', 'form:card': 'Started the small card in the corner', 'form:draft': 'Started the idea form', mail: 'Tapped your email address', tel: 'Tapped your phone number', text: 'Tapped to text you', whatsapp: 'Opened WhatsApp to write to you', instagram: 'Opened your Instagram', 'copy:tel': 'Copied your phone number', 'copy:mail': 'Copied your email address', privacy: 'Opened the privacy page', tick: 'Ticked parts on the phone in the form', phone: 'Pressed the button on that phone', sent: 'Sent their idea' };
 const did = (w: string) => DID[w] ?? (w.startsWith('p:') ? `Opened ${PRODUCT[w.slice(2)] ?? w.slice(2)}` : w.startsWith('pack:') ? `Chose “${up(w.slice(5).replace(/-/g, ' '))}”` : w.startsWith('out:') ? `Went to see ${w.slice(4)}` : null);
 
 /** The whole visit in one sentence. */
@@ -44,7 +44,7 @@ export function story(t: Trip): string {
   if (most >= 4) out.push(`read ${place(best)} for ${span(Math.round(most))}`); else if ((time.get('stage') ?? 0) >= 4) out.push(`looked at the first screen for ${span(Math.round(time.get('stage')!))}`);
   if (sites > 1) out.push(`opened ${sites} pages`);
   if (gone.length) out.push(`went to see ${gone[0]}`);
-  if (has('mail')) out.push('tapped your email address');
+  for (const w of ['tel', 'copy:tel', 'text', 'whatsapp', 'instagram', 'mail', 'copy:mail']) if (has(w)) out.push(DID[w][0].toLowerCase() + DID[w].slice(1));
   if (has('tick')) out.push('ticked parts on the phone in the form');
   if (t.lead) out.push('sent their idea'); else if (t.form_started) out.push('started the form');
   const last = t.pages?.length && !living(t.pages.at(-1)!.path) ? t.pages.at(-1)!.path : t.last_section;

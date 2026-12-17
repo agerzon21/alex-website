@@ -4,24 +4,27 @@ import { campaign, PARTS, place, SOMEWHERE, up } from './journey';
 export interface Scope { scope: string; name: string | null; /** Where a campaign ran. */ by?: string | null; clicks: number; people: number; stayed: number; started: number; sent: number }
 export interface Stats {
   days: number; step: number; now: Totals; was: Totals; scopes: Scope[]; saw: Spot[]; left: Spot[]; sources: { source: string; people: number; came_back: number; ideas: number }[]; daily: { day: string; people: number; ideas: number }[];
-  pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[]; /** Who ticked parts on the phone beside the form. */ ticked: { scope: string; people: number; sent: number }[];
+  pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[]; /** Who ticked parts on the phone beside the form. */ ticked: { scope: string; people: number; sent: number }[]; /** Who tapped or copied a way to reach Alex besides the form. No `way`: all of them together. */ reached: { scope: string; way: string | null; people: number }[];
   ads: { rows: { campaign: string; clicks: number; views: number; cents: number }[]; words: { words: string; clicks: number; cents: number }[]; seen: string | null };
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }
 interface Spot { scope: string; place: string; n: number }
-export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number }
+export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
 export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; text: string; meter?: [have: number, need: number] }
 
 export const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 && cents < 10_000 ? 2 : 0, maximumFractionDigits: cents < 10_000 ? 2 : 0 });
 const none: Omit<Scope, 'scope'> = { name: null, clicks: 0, people: 0, stayed: 0, started: 0, sent: 0 };
 export const scope = (d: Stats, k: string): Scope => d.scopes.find((s) => s.scope === k) ?? { scope: k, ...none };
+const WAY: Record<string, string> = { tel: 'your number', text: 'a text', whatsapp: 'WhatsApp', instagram: 'Instagram', mail: 'your email address' };
+/** Who tapped a way to reach Alex besides the form, and which: '3 your number, 1 a text'. */
+export const contacts = (d: Stats, k: string) => { const l = (d.reached ?? []).filter((x) => x.scope === k); return { people: l.find((x) => !x.way)?.people ?? 0, ways: l.filter((x) => x.way).map((x) => `${x.people} ${WAY[x.way!] ?? x.way}`).join(', ') }; };
 /** A campaign outside Google says where it ran. */
 const titled = (name: string, by: string) => (by === 'Google' ? (name ? campaign(name) : 'Without a campaign name') : by === SOMEWHERE ? (name ? `${campaign(name)}, not known where` : 'An ad without a name') : name ? `${campaign(name)} on ${by}` : `${by}, without a campaign name`);
 /** Every campaign once: what Google says about it beside what this site counted. The key is empty for Google's ads without a name. */
 export function campaigns(d: Stats): Ad[] {
-  const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, clicks: 0, people: 0, started: 0, sent: 0 }).get(key)!;
+  const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, clicks: 0, people: 0, started: 0, sent: 0, reached: 0 }).get(key)!;
   for (const r of d.ads.rows) { const a = at(r.campaign.toLowerCase(), campaign(r.campaign)); a.cents += r.cents; a.google += r.clicks; }
-  for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), by = s.by ?? 'Google', a = at(k, titled(s.name ?? (by === 'Google' ? k : ''), by), by); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; }
+  for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), by = s.by ?? 'Google', a = at(k, titled(s.name ?? (by === 'Google' ? k : ''), by), by); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; a.reached = contacts(d, s.scope).people; }
   return [...all.values()].sort((a, b) => b.cents - a.cents || b.people - a.people);
 }
 
@@ -50,8 +53,8 @@ export function advise(d: Stats, now = Date.now()): Tip[] {
   if (from.started >= 12 && between(from.sent, from.started)[1] < 0.6) out.push({ kind: 'act', title: `${from.started - from.sent} of ${from.started} started the form and didn't send it`, text: 'Send yourself a test idea from a phone. If it arrives, the form asks for too much or promises too little: try saying again, right beside the button, that the consultation is free and the answer comes within 24 hours.' });
   const best = [...ads].filter((a) => a.sent >= 3 && a.people >= 30).sort((a, b) => b.sent / b.people - a.sent / a.people)[0];
   for (const a of ads) if (a.key && a.sent === 0 && a.people > 0) {
-    if (best && (1 - best.sent / best.people) ** a.people < 0.05) out.push({ kind: 'act', title: `Move money from ${a.name} to ${best.name}`, text: `${best.name} brought ${count(best.sent, 'idea')} from ${best.people} people, ${a.name} none from ${a.people}. That is more than bad luck.` });
-    else if (a.cents >= 30_000) out.push({ kind: 'act', title: `${a.name} cost ${usd(a.cents)} and brought no idea`, text: 'The plan expected one for every $120 to $250. Look at what people typed into Google. If the searches are right, ask Claude for a different offer on its page. If they are wrong, block them or pause it.' });
+    if (best && !a.reached && (1 - best.sent / best.people) ** a.people < 0.05) out.push({ kind: 'act', title: `Move money from ${a.name} to ${best.name}`, text: `${best.name} brought ${count(best.sent, 'idea')} from ${best.people} people, ${a.name} none from ${a.people}. That is more than bad luck.` });
+    else if (a.cents >= 30_000) out.push({ kind: 'act', title: `${a.name} cost ${usd(a.cents)} and brought no idea`, text: a.reached ? `But ${count(a.reached, 'person', 'people')} tapped a way to reach you. Check who called, texted or emailed before you change anything.` : 'The plan expected one for every $120 to $250. Look at what people typed into Google. If the searches are right, ask Claude for a different offer on its page. If they are wrong, block them or pause it.' });
   }
   const group = (r: RegExp) => d.devices.filter((x) => r.test(x.device)).reduce((s, x) => ({ n: s.n + x.people, k: s.k + x.stayed }), { n: 0, k: 0 }), phone = group(/phone/i), desk = group(/computer|mac|chromebook/i);
   if (phone.n >= 60 && desk.n >= 60 && between(phone.k, phone.n)[1] < between(desk.k, desk.n)[0]) out.push({ kind: 'act', title: 'Phones lose more people than computers', text: `${Math.round((phone.k / phone.n) * 100)}% stay on a phone, ${Math.round((desk.k / desk.n) * 100)}% on a computer. Open the page on your own phone, away from your wifi, and watch what comes first.` });
