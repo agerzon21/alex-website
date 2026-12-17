@@ -60,7 +60,7 @@ const watch = (ms: number) => {
   if (settled || gap > 400) return;
   pace += (gap - pace) * Math.min(0.2, gap / 320);
   slow = pace > 23 ? slow + gap : 0; fine = pace < 18.5 ? fine + gap : 0;
-  if (before) { if ((before += gap) < 900) return; if (pace > was * 0.9) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
+  if (before) { if ((before += gap) < 900) return; if (pace > was * 0.8) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
   if (slow > 1100 && sharp > 0.6) { was = pace; before = 1; sharp *= 0.72; fine = 0; }
   else if (fine > 4000 && sharp < 1 && tries < 2) { tries++; fine = 0; sharp = Math.min(1, sharp / 0.72); }
 };
