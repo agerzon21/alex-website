@@ -42,7 +42,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     /** Straight into their conversation, with a ready text (its key in `letters`, kit.ts) or an empty reply. */
     const write = (what = '') => { out.at(-1)!.go = { text: what ? 'See the draft' : 'Write', to: `#client/${m.person_id}/write${what && `/${what}`}` }; };
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
-    if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true);
+    if (m.kind === 'unread' || m.kind === 'unanswered') { add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true); if (list.some((x) => x.kind === 'address' && x.person_id === m.person_id)) out.at(-1)!.back = true; }
     // Money that doesn't come. Here `due` is empty: it is about the card, not about a day.
     else if (m.kind === 'card') { add(2.5, `Their card was declined: ${m.title}`, 'project', true, false, null); out.at(-1)!.card = true; }
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
@@ -89,7 +89,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);
 }
 /** Only what the interface needs. */
-export const bare = ({ what, where, id, due, urgent, by, draft, go, card }: Next): Next => ({ what, where, id, due, urgent, ...(card ? { card } : {}), ...(by ? { by } : {}), ...(draft ? { draft } : {}), ...(go ? { go } : {}) });
+export const bare = ({ what, where, id, due, urgent, by, draft, go, card, back }: Next): Next => ({ what, where, id, due, urgent, ...(card ? { card } : {}), ...(back ? { back } : {}), ...(by ? { by } : {}), ...(draft ? { draft } : {}), ...(go ? { go } : {}) });
 /** The single next thing per person, most urgent person first. */
 export function nextPer(list: Matter[], now = new Date()): Map<number, Thing> {
   const m = new Map<number, Thing>();

@@ -221,6 +221,9 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   live.current = { write, put: (x) => put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []) };
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
+  // On a phone the question what to remember stands below the email that was just sent. It comes into view, unless Alex is typing or looking at something else by then.
+  const asked = useRef<HTMLDivElement>(null), phone = useMedia(PHONE);
+  useEffect(() => { const e = asked.current; if (!e || !phone || document.activeElement === box.current || document.querySelector('dialog[open]')) return; e.scrollIntoView({ block: 'center' }); }, [learned.length > 0, phone]); // eslint-disable-line
   const question = () => { const q = ask.trim(); setAsk(''); if (q) askHelper(q); else setDesk({ open: true }); };
   const review = () => { if (!full || busy || !sending || closed) return; shown.current = Date.now(); setFail(''); setCheck(true); };
   const send = async () => {
@@ -248,7 +251,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
   return (
     <div className="ib-reply">
-      {learned.length > 0 && !beside && <div className="ib-learned">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
+      {learned.length > 0 && !beside && <div className="ib-learned" ref={asked} style={{ scrollMargin: 90 }}>{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
