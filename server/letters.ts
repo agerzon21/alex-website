@@ -2,7 +2,7 @@ import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { sums, type OfferTax } from '../src/shared/tax.js';
 import type { Row } from './db.js';
-import { named } from './next.js';
+import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
 
 /**
@@ -100,13 +100,26 @@ const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversa
  * Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what.
  * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. So links stay in the admin.
  */
-export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; url: string }): Letter {
+export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string }): Letter {
   o = { ...o, name: tame(o.name, 100), idea: tame(o.idea, 6000), said: tame(o.said ?? '') };
+  const from = o.ad ? `From your ad ${line(tame(o.ad.campaign, 60))}${o.ad.term ? `, keyword "${line(tame(o.ad.term, 100))}"` : ''}.` : '';
   const contact = `${o.name ? `${o.name}\n` : ''}${o.email}${o.phone ? `\n${o.phone}` : ''}`;
   return {
     subject: `New idea from ${line(o.name || o.email, 60)}${o.said?.trim() ? `: ${line(o.said)}` : ''}`,
-    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
-    text: `${contact}\n\n${o.idea}\n\nAnswer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
+    text: `${contact}\n\n${o.idea}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+  };
+}
+/** Reminds Alex of everybody who still waits, the one who waits longest first. `what` is the line from Today. */
+export function stillWaiting(list: { id: number; name: string; phone: string; what: string; since: number; /** Emails to them don't arrive. */ bad?: boolean }[], now = new Date()): Letter {
+  const at = (t: number) => { const d = dayOf(t), n = dayOf(now); return `${d === n ? 'today' : d === dayOf(+now - 86_400_000) ? 'yesterday' : `on ${named(d)}`} at ${clock(new Date(t).toISOString())}`; };
+  const all = [...list].sort((a, b) => a.since - b.since).map((x) => ({ ...x, name: line(tame(x.name, 100) || 'Somebody', 60), what: tame(x.what.replace(/\.? They have waited \d+ days$/, ''), 300), over: +now - x.since > 86_400_000 })), one = all.length === 1;
+  const subject = one ? `${all[0].name} still waits for your answer` : `${all.length} people still wait for your answer`, url = `${SITE}/admin#${one ? all[0].id : 'today'}`;
+  const rows = all.slice(0, 10).map((x) => [x.name, x.what, `They wrote ${at(x.since)}. ${x.over ? 'The promised 24 hours are over.' : `The promised 24 hours end ${dayOf(x.since + 86_400_000) === dayOf(now) ? 'today' : 'tomorrow'} at ${clock(new Date(x.since + 86_400_000).toISOString())}.`}`, x.bad ? `Emails to them come back.${x.phone ? ` Call or text ${x.phone}.` : ' Check the address.'}` : x.phone].filter(Boolean)), more = all.length > 10 ? `And ${all.length - 10} more.` : '', foot = "Answered from your mailbox, or it needs no answer? Press Done in the conversation, or Junk if it is spam. Then this stops.";
+  return {
+    subject,
+    html: page({ label: 'Waiting', body: h1(`${subject}.`) + rows.map(([n, ...r]) => p(`<b>${esc(n)}</b><br>${r.map(esc).join('<br>')}`)).join('') + (more && p(more)) + button(one ? 'Answer in the admin' : 'Open Today', url), foot }),
+    text: `${rows.map((r) => r.join('\n')).join('\n\n')}${more && `\n\n${more}`}\n\n${one ? 'Answer in the admin' : 'Open Today'}: ${url}\n\n${foot}`,
   };
 }
 /** Tells Alex that somebody they are in touch with wrote an email, with the way to the right conversation. */

@@ -18,7 +18,7 @@ import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js'
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
-import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
+import { light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { likely, loose } from './same.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
@@ -37,7 +37,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 't') return track(req);
-  if (path === 'ads') return takeAds(req, url);
+  if (path === 'ads') { const r = await takeAds(req, url); await later(waiting()); return r; } // Comes every hour while ads run, so it also looks who waits.
   if (path === 'lead') {
     const b = await readJson(req, 12_000), name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
     // Filled in by a robot: too fast, or no time at all. A hidden field that is filled in speaks for one too, but some password managers do that for people, so those ideas go to Junk.

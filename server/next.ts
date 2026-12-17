@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 export const dayOf = (t: Date | string | number = new Date()) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
 /** The day so many days from now, counted on the calendar. Counted in hours, the last hour of an evening in March lands a day too far, because one of the days has 23. */
 export const inDays = (n: number, from: Date | string | number = new Date()) => new Date(Date.parse(`${dayOf(from)}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const clock = (t: string) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+export const clock = (t: string) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
 /** 'Thursday, December 18', for a day or a moment. */
 export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` : t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: t.length === 10 ? 'UTC' : TZ });
 

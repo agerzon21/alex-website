@@ -83,6 +83,8 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
     ) x WHERE $1::bigint[] IS NULL OR x.person_id = ANY($1::bigint[])`, [ids]);
   return rows as Matter[];
 }
+/** What waits for Alex right now, as on Today. */
+export const open = async (now = new Date()) => things(await matters(null), now);
 /** People Alex works with: somebody who wrote (and not into junk), or whom Alex added, or who has a project or a proposal. A robot, or a second address somebody answered from, is none of these. */
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 

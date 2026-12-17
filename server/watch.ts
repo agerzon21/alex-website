@@ -2,8 +2,9 @@ import { solved } from './care.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { connected } from './instagram.js';
-import { report } from './letters.js';
+import { report, stillWaiting } from './letters.js';
 import { sendEmail, tellAlex } from './mail.js';
+import { backOn, open as openNow } from './platform.js';
 import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
@@ -97,6 +98,30 @@ async function run(asked: boolean) {
   if (before && real() && Date.now() - +new Date(before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
 }
 
+/* ---------- Answers that wait ---------- */
+const HOUR = 3_600_000;
+/**
+ * Everybody was promised an answer within 24 hours. A notice can be missed on a workday, or not arrive at all. So Alex hears again after 4 hours, 4 hours before the day is over, and a last time a day later.
+ * Looks every hour while the ads run (they send their numbers then), and once in the morning with the daily check, which names everybody whose time is over before the next one. Not at night, and not while the calendar says that Alex is away.
+ * Emails from strangers are left out, as in `heard` (mail.ts): most of those sell something.
+ */
+export async function waiting(daily = false, now = new Date()): Promise<void> {
+  const hour = Number(now.toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }));
+  if (!real() || hour < 6 || hour >= 22) return;
+  const told: string[] = [];
+  try {
+    if (await backOn()) return;
+    const list = (await openNow(now)).filter((t) => t.by).map((t) => ({ ...t, since: +new Date(t.by!) - 24 * HOUR })), known = new Map((await q(`SELECT t.id::int, COALESCE(NULLIF(p.name, ''), p.email, p.phone) AS name, p.phone, p.mail_bad IS NOT NULL AND t.channel NOT IN ('whatsapp','instagram') AS bad FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = ANY($1)
+      AND (t.channel <> 'email' OR EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.id AND m.direction = 'out' AND m.status <> 'failed'))`, [list.map((t) => t.id)])).map((r) => [r.id, r]));
+    const late = list.flatMap((t) => { const p = known.get(t.id), step = [daily ? 0.5 : 4, 20, 44].filter((h) => +now - t.since >= h * HOUR).length; return p && step ? [{ ...t, step, name: String(p.name ?? ''), phone: String(p.phone ?? ''), bad: p.bad === true }] : []; });
+    let news = false;
+    for (const t of late) { const key = `waits:${t.id}:${t.since}:${t.step}`; if ((await tally(key, 5 * 86_400)) === 1) { news = true; told.push(key); } }
+    if (!news) return;
+    if (await tellAlex(stillWaiting(late, now), undefined, 'always')) return;
+  } catch (e) { console.error('watch, waiting:', (e as Error).message); }
+  if (told.length) await q(`DELETE FROM throttle WHERE key = ANY($1)`, [told]).catch(() => {}); // It didn't go out, so the next look tries again.
+}
+
 /* ---------- Errors ---------- */
 /** The kind of error and the place in our code. Never its words: they can repeat what somebody typed. */
 export function describe(e: unknown, path: string) {
@@ -128,7 +153,7 @@ export async function watch() {
   await later((async () => {
     const n = await soon(tally('watch', 3300), 8000).catch(() => 0);
     if (n > 1 || (!n && Date.now() - last < 600_000)) return; // Without a database, this server remembers by itself.
-    last = Date.now(); await run(false);
+    last = Date.now(); await run(false); await waiting(true);
   })(), 50_000);
   return json({ ok: true });
 }

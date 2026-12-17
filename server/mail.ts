@@ -155,7 +155,7 @@ export async function patient(send: () => Promise<string>) {
 const share = () => ({ form: part(0.15), back: part(0.1), clients: part(0.2), client: part(0.1) });
 const WHOM = { form: 'the form on your website', back: 'people who wrote back', clients: 'your clients' };
 export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'back' | 'clients' | 'always', client?: number): Promise<boolean> {
-  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r });
+  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => patient(() => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r }));
   try {
     const SHARE = share();
     if (from !== 'always') {
@@ -348,7 +348,8 @@ export async function lead(o: { name: string; email: string; said: string; note:
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
     return { mail: null, refused: false };
   }
-  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const from = o.visit ? await one(`SELECT campaign, COALESCE(term, '') AS term FROM visits WHERE id = $1 AND ad AND campaign IS NOT NULL`, [o.visit]).catch(() => undefined) : undefined, by = String(from?.campaign ?? o.campaign), ad = by ? { campaign: by.replace(/-/g, ' '), term: String(from?.term ?? '') } : undefined;
+  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email, 'form'),
     confirm(Number(t.id), o).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
@@ -384,7 +385,7 @@ async function confirm(threadId: number, o: { name: string; email: string; said:
   await usable(o.email); await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
   if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
   const back = await (await import('./platform.js')).backOn().catch(() => null);
-  const mail = confirmation(o.name, o.said, back ? named(back) : ''), id = await sendEmail({ ...mail, to: o.email, auto: true });
+  const mail = confirmation(o.name, o.said, back ? named(back) : ''), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
   const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
   await later(keepId(Number(m!.id), id));
   return id;

@@ -128,9 +128,10 @@ function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the
   const lead = ['new', 'talking', 'quoted'].includes(t.person.stage), offer = data?.proposals.find((x) => x.status === 'draft') ?? data?.proposals.find((x) => x.status === 'sent');
   const call = data?.events.find((e) => e.kind === 'call' && !e.from && !e.outcome && +new Date(e.starts_at) > Date.now() - 36e5);
   if (t.folder === 'junk' || (!lead && !write)) return null;
+  const dial = String(t.person.phone ?? '').replace(/(?!^)\+|[^\d+]/g, '');
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
   return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
-    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call' }))}>{call ? 'Open the call' : 'Plan a call'}</button>}</div>;
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call' }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`sms:${dial}`} aria-label={`Text ${t.person.phone}`}>Text</a></>}</div>;
 }
 
 const CHANGES: [string, string][] = [
