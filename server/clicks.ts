@@ -13,23 +13,25 @@ export const LIST = 'google/inquiries.csv';
 const ADDRESS = `https://www.gerz.dev/api/${LIST}`, USER = 'google', NAME = 'Inquiry', TRIES = 10;
 /** The kinds of click numbers, each with its column. An iPhone sometimes gets one of the last two instead of the first. */
 const COLUMNS: Record<string, string> = { gclid: 'Google Click ID', gbraid: 'GBRAID', wbraid: 'WBRAID' }, KINDS = Object.keys(COLUMNS);
+/** Microsoft's and Meta's numbers are kept with the idea like Google's, so the page "Where clients come from" can trust them, but they are sent nowhere. */
+const KEPT = [...KINDS, 'msclkid', 'fbclid'];
 
 export interface Click { kind: string; id: string; at: Date }
 /** The click that comes along with an idea (src/site/track.ts), or null when anything about it is odd, it is too old, or the browser asks not to be tracked. */
 export function clickOf(req: Request, v: any): Click | null {
   if (req.headers.get('sec-gpc') === '1' || req.headers.get('dnt') === '1') return null;
-  if (!KINDS.includes(v?.kind) || typeof v.id !== 'string' || !/^[\w-]{20,200}$/.test(v.id) || typeof v.at !== 'number' || !(v.at > Date.now() - BACK * 86_400_000)) return null;
+  if (!KEPT.includes(v?.kind) || typeof v.id !== 'string' || !/^[\w-]{20,200}$/.test(v.id) || typeof v.at !== 'number' || !(v.at > Date.now() - BACK * 86_400_000)) return null;
   return { kind: v.kind, id: v.id, at: new Date(Math.min(v.at, Date.now())) };
 }
 export const keepClick = (thread: number, c: Click) => q(`INSERT INTO ad_clicks (thread_id, kind, click, clicked_at) VALUES ($1, $2, $3, $4)`, [thread, c.kind, c.id, c.at]);
 
 /** Alex's own mailboxes, whatever stands behind a plus, and addresses that can't belong to anybody. The practice client is one of the first. */
-const test = (email: string) => owners().map(mailbox).includes(mailbox(email)) || /@(.+\.)?(gerz\.dev|example\.(com|org|net)|example|test|invalid)$/i.test(email);
+export const test = (email: string) => owners().map(mailbox).includes(mailbox(email)) || /@(.+\.)?(gerz\.dev|example\.(com|org|net)|example|test|invalid)$/i.test(email);
 /** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it.
  * The order ID is a hash: the same for the same person and click, even when their first idea is deleted and the time moves, and nobody can read anything from it (support.google.com/google-ads/answer/14274408). */
 async function lines(): Promise<string[]> {
   const rows = await q(`SELECT h.id, h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
-    WHERE c.clicked_at > now() - interval '${BACK} days' GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`);
+    WHERE c.clicked_at > now() - interval '${BACK} days' AND c.kind = ANY($1) GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`, [KINDS]);
   return rows.filter((r) => !r.email || !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 

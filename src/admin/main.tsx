@@ -19,13 +19,13 @@ import { go, read, useWhere, waits, type Page, type Where } from './where';
 
 const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome)), WriteHome = split(() => import('./Client').then((m) => m.WriteHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
-const Money = split(() => import('./Money').then((m) => m.default)), Costs = split(() => import('./Costs').then((m) => m.default)), Integrations = split(() => import('./Costs').then((m) => m.Integrations)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
-const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, costs: Costs, integrations: Integrations, visitors: Visitors, assistant: Assistant, prices: Prices };
+const Money = split(() => import('./Money').then((m) => m.default)), Costs = split(() => import('./Costs').then((m) => m.default)), Integrations = split(() => import('./Costs').then((m) => m.Integrations)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Channels = split(() => import('./Channels').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
+const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, costs: Costs, integrations: Integrations, visitors: Visitors, channels: Channels, assistant: Assistant, prices: Prices };
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});
 
 /** Integrations has no place of its own in the rail: it sits behind Costs, with a switch on both pages. */
-const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
+const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['channels', 'Channels', 'channels'], ['assistant', 'Assistant', 'guide']];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 const Ribbon = () => <div className="ribbon" aria-hidden />;
 
@@ -86,7 +86,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
         {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
-        {w.page === 'money' && <Money />}{w.page === 'costs' && <Costs />}{w.page === 'integrations' && <Integrations />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} ready={me} />}
+        {w.page === 'money' && <Money />}{w.page === 'costs' && <Costs />}{w.page === 'integrations' && <Integrations />}{w.page === 'visitors' && <Visitors />}{w.page === 'channels' && <Channels />}{w.page === 'assistant' && <Assistant signOut={signOut} ready={me} />}
       </Suspense></div>
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />

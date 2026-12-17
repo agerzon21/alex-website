@@ -21,6 +21,7 @@ import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
+import { channels } from './channels.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
@@ -93,6 +94,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'google') return json(await google(post ? body : null));
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
+  if (a === 'channels') return json(await channels(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());

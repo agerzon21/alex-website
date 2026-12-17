@@ -1,0 +1,22 @@
+/** The numbers of the page "Where clients come from" (Channels.tsx), and the line about them on Today. Kept apart, so Today doesn't load that page. */
+/** server/channels.ts */
+export interface Sum { visitors: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
+export interface Row extends Sum { key: string; name: string; paid: boolean; parts: (Sum & { name: string })[] }
+export interface Data { days: number; touch: 'first' | 'last'; rows: Row[]; total: Sum; wrote: { all: number; code: number; form: number; none: number } }
+
+const num = (n: number) => n.toLocaleString('en-US');
+/** The channels with the most of something: one, or all that tie. None while nobody has any. */
+export function most(rows: Row[], k: 'ideas' | 'calls' | 'won') {
+  const top = Math.max(0, ...rows.map((r) => r[k])), all = rows.filter((r) => r[k] === top);
+  return top ? { names: all.map((r) => r.name), n: top } : null;
+}
+export const and = (l: string[]) => (l.length < 3 ? l.join(' and ') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+/** For Today: "Last 7 days: most ideas from …, most calls from …". */
+export function brief(d: Data) {
+  const i = most(d.rows, 'ideas'), c = most(d.rows, 'calls');
+  // A line on Today names two at most.
+  const few = (l: string[]) => (l.length > 2 ? `${l[0]}, ${l[1]} and ${l.length - 2} more` : and(l));
+  if (!i) return 'Last 7 days: no ideas yet.';
+  return `Last 7 days: most ideas from ${few(i.names)} (${num(i.n)})${c ? `, most calls from ${few(c.names)} (${num(c.n)})` : ', no calls booked yet'}.`;
+}
+

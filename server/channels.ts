@@ -1,0 +1,98 @@
+import { test } from './clicks.js';
+import { q, type Row } from './db.js';
+import { KEPT_TAX, TOTAL } from './tax.js';
+import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.js';
+
+/**
+ * "Where clients come from": for each channel, and inside it for each campaign or site, the people it brought and what became of them.
+ * People count in the period in which they first wrote (form, email, WhatsApp, Instagram), or were added by hand; calls, proposals, clients and money are everything that came of them since.
+ * A message is linked to a visit only where that is certain: the code in a link from the site (src/shared/channels.ts), or the form, which made the person
+ * (mail.ts keeps the visit only for somebody new, because anyone can type a known address there). Every other message stays where it began, and is counted as not linked.
+ */
+const TZ = `'America/New_York'`, DAYS = [7, 30, 90];
+/** The first moment of the day `back` days ago, in New York. */
+const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::timestamp AT TIME ZONE ${TZ})`;
+const CODE = '(?i)\\mref:?\\s*([a-z2-7]{8})\\M';
+/** A cost on the Money page that belongs to a channel. Google's come from Google itself. */
+const COSTS: [RegExp, Channel][] = [[/instagram/i, 'instagram-ads'], [/facebook|\bmeta\b/i, 'facebook-ads'], [/microsoft|\bbing\b/i, 'microsoft-ads']];
+
+export type Touch = 'first' | 'last';
+interface Way { channel: Channel; detail: string | null }
+interface Sum { visitors: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
+const zero = (): Sum => ({ visitors: 0, ideas: 0, calls: 0, proposals: 0, won: 0, cents: 0, cost: null });
+
+/** Where a visit came from. Visits from before December 18, 2026 have no channel yet, so it is read from what they kept, the same way. */
+export function wayOf(v: Row): Way {
+  if (v.channel && v.channel in CHANNELS) return { channel: v.channel, detail: v.detail ?? null };
+  // Its own source was handed to an earlier ad (mail.ts): it came back by itself, and the ad is counted at its own visit.
+  if (v.clicked === false && v.ad) return { channel: 'direct', detail: null };
+  const own = v.clicked ?? v.ad, source = String((own && v.ad_source) || v.source || '');
+  if (source === '?') return { channel: 'unknown', detail: null };
+  if (!own && (!source || source === 'Direct')) return { channel: 'direct', detail: null };
+  return channelOf({ source, medium: own ? 'cpc' : null, campaign: own ? v.campaign : null, click: own && source === 'Google' ? 'gclid' : null });
+}
+/** What brought a person: their linked visits up to the moment they first wrote, oldest first. */
+export function touchOf(visits: Row[], at: Date, touch: Touch): Way | null {
+  const before = visits.filter((v) => +new Date(v.started_at) <= +at + 60_000).sort((a, b) => +new Date(a.started_at) - +new Date(b.started_at)).map(wayOf);
+  if (!before.length) return null;
+  // The last way in that wasn't typing the address: coming back by itself doesn't take the credit from the ad or link before.
+  return touch === 'first' ? before[0] : [...before].reverse().find((w) => w.channel !== 'direct') ?? before.at(-1)!;
+}
+const WROTE: Record<string, Channel> = { email: 'email', whatsapp: 'whatsapp', instagram: 'instagram-dm' };
+
+export async function channels(days: number, touch: Touch) {
+  const n = DAYS.includes(days) ? days : 0, from = n ? start(n - 1) : `'-infinity'::timestamptz`, day = n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
+  const [people, links, seen, google, money] = await Promise.all([
+    // Everybody who first wrote in this period, or was added by hand, and what came of them.
+    q(`WITH h AS (SELECT h.id, h.email, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
+        (SELECT m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_in,
+        (SELECT t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_way FROM people h)
+      SELECT h.id::int, h.email, h.by_hand, h.won, h.first_way, COALESCE(h.first_in, h.created_at) AS at,
+        EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call') AS call, EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft') AS proposal,
+        COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents
+      FROM h WHERE (h.first_in IS NOT NULL OR h.by_hand) AND COALESCE(h.first_in, h.created_at) >= ${from}`),
+    // Their visits: the one the form came from, and those whose code stands in a message, each with every other visit of the same browser.
+    q(`WITH l AS (SELECT id AS person_id, visit_id, 'form' AS how FROM people WHERE visit_id IS NOT NULL
+        UNION SELECT DISTINCT t.person_id, v.id, 'code' FROM messages m JOIN threads t ON t.id = m.thread_id
+          CROSS JOIN LATERAL (SELECT lower(substring(m.subject || ' ' || m.body FROM $1)) AS code) c JOIN visits v ON v.id LIKE c.code || '%' OR v.id LIKE 'early' || c.code || '%'
+          WHERE m.direction = 'in' AND t.folder <> 'junk' AND c.code IS NOT NULL),
+      lv AS (SELECT l.person_id, l.how, v.id, v.visitor_id FROM l JOIN visits v ON v.id = l.visit_id)
+      SELECT DISTINCT lv.person_id::int, lv.how, w.id, w.started_at, w.channel, w.detail, w.source, w.campaign, w.clicked, w.ad, w.ad_source FROM lv JOIN visits w ON w.id = lv.id OR (lv.visitor_id IS NOT NULL AND w.visitor_id = lv.visitor_id)`, [CODE]),
+    // Everybody who visited in this period, with every visit of theirs, so that their first one is known too.
+    q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
+    q(`SELECT campaign, sum(cents)::int AS cents FROM ads_days WHERE day >= ${day} GROUP BY campaign`),
+    // A cost on the Money page, once for each time it was paid in this period.
+    q(`SELECT m.label, sum(m.cents)::int AS cents FROM money m, generate_series(m.starts, LEAST(COALESCE(m.ends, (now() AT TIME ZONE ${TZ})::date), (now() AT TIME ZONE ${TZ})::date), CASE m.repeats WHEN 'month' THEN interval '1 month' WHEN 'year' THEN interval '1 year' ELSE interval '1000 years' END) d
+      WHERE m.kind = 'out' AND d::date >= ${day} GROUP BY m.label`),
+  ]);
+
+  const rows = new Map<Channel, Sum & { parts: Map<string, Sum> }>(), total = zero();
+  const at = (w: Way) => { let r = rows.get(w.channel); if (!r) rows.set(w.channel, (r = { ...zero(), parts: new Map() })); const k = w.detail ?? ''; let p = r.parts.get(k); if (!p) r.parts.set(k, (p = zero())); return [r, p]; };
+  const add = (w: Way, f: (s: Sum) => void) => { for (const s of [...at(w), total]) f(s); };
+
+  // Visitors: one each, by the first visit of their browser or by the last way in.
+  const byWho = new Map<string, Row[]>(); for (const v of seen) byWho.set(v.who, [...(byWho.get(v.who) ?? []), v]);
+  for (const list of byWho.values()) { const w = touchOf(list, new Date(), touch); if (w) add(w, (s) => s.visitors++); }
+
+  // People.
+  const visits = new Map<number, Row[]>(), how = new Map<number, Set<string>>();
+  for (const l of links) { visits.set(l.person_id, [...(visits.get(l.person_id) ?? []), l]); how.set(l.person_id, (how.get(l.person_id) ?? new Set()).add(l.how)); }
+  const wrote = { all: 0, code: 0, form: 0, none: 0 };
+  for (const h of people) {
+    if (h.email && test(h.email)) continue;
+    const mine = [...new Map((visits.get(h.id) ?? []).map((v) => [v.id, v])).values()], w = touchOf(mine, new Date(h.at), touch);
+    const way: Way = w ?? { channel: WROTE[h.first_way] ?? (h.first_way ? 'unknown' : 'hand'), detail: null };
+    if (WROTE[h.first_way]) { wrote.all++; if (!w) wrote.none++; else if (how.get(h.id)?.has('code')) wrote.code++; else wrote.form++; }
+    add(way, (s) => { s.ideas++; if (h.call) s.calls++; if (h.proposal) s.proposals++; if (h.won) s.won++; s.cents += h.cents; });
+  }
+
+  // What the ads cost: Google's for each campaign, the others from the Money page.
+  const cost = (s: Sum, c: number) => { s.cost = (s.cost ?? 0) + c; };
+  for (const g of google) { if (!g.cents) continue; const r = rows.get('google-ads'), k = [...(r?.parts.keys() ?? [])].find((x) => x.toLowerCase() === String(g.campaign).toLowerCase()) ?? g.campaign; for (const s of [...at({ channel: 'google-ads', detail: k }), total]) cost(s, g.cents); }
+  for (const m of money) { const c = COSTS.find(([r]) => r.test(m.label) && /\bads?\b|advert/i.test(m.label))?.[1]; if (c && m.cents) { const r = rows.get(c) ?? (at({ channel: c, detail: null }), rows.get(c)!); cost(r, m.cents); cost(total, m.cents); } }
+
+  const out = (s: Sum) => ({ visitors: s.visitors, ideas: s.ideas, calls: s.calls, proposals: s.proposals, won: s.won, cents: s.cents, cost: s.cost });
+  const order = (a: Sum, b: Sum) => b.ideas - a.ideas || b.won - a.won || b.visitors - a.visitors || (b.cost ?? 0) - (a.cost ?? 0);
+  const list = [...rows].map(([key, r]) => ({ key, name: CHANNELS[key], paid: PAID.includes(key), ...out(r), parts: [...r.parts].filter(([k]) => k || r.parts.size > 1).map(([k, p]) => ({ name: k, ...out(p) })).sort(order) })).sort(order);
+  return { days: n, touch, rows: list, total: out(total), wrote };
+}

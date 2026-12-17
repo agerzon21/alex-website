@@ -69,7 +69,7 @@
     var leaving = !!e && (e.type === 'pagehide' || d.hidden);
     if (window.counted || navigator.webdriver || d.prerendering || (e && !leaving)) return;
     if (mine) { if (leaving) tell(mine, true); return; }
-    var q = new URLSearchParams(location.search), get = function (n) { return q.get(n); }, kind = get('gclid') ? 'gclid' : get('gbraid') ? 'gbraid' : 'wbraid', whole = get(kind) || '', raw = whole.slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(get('utm_medium') || ''),
+    var q = new URLSearchParams(location.search), get = function (n) { return q.get(n); }, kind = get('gclid') ? 'gclid' : get('gbraid') ? 'gbraid' : get('wbraid') ? 'wbraid' : 'msclkid', whole = get(kind) || '', raw = whole.slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(get('utm_medium') || ''),
       click = raw || (paid ? 'utm-' + (get('utm_campaign') || '').replace(/[^\w-]/g, '') : ''), quiet = !!navigator.globalPrivacyControl || navigator.doNotTrack === '1', from = null, id = word(), ours;
     if ((nav && nav.type === 'reload') || d.referrer.indexOf(location.origin + '/') === 0) return;
     try {
@@ -79,7 +79,7 @@
       if (ours[0] && (raw ? ours[2] === raw : !click && Date.now() - ours[1] < 1800000)) return;
       if (!quiet) { from = localStorage.getItem('gerz.v') || word(); localStorage.setItem('gerz.v', from); }
     } catch (x) { if (!leaving) return; }
-    facts = { visitor: from, landing: location.pathname, referrer: d.referrer, from: get('from'), source: get('utm_source'), medium: get('utm_medium'), campaign: get('utm_campaign'), term: get('utm_term'), click: raw ? 'gclid' : q.has('fbclid') ? 'fbclid' : '', paid: paid, again: false, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
+    facts = { visitor: from, landing: location.pathname, referrer: d.referrer, from: get('from'), source: get('utm_source'), medium: get('utm_medium'), campaign: get('utm_campaign'), term: get('utm_term'), content: get('utm_content'), click: raw ? (kind === 'msclkid' ? 'msclkid' : 'gclid') : q.has('fbclid') ? 'fbclid' : '', paid: paid, again: false, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
     try {
       var text = [id, Date.now(), click, 0, 0].join('|');
       sessionStorage.setItem('gerz.s', text); sessionStorage.setItem('gerz.f', JSON.stringify(facts)); if (!quiet) localStorage.setItem('gerz.s', text);

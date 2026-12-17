@@ -5,6 +5,7 @@
  * Nothing in here may ever break or slow the page: every way in is guarded, and notes go out with sendBeacon, which nobody waits for.
  * early.js writes the same first note when this script is late, and this one goes on with that visit.
  */
+import { refOf } from '../shared/channels';
 declare global { interface Window { /** This page is being counted. */ counted?: boolean } }
 type Store = 'localStorage' | 'sessionStorage';
 // Even asking for the storage throws when the browser blocks it.
@@ -42,7 +43,7 @@ export const saw = (p: string) => { if (visit && !projects.has(p)) { projects.ad
 export const typing = (e?: { currentTarget: Element }) => { if (visit && !form) { form = true; did(`form:${(e?.currentTarget as HTMLElement | undefined)?.dataset?.slot?.replace('gerz.', '') ?? 'draft'}`); soon(0); } };
 /** Goes along with an idea. If the visit itself couldn't be counted, the server counts it then. */
 export const visitId = () => visit?.id;
-/** Google's whole number of the last ad click, for 90 days, so Google can hear that it led to an inquiry (server/clicks.ts). It only leaves the browser together with an idea. */
+/** The whole number of the last ad click, for 90 days. Google's so Google can hear that it led to an inquiry (server/clicks.ts); Microsoft's and Meta's are only kept. It only leaves the browser together with an idea. */
 function adClick() {
   const [kind, id, at] = (get('localStorage', CLICK) ?? '').split('|');
   if (id && !quiet && Date.now() - Number(at) < 90 * 86_400_000) return { kind, id, at: Number(at) };
@@ -55,13 +56,15 @@ export const came = () => ({ source: facts.source, click: facts.click, ad: visit
 function begin(over = false, back = false) {
   const now = Date.now(), p = new URLSearchParams(location.search), mine = recall('sessionStorage') ?? visit, ours = quiet ? null : recall('localStorage');
   if (!mine) put('sessionStorage', VISIT, '|');
-  const raw = (p.get('gclid') ?? p.get('gbraid') ?? p.get('wbraid') ?? '').slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(p.get('utm_medium') ?? '');
+  const raw = (p.get('gclid') ?? p.get('gbraid') ?? p.get('wbraid') ?? p.get('msclkid') ?? '').slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(p.get('utm_medium') ?? '');
   back ||= ((performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? 'navigate') !== 'navigate';
   // The same address again is a reload, the Back button or a tab from last week, not another click. Google counted it once as well.
   const click = raw || (paid ? `utm-${(p.get('utm_campaign') ?? '').replace(/[^\w-]/g, '')}` : ''), fresh = !!click && click !== mine?.click && !(back && mine) && !(raw && click === ours?.click);
-  // The last click counts, also one on an ad elsewhere: then the one at Google brought nobody.
-  const kind = ['gclid', 'gbraid', 'wbraid'].find((k) => p.has(k)) ?? '', whole = p.get(kind) ?? '';
-  if (fresh && !quiet) put('localStorage', CLICK, /^[\w-]{20,200}$/.test(whole) ? `${kind}|${whole}|${now}` : '');
+  // The last click counts, also one on an ad elsewhere: then the one at Google brought nobody. Meta puts its number on every link, also on posts that cost nothing,
+  // so that one only stays where no ad click is kept.
+  const kind = ['gclid', 'gbraid', 'wbraid', 'msclkid'].find((k) => p.has(k)) ?? (p.has('fbclid') ? 'fbclid' : ''), whole = p.get(kind) ?? '', good = /^[\w-]{20,200}$/.test(whole);
+  if (fresh && !quiet) put('localStorage', CLICK, good ? `${kind}|${whole}|${now}` : '');
+  else if (kind === 'fbclid' && good && !quiet && !(back && mine) && !/^(gclid|gbraid|wbraid|msclkid)\|/.test(get('localStorage', CLICK) ?? '')) put('localStorage', CLICK, `${kind}|${whole}|${now}`);
   adClick();
   const alive = (v: Visit | null) => (v && now - v.at < HALF_HOUR ? v : null), old = fresh ? null : alive(over ? null : mine) ?? alive(ours);
   let visitor = quiet ? null : get('localStorage', VISITOR);
@@ -72,7 +75,7 @@ function begin(over = false, back = false) {
   mute = get('sessionStorage', VISIT) === null ? (visit ? mute : inside || reload) : !old && !mine && !fresh && inside;
   visit = old ? { ...old, click: click || old.click, pages: Math.max(old.pages, ours?.id === old.id ? ours.pages : 0) + 1 } : { id: id(), at: now, click: click || (mine?.click ?? ''), seconds: 0, pages: 1 };
   if (!old || old.id !== mine?.id) { seen.clear(); projects.clear(); form = false; }
-  facts = { visitor, landing: location.pathname, referrer: document.referrer.split(/[?#]/)[0], from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), click: raw ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', paid, again: !!click && !fresh, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
+  facts = { visitor, landing: location.pathname, referrer: document.referrer.split(/[?#]/)[0], from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), content: p.get('utm_content'), click: kind === 'msclkid' ? 'msclkid' : raw ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', paid, again: !!click && !fresh, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
   // How the visit began goes along on every page of it, so it isn't lost with the first note. A visit from another tab began differently.
   if (old && old.id === mine?.id) try { facts = { ...facts, ...JSON.parse(get('sessionStorage', FACTS) ?? '{}'), visitor }; } catch { /* not ours */ } else put('sessionStorage', FACTS, JSON.stringify(facts));
   page = { n: visit.pages, path: location.pathname, seconds: 0, depth: 0, steps: [] };
@@ -93,6 +96,22 @@ function tick() {
   if (here !== 'page' && here === was) { seen.add(here); last = here; }
   was = here;
   if ((wait -= d) <= 0) { save(); send(); wait = 45; }
+}
+
+/**
+ * A link that opens WhatsApp, a text or an email to Alex carries a short code in its words (src/shared/channels.ts), so that the message can be linked to this visit.
+ * Only when the browser doesn't ask not to be tracked. The code is a piece of the visit's random number and means nothing anywhere else.
+ */
+function coded(a: HTMLAnchorElement) {
+  if (!visit || quiet || mute) return;
+  const ref = `(ref ${refOf(visit.id)})`, mail = a.protocol === 'mailto:', key = mail ? 'subject' : a.host === 'wa.me' ? 'text' : a.protocol === 'sms:' ? 'body' : '';
+  if (!key || (mail && !/^mailto:alex@gerz\.dev(\?|$)/i.test(a.href)) || decodeURIComponent(a.href).includes(ref)) return;
+  // Written by hand, not with URLSearchParams, which would change how iPhones read a text's words (`?&body=`).
+  const [base, query = ''] = a.href.split(/\?(.*)/s), parts = query.split('&'), at = parts.findIndex((x) => x.startsWith(`${key}=`)), said = at < 0 ? (mail ? 'Hi Alex' : '') : decodeURIComponent(parts[at].slice(key.length + 1));
+  // "Hi, I have an idea: " goes on after the colon, so the code stands before it.
+  const words = `${key}=${encodeURIComponent(/:\s*$/.test(said) ? said.replace(/:\s*$/, ` ${ref}: `) : `${said} ${ref}`.trim())}`;
+  if (at < 0) parts.push(words); else parts[at] = words;
+  a.href = `${base}?${parts.join('&').replace(/^&(?=\w)/, key === 'body' ? '&' : '')}`;
 }
 
 /** Ways to reach Alex besides the form. Only the fact that somebody tapped one is counted. */
@@ -120,7 +139,7 @@ function start() {
   addEventListener('pageshow', (e) => { if (e.persisted) begin(false, true); });
   addEventListener('click', (e) => {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (!a) return;
-    const way = WAY[a.protocol] ?? WAY[a.host]; if (way) reached(way); else if (a.host && a.host !== location.host) did(`out:${a.host.replace(/^www\./, '')}`); else if (a.pathname === '/privacy') did('privacy');
+    const way = WAY[a.protocol] ?? WAY[a.host]; if (way) { try { coded(a); } catch { /* never in the way */ } reached(way); } else if (a.host && a.host !== location.host) did(`out:${a.host.replace(/^www\./, '')}`); else if (a.pathname === '/privacy') did('privacy');
   }, true);
 }
 export function startTracking() {

@@ -1,5 +1,6 @@
 import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
+import { channelOf } from '../src/shared/channels.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|wget|monitor|scan|google-|googleother|mediapartners|inspectiontool/i;
 /** The parts of the home page and the page for ads, as track.ts names them. */
@@ -14,12 +15,13 @@ const sourceOf = (referrer: string, utm: string, click: string) => {
   const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
   if (utm) return known(utm.toLowerCase()) ?? utm.slice(0, 40).replace(/^./, (c) => c.toUpperCase());
   if (click === 'gclid') return 'Google';
+  if (click === 'msclkid') return 'Bing';
   let host = ''; try { host = new URL(referrer).hostname.replace(/^www\./, ''); } catch { return click === 'fbclid' ? 'Facebook or Instagram' : 'Direct'; }
   if (!host || /(^|\.)gerz\.dev$|^localhost$/.test(host)) return 'Direct';
   return known(host) ?? host.slice(0, 60);
 };
 /** Where an ad ran, from what the visit says about itself. Only Google adds a gclid. When nothing says it, it is "An ad", never a guess. */
-export const adSource = (referrer: string, utm: string, click: string) => { const s = click === 'gclid' ? 'Google' : sourceOf(referrer, utm, click); return s === 'Direct' ? 'An ad' : s; };
+export const adSource = (referrer: string, utm: string, click: string) => { const s = click === 'gclid' ? 'Google' : click === 'msclkid' ? 'Bing' : sourceOf(referrer, utm, click); return s === 'Direct' ? 'An ad' : s; };
 /** The same for a row in visits, whose ad may be an earlier one. Rows from before ad_source can only be from Google, because no ad ran anywhere else. */
 export const ranOn = (v: string) => `CASE WHEN ${v}.ad OR ${v}.ad_from IS NOT NULL THEN COALESCE(${v}.ad_source, CASE WHEN ${v}.ad THEN ${v}.source END, 'Google') END`;
 const systemOf = (ua: string, touch: boolean) => /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (touch && /Macintosh/.test(ua)) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : /Windows/.test(ua) ? 'Windows computer' : /Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux|X11/.test(ua) ? 'Linux computer' : null;
@@ -42,24 +44,27 @@ export async function track(req: Request) {
   const p = b.page && typeof b.page === 'object' ? b.page : null, n = p ? Math.max(1, whole(p.n, 60)) : 0, path = p ? pathOf(p.path) : null, steps = (Array.isArray(p?.steps) ? p.steps : []).slice(0, 41).filter((s: unknown): s is [string, number] => Array.isArray(s) && (SECTIONS.includes(String(s[0])) || STEP.test(String(s[0])))).map(([w, s]: [string, number]) => [String(w), whole(s, 7200)]);
   const page = [n, path, whole(p?.seconds, 7200), whole(p?.depth, 100), JSON.stringify(steps)], PAGE = (from: string, at: number) => `INSERT INTO visit_pages (visit_id, n, path, seconds, depth, steps) SELECT id, $${at}::int, $${at + 1}::text, $${at + 2}::int, $${at + 3}::int, $${at + 4}::jsonb FROM ${from} WHERE $${at}::int > 0
     ON CONFLICT (visit_id, n) DO UPDATE SET steps = CASE WHEN EXCLUDED.seconds >= visit_pages.seconds THEN EXCLUDED.steps ELSE visit_pages.steps END, seconds = GREATEST(visit_pages.seconds, EXCLUDED.seconds), depth = GREATEST(visit_pages.depth, EXCLUDED.depth)`;
-  const click = ['gclid', 'fbclid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
-  // A visit that turns into an ad click half way belongs to the campaign from then on. Facebook puts its click number on every link, so only Google's says that it was an ad.
-  const paid = click === 'gclid' || /^(cpc|ppc|paid.*|ads?)$/i.test(medium ?? ''), ad = paid && !b.again, source = (paid ? adSource : sourceOf)(str(b.referrer, 500), str(b.from, 40) || str(b.source, 40), click);
+  const click = ['gclid', 'fbclid', 'msclkid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
+  // A visit that turns into an ad click half way belongs to the campaign from then on. Facebook puts its click number on every link, so only Google's and Microsoft's say that it was an ad.
+  const paid = click === 'gclid' || click === 'msclkid' || /^(cpc|ppc|paid.*|ads?)$/i.test(medium ?? ''), ad = paid && !b.again, utm = str(b.from, 40) || str(b.source, 40), source = (paid ? adSource : sourceOf)(str(b.referrer, 500), utm, click);
+  // Of the page before only its name is kept, never its path.
+  let host: string | null = null; try { host = new URL(str(b.referrer, 500)).hostname.replace(/^www\./, '').slice(0, 100) || null; } catch { /* none */ }
+  const way = channelOf({ source: utm, medium, campaign, host, click }), content = str(b.content, 80) || null;
   const known = await one(`WITH v AS (UPDATE visits SET last_at = now(), seconds = GREATEST(seconds, $2), seen = ARRAY(SELECT DISTINCT unnest(seen || $3::text[])), projects = ARRAY(SELECT DISTINCT unnest(projects || $4::text[])), form_started = form_started OR $5, visitor_id = COALESCE(visitor_id, $6),
       last_section = CASE WHEN $8::int > pages THEN $7::text WHEN $8::int = pages OR $8::int = 0 THEN COALESCE($7::text, last_section) ELSE last_section END, last_page = CASE WHEN $8::int >= pages THEN COALESCE($9::text, last_page) ELSE last_page END, gone = CASE WHEN $8::int >= pages THEN $13 ELSE gone END, pages = GREATEST(pages, $8::int),
-      source = CASE WHEN $14 AND NOT ad THEN $15 ELSE source END, campaign = COALESCE(campaign, $16), medium = COALESCE(medium, $17), term = COALESCE(term, $18), ad_from = CASE WHEN $14 AND NOT ad THEN COALESCE(campaign, $16, '') ELSE ad_from END, ad_source = CASE WHEN $14 AND NOT ad THEN $15 ELSE ad_source END, clicked = COALESCE(clicked, ad) OR $14, ad = ad OR $14
-    WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null]);
+      source = CASE WHEN $14 AND NOT ad THEN $15 ELSE source END, campaign = COALESCE(campaign, $16), medium = COALESCE(medium, $17), term = COALESCE(term, $18), content = COALESCE(content, $19), ad_from = CASE WHEN $14 AND NOT ad THEN COALESCE(campaign, $16, '') ELSE ad_from END, ad_source = CASE WHEN $14 AND NOT ad THEN $15 ELSE ad_source END, clicked = COALESCE(clicked, ad) OR $14, ad = ad OR $14
+    WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null, content]);
   if (known) return done;
 
   if ((await full()).percent >= NO_ROOM) return done; // The last room is for ideas and messages.
   await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
     click AS (SELECT COALESCE(ad_from, campaign, '') AS camp, COALESCE(ad_source, source) AS source FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1),
-    v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, ad_source, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone)
-      VALUES ($1, $2, EXISTS (SELECT 1 FROM old), $3, $4, $5, $6, $7, $8, $8, CASE WHEN $9 THEN COALESCE($6, '') ELSE (SELECT camp FROM click) END, CASE WHEN $9 THEN $4 ELSE (SELECT source FROM click) END, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $23)
-      ON CONFLICT (id) DO UPDATE SET last_at = now(), visitor_id = COALESCE(visits.visitor_id, EXCLUDED.visitor_id), landing = EXCLUDED.landing, source = EXCLUDED.source, medium = EXCLUDED.medium, campaign = COALESCE(EXCLUDED.campaign, visits.campaign), term = EXCLUDED.term, ad = visits.ad OR EXCLUDED.ad, clicked = COALESCE(visits.clicked, visits.ad) OR EXCLUDED.clicked, ad_from = COALESCE(EXCLUDED.ad_from, visits.ad_from), ad_source = COALESCE(EXCLUDED.ad_source, visits.ad_source), device = EXCLUDED.device, system = EXCLUDED.system, country = EXCLUDED.country,
+    v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, ad_source, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone, channel, detail, content, ref_host)
+      VALUES ($1, $2, EXISTS (SELECT 1 FROM old), $3, $4, $5, $6, $7, $8, $8, CASE WHEN $9 THEN COALESCE($6, '') ELSE (SELECT camp FROM click) END, CASE WHEN $9 THEN $4 ELSE (SELECT source FROM click) END, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $23, $24, $25, $26, $27)
+      ON CONFLICT (id) DO UPDATE SET last_at = now(), channel = COALESCE(visits.channel, EXCLUDED.channel), detail = COALESCE(visits.detail, EXCLUDED.detail), content = COALESCE(visits.content, EXCLUDED.content), ref_host = COALESCE(visits.ref_host, EXCLUDED.ref_host), visitor_id = COALESCE(visits.visitor_id, EXCLUDED.visitor_id), landing = EXCLUDED.landing, source = EXCLUDED.source, medium = EXCLUDED.medium, campaign = COALESCE(EXCLUDED.campaign, visits.campaign), term = EXCLUDED.term, ad = visits.ad OR EXCLUDED.ad, clicked = COALESCE(visits.clicked, visits.ad) OR EXCLUDED.clicked, ad_from = COALESCE(EXCLUDED.ad_from, visits.ad_from), ad_source = COALESCE(EXCLUDED.ad_source, visits.ad_source), device = EXCLUDED.device, system = EXCLUDED.system, country = EXCLUDED.country,
         seconds = GREATEST(visits.seconds, EXCLUDED.seconds), seen = EXCLUDED.seen, projects = EXCLUDED.projects, last_section = EXCLUDED.last_section, form_started = visits.form_started OR EXCLUDED.form_started, pages = GREATEST(visits.pages, EXCLUDED.pages), last_page = EXCLUDED.last_page, gone = EXCLUDED.gone RETURNING id), p AS (${PAGE('v', 18)}) SELECT 1`,
-  [b.visit, visitor, landing, source, medium, campaign, str(b.term, 80) || null, ad, paid, b.width < 700 ? 'Phone' : b.width < 1100 ? 'Tablet' : 'Computer', systemOf(ua, !!b.touch), str(req.headers.get('x-vercel-ip-country'), 2) || null, seconds, seen, projects, last, !!b.form, ...page, !!b.gone]);
+  [b.visit, visitor, landing, source, medium, campaign, str(b.term, 80) || null, ad, paid, b.width < 700 ? 'Phone' : b.width < 1100 ? 'Tablet' : 'Computer', systemOf(ua, !!b.touch), str(req.headers.get('x-vercel-ip-country'), 2) || null, seconds, seen, projects, last, !!b.form, ...page, !!b.gone, way.channel, way.detail, content, host]);
   return done;
 }
 /** Once a day (watch.ts). What somebody did and the number of their ad click go after three months, the visit itself after thirteen, unless an idea came from it. The privacy page says so too. */

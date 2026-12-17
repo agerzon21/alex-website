@@ -31,7 +31,7 @@ async function whose(page: string, id: number): Promise<Place> {
   else if (page === 'proposal') { const o = await find(`SELECT person_id::int, title FROM proposals WHERE id = $1`); if (o) { personId = o.person_id; looking = `the proposal "${plain(o.title, 160)}"`; } }
   else if (page === 'requests') { const r = await find(`SELECT p.person_id::int, r.title FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1`); if (r) { personId = r.person_id; looking = `the request "${plain(r.title, 200)}"`; } }
   const person = personId ? (await one(`SELECT *, id::int AS id FROM people WHERE id = $1`, [personId])) ?? null : null;
-  return { person, thread, looking: person ? looking : `the page "${['today', 'inbox', 'clients', 'calendar', 'requests', 'money', 'visitors', 'assistant'].includes(page) ? page : 'today'}"` };
+  return { person, thread, looking: person ? looking : `the page "${['today', 'inbox', 'clients', 'calendar', 'requests', 'money', 'visitors', 'channels', 'assistant'].includes(page) ? page : 'today'}"` };
 }
 
 const usd = (n: number) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0 })}`, on = (d: unknown) => (d ? dayOf(d as string) : ''), list = (l: string[], none = '- none') => l.join('\n') || none;
