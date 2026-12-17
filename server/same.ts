@@ -1,5 +1,7 @@
 import { one, q, tx, type Row } from './db.js';
+import { syncMoney } from './platform.js';
 import { idOf } from './shapes.js';
+import { beforeTax } from './stripe.js';
 import { Fail } from './util.js';
 
 /**
@@ -21,6 +23,7 @@ export async function apart(id: number, b: Row) {
 /** Brings two people together. What the other one has stays; only gaps are filled. The admin waits with this until the time for Undo is over. */
 export async function merge(id: number, b: Row) {
   const into = idOf(String(b.into ?? ''));
+  if (await one(`SELECT 1 FROM people f, people h WHERE f.id = $1 AND h.id = $2 AND f.tax_rate IS NOT NULL AND h.tax_rate IS NULL`, [id, into])) await beforeTax(into); // As when Alex sets it there.
   return tx(async () => {
     const both = await q(`SELECT * FROM people WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE`, [[id, into]]), from = both.find((p) => Number(p.id) === id), to = both.find((p) => Number(p.id) === into);
     if (!from || !to || id === into) throw new Fail(404, 'That person is gone.');
@@ -28,7 +31,11 @@ export async function merge(id: number, b: Row) {
     for (const t of ['threads', 'events', 'client_memory', 'talks']) await q(`UPDATE ${t} SET person_id = $2 WHERE person_id = $1`, [id, into]);
     await q(`INSERT INTO facts (person_id, key, value, "by", updated_at) SELECT $2, key, value, "by", updated_at FROM facts WHERE person_id = $1 ON CONFLICT (person_id, key) DO NOTHING`, [id, into]);
     await q(`UPDATE people h SET phone = COALESCE(NULLIF(h.phone, ''), f.phone), company = COALESCE(NULLIF(h.company, ''), f.company), name = COALESCE(NULLIF(h.name, ''), f.name), note = concat_ws(E'\\n', NULLIF(h.note, ''), NULLIF(f.note, '')), stage = CASE WHEN h.stage = 'new' THEN f.stage ELSE h.stage END,
-      one_time = CASE WHEN h.one_time = 0 THEN f.one_time ELSE h.one_time END, monthly = CASE WHEN h.monthly = 0 THEN f.monthly ELSE h.monthly END, won_at = COALESCE(h.won_at, f.won_at) FROM people f WHERE h.id = $2 AND f.id = $1`, [id, into]);
+      one_time = CASE WHEN h.one_time = 0 THEN f.one_time ELSE h.one_time END, monthly = CASE WHEN h.monthly = 0 THEN f.monthly ELSE h.monthly END, won_at = COALESCE(h.won_at, f.won_at),
+      tax_rate = COALESCE(h.tax_rate, f.tax_rate), tax_why = CASE WHEN h.tax_rate IS NULL AND f.tax_rate IS NOT NULL THEN f.tax_why ELSE h.tax_why END FROM people f WHERE h.id = $2 AND f.id = $1`, [id, into]);
+    await syncMoney(into); // With a project, the amounts are the project's.
+    // What the assistant offered to remember names its person.
+    await q(`UPDATE talks SET offers = (SELECT jsonb_agg(CASE WHEN o->'person' = to_jsonb($1::bigint) THEN o || jsonb_build_object('person', $2::bigint) ELSE o END ORDER BY n) FROM jsonb_array_elements(offers) WITH ORDINALITY x(o, n)) WHERE offers @> jsonb_build_array(jsonb_build_object('person', $1::bigint))`, [id, into]);
     await q(`DELETE FROM people WHERE id = $1`, [id]);
     return { id: into };
   });
