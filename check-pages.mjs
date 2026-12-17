@@ -174,12 +174,15 @@ for (const f of ads) {
   for (const a of tags(p.body, 'a')) if (a.href?.startsWith('/') && !MAY.includes(a.href.split(/[?#]/)[0])) bad(name, `leads to ${a.href}, where those names appear`)
 }
 
-// No price in the opening of any page for ads: it stands at the prices (Alex, December 17, 2026). And nobody may take the salon from the film for a real one.
+// No price in the opening of any page for ads: it stands at the prices, and those three are the only ones (Alex, December 17, 2026). The main button says what the films end with. And nobody may take the salon from the film for a real one.
 for (const f of ads) {
   const first = plain(page(f).body.split('id="pieces"')[0])
   if (/\$\s?\d|fixed price|half to start/i.test(first)) bad(f, 'talks about money on its first screen')
   if (f.endsWith('build-film.html') && !/salon is made up/.test(first)) bad(f, "doesn't say on the first screen that the salon is made up")
-  if (f.endsWith('build-film.html') && /first call/i.test(plain(page(f).body))) bad(f, 'should say consultation, not first call')
+  for (const [m] of page(f).html.matchAll(/\$\s?\d[\d,.]*\d/g)) if (!['$490', '$1,490', '$3,900'].includes(m)) bad(f, `names ${m}, which is none of the three packages`)
+  if (/(first|free) call/i.test(plain(page(f).body))) bad(f, 'should say consultation, not call')
+  const book = page(f).body.match(/<(a|button)\b[^>]*>\s*<span>Book your <strong class="free">free<\/strong> consultation<\/span>/g) ?? []
+  if (book.length !== 4) bad(f, `should say "Book your free consultation" on four buttons (top, short form, long form, footer), does on ${book.length}`)
 }
 
 // The links under the ads, as they stand in Google Ads (December 17, 2026). A place that goes away here has to be changed there first, or Google stops the ad.

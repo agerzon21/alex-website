@@ -5,6 +5,7 @@ import { FEATURES } from './features';
 import { SCENES } from './scenes';
 import Panel from './Panel';
 import { AD, ADS, FIRST_PART, OPENING } from './ads';
+import Book from './Book';
 import Quick from './Quick';
 import { Fan, Tiles } from './Film';
 import { SLIDES } from './Slides';
@@ -216,10 +217,10 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
         {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
-        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} button={OPENING.send} small={OPENING.after ?? 'I answer within 24 hours. The first call is free.'} />{AD === 'Booking-sites' && <Try />}</div></div>}
+        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{AD === 'Booking-sites' && <Try />}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
-      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
       {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}
       <div id="pieces" className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>

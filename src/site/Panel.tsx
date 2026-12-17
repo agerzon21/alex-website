@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Project } from './projects';
 import { isPhone, reducedMotion } from './loop';
 import { ADS } from './ads';
+import Book from './Book';
 import { FEATURES } from './features';
 import Tour from './Tour';
 
@@ -57,7 +58,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
         <div className="actions">
           <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site</a>
           {next ? <button onClick={onNext}>Next: {next.name}</button> : full ? <button onClick={onClose}>Back</button> : <button onClick={onFull}>Full screen</button>}
-          {full && <button className="cta" onClick={onStart}>Tell me your idea<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+          {full && <button className="cta" onClick={onStart}>{ADS ? <Book /> : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
 import { AD, OPENING } from './site/ads';
+import Book from './site/Book';
 import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
@@ -21,7 +22,7 @@ const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About 
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const asProject = (s: string | null | undefined) => PROJECTS.find((p) => p.id === s)?.id;
 const fromHash = () => asProject(location.hash.slice(1)) ?? null;
-const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start', OPENING.button]] : [['about', 'About'], ['pricing', 'Prices'], ['start', 'Tell me your idea']];
+const LINKS = OPENING ? [['pricing', 'Prices'], ['how', 'How it works'], ['start', '']] : [['about', 'About'], ['pricing', 'Prices'], ['start', 'Tell me your idea']];
 
 /** Stays on top of the page. Its bottom edge is the stage in miniature: one color per project, sized by priority. */
 function Header() {
@@ -41,7 +42,7 @@ function Header() {
     <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
       <Still words />
-      <nav aria-label="Main">{LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a>)}</nav>
+      <nav aria-label="Main">{LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label || <Book />}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a>)}</nav>
       <div className="ribbon" aria-hidden>{PROJECTS.map((p) => <i key={p.id} style={{ flexGrow: p.weight, background: p.color }} />)}</div>
     </header>
   );

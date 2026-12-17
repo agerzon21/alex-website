@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { EMAIL, PROJECTS, type ProjectId } from './projects';
 import { inQuiet, strips, type Pointer } from './loop';
-import { ADS, OPENING } from './ads';
+import { ADS } from './ads';
+import Book from './Book';
 import Links from './Links';
 import Logo from './Logo';
 import { SCENES } from './scenes';
@@ -30,7 +31,7 @@ export default function Foot({ open }: { open: (id: ProjectId) => void }) {
         );
       })}</div>
       {!ADS && <Links contact={false} />}
-      <div className="foot-row"><a href="#work" className={`big-name${seen ? '' : ' still'}`} aria-label="gerz.dev, to the top"><Logo /></a><nav aria-label="Contact"><a href={`mailto:${EMAIL}`}>Email</a><a href="https://linkedin.com/in/gerzon" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/agerzon21" target="_blank" rel="noopener">GitHub</a><a href="/login">Client login</a><a href="#start" className="cta">{OPENING ? OPENING.button : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a></nav><small>© <span suppressHydrationWarning>{new Date().getFullYear()}</span> Alex Gerzon, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div>
+      <div className="foot-row"><a href="#work" className={`big-name${seen ? '' : ' still'}`} aria-label="gerz.dev, to the top"><Logo /></a><nav aria-label="Contact"><a href={`mailto:${EMAIL}`}>Email</a><a href="https://linkedin.com/in/gerzon" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/agerzon21" target="_blank" rel="noopener">GitHub</a><a href="/login">Client login</a><a href="#start" className="cta">{ADS ? <Book /> : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a></nav><small>© <span suppressHydrationWarning>{new Date().getFullYear()}</span> Alex Gerzon, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div>
     </footer>
   );
 }
