@@ -22,9 +22,10 @@ function Say({ d }: { d: Data }) {
 /** A bar of one hue for the ideas, so the biggest channel shows at a glance. The number beside it is the value. */
 const Bar = ({ n, top }: { n: number; top: number }) => <i className="ch-bar" aria-hidden><u style={{ '--w': `${top ? (n / top) * 100 : 0}%` } as CSSProperties} /></i>;
 const COLS: [keyof Sum | 'idea' | 'call' | 'client', string][] = [['visitors', 'Visitors'], ['ideas', 'Ideas'], ['calls', 'Calls'], ['proposals', 'Proposals'], ['won', 'Clients'], ['cents', 'Received'], ['cost', 'Ad cost'], ['idea', 'Per idea'], ['call', 'Per call'], ['client', 'Per client']];
+/** `top` 0 is the sum of all rows, which gets no bar. */
 function cells(s: Sum, top: number) {
   const v: Record<string, string> = { visitors: num(s.visitors), ideas: num(s.ideas), calls: num(s.calls), proposals: num(s.proposals), won: num(s.won), cents: s.cents ? usd(s.cents) : '–', cost: s.cost == null ? '–' : usd(s.cost), idea: each(s.cost, s.ideas), call: each(s.cost, s.calls), client: each(s.cost, s.won) };
-  return COLS.map(([k, l]) => <td key={k} data-l={l} className={k === 'ideas' ? 'ch-ideas' : ['cost', 'idea', 'call', 'client'].includes(k) ? 'ch-c' : undefined}>{k === 'ideas' ? <><span>{v[k]}</span><Bar n={s.ideas} top={top} /></> : v[k]}</td>);
+  return COLS.map(([k, l]) => <td key={k} data-l={l} className={k === 'ideas' ? 'ch-ideas' : ['cost', 'idea', 'call', 'client'].includes(k) ? 'ch-c' : undefined}>{k === 'ideas' ? <><span>{v[k]}</span>{top > 0 && <Bar n={s.ideas} top={top} />}</> : v[k]}</td>);
 }
 
 interface Week { week: string; current: boolean; places: { channel: string; name: string; cents: number }[] }
@@ -51,7 +52,7 @@ function Table({ d }: { d: Data }) {
       <tr className={`ch-row${on ? ' on' : ''}${r.cost == null ? ' free' : ''}`}><th scope="row">{parts ? <button type="button" aria-expanded={on} onClick={() => flip(r.key)}><span>{r.name}</span><small>{many(r.parts.length, r.paid ? 'campaign' : 'source')}</small><Icon n="down" s={18} /></button> : <span className="ch-name">{r.name}</span>}</th>{cells(r, top)}</tr>
       {on && r.parts.map((p) => <tr key={p.name} className={`ch-part${p.cost == null ? ' free' : ''}`}><th scope="row"><span>{p.name || (r.paid ? 'Without a campaign name' : 'Not named')}</span></th>{cells(p, top)}</tr>)}
     </Fragment>; })}</tbody>
-    <tfoot><tr><th scope="row">All together</th>{cells(d.total, top)}</tr></tfoot>
+    <tfoot><tr><th scope="row">All together</th>{cells(d.total, 0)}</tr></tfoot>
   </table>;
 }
 
@@ -65,7 +66,7 @@ export default function Channels() {
     <main className="pg ch" aria-busy={!data}>
       {head(<Say d={d} />)}
       <p className="ch-touch">{touch === 'first' ? <><b>First visit:</b> each person counts for what brought them the very first time.</> : <><b>Last visit:</b> each person counts for the last way they came in before they wrote. Coming back by typing the address doesn't take that from an ad or a link.</>}</p>
-      <Block title="By channel" act={<span className="soft">Tap a channel for its campaigns</span>}>
+      <Block title="By channel" act={<span className="soft ch-hint">Tap a channel for its campaigns</span>}>
         {d.rows.length ? <Table d={d} /> : <p className="quiet-line">Once people visit or write, each channel shows up here with what it brought.</p>}
       </Block>
       <div className="two ch-notes">

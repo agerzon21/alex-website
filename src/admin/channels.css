@@ -18,7 +18,7 @@
   .ch-table td{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}.ch-table .ch-c{color:var(--text)}.ch-table .free .ch-c{display:none}.ch-bar{margin:6px 0 0;width:100%;max-width:80px}
   .ch-row th button{width:calc(100% + 16px)}.ch-part{margin:0 -10px;padding:12px 10px!important;border-radius:10px}.ch-table tbody .ch-part{border-top:0;margin-bottom:6px}.ch-table tfoot tr{border-top:1px solid var(--line)}.ch-table tfoot :is(th,td){border-top:0}
 }
-@container view (max-width:760px){.ch-pick{justify-content:flex-start}.ch .head>div:first-child{flex-basis:100%}}
+@container view (max-width:760px){.ch-hint{display:none}.ch-pick{justify-content:flex-start}.ch .head>div:first-child{flex-basis:100%}}
 @container view (max-width:350px){.ch-table tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px}.ch-table .ch-bar{max-width:100%}.ch-table td{font-size:16px}.ch-table td::before{font-size:13px}}
 /* What ads elsewhere cost: one week, one field for each place. */
 .ch-col{display:grid;gap:var(--gap);align-content:start;min-width:0}.ch-say{color:#434b59;max-width:62ch;text-wrap:pretty}
