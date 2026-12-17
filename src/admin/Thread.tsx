@@ -9,6 +9,7 @@ import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember, writeProposal } from './Helper';
 import { pickedKind } from './Proposal';
+import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
 import { note, oops, refresh, useData } from './store';
 import { PHONE, useMedia } from './ui';
@@ -66,7 +67,7 @@ function fate(m: Any, channel: string): [string, boolean] {
 
 const PROJECTS: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => void }) {
-  const p = t.person, visit = t.visit, [open, setOpen] = useState(false), [fail, setFail] = useState('');
+  const p = t.person, visit = t.visit, [open, setOpen] = useState(false), [fail, setFail] = useState(''), kept = useJots().open[`${Number(p.id)}/note`];
   const save = (b: Any) => api(`admin/people/${p.id}`, b).then(() => { setFail(''); changed(); }, (e) => setFail(`Not saved. ${e.message}`));
   const price = (k: 'one_time' | 'monthly', e: HTMLInputElement) => { const n = Math.round(Number(e.value.replace(/[$,\s]/g, '') || 0)); if (!(n >= 0)) { setFail('A price is a number, such as 1490.'); return; } e.value = n ? String(n) : ''; if (n !== p[k]) save({ [k]: n }); };
   // The form on the site adds these two lines to the idea.
@@ -90,7 +91,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           <div className="ib-full" role="group" aria-label="Where are you with them?"><span>Where are you with them?</span><div className="ib-stages">{STAGES.map(([k, l]) => <button key={k} aria-pressed={p.stage === k} onClick={() => p.stage !== k && save({ stage: k })}>{l}</button>)}</div></div>
           <label><span>Project, $</span><input inputMode="numeric" defaultValue={p.one_time || ''} placeholder="0" onBlur={(e) => price('one_time', e.target)} /></label>
           <label><span>Every month, $</span><input inputMode="numeric" defaultValue={p.monthly || ''} placeholder="0" onBlur={(e) => price('monthly', e.target)} /></label>
-          <label className="ib-full"><span>Notes, which the assistant reads too</span><textarea rows={3} defaultValue={p.note} onBlur={(e) => e.target.value !== p.note && save({ note: e.target.value })} /></label>
+          <label className="ib-full"><span>Notes, which the assistant reads too</span><textarea rows={3} defaultValue={kept ?? p.note} onChange={(e) => jot(Number(p.id), 'note', e.target.value)} onBlur={(e) => { if (e.target.value !== p.note) sendJots().then((ok) => { if (ok) changed(); }); }} /></label>
         </div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         <p className="ib-all"><a href={`#client/${p.id}`}>Everything about them</a></p>

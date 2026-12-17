@@ -35,7 +35,7 @@ function plainWord(w: string): string {
   });
   return link ? gone('link') : out;
 }
-export const tame = (s: string, max = 1500) => { const t = s.slice(0, 6000).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\S+/g, plainWord).replace(/\n{3,}/g, '\n\n').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
+export const tame = (s: string, max = 1500) => { const t = cut(s.slice(0, 12_000), 6000).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\S+/g, plainWord).replace(/\n{3,}/g, '\n\n').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** The first characters of a text, never half an emoji. */
 export const cut = (s: string, max: number) => [...s].slice(0, max).join('');
 /** A first name fit for a greeting, or nothing. */
@@ -146,10 +146,10 @@ const day = (m: Row) => new Date(m.created_at).toLocaleString('en-US', { dateSty
  */
 export function reply(text: string, before?: Row, portal = false): { html: string; text: string } {
   const sign = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td style="font-size:0;line-height:0">${ribbon(4)}</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td valign="middle" style="font-family:${SANS};font-size:16px;line-height:22px"><b>Alex Gerzon</b><br>Apps, games and websites, from idea to launch<br><a href="${SITE}/?utm_source=email&amp;utm_medium=signature" style="color:#2b4fd8;text-decoration:none">gerz.dev</a></td></tr></table>`;
-  const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(String(before.body).slice(0, 6000))}</blockquote></div>` : '';
+  const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email)} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(cut(String(before.body), 6000))}</blockquote></div>` : '';
   return {
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>${APPLE}@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}a.go{color:#191204!important}}</style>${MSO}</head><body style="margin:0;padding:20px 16px"><!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:600px;${WRAP};font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div><!--[if mso]></td></tr></table><![endif]--></body></html>`,
-    text: `${text.trim()}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${String(before.body).slice(0, 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
+    text: `${text.trim()}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email} wrote:\n${cut(String(before.body), 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
   };
 }
 

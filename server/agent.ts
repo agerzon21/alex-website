@@ -453,7 +453,7 @@ ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for
 /* ---------- Requests from clients ---------- */
 type Verdict = { level: NonNullable<Request['level']>; reason: string; plan: string };
 /** A stranger's text as plain data: nothing invisible in it, and no way to open or close a tag. */
-export const plain = (v: unknown, max: number) => String(v ?? '').replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, '').replace(/</g, '(').trim().slice(0, max);
+export const plain = (v: unknown, max: number) => String(v ?? '').replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, '').replace(/</g, '(').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); // Never half an emoji at the end.
 /**
  * Judges a change a client asks for: may the coding agent start on it alone? It saves nothing and starts nothing, and nothing goes live without Alex.
  * Whatever goes wrong here, the answer is "Alex looks at it". `reason` and `plan` are for Alex and the worker, never for the client.
