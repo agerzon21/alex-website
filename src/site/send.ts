@@ -7,7 +7,7 @@ const PATIENCE = 12_000, GIVE_UP = 60_000;
 const read = <T,>(slot: string): T | null => { try { return JSON.parse(sessionStorage.getItem(slot) ?? 'null'); } catch { return null; } };
 const write = (slot: string, v: unknown) => { try { if (v) sessionStorage.setItem(slot, JSON.stringify(v)); else sessionStorage.removeItem(slot); } catch { /* storage is off */ } };
 export const hasDraft = (slot: string) => !!read(slot);
-export const dropDraft = (slot: string) => { write(slot, null); write(`${slot}.try`, null); };
+export const dropDraft = (slot: string) => { write(slot, null); write(`${slot}.try`, null); write(`${slot}.was`, null); };
 
 /** The server takes anything sent sooner after opening the page for a robot, and drops it. Somebody quick just waits a moment. */
 const HUMAN = 2600;
@@ -84,7 +84,7 @@ export function useSend(slot: string, onDone: () => void) {
     try {
       const took = Math.max(HUMAN, rest.took);
       if (took > rest.took) await new Promise((go) => setTimeout(go, took - rest.took));
-      const r = await fetch('/api/lead', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...words, ...rest, took, visit: visitId(), came: came(), key: mine.key }) });
+      const r = await fetch('/api/lead', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...words, ...rest, took, visit: visitId(), came: came(), key: mine.key, was: read(`${slot}.was`) ?? undefined }) });
       const body = await r.json().catch(() => ({}));
       refusal = r.status >= 400 && r.status < 500;
       if (!r.ok) throw new Error(r.status < 500 && body.error ? body.error : 'That didn\'t go through.');
@@ -99,5 +99,5 @@ export function useSend(slot: string, onDone: () => void) {
       setState(''); setFail(stop.signal.aborted ? 'No answer came back.' : x instanceof TypeError ? 'You seem to be offline.' : (x as Error).message);
     } finally { mine.open--; clearTimeout(end); }
   };
-  return { state, waiting: state === 'busy' || state === 'slow', fail, mail, refused, back, send, again: () => { setState(''); setMail(null); } };
+  return { state, waiting: state === 'busy' || state === 'slow', fail, mail, refused, back, send, /** `fix`: the email to them came back, and they correct the address. Then the server knows that it is the same idea from the same person. */ again: (fix?: boolean) => { if (fix) write(`${slot}.was`, { key: tries.current.key, email: JSON.parse(tries.current.what).email }); setState(''); setMail(null); } };
 }

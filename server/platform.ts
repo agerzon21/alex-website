@@ -10,7 +10,7 @@ import { forget, MAY } from './door.js';
 import { later } from './later.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, tellClient } from './mail.js';
-import { again, sendTo, unreached } from './reach.js';
+import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
@@ -112,7 +112,7 @@ async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);
@@ -168,7 +168,7 @@ async function savePerson(id: number, b: Row) {
   if ('email' in b && (email || old.email)) {
     if (!isEmail(email)) no('That email address could not be read.');
     if (email !== old.email) {
-      if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, `Somebody else already has this address.${old.email ? '' : ' If they are the same person, choose them under "Do you know them?".'}`);
+      if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, `Somebody else already has this address.${old.email && !(await loose(id)) ? '' : ' If they are the same person, choose them under "Do you know them?".'}`);
       // Whoever reads the old mailbox must not stay signed in.
       await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
       Object.assign(set, { email, mail_bad: null, mail_bad_at: null });
@@ -176,6 +176,7 @@ async function savePerson(id: number, b: Row) {
   }
   if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
   await update('people', id, set);
+  if (set.email) await renamed(id, old.email, String(set.email));
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;
   if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) WHEN ${slip} THEN NULL ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' OR (${slip}) THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
@@ -460,7 +461,7 @@ async function read(a: string, id: number, url: URL, req: Request): Promise<unkn
   if (a === 'people') {
     if (id) return personPage(id);
     const stage = url.searchParams.get('stage') ?? '', find = str(url.searchParams.get('find'), 100).replace(/[%_\\]/g, '\\$&');
-    return { people: await people(`($1 = '' OR h.stage = $1) AND CASE WHEN $2 = '' THEN ${SEEN('h')} ELSE concat_ws(' ', h.name, h.email, h.company, h.phone) ILIKE '%' || $2 || '%' END`, [STAGES.includes(stage) ? stage : '', find]) };
+    return { people: await people(`($1 = '' OR h.stage = $1) AND CASE WHEN $2 = '' THEN ${SEEN('h')} ELSE concat_ws(' ', h.name, h.email, h.company, h.phone, array_to_string(h.old_emails, ' ')) ILIKE '%' || $2 || '%' END`, [STAGES.includes(stage) ? stage : '', find]) };
   }
   if (a === 'projects') return id ? projectPage(id) : { projects: await q(`SELECT ${PROJECT}, COALESCE(h.name, h.email) AS person FROM projects p JOIN people h ON h.id = p.person_id ORDER BY (p.phase IN ${ACTIVE}) DESC, (p.phase = 'live') DESC, p.due_on, p.id DESC LIMIT 500`) };
   if (a === 'proposals') return id ? proposal(id) : { proposals: await q(`SELECT ${PROPOSAL} FROM proposals o ORDER BY o.id DESC LIMIT 300`) };

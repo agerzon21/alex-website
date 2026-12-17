@@ -38,6 +38,8 @@ export async function sendTo(m: Outgoing): Promise<string> {
   return id;
 }
 const CODE = 'Your sign-in code';
+/** After a correction: the old address stays with them. `was` is null for somebody who had none. */
+export const renamed = (id: number, was: string | null, now: string) => q(`UPDATE people SET old_emails = array_remove(CASE WHEN $2::text IS NULL THEN old_emails ELSE array_append(array_remove(old_emails, $2), $2) END, $3) WHERE id = $1`, [id, was, now]);
 
 /** For their page: whether emails reach them, and what lately got lost and wasn't sent again. */
 export const unreached = (id: number) => q(`SELECT s.what, s.state, s.email, s.created_at FROM letters_sent s WHERE s.person_id = $1 AND s.state IN ('late','failed','bounced') AND s.what <> '${CODE}' AND s.created_at > now() - interval '14 days'

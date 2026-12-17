@@ -5,7 +5,7 @@ import { still, toText } from './html.js';
 import { later } from './later.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
-import { became, fateOf, sendTo, usable, type Fate } from './reach.js';
+import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
 import { values, verified } from './sender.js';
 import { adSource } from './stats.js';
 import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
@@ -249,8 +249,8 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
   return { ...check(from.email, h, address(header(h, 'return-path')).email, /(^|\.)(amazonses|amazonaws|resend)\.com$/i), fromName: from.name, from: from.email, to: address(full.to).email, subject: str(full.subject, 500).replace(/\s+/g, ' '), text: words(full.text), html: words(full.html, 2_000_000), headers: h, messageId: cleanId(full.message_id ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
 
-/** Finds or adds somebody. A missing name is only filled in when it is certain that they wrote it themselves. */
-const person = async (email: string, name: string, sure: boolean) => (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
+/** Finds or adds somebody, also by an address they had before. A missing name is only filled in when it is certain that they wrote it themselves. */
+const person = async (email: string, name: string, sure: boolean) => (await one(`SELECT * FROM people p WHERE $1 = ANY(old_emails) AND NOT EXISTS (SELECT 1 FROM people WHERE email = $1) ORDER BY id DESC LIMIT 1`, [email])) ?? (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
 /** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp or Instagram. */
 async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
   const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
@@ -275,14 +275,15 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   const wish = address(h('reply-to')).email, elsewhere = isEmail(wish) && mailbox(wish) !== mailbox(m.from) ? wish : '';
   const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
-  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
+  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
   const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m);
   const note = [elsewhere && `They ask for answers at ${elsewhere}.`, text.length >= LONGEST - 1 && 'This email is so long that only its beginning is kept here. All of it is in your Gmail.'].filter(Boolean).join(' ');
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
   const at = await tx(async () => {
-    const t = known ?? (await ownThread(nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto));
+    let who: Row | undefined; // Whose it is, when it starts or continues a conversation by its sender.
+    const t = known ?? (await ownThread(who = nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto)), theirs = known?.email ?? who?.email;
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...((known || theirs) && theirs !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
     await attach(row.id, m, whole);
@@ -352,10 +353,11 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
     // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
     if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
+    const same = o.was && !o.trap ? await corrected(o, o.was, key) : null; if (same) return same;
     // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
     const busy = !!(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
     const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
@@ -364,23 +366,46 @@ export async function lead(o: { name: string; email: string; said: string; note:
     const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap ? 'junk' : 'inbox']))!;
     if (o.click) await keepClick(t.id, o.click);
     await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
-    return { t, warning };
+    return { t, warning, fixed: '' };
   });
   const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
   // Already here. The page only wants to know which email to follow, if it went out.
-  if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
-  const { t, warning } = made;
+  if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 ORDER BY c.id DESC LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
+  const { t, warning, fixed } = made;
   if (o.trap) {
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
     return { mail: null, refused: false };
   }
   const from = o.visit ? await one(`SELECT campaign, COALESCE(term, '') AS term FROM visits WHERE id = $1 AND ad AND campaign IS NOT NULL`, [o.visit]).catch(() => undefined) : undefined, by = String(from?.campaign ?? o.campaign), ad = by ? { campaign: by.replace(/-/g, ' '), term: String(from?.term ?? '') } : undefined;
-  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email, 'form'),
     confirm(Number(t.id), o, back).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
   ]);
   return { ...sent, ...away };
+}
+/**
+ * They corrected their address on the page, after our email to it came back. That is the same person with the same idea, not a second one. Only the browser that sent the idea knows its key.
+ * Somebody Alex already works with is left alone. If the right address is already in the list, the idea moves there, and the wrong address isn't remembered: anyone can type a client's address there.
+ */
+async function corrected(o: Parameters<typeof lead>[0], was: { key: string; email: string }, key: string) {
+  if (was.email === o.email) return null;
+  const m = await one(`SELECT m.id, m.body, t.id AS thread, h.id AS person, h.note = '' AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id) AS bare FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
+    WHERE m.headers->>'key' = $1 AND m.from_email = $2 AND h.email = $2 AND m.direction = 'in' AND m.warning IS NULL AND m.created_at > now() - interval '2 days' AND t.folder <> 'junk' AND NOT h.by_hand AND h.invited_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM threads WHERE person_id = h.id AND id <> t.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) FOR UPDATE OF h`, [sha(`${was.email}:${was.key}`).slice(0, 40), was.email]);
+  if (!m) return null;
+  const there = await one(`SELECT id FROM people WHERE email = $1`, [o.email]), warning = there ? 'Sent through the public form. Anyone can type this address there.' : null, fixed = `They corrected their address. It was ${was.email}.`;
+  if (there && !m.bare) return null;
+  if (there) { await q(`UPDATE threads SET person_id = $2 WHERE id = $1`, [m.thread, there.id]); await q(`DELETE FROM people WHERE id = $1`, [m.person]); }
+  else {
+    await q(`UPDATE people SET email = $2, name = COALESCE($3, name), phone = COALESCE($4, phone), mail_bad = NULL, mail_bad_at = NULL WHERE id = $1`, [m.person, o.email, o.name || null, o.phone || null]);
+    await renamed(Number(m.person), was.email, o.email);
+  }
+  const headers = JSON.stringify({ note: [o.note, fixed].filter(Boolean).join(' '), ...(key ? { key } : {}) });
+  if (m.body === o.said) await q(`UPDATE messages SET from_email = $2, from_name = COALESCE($3, from_name), headers = headers || $4::jsonb, warning = $5 WHERE id = $1`, [m.id, o.email, o.name || null, headers, warning]);
+  else await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [m.thread, o.name || null, o.email, o.said, headers, warning]);
+  await q(`UPDATE threads SET unread = true, folder = 'inbox', last_at = now() WHERE id = $1`, [m.thread]);
+  return { t: { id: m.thread } as Row, warning, fixed };
 }
 /** What the database says when a connection died while it rested, or while the database starts again. Asking once more helps. */
 const dropped = (e: any) => /^(57P0[123]|08\w{3}|ECONN\w+|EPIPE|ETIMEDOUT)$/.test(e?.code ?? '') || /connection terminated/i.test(e?.message ?? '');

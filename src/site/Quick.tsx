@@ -37,7 +37,7 @@ export default function Quick({ id, slot = 'gerz.quick', example, small, childre
     send({ name: email.split('@')[0], email, idea: idea.trim(), source: 'card', campaign: CAMPAIGN }, { website, took: took() });
   };
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('What would my idea cost?')}&body=${encodeURIComponent(`Hi Alex,\n\n${idea.trim()}`)}`;
-  if (state === 'done') return <Sent id={id} name="" email={email} mail={mail} refused={refused} back={back} blank={!idea.trim()} again={() => { again(); requestAnimationFrame(() => { box.current?.focus(); box.current?.select(); }); }} />;
+  if (state === 'done') return <Sent id={id} name="" email={email} mail={mail} refused={refused} back={back} blank={!idea.trim()} again={() => { again(true); requestAnimationFrame(() => { box.current?.focus(); box.current?.select(); }); }} />;
   return (
     <form ref={form} data-slot={slot} onSubmit={submit} onFocus={typing} aria-label={id ? undefined : BOOK}>
       {children}
