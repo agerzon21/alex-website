@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
-import type { Pointer } from './loop';
+import { inQuiet, isPhone, type Pointer } from './loop';
 import { SCENES } from './scenes';
 
 const ROWS: { what: string; text: string; ids: ProjectId[] }[] = [
@@ -15,9 +15,11 @@ const byId = (id: ProjectId) => PROJECTS.find((p) => p.id === id)!;
 
 /** One big window onto the live worlds; the list chooses which one you look through. */
 export default function Proof({ open }: { open: (id: ProjectId) => void }) {
-  const [row, setRow] = useState(0), [id, setId] = useState<ProjectId>(PROOF[0].ids[0]), [seen, setSeen] = useState(false);
+  const [row, setRow] = useState(0), [id, setId] = useState<ProjectId>(PROOF[0].ids[0]), [seen, setSeen] = useState(false), [made, setMade] = useState(false);
   const root = useRef<HTMLElement>(null), pointer = useRef<Pointer>({ x: 0.5, y: 0.5, on: false });
   useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
+  // On a phone the window is further down than the screen is high, so its world can be put together ahead of time, in a quiet moment.
+  useEffect(() => { if (!isPhone()) return; const io = new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { io.disconnect(); inQuiet(() => setMade(true)); } }, { rootMargin: '1000px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   const choose = (i: number) => { if (i !== row) { setRow(i); setId(PROOF[i].ids[0]); } };
   const Scene = SCENES[id];
   return (
@@ -32,7 +34,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
         ))}
       </div>
       <div className="window" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        {seen && <div className="world" key={id} onClick={(e) => { if (!(e.target as Element).closest('.log')) open(id); }}><Scene pointer={pointer} active open={false} running={seen} /></div>}
+        {(seen || made) && <div className={`world${seen ? '' : ' still'}`} key={id} onClick={(e) => { if (!(e.target as Element).closest('.log')) open(id); }}><Scene pointer={pointer} active open={false} running={seen} /></div>}
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { isPhone, reducedMotion } from './loop';
+import { inQuiet, isPhone, reducedMotion } from './loop';
 import { ADS, CAMPAIGN, PACKS } from './ads';
 import { ADDRESS, APPLE, dollars, GOOGLE, HOSTING, NO_CREDIT, type Package } from './pricing';
 import { PROJECTS, type ProjectId } from './projects';
@@ -16,9 +16,11 @@ function Frame({ p, now, live }: { p: Package; now: number; live: boolean }) {
   return <div className={`frame${live ? '' : ' paused'}`} aria-hidden>{live && Before && <div className="under" key={`u${pair.turn}`}><Before /></div>}{live && <div className="over" key={pair.turn}><Now /></div>}</div>;
 }
 function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: () => void; open: () => void }) {
-  const [now, setNow] = useState(0), [held, setHeld] = useState(false), [near, setNear] = useState(false), root = useRef<HTMLElement>(null);
+  const [now, setNow] = useState(0), [held, setHeld] = useState(false), [near, setNear] = useState(false), [ready, setReady] = useState(false), root = useRef<HTMLElement>(null);
   // On a phone the packages stand below each other, so two of the three are out of sight. Those hold still and go on where they were.
   useEffect(() => { const io = new IntersectionObserver((es) => setNear(es[es.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
+  // Their first scenes are put together one by one in quiet moments, not all three while somebody scrolls in.
+  useEffect(() => { if (!live) return setReady(false); let on = true; inQuiet(() => { if (on) setReady(true); }); return () => { on = false; }; }, [live]);
   useEffect(() => {
     if (!live || !near || held || reducedMotion()) return;
     const t = setInterval(() => setNow((n) => (n + 1) % p.features.length), stay(p.features[now].slide));
@@ -29,7 +31,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}
       onPointerMove={(e) => { if (e.pointerType === 'touch') return; const r = root.current!.getBoundingClientRect(), s = root.current!.style; s.setProperty('--mx', `${((e.clientX - r.left) / r.width - 0.5) * 2}`); s.setProperty('--my', `${((e.clientY - r.top) / r.height - 0.5) * 2}`); }}
       onPointerLeave={() => { if (!root.current) return; setHeld(false); root.current.style.setProperty('--mx', '0'); root.current.style.setProperty('--my', '0'); }}>
-      <Frame p={p} now={now} live={live} />
+      <Frame p={p} now={now} live={live && (near || ready)} />
       <div className="pack">
         <h3>{p.name}</h3>
         <p className="cost"><small>from</small>{dollars(p.from)}</p>

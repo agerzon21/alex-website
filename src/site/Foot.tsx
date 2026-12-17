@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { EMAIL, PROJECTS, type ProjectId } from './projects';
-import { strips, type Pointer } from './loop';
+import { inQuiet, strips, type Pointer } from './loop';
 import { ADS, OPENING } from './ads';
 import Links from './Links';
 import Logo from './Logo';
@@ -9,7 +9,9 @@ import { SCENES } from './scenes';
 /** The top of the page again, small: the same live worlds, then the same bar as the header. */
 export default function Foot({ open }: { open: (id: ProjectId) => void }) {
   const root = useRef<HTMLElement>(null), pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
-  const [seen, setSeen] = useState(false), [on, setOn] = useState<ProjectId | null>(null);
+  const [seen, setSeen] = useState(false), [made, setMade] = useState(0), [on, setOn] = useState<ProjectId | null>(null);
+  // The small worlds are put together while somebody still reads what is above, one after the other in quiet moments. All at once they would hold up the scrolling.
+  useEffect(() => { const io = new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { io.disconnect(); PROJECTS.forEach((_, i) => inQuiet(() => setMade(i + 1))); } }, { rootMargin: '1500px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '100px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   const place = strips(PROJECTS.map((p) => on === p.id ? 15 : p.weight), false);
   return (
@@ -19,7 +21,7 @@ export default function Foot({ open }: { open: (id: ProjectId) => void }) {
         return (
           <div key={p.id} className={`strip${on === p.id ? ' on' : ''}`} style={{ '--w': p.weight, '--c': p.color, ...place.one(i) } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') setOn(p.id); }}
             onPointerMove={(e) => { const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect(); Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointers.current[i].current.on = false; }}>
-            <div className="world">{seen && <Scene pointer={pointers.current[i]} active={on === p.id} open={false} running={seen} mini />}</div>
+            <div className={`world${seen ? '' : ' still'}`}>{(seen || i < made) && <Scene pointer={pointers.current[i]} active={on === p.id} open={false} running={seen} mini />}</div>
             <span className="name" aria-hidden><b>{p.name}</b></span>
             <button className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setOn(p.id); }} onClick={() => open(p.id)} />
           </div>
