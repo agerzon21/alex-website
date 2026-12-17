@@ -179,7 +179,8 @@ const UNDER_ADS = ['/build#start', '/build#how', '/build#spysocial', '/examples/
 for (const to of UNDER_ADS) {
   const [at, place] = to.split('#'), f = routes.get(at)
   if (!f) { bad(to, 'is linked from the ads, but is gone'); continue }
-  for (const x of at === '/build' ? ads : [f]) {
+  // Only the ads for apps lead to SpySocial, and only their page and the general one always show it.
+  for (const x of at !== '/build' ? [f] : place === 'spysocial' ? [...ads].filter((y) => /build(-app-ideas)?\.html$/.test(y)) : ads) {
     const hit = page(x).html.match(NEVER)
     if (place && !page(x).ids.includes(place) && !page(x).html.includes(`data-id="${place}"`)) bad(x, `has no place called ${place}, where a link under the ads leads`)
     if (hit) bad(at, `is linked from the ads and mentions "${hit[0]}"`)
