@@ -7,7 +7,7 @@ import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { alert } from './letters.js';
 import { tellAlex } from './mail.js';
-import { dayOf } from './next.js';
+import { dayOf, named } from './next.js';
 import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
 import { setting, TOTAL } from './tax.js';
@@ -135,7 +135,7 @@ async function checkout(d: Due): Promise<string> {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
     allowed_payment_method_types: ['card'], wallet_options: { link: { display: 'never' } }, adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for. Link would bring bank payments and Klarna along.
     line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
-    ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name }, custom_text: { submit: { message: 'You can stop any month, on your page at gerz.dev.' } } }),
+    ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name }, custom_text: { submit: { message: 'This repeats every month until you stop it. You can stop any month, on your page at gerz.dev, under Payments.' } } }),
   };
   // Two quick clicks send the same key and get the same page. The number of earlier pages is part of it, so a closed one never comes back.
   const n = (await one(`SELECT count(*)::int AS n FROM checkouts WHERE target = $1`, [d.target]))!.n, s = await stripe('checkout/sessions', body, `gerz-${hash(`${n}:${Math.floor(Date.now() / 300_000)}:${JSON.stringify(body)}`)}`);
@@ -146,7 +146,7 @@ async function checkout(d: Due): Promise<string> {
   return s.url as string;
 }
 /** One open payment, by its number and owner, or by its link. */
-const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${TOTAL} AS cents, y.paid_on, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
+const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${TOTAL} AS cents, y.due_on::text, y.paid_on, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
 async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promise<string> {
   if (!cards()) throw new Fail(409, "Paying by card isn't possible right now. Write to me, and I'll send you the details.");
   if (y.paid_on) throw new Fail(409, 'This one is already paid. Thank you.');
@@ -224,7 +224,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     const fresh = await one(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NULL RETURNING id`, [id, me.id]), had = plan.state === 'hand';
     await syncMoney(me.id);
     const rest = fresh && had ? await dropAhead(id) : '';
-    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${p.name}: ${had ? `they stopped the monthly plan. The month they paid for still counts.${rest}` : 'no monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
+    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
     return json({ ok: true });
   }
   if (b.choice !== 'care' && b.choice !== 'line') throw new Fail(400, 'Choose one of the two.');
@@ -237,7 +237,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     await limit(`plan:${me.id}`, 10, 86_400);
     const fresh = await one(`UPDATE projects SET care = $3, line_at = CASE WHEN $3 THEN NULL ELSE now() END, self_at = NULL WHERE id = $1 AND person_id = $2 AND (self_at IS NOT NULL OR (NOT care AND line_at IS NULL)) RETURNING id`, [id, me.id, b.choice === 'care']);
     await syncMoney(me.id);
-    if (fresh) await tell(id, b.choice === 'care' ? `${who} wants you to look after it: ${p.name}` : `${who} wants to leave out the gerz.dev line: ${p.name}`, b.choice === 'care' ? 'They chose the care plan.' : 'They chose to leave out the line.', `${p.name}: ${usd(dollars * 100)}${plusTax(b.choice === 'line' ? plan.line_tax : plan.tax)} a month${b.choice === 'care' ? ' for hosting, updates, backups and small changes' : ', and nothing else'}. Nothing was charged. Write to them about how they pay, and add the first payment to the project.`);
+    if (fresh) await tell(id, b.choice === 'care' ? `${who} wants you to look after it: ${p.name}` : `${who} wants to leave out the gerz.dev line: ${p.name}`, b.choice === 'care' ? 'They chose the care plan.' : 'They chose to leave out the line.', `${usd(dollars * 100)}${plusTax(b.choice === 'line' ? plan.line_tax : plan.tax)} a month${b.choice === 'care' ? ' for hosting, updates, backups and small changes' : ', and nothing else'}. Nothing was charged. Write to them about how they pay, and add the first payment to the project.`);
     return json({ ok: true });
   }
   await limit(`pay:${me.id}`, 40, 3600);
@@ -260,12 +260,15 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   const y = await one(`${BILL} WHERE y.link = $1::uuid`, [link]);
   if (!y) return paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I will send you a new one.</p>', 404);
   if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? '' : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
-  const bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents), state = y.paid_on ? 'paid' : url.searchParams.get('back') ? (await calmly(stand(`pay:${y.id}`, false))).state : 'open';
+  const bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents);
+  // Whoever comes back has most likely just paid. When Stripe doesn't answer, nobody may read that nothing was charged.
+  const state = y.paid_on ? 'paid' : url.searchParams.get('back') ? await stand(`pay:${y.id}`, false).then((s) => s.state, (e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.message); return 'unknown'; }) : 'open';
   if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>`);
   if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. I'm waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
+  if (state === 'unknown') return paper('One moment.', `${bill}<p>I'm looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
   if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
   if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I'll send you the details.</p>`);
-  return paper(`${sum} for gerz.dev`, `${bill}<form method="post" action="/api/pay/${link}"><button>Pay ${sum} by card</button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
+  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button>Pay ${sum} by card</button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
 }
 /** A small page of its own, because whoever opens a payment link isn't signed in. */
 const paper = (title: string, body: string, status = 200, again = 0) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${again ? `<meta http-equiv="refresh" content="${again}">` : ''}<title>${esc(title)} gerz.dev</title><style>
@@ -386,7 +389,7 @@ async function subscription(id: string): Promise<Row | undefined> {
     await tell(p.id, `${p.who} started the ${name}: ${usd(cents)} a month`, 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${rest}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
     if ((await one(`SELECT count(*)::int AS n FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))!.n > 1) await tell(p.id, `${p.who} has two monthly plans`, 'Please check this in Stripe.', 'Two plans are running for this project. Cancel one of them in Stripe and refund it.');
   } else if (known) {
-    if (!runs && known !== 'canceled') { await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]); await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : `They stopped it. They run ${p.name} themselves from now on, so hand over what they need.`); }
+    if (!runs && known !== 'canceled') { await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]); await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', `${s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : 'They stopped it.'}${what === 'care' ? ' They run it themselves from now on, so hand over what they need.' : ''}${what === 'line' || (await plansOf([p.id])).get(p.id)?.line ? ' Put the gerz.dev line back on their site.' : ''}`); }
     else if (runs && late.includes(r.status) && !late.includes(known)) await tell(p.id, `The monthly payment of ${p.who} didn't go through`, 'A monthly payment failed.', `${usd(cents)} for the ${name}. Stripe tries again by itself, and they see it on their page.`);
     else if (runs && r.ends_at && !r.was_ending) await tell(p.id, `${p.who} stops the ${name}`, 'A monthly plan will end.', `It runs until ${on(r.ends_at)}. Until then everything stays as it is.`);
     else if (runs && !r.ends_at && r.was_ending) await tell(p.id, `${p.who} keeps the ${name}`, 'They changed their mind.', 'The plan goes on as before.');

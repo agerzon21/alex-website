@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
+import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf } from './api';
 import { called, first, KINDS, openAdd, writeTo } from './Add';
@@ -160,7 +160,7 @@ const story = (x: Payment) => {
   const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '', tax = x.tax ? `, with ${money(x.tax)} sales tax` : '';
   if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
-  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${x.method.toLowerCase()}` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
+  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${how(x.method)}` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
 };
 /** One click says it was paid, and can be taken back. With cards on, a link to pay it can be copied for an email. */
 export function Payments({ list, edit, cards }: { list: Payment[]; edit?: (p: Payment) => void; cards?: boolean }) {

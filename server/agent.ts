@@ -6,6 +6,7 @@ import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricin
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
 import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
+import { cards } from './stripe.js';
 import { Fail, str } from './util.js';
 
 /** The same model and settings Alex's other projects use for writing. Change it with AI_MODEL; prices are dollars per million tokens. */
@@ -103,10 +104,11 @@ const priceFacts = () => [
   `Every price includes a small gerz.dev line at the bottom of the site. Leaving it out costs ${dollars(NO_CREDIT)} a month, also for those who run the site themselves.`,
 ];
 /** What Alex decided and no public page says. */
-const DECIDED = [
+const decided = () => [
   'Alex takes calls at almost any time of day. They suggest two times, and Alex confirms one.',
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
-  'How to send the money, by card or another way: only what Alex wrote in the conversation. Otherwise it is a question for Alex.',
+  cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
+    : 'How to send the money, by card or another way: only what Alex wrote in the conversation. Otherwise it is a question for Alex.',
 ];
 // <facts>
 /** Copied from the public pages by `node scripts/try-assistant.ts --facts`, word for word. Never change it by hand: change the page, then run that again. */
@@ -138,7 +140,7 @@ const PAGES = {
 /** The prices that the sentences above were written with. If pricing.ts has changed since, those with an amount could be wrong, so they are left out until the facts are read again. */
 export const pricesNow = () => [...PACKAGES, RUNS].flatMap((p) => [p.from, p.care]).concat(SEO_ONCE, NO_CREDIT).join(' ');
 const pageFacts = () => (PAGES.prices === pricesNow() ? PAGES.say : PAGES.say.filter((x) => !x.includes('$')));
-export const siteFacts = () => [...priceFacts(), ...DECIDED, ...pageFacts()];
+export const siteFacts = () => [...priceFacts(), ...decided(), ...pageFacts()];
 
 /**
  * Earlier emails with the same person, and what Alex actually answered. Never anybody else's: one client's words must not sit next to another
@@ -362,7 +364,7 @@ This email, where it differs from the above:
 ${OUTSIDE}
 
 # Facts
-${[...priceFacts(), ...DECIDED].map((x) => `- ${x}`).join('\n')}
+${[...priceFacts(), ...decided()].map((x) => `- ${x}`).join('\n')}
 ${known.length ? `\n# Alex's rules, facts and manner\n${known.map((k) => `- ${k.text}`).join('\n')}` : ''}`, `${s.text}
 
 # Questions without an answer yet${s.kind ? ` (this is a project of the kind "${s.kind}")` : ''}

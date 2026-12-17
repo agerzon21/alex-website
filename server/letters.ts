@@ -145,14 +145,14 @@ const what = (title: string) => { const t = line(title).replace(/^[^:]{2,60}: (?
 export const invitation = (name: string, email: string): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? ', what it costs and how long it takes' : ' and what it costs'}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
-export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number; tax?: OfferTax | null } & Partial<Parts>, cards: boolean): Letter => {
+export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; deposit: number; tax?: OfferTax | null } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = ''): Letter => {
   const rest = o.one_time - o.deposit, t = sums(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = 'Nothing monthly.';
   const rows: [string, string][] = o.deposit && rest ? [['Now, so that I can start', usd(t.first)], ['When it goes live', usd(t.rest)]] : [[o.deposit ? 'Once, before I start' : 'Once', usd(t.total)]];
   const all: [string, string][] = rows.length > 1 ? [['Together, once', usd(t.total)]] : [];
   if (t.tax) rows.unshift(['The price', usd(o.one_time)], [`Sales tax, ${t.rate}%`, usd(t.tax)], ...all); else rows.push(...all); // With tax, the sum comes right after what it adds up.
   const title = `${what(o.title)} (${o.number})`;
   return toClient({ subject: `What we agreed: ${what(o.title)}`, label: 'Your project', name, title: "Let's build it.", say: ['Thank you for saying yes. This is what we agreed:',
-    !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card, on your page. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,
+    !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card, on your page${due && `. It is due by ${due}`}. Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,
     ...(needs.length ? [`This is what I need from you. Whatever you have already, you can send on your page:\n${needs.map((x) => `- ${x}`).join('\n')}`] : [])],
   quote: [title, ...rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, rows, end), button: cards && o.deposit ? `Pay the ${half}` : 'Open your page', at: cards && o.deposit ? 'payments' : '' });
 };

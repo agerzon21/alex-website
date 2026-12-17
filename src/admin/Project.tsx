@@ -36,7 +36,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
   const links: [string, string, string | null, string][] = [['Live site', 'out', p.url, ''], ['Its admin', 'out', p.admin_url, ''], ['Preview', 'shown', p.preview_url, ''], ['Code', 'link', p.repo, '']];
   const showIt = (x: Deliverable) => hold('deliverables', x, { status: 'ready' }, `${name} gets an email about it`, name);
   const lead = ask ? <Lead text={ask.title} urgent><a className="go" href={`#requests/${ask.id}`}>Review</a></Lead>
-    : p.phase === 'paused' || p.phase === 'ended' ? <Lead text={`This project is ${p.phase === 'ended' ? 'over' : 'paused'}.${left > 0 ? ` ${money(left)} is still open. Remove it if nothing more is due.` : ''}`}><button className="btn" onClick={() => phase(p.live_on ? 'live' : 'building')}>Pick it up again</button></Lead>
+    : p.phase === 'paused' || p.phase === 'ended' ? <Lead text={`This project is ${p.phase === 'ended' ? 'over' : 'paused'}.${left > 0 ? ` ${money(left)} is still open. Remove it if nothing more is due.` : ''}${d.plan && ['active', 'late'].includes(d.plan.state) ? ` ${name}'s card is still charged ${money(whole(d.plan))} a month. If that should end too, cancel it in Stripe.` : ''}`}><button className="btn" onClick={() => phase(p.live_on ? 'live' : 'building')}>Pick it up again</button></Lead>
       : fix ? <Lead text={<>{name} wants changes to {fix.title}</>} urgent><button className="go" onClick={() => setGive(fix)}>Look at it</button></Lead>
         : how ? <Lead text={how} urgent><button className="go" onClick={() => writeTo(who)}>Write to {name}</button></Lead>
         : owed ? <Lead text={<>Not paid yet: {owed.label}, {money(whole(owed))},</>} due={owed.due_on} urgent>{write}</Lead>

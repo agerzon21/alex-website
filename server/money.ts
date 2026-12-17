@@ -2,6 +2,7 @@ import { one, q, tx, type Row } from './db.js';
 import { ranOn } from './stats.js';
 import { MONTHLY } from './stripe.js';
 import { KEPT_TAX, TOTAL } from './tax.js';
+import { how } from '../src/shared/platform.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
 
 const TZ = 'America/New_York';
@@ -64,7 +65,7 @@ export async function month(which: string) {
     q(`SELECT label, cents, repeats, starts < ${z} AND ends IS NULL AS on FROM money WHERE kind = 'out'`),
   ]);
   const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
-  const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${y.method.toLowerCase()}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : '', y.tax ? `and ${usd(y.tax)} sales tax` : ''].filter(Boolean).join(', ') }));
+  const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${how(y.method)}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : '', y.tax ? `and ${usd(y.tax)} sales tax` : ''].filter(Boolean).join(', ') }));
   const income = [...real, ...clients.flatMap((c) => [...(c.once > 0 ? [{ label: `${c.name}, project`, cents: c.once * 100 }] : []), ...(c.monthly > 0 ? [{ label: `${c.name}, monthly care`, cents: c.monthly * 100, repeats: 'month' }] : [])]), ...lines.filter((l) => l.kind === 'in')];
   const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
   const sum = (l: Row[]): number => l.reduce((t, x) => t + Number(x.cents), 0);
