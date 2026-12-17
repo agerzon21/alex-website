@@ -3,7 +3,7 @@ import { monthly } from '../src/shared/parts.js';
 import type { Plan } from '../src/shared/platform.js';
 import { careBy, careCents, plusTax } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
-import { one, q, type Row } from './db.js';
+import { one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
 import { alert } from './letters.js';
 import { tellAlex } from './mail.js';
@@ -161,6 +161,8 @@ async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promis
   const at = home(req), back = via === 'link' ? `${at}/api/pay/${link}` : `${at}/portal#payments`;
   return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(y.tax_cents ? { tax: { cents: y.tax_cents, rate: y.tax_rate } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
 }
+/** Open pages for months by hand that haven't begun yet. */
+const pagesAhead = (projectId: number) => q(`SELECT c.* FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.project_id = $1 AND c.status = 'open' AND y.monthly AND y.due_on > ${TODAY}`, [projectId]);
 async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 'line', seen: unknown): Promise<string> {
   const plan = (await plansOf([p.id])).get(p.id), hand = plan?.state === 'hand', first = what === 'care' ? plan?.first_on ?? null : null;
   if (!cards() || !plan) throw new Fail(409, 'The monthly plan starts once your project is live.');
@@ -168,7 +170,7 @@ async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 
   if ((first || hand) && seen !== first) throw new Fail(409, 'The day of the first payment has changed. Please look at it again.');
   const dollars = what === 'line' ? plan.line : plan.amount, cents = Math.round(((what === 'line' ? plan.line_tax : plan.tax) ?? 0) * 100);
   if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to me, and I will look at it.');
-  for (const c of await q(`SELECT c.* FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.project_id = $1 AND c.status = 'open' AND y.monthly AND y.due_on > ${TODAY}`, [p.id])) if ((await close(c)) === 'complete') throw new Fail(409, WAIT);
+  for (const c of await pagesAhead(p.id)) if ((await close(c)) === 'complete') throw new Fail(409, WAIT);
   const at = home(req), tax = cents ? { cents, rate: plan.by!.rate, hosting: what === 'line' || dollars <= NO_CREDIT ? 0 : plan.by!.hosting } : undefined;
   return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100 + cents, ...(tax ? { tax } : {}), name: `${p.name}: ${what === 'care' ? 'care plan' : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', first, hand, ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
 }
@@ -229,9 +231,13 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
   const plan = (await plansOf([id])).get(id), who = me.name || me.email;
   if (b.choice === 'self') {
     if (!plan || !['offer', 'ended', 'self', 'hand'].includes(plan.state)) throw new Fail(409, plan ? 'You have a monthly plan. You can stop it under "Change the card or stop".' : 'You can choose this once your project is live.');
-    const fresh = await one(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NULL RETURNING id`, [id, me.id]), had = plan.state === 'hand';
-    await syncMoney(me.id);
-    const rest = fresh && had ? await dropAhead(id) : '';
+    const had = plan.state === 'hand';
+    if (had) await closeAhead(id);
+    const { fresh, rest } = await tx(async () => {
+      const fresh = await one(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NULL RETURNING id`, [id, me.id]);
+      await syncMoney(me.id);
+      return { fresh, rest: fresh && had ? await dropAhead(id) : '' };
+    });
     if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
     return json({ ok: true });
   }
@@ -353,16 +359,19 @@ async function declined(pi: Row) {
   if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${str(pi.last_payment_error?.message, 200) || 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
 }
 
+async function closeAhead(projectId: number) {
+  if (cards()) for (const c of await pagesAhead(projectId)) await close(c).catch((e) => console.error('checkout stays open:', e.message));
+}
 /**
  * Months that Alex wrote down by hand and that haven't begun yet. Once the client stops, or pays by card, nobody owes them any more, and they could be paid twice.
+ * It runs in one transaction with what ends them: if the database fails in between, the next try does all of it. So the open pages at Stripe are closed before that (`closeAhead`).
  * What is already due stays, and so does a month that is over before `first`, the day of the first charge. Says both, for the email to Alex.
  */
 async function dropAhead(projectId: number, first: string | null = null): Promise<string> {
   const gone: string[] = [], left: string[] = [];
   for (const y of await q(`SELECT y.id::int, y.label, ${TOTAL} AS cents, y.due_on > ${TODAY} AND ($2::date IS NULL OR y.due_on + interval '1 month' > $2::date) AS ahead FROM payments y WHERE y.project_id = $1 AND y.monthly AND y.paid_on IS NULL AND y.stripe_invoice IS NULL AND y.stripe_pi IS NULL ORDER BY y.due_on, y.id`, [projectId, first])) {
-    const open = y.ahead && cards() ? await one(`SELECT id FROM checkouts WHERE target = $1 AND status = 'open'`, [`pay:${y.id}`]) : undefined;
-    // Being paid in this very second, or the open page at Stripe can't be closed: then it stays.
-    const stays = open && (await close(open).catch((e) => { console.error('checkout stays open:', e.message); return 'open'; })) !== 'closed';
+    // Being paid in this very second, or the open page at Stripe couldn't be closed: then it stays.
+    const stays = y.ahead && cards() && (await one(`SELECT 1 FROM checkouts WHERE target = $1 AND status = 'open'`, [`pay:${y.id}`]));
     const went = y.ahead && !stays && (await one(`DELETE FROM payments WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL RETURNING id`, [y.id]));
     (went ? gone : left).push(`${y.label}, ${usd(y.cents)}`);
   }
@@ -378,26 +387,34 @@ async function subscription(id: string): Promise<Row | undefined> {
   const item = s.items?.data ?? [], total = (l: Row[]): number => l.reduce((t, i) => t + (i.price?.unit_amount ?? 0) * (i.quantity ?? 1), 0), cents = total(item), m = s.metadata, renews = time(item[0]?.current_period_end), ends = time(s.cancel_at) ?? (s.cancel_at_period_end ? renews : null);
   let tax = Number(m.tax_cents) || 0;
   if (tax && cents !== Number(m.total_cents)) { // Alex changed the price in Stripe. The line with the tax still has its name.
-    const now = await stripe(`subscriptions/${encodeURIComponent(id)}?expand[]=items.data.price.product`);
+    const now = await stripe(`subscriptions/${encodeURIComponent(id)}?expand[]=items.data.price.product`).catch((e) => { if (e.status === 403) return {} as Row; throw e; }); // Our key may not be allowed to read products.
     tax = total((now.items?.data ?? []).filter((i: Row) => OF_TAX.test(i.price?.product?.name ?? ''))) || Math.round((cents * tax) / Number(m.total_cents));
   }
-  const r = await one(`INSERT INTO plans AS n (id, project_id, what, cents, status, renews_at, ends_at, ended_at, failed_at, seen_at, tax_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $5 IN ('past_due','unpaid') THEN now() END, $9, $10)
-    ON CONFLICT (id) DO UPDATE SET cents = EXCLUDED.cents, tax_cents = EXCLUDED.tax_cents, status = EXCLUDED.status, renews_at = EXCLUDED.renews_at, ends_at = EXCLUDED.ends_at, ended_at = EXCLUDED.ended_at, failed_at = CASE WHEN EXCLUDED.failed_at IS NOT NULL THEN COALESCE(n.failed_at, EXCLUDED.failed_at) END, seen_at = EXCLUDED.seen_at, was = n.status, was_ending = n.ends_at
-      WHERE n.seen_at <= EXCLUDED.seen_at AND n.status <> 'canceled'
-    RETURNING n.*`, [s.id, p.id, what, cents, s.status, renews, ends, time(s.ended_at), asked, tax]);
+  const starts = s.status !== 'canceled' && !(await one(`SELECT 1 FROM plans WHERE id = $1`, [s.id])), first = s.status === 'trialing' && renews ? dayOf(renews) : null;
+  if (starts) await closeAhead(p.id);
+  // All of it or nothing: Stripe sends the message again if something fails, and then this has to look as it did before.
+  const { r, rest } = await tx(async () => {
+    const r = await one(`INSERT INTO plans AS n (id, project_id, what, cents, status, renews_at, ends_at, ended_at, failed_at, seen_at, tax_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $5 IN ('past_due','unpaid') THEN now() END, $9, $10)
+      ON CONFLICT (id) DO UPDATE SET cents = EXCLUDED.cents, tax_cents = EXCLUDED.tax_cents, status = EXCLUDED.status, renews_at = EXCLUDED.renews_at, ends_at = EXCLUDED.ends_at, ended_at = EXCLUDED.ended_at, failed_at = CASE WHEN EXCLUDED.failed_at IS NOT NULL THEN COALESCE(n.failed_at, EXCLUDED.failed_at) END, seen_at = EXCLUDED.seen_at, was = n.status, was_ending = n.ends_at
+        WHERE n.seen_at <= EXCLUDED.seen_at AND n.status <> 'canceled'
+      RETURNING n.*`, [s.id, p.id, what, cents, s.status, renews, ends, time(s.ended_at), asked, tax]);
+    if (!r) return { r, rest: '' };
+    const runs = r.status !== 'canceled';
+    if (runs) await q(`UPDATE projects SET care = $2, self_at = NULL, line_at = NULL WHERE id = $1`, [p.id, what === 'care']);
+    else if (!(await one(`SELECT 1 FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))) await q(`UPDATE projects SET care = false WHERE id = $1`, [p.id]);
+    await syncMoney(p.person_id);
+    if (!runs && r.was !== 'canceled') await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]);
+    return { r, rest: runs && !r.was ? await dropAhead(p.id, first) : '' };
+  });
   if (!r) return one(`SELECT * FROM plans WHERE id = $1`, [s.id]);
   const name = what === 'care' ? 'care plan' : 'plan without the gerz.dev line', on = (t: unknown) => new Date(t as string).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }), late = ['past_due', 'unpaid'], runs = r.status !== 'canceled';
-  if (runs) await q(`UPDATE projects SET care = $2, self_at = NULL, line_at = NULL WHERE id = $1`, [p.id, what === 'care']);
-  else if (!(await one(`SELECT 1 FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))) await q(`UPDATE projects SET care = false WHERE id = $1`, [p.id]);
-  await syncMoney(p.person_id);
   // `was` is kept by the row itself, so of two messages at once only the one that really changed something tells Alex.
   const known = r.was as string | null;
   if (!known && runs) {
-    const first = r.status === 'trialing' && r.renews_at ? dayOf(r.renews_at) : null, rest = await dropAhead(p.id, first);
     await tell(p.id, m.hand ? `${p.who} pays the ${name} by card from now on: ${usd(cents)} a month` : `${p.who} started the ${name}: ${usd(cents)} a month`, m.hand ? 'They pay by card from now on.' : 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${first ? ` Nothing is charged until ${named(first)}.` : ''}${rest}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
     if ((await one(`SELECT count(*)::int AS n FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))!.n > 1) await tell(p.id, `${p.who} has two monthly plans`, 'Please check this in Stripe.', 'Two plans are running for this project. Cancel one of them in Stripe and refund it.');
   } else if (known) {
-    if (!runs && known !== 'canceled') { await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]); await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', `${s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : 'They stopped it.'}${what === 'care' ? ' They run it themselves from now on, so hand over what they need.' : ''}${what === 'line' || (await plansOf([p.id])).get(p.id)?.line ? ' Put the gerz.dev line back on their site.' : ''}`); }
+    if (!runs && known !== 'canceled') await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', `${s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : 'They stopped it.'}${what === 'care' ? ' They run it themselves from now on, so hand over what they need.' : ''}${what === 'line' || (await plansOf([p.id])).get(p.id)?.line ? ' Put the gerz.dev line back on their site.' : ''}`);
     else if (runs && late.includes(r.status) && !late.includes(known)) await tell(p.id, `The monthly payment of ${p.who} didn't go through`, 'A monthly payment failed.', `${usd(cents)} for the ${name}. Stripe tries again by itself, and they see it on their page.`);
     else if (runs && r.ends_at && !r.was_ending) await tell(p.id, `${p.who} stops the ${name}`, 'A monthly plan will end.', `It runs until ${on(r.ends_at)}. Until then everything stays as it is.`);
     else if (runs && !r.ends_at && r.was_ending) await tell(p.id, `${p.who} keeps the ${name}`, 'They changed their mind.', 'The plan goes on as before.');

@@ -127,21 +127,21 @@ export async function sendCodeMail(m: Letter, to: string) {
   }
 }
 /**
- * Notices to Alex, with a share a day for the public form and one for clients, so a flood from outside can't silence a client, and neither uses up what sign-in codes need.
+ * Notices to Alex, with a share a day for the public form, one for emails from people who aren't clients (`back`) and one for clients, so a flood from outside can't silence a client, and none uses up what sign-in codes need.
  * The last one says that more is waiting. Everything is saved either way. The address is the last of ADMIN_EMAIL, the mailbox itself, so a notice doesn't come back into this inbox through forwarding.
  */
-const share = () => ({ form: part(0.15), clients: part(0.2), client: part(0.1) });
-export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'clients' | 'always', client?: number): Promise<boolean> {
+const share = () => ({ form: part(0.15), back: part(0.1), clients: part(0.2), client: part(0.1) });
+export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'back' | 'clients' | 'always', client?: number): Promise<boolean> {
   const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r });
   try {
     const SHARE = share();
     if (from !== 'always') {
-      if (!(await room(from))) { console.error('notice not sent: the day\'s emails are nearly used up'); return false; }
+      if (!(await room(from === 'back' ? 'form' : from))) { console.error('notice not sent: the day\'s emails are nearly used up'); return false; }
       const mine = client ? await tally(`notice:client:${client}`, 86_400) : 0;
       if (mine > SHARE.client + 1) return false;
       const n = mine > SHARE.client ? 0 : await tally(`notice:${from}`, 86_400);
       if (n > SHARE[from] + 1) return false;
-      if (mine > SHARE.client || n > SHARE[from]) return !!(await send(moreWaiting(mine > SHARE.client ? 'one client' : from === 'form' ? 'the form on your website' : 'your clients')));
+      if (mine > SHARE.client || n > SHARE[from]) return !!(await send(moreWaiting(mine > SHARE.client ? 'one client' : from === 'form' ? 'the form on your website' : from === 'back' ? 'people who wrote back' : 'your clients')));
     }
     // An address Resend won't take can't be answered to either. Alex still has to hear about it.
     await send(m, replyTo).catch((e) => { if (replyTo && (e.code === 400 || e.code === 422)) return send(m); throw e; });
@@ -225,11 +225,15 @@ export async function receive(m: Incoming) {
   if (at && !auto) await later(heard(at, m, fresh(text) || text, warning), 4000);
   return at?.thread;
 }
-/** Somebody who already got an email from here wrote again. Their email is in Alex's mailbox too, but only this notice leads to the conversation. Strangers are just listed in the inbox. */
+/**
+ * Somebody who already got an email from here wrote again. Their email is in Alex's mailbox too, but only this notice leads to the conversation. Strangers are just listed in the inbox.
+ * Anybody gets an email from here by using the form, and anybody can write a client's address as the sender. So only a verified email from a client counts as theirs.
+ */
 async function heard(at: { thread: number; message: number }, m: Incoming, text: string, warning: string | null) {
   if ((process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().split(',').some((x) => x.trim() === m.from)) return;
-  const p = await one(`SELECT h.id::int, h.name FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.folder <> 'junk' AND EXISTS (SELECT 1 FROM messages x JOIN threads o ON o.id = x.thread_id WHERE o.person_id = h.id AND x.direction = 'out' AND x.status <> 'failed' AND x.id < $2)`, [at.thread, at.message]);
-  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files: m.files.filter((f) => !f.cid).length, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, 'clients', p.id);
+  const p = await one(`SELECT h.id::int, h.name, $3 AND h.email = $4 AND (EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft')) AS client
+    FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.folder <> 'junk' AND EXISTS (SELECT 1 FROM messages x JOIN threads o ON o.id = x.thread_id WHERE o.person_id = h.id AND x.direction = 'out' AND x.status <> 'failed' AND x.id < $2)`, [at.thread, at.message, m.sure, m.from]);
+  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files: m.files.filter((f) => !f.cid).length, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, ...(p.client ? (['clients', p.id] as const) : (['back'] as const)));
 }
 /**
  * Anybody can send emails, and a full database stops the whole site. So strangers get this many bytes a day for files and layout. After that only their words are kept, and the rest is in Gmail.

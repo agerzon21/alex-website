@@ -19,7 +19,7 @@ mkdir "$to" 2>/dev/null || stop "There is already something called $name in $(di
 # From here on the folder is ours, so a copy that breaks off can be taken away again.
 if ! cp -R "$kit/." "$to/" || ! cp "$brief" "$to/$name-brief.md"; then rm -rf "$to"; stop "The copy didn't work. Is the disk full?"; fi
 # These are for Alex: prices, hours, open questions. The folder becomes the client's, so they don't go along. Nor does what was only built to try the kit.
-[ $kind = app ] && rm -rf "$to/SCOPE.md" "$to/QUESTIONS.md" "$to/GUIDE.md" "$to/node_modules" "$to/.expo" "$to/dist" "$to/shots"
+rm -rf "$to/GUIDE.md"; [ $kind = app ] && rm -rf "$to/SCOPE.md" "$to/QUESTIONS.md" "$to/node_modules" "$to/.expo" "$to/dist" "$to/shots"
 rm -f "$brief" # It holds a client's own words, so one copy is enough.
 cat <<END
 
