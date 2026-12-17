@@ -35,6 +35,8 @@ function Header() {
     LINKS.forEach(([id]) => { const part = document.getElementById(id); if (part) io.observe(part); });
     return () => { stop(); io.disconnect(); };
   }, []);
+  // What a phone shows when it is pulled past the top goes along with the paper there; everywhere else it is dark.
+  useEffect(() => { document.documentElement.classList.toggle('on-paper-top', AD === 'film' && !past); }, [past]);
   return (
     <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>

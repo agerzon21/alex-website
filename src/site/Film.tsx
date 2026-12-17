@@ -11,7 +11,7 @@ const Go = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6
 
 export const Fan = () => (
   <a className="fan" href="#pieces" aria-label="SpySocial, Vero Photography, What Helped and the made-up salon. See them below">
-    {SCREENS.map((s) => <picture key={s}><source media={PHONE} srcSet={`/shots/film-${s}-330.webp`} width={330} height={480} /><img src={`/shots/film-${s}.webp`} width={640} height={1391} alt="" /></picture>)}
+    {SCREENS.map((s) => <picture key={s}><source media={PHONE} srcSet={`/shots/film-${s}-330.webp`} width={330} height={480} /><img src={`/shots/film-${s}.webp`} width={480} height={1043} alt="" /></picture>)}
   </a>
 );
 
@@ -27,7 +27,7 @@ export function Tiles() {
   return <>{TILES.map((t) => (
     <a key={t.screen} className={`tile for-${t.screen}`} href={t.away ? t.href : t.href + q} {...(t.away && { target: '_blank', rel: 'noopener' })}>
       <b>{t.name}</b><span>{t.what}</span><em>{t.go}<Go /></em>
-      <img src={`/shots/film-${t.screen}.webp`} width={640} height={1391} alt="" loading="lazy" decoding="async" />
+      <img src={`/shots/film-${t.screen}.webp`} width={480} height={1043} alt="" loading="lazy" decoding="async" />
     </a>
   ))}</>;
 }
