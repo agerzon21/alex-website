@@ -91,6 +91,14 @@
 @media(max-height:400px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .inhaled .sheet{top:70px}.is-open [data-id=wellinhaled] .scene-btn{bottom:10px}}
 @media(max-height:345px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .inhaled .sheet{top:64px}.is-open .inhaled .sheet section:first-of-type .h4{display:none}}
 @media(max-height:312px) and (min-width:480px) and (min-aspect-ratio:13/10),(max-height:400px) and (min-width:480px) and (max-width:680px) and (min-aspect-ratio:13/10){.is-open [data-id=wellinhaled] .scene-btn{display:none}}
+@media(max-height:290px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .inhaled .sheet{top:64px;row-gap:6px!important}.is-open .inhaled .sheet li{line-height:1.2}.is-open .inhaled .sheet .big{font-size:21px}}
+/* What Helped's chart is as tall as the screen leaves it. On the lowest screens three projects go without the logo above their scene: the name stands in the card beside it. */
+@media(max-height:400px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .log-chart{height:calc(100svh - 234px)}}
+@media(max-height:320px) and (min-width:480px) and (min-aspect-ratio:13/10){
+ .is-open :is(.helped-mark,.nepto-mark,.grumpy-mark){display:none}
+ .stage.is-open .log{top:8px;padding:6px 12px 8px}.is-open .log-tabs{margin-bottom:5px;padding:3px}.is-open .log-tabs button{min-height:34px}.is-open .log-chart{height:calc(100svh - 134px)}
+ .is-open .lineup{top:10px;bottom:10px;grid-template-columns:repeat(3,minmax(0,126px))}.is-open .lineup img{height:calc((100svh - 32px)/3 - 28px);aspect-ratio:auto}.is-open .lineup b{white-space:nowrap}.is-open .give{bottom:14px}
+}
 
 /* Very large screens: everything that had stopped growing at 1920 px goes on, half as fast as the window. --big is one pixel there. */
 :root{--big:1px}
@@ -194,7 +202,7 @@
 @media(max-height:500px){html:has(:is(input,textarea):focus){scroll-padding-top:0}html:has(:is(input,textarea):focus) .nav{position:absolute}}
 @media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:374px){.foot-row nav{column-gap:15px}}
-@media(max-width:350px){.nav .cta{min-height:42px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.mock-wrap .mock{font-size:15px}.mock-screen{padding-inline:.7em}.mock-bar{margin-inline:-.7em}.todo{gap:.42em;padding-inline:.42em}.asking:has(.peek) h2{padding-right:0}}
+@media(max-width:350px){.nav .cta{min-height:42px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.mock-wrap .mock{font-size:15px}.mock-screen{padding-inline:.7em}.mock-bar{margin-inline:-.7em}.todo{min-height:44px;gap:.42em;padding-inline:.42em}.asking:has(.peek) h2{padding-right:0}}
 /* On small laptops the row of projects in About is as wide as its column. */
 @media(min-width:901px) and (max-width:1240px){.picker{max-width:100%;gap:5px}.picker button{flex:1 1 44px;min-width:0}}
 /* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */

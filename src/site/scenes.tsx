@@ -245,7 +245,7 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
     const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
     const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, low2 = tall && y0 > H * 0.2, gy = q.on ? q.y * far : low2 ? far : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;
-    const under = r + (mini ? 0 : phone ? 64 : 56 + H * 0.07), foot = low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
+    const under = r + (mini ? 0 : phone ? (sizeOf(name.current!).h ? 64 : 4) : 56 + H * 0.07), foot = low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
     let x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, under, foot), by = (x: number, y: number) => [x, y];
     const card = show && !phone && root.current!.closest('.strip')?.querySelector<HTMLElement>('.details');
     if (card) {
