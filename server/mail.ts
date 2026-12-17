@@ -7,6 +7,7 @@ import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
 import { values, verified } from './sender.js';
+import { honest } from './shapes.js';
 import { adSource } from './stats.js';
 import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
 
@@ -308,7 +309,7 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   if (at && !auto) await later(m.light && hadFiles(m.headers, m.html) ? half(at, m, said, warning) : heard(at, m, said, files, warning), 4000);
   return at?.thread;
 }
-const attach = async (message: unknown, m: Incoming, whole: boolean) => { for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [message, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]); };
+const attach = async (message: unknown, m: Incoming, whole: boolean) => { for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [message, honest(f.name), f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]); };
 /** The whole email, after its copy without files: the files go where they belong. ImprovMX may leave pictures inside the text in that copy, so those are replaced, not added. A copy that nobody could verify adds nothing to an email that was verified: whoever got that email too knows its ID and its words. */
 async function filled(message: unknown, m: Incoming) {
   const whole = await fits(m);
