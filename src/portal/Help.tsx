@@ -1,4 +1,5 @@
 import { CARE } from '../shared/after';
+import { IN_A_DAY, IN_AN_HOUR } from '../shared/files';
 import { monthly } from '../shared/parts';
 import { careTax, plusTax } from '../shared/tax';
 import { NO_CREDIT, PACKAGES } from '../site/pricing';
@@ -11,7 +12,7 @@ export default function Help() {
     // Somebody whose project or proposal names no price for care gets none here either.
     cost = care ? `${money(care)}${plusTax(tax)} a month` : p || offers.length ? '' : `From ${money(PACKAGES[0].care)} a month`;
   const ask: [string, JSX.Element][] = [
-    ...(p ? [['How do I send you photos or files?', <p>Go to <a href="#files">Files</a> and choose them, as many at once as you like. That works better than email, which often refuses more than a few photos.</p>] as [string, JSX.Element],
+    ...(p ? [['How do I send you photos or files?', <p>Go to <a href="#files">Files</a> and choose them, up to {IN_AN_HOUR} at once. If you have more, send the next ones an hour later, up to {IN_A_DAY} a day. That works better than email, which often refuses more than a few photos.</p>] as [string, JSX.Element],
       ['How do I change something?', <p>Go to <a href="#changes">Changes</a> and write what should be different, in your own words. You can add a picture.{admin && live && <> Texts, prices and pictures you can also change yourself in <a href={admin} target="_blank" rel="noreferrer">your admin</a>.</>}</p>] as [string, JSX.Element],
       ['How long does a change take?', <p>I answer {soon(home)} and tell you then how long it takes. You can follow each change until it's done.</p>] as [string, JSX.Element],
       ['Does a change cost something?', <p>{p.care ? 'Small ones are included: new texts, pictures, prices or opening hours. If something is bigger' : 'If it does'}, I tell you the price before I start, and you decide.</p>] as [string, JSX.Element],

@@ -6,3 +6,5 @@ export const PIECE = 3_000_000;
 export const LARGEST = 25_000_000;
 /** What one client may keep in one project. The whole database holds 1 GB on Neon's free plan. */
 export const PROJECT = 100_000_000;
+/** How many files one client can send in an hour, and in a day. The help page says it. */
+export const IN_AN_HOUR = 40, IN_A_DAY = 60;

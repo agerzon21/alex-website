@@ -1,6 +1,6 @@
 import { agreedTo, agreement, withAgreement } from './agreement.js';
 import { runs } from '../src/shared/after.js';
-import { LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
+import { IN_A_DAY, IN_AN_HOUR, LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
 import { firstSteps, halves, letterOf, monthly } from '../src/shared/parts.js';
 import { careTax, kindOf, plusTax, sums } from '../src/shared/tax.js';
 import type { Proposal } from '../src/shared/platform.js';
@@ -250,7 +250,7 @@ async function upload(me: Me, id: number, b: Row) {
   if (program(f.name, n ? null : f.data)) throw new Fail(415, `${f.name.length > 60 ? 'That file' : f.name} is a program, and I can't take those. Pictures, texts, PDFs and films are fine.`);
   const was = key ? await kept() : undefined; if (was) return was;
   if (!n) {
-    await pace(me, 'file', 40, 60);
+    await pace(me, 'file', IN_AN_HOUR, IN_A_DAY);
     if ((await full()).percent >= NO_ROOM) {
       if ((await tally('room:files', 86_400)) === 1) await tell(me, `${called(me)} couldn't send a file`, 'The database is nearly full.', `So the site takes no files any more, and it asked them to send it by email. Words still arrive.\n\nMove Neon to its paid plan, and it works again.`, admin(`#project/${id}`), true);
       throw new Fail(507, "I can't take files here right now, and I know about it. Please send it to alex@gerz.dev.");
