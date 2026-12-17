@@ -387,11 +387,12 @@ export async function lead(o: { name: string; email: string; said: string; note:
 /**
  * They corrected their address on the page, after our email to it came back. That is the same person with the same idea, not a second one. Only the browser that sent the idea knows its key.
  * Somebody Alex already works with is left alone. If the right address is already in the list, the idea moves there, and the wrong address isn't remembered: anyone can type a client's address there.
+ * Only when our email to the first address really bounced, as Resend told us. Otherwise a stranger could type somebody else's address, "correct" it to their own, and get Alex's answers to that person.
  */
 async function corrected(o: Parameters<typeof lead>[0], was: { key: string; email: string }, key: string) {
   if (was.email === o.email) return null;
   const m = await one(`SELECT m.id, m.body, t.id AS thread, h.id AS person, h.note = '' AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id) AS bare FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
-    WHERE m.headers->>'key' = $1 AND m.from_email = $2 AND h.email = $2 AND m.direction = 'in' AND m.warning IS NULL AND m.created_at > now() - interval '2 days' AND t.folder <> 'junk' AND NOT h.by_hand AND h.invited_at IS NULL
+    WHERE m.headers->>'key' = $1 AND m.from_email = $2 AND h.email = $2 AND m.direction = 'in' AND m.warning IS NULL AND m.created_at > now() - interval '2 days' AND t.folder <> 'junk' AND h.mail_bad = 'bounced' AND NOT h.by_hand AND h.invited_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM threads WHERE person_id = h.id AND id <> t.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) FOR UPDATE OF h`, [sha(`${was.email}:${was.key}`).slice(0, 40), was.email]);
   if (!m) return null;
   const there = await one(`SELECT id FROM people WHERE email = $1`, [o.email]), warning = there ? 'Sent through the public form. Anyone can type this address there.' : null, fixed = `They corrected their address. It was ${was.email}.`;
