@@ -239,12 +239,14 @@ async function answerProposal(me: Me, id: number, b: Row) {
 }
 /**
  * A file, whole or in pieces, because Vercel takes 4.5 MB at once. `key` is the browser's name for this upload: after a lost connection it sends the same again, and nothing is kept or told twice.
- * The pieces come one after the other and wait in file_parts. The last one turns them into a file.
+ * The pieces come one after the other and wait in file_parts. The last one turns them into a file. All but the last are exactly PIECE long, so the first bytes can be looked at and nobody says a wrong size.
+ * What doesn't fit is refused before it is written: room in the database that was written to comes back only later, even if nothing stays.
  */
 async function upload(me: Me, id: number, b: Row) {
   (await one(`SELECT 1 FROM projects WHERE id = $1 AND person_id = $2`, [id, me.id])) ?? missing();
   const key = /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : null, count = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most ? (v as number) : no('That file could not be read. Try again.'));
   const of = key && b.of !== undefined ? Math.max(1, count(b.of, Math.ceil(LARGEST / PIECE))) : 1, n = of > 1 ? count(b.n, of - 1) : 0, f = given(b, !n), big = f.data.length, kept = () => one(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 AND f.key = $2`, [id, key]);
+  if (n < of - 1 && big !== PIECE) no('That file could not be read. Try again.');
   if (program(f.name, n ? null : f.data)) throw new Fail(415, `${f.name.length > 60 ? 'That file' : f.name} is a program, and I can't take those. Pictures, texts, PDFs and films are fine.`);
   const was = key ? await kept() : undefined; if (was) return was;
   if (!n) {
@@ -259,13 +261,12 @@ async function upload(me: Me, id: number, b: Row) {
     const used = (await one(`SELECT ((SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = $1 AND "by" = 'client') + (SELECT COALESCE(sum(octet_length(data)), 0) FROM file_parts WHERE project_id = $1 AND NOT (key = COALESCE($2, '') AND n = $3)))::int AS n`, [id, key, n]))!.n;
     if (used + big > PROJECT) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
     if (of === 1) return { f: await saveFile(id, f, 'client', key), fresh: true };
+    const before = (await one(`SELECT count(*)::int AS n FROM file_parts WHERE project_id = $1 AND key = $2 AND n < $3`, [id, key, n]))!.n, large = n * PIECE + big > LARGEST;
+    if (before < n || large) { if (before) await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return large ? { big: true as const } : { again: true as const }; }
     await q(`INSERT INTO file_parts (project_id, key, n, data) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [id, key, n, f.data]);
-    const have = (await one(`SELECT count(*)::int AS n, sum(octet_length(data))::int AS size, min(n) AS first FROM file_parts WHERE project_id = $1 AND key = $2 AND n < $3`, [id, key, of]))!;
-    if (have.n <= n) { if (have.first) await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return { again: true as const }; }
-    if (have.n < of) return { f: null, fresh: false };
-    if (have.size > LARGEST) { await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return { big: true as const }; }
+    if (n < of - 1) return { f: null, fresh: false };
     const type = given({ ...b, data: (await one(`SELECT encode(substring(data FROM 1 FOR 32), 'base64') AS b64 FROM file_parts WHERE project_id = $1 AND key = $2 AND n = 0`, [id, key]))!.b64 }).type;
-    const made = (await one(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data, key) SELECT $1, $3, $4, sum(octet_length(x.data)), 'client', string_agg(x.data, ''::bytea ORDER BY x.n), $2 FROM file_parts x WHERE x.project_id = $1 AND x.key = $2 RETURNING ${FILE}`, [id, key, f.name, type]))!;
+    const made = (await one(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data, key) SELECT $1, $3, $4, sum(octet_length(x.data)), 'client', string_agg(x.data, ''::bytea ORDER BY x.n), $2 FROM file_parts x WHERE x.project_id = $1 AND x.key = $2 AND x.n <= $5 RETURNING ${FILE}`, [id, key, f.name, type, n]))!;
     await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]);
     return { f: made, fresh: true };
   });
