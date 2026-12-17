@@ -4,6 +4,7 @@ import type { Line, Memory } from '../shared/helper';
 import { chatName } from '../shared/chats';
 import { letters } from '../shared/kit';
 import type { CalEvent, PersonPage } from '../shared/platform';
+import { foreign, tongue, type Tongue } from '../shared/tongue';
 import { called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
@@ -155,9 +156,9 @@ const CHANGES: [string, string][] = [
 ];
 interface Version { text: string; used: Any }
 /** Short texts for the moments that come back with every client. At most two that fit right now, the others on request, and only while nothing is written yet. */
-function Starters({ t, use }: { t: Any; use: (text: string) => void }) {
-  const { data } = useData<PersonPage>(`admin/people/${Number(t.person.id)}`), [all, setAll] = useState(false), list = data ? letters(data, t.messages, pickedKind(Number(t.person.id))) : [], fit = list.filter((x) => x.now).slice(0, 2);
-  return <div className="ib-changes" role="group" aria-label="Start with a ready text" style={{ minHeight: 58 }}>{(all ? list : fit).map((x) => <button key={x.key} onClick={() => use(x.text)}>{x.name}</button>)}{data && <button aria-expanded={all} style={{ background: 'none', textDecoration: 'underline', textUnderlineOffset: 4, textDecorationColor: '#9aa3b2' }} onClick={() => setAll(!all)}>{all ? 'Fewer' : fit.length ? 'More' : 'Ready texts'}</button>}</div>;
+function Starters({ t, use, lang, write }: { t: Any; use: (text: string) => void; /** What they write in, if it isn't English. */ lang: Tongue | null; write?: () => void }) {
+  const { data } = useData<PersonPage>(`admin/people/${Number(t.person.id)}`), [all, setAll] = useState(false), list = data ? letters(data, t.messages, pickedKind(Number(t.person.id))) : [], fit = lang ? [] : list.filter((x) => x.now).slice(0, 2);
+  return <>{lang && <div className="ib-tongue"><p>They wrote in <b>{lang}</b>. The ready texts are in English.</p>{write && <button className="ib-next" onClick={write}>Write a draft in {lang}</button>}</div>}<div className="ib-changes" role="group" aria-label="Start with a ready text" style={{ minHeight: 58 }}>{(all ? list : fit).map((x) => <button key={x.key} onClick={() => use(x.text)}>{x.name}</button>)}{data && <button aria-expanded={all} style={{ background: 'none', textDecoration: 'underline', textUnderlineOffset: 4, textDecorationColor: '#9aa3b2' }} onClick={() => setAll(!all)}>{all ? 'Fewer' : fit.length ? 'More' : lang ? 'Ready texts, in English' : 'Ready texts'}</button>}</div></>;
 }
 
 /** Somebody without a name is called "Someone on Instagram", which already says where. */
@@ -237,6 +238,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const address = useData<PersonPage>(!chat && (lostNow || other || closed) ? `admin/people/${person}` : null).data?.person.email;
   useEffect(() => { if (address && address !== p.email) reload(); }, [address]); // eslint-disable-line
   const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
+  const lang = useMemo(() => foreign(t.messages), [t.messages]), english = !!lang && busy !== 'write' && tongue(text) === 'English', into = (how = '') => write(`${how}Write it in ${lang}, the language they wrote in.`);
   const pickPhoto = async (f?: File) => { if (f) try { setFail(''); setPhoto(await photoOf(f)); } catch (e) { setFail((e as Error).message); } };
   if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
   return (
@@ -253,15 +255,17 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
         {photo && <div className="ib-photo"><img src={photo.url} alt="The photo you send" />{!check && <button className="ib-link" onClick={() => setPhoto(null)}>Remove the photo</button>}</div>}
         {text.trim() && !check && <div className="ib-changes" role="group" aria-label="Change the text">{CHANGES.map(([l, how]) => <button key={l} disabled={off} onClick={() => write(how)}>{l}</button>)}</div>}
         {chat && !check && !photo && !busy && <div className="ib-add"><input ref={file} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} /><button className="ib-link" onClick={() => file.current?.click()}>Add a photo</button></div>}
-        {!chat && !text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
+        {!chat && !text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} lang={lang} write={ready.agent ? () => into() : undefined} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
       </div>
       {fail && <p className="ib-warn" role="alert">{fail}</p>}
       {news && !check && <p className="ib-warn" role="status">They wrote again. <button className="ib-link" onClick={readNews}>Read it</button></p>}
+      {english && <div className="ib-tongue" role="status"><p>They wrote in <b>{lang}</b>, and this is in English.</p>{ready.agent && <button className="ib-next" disabled={!!busy} onClick={() => into('Keep everything it says. ')}>Write it in {lang}</button>}</div>}
       {check ? (
         <div className="ib-check" role="group" aria-label="Check before sending" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setCheck(false); box.current?.focus(); } }}>
           <div><p>Send this to <b>{name}</b>{chat ? onChat(p, t.channel) : p.name && p.email && <> at <b>{p.email}</b></>}?</p>
             {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
             {other && <p className="ib-warn">{lastIn.reply ? `They ask for answers at ${lastFrom}` : `Their last email came from ${lastFrom}`}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
+            {english && <p className="ib-warn">This is in English, and they wrote in {lang}.</p>}
             {gap && <p className="ib-warn">There is still a gap to fill in: {gap}</p>}
             {notes.length > 0 && <p className="ib-soft">The assistant left you {notes.length === 1 ? 'a note' : `${notes.length} notes`} above.</p>}</div>
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
