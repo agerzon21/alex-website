@@ -32,7 +32,8 @@ const FIRST: Record<Kind, string[]> = {
 };
 export const toAsk = (d: Known, kind: Kind) => { const open = unanswered(d, kind), now = FIRST[kind].filter((k) => open.some((q) => q.key === k)).slice(0, 6); return ASK.filter(([k]) => now.includes(k)).map((x) => (kind === 'app' && APP.find(([k]) => k === x[0])) || x).map(([key, say, ticks]) => ({ key, say, ticks })); };
 /** What has to be known before a price. A budget helps, but nobody has to name one. */
-const missing = (d: Known, kind: Kind) => { const open = unanswered(d, kind); return FIRST[kind].slice(0, 6).filter((k) => k !== 'budget').flatMap((k) => open.filter((q) => q.key === k)); };
+export const needed = (kind: Kind) => FIRST[kind].slice(0, 6).filter((k) => k !== 'budget');
+export const missing = (d: Known, kind: Kind) => { const open = unanswered(d, kind); return needed(kind).flatMap((k) => open.filter((q) => q.key === k)); };
 
 /** The likely package, cut to what is known so far. */
 export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; free?: Extra; sum: number; weeks: number | null; mark: string; warn: string[] } {

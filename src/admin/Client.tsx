@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
-import { callOf } from '../shared/call';
+import { callOf, missing, needed } from '../shared/call';
+import { kindOf } from '../shared/kit';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf } from './api';
 import { AfterSheet, CallSheet } from './Call';
@@ -35,12 +36,12 @@ export default function Client({ id, proposal, call, agent }: { id: number; prop
 /** What the questions are about. Until there is a project, Alex can say; this device remembers. */
 function useKind(d: PersonPage): [Kind, (k: Kind) => void, Kind | null] {
   const key = `gerz.kind.${d.person.id}`, [k, set] = useState(() => { try { return localStorage.getItem(key) as Kind | null; } catch { return null; } });
-  return [k ?? d.projects[0]?.kind ?? 'business', (v) => { set(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } }, k];
+  return [kindOf(d, k), (v) => { set(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } }, k];
 }
 
 function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolean }) {
   const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
-  const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = need.filter((q) => q.must);
+  const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = missing(d, kind); // The same rule as in the call sheet.
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
   // Their answers are picked out by themselves: at first, and again when they wrote more. A problem stays quiet, because the button does the same.
@@ -79,7 +80,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="What we know" id="facts" className="know" act={<span className="knowfor"><span>Questions for</span><Select label="Questions for" className="inline" value={kind} items={KINDS.map(([v, l]) => ({ v, label: v === 'other' ? 'something else' : v === 'app' ? 'an app' : `a ${l.toLowerCase()}` }))} set={(v) => setKind(v as Kind)} /></span>}>
             <div className="assist"><button className="btn" disabled={!!busy || !thread} title={thread ? undefined : 'There is no conversation yet'} onClick={readIt}><Icon n="assistant" s={18} />{busy === 'read' ? 'Reading their messages…' : 'Fill in from messages'}</button>{!settled && <button className="btn" disabled={!!busy || !need.length} onClick={askIt}><Icon n="mail" s={18} />{busy === 'ask' ? 'Writing…' : 'Write my questions'}</button>}{!settled && <button className="btn" disabled={!!busy} onClick={draftIt}><Icon n="guide" s={18} />{busy === 'draft' ? 'Writing…' : 'Draft a proposal'}</button>}</div>
             <div ref={box}>{letter !== null && <div className="letter"><p><b>Your questions for {first(p)}</b><button className="ico" aria-label="Close" onClick={() => setLetter(null)}><Icon n="x" s={18} /></button></p><Area value={letter} onChange={(e) => setLetter(e.target.value)} aria-label="Your questions" /><div className="actions">{thread ? <button className="btn solid" onClick={() => putReply(Number(thread.id), letter)}>Continue in the conversation</button> : <a className="btn solid" href={`mailto:${p.email}?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(letter)}`}>Open in email</a>}<button className="btn" onClick={() => navigator.clipboard.writeText(letter).then(() => note('Copied'), () => note('Copying is blocked in this browser', { bad: true }))}><Icon n="copy" s={17} />Copy</button></div></div>}</div>
-            <Facts id={p.id} facts={d.facts} asks={asks} reading={busy === 'read'} settled={settled} />
+            <Facts id={p.id} facts={d.facts} asks={asks} must={must} total={needed(kind).length} reading={busy === 'read'} settled={settled} />
           </Block>
           {!d.projects.length && projects}{!d.projects.length && proposals}
         </div>
@@ -139,9 +140,9 @@ export function Private({ text, save, hint }: { text: string; save: (t: string) 
 }
 
 /** The heart of the page: each question Alex needs answered before naming a price, answered or not. */
-function Facts({ id, facts, asks, settled, reading }: { id: number; facts: Fact[]; asks: typeof QUOTE; settled: boolean; reading: boolean }) {
+function Facts({ id, facts, asks, must, total, settled, reading }: { id: number; facts: Fact[]; asks: typeof QUOTE; must: typeof QUOTE; total: number; settled: boolean; reading: boolean }) {
   const [edit, setEdit] = useState<string | null>(null), [text, setText] = useState(''), [all, setAll] = useState(false);
-  const known = asks.filter((q) => facts.some((f) => f.key === q.key)), extra = facts.filter((f) => !asks.some((q) => q.key === f.key)), need = asks.filter((q) => !facts.some((f) => f.key === q.key)), must = need.filter((q) => q.must), nice = need.filter((q) => !q.must), total = asks.filter((q) => q.must).length;
+  const known = asks.filter((q) => facts.some((f) => f.key === q.key)), extra = facts.filter((f) => !asks.some((q) => q.key === f.key)), need = asks.filter((q) => !facts.some((f) => f.key === q.key)), nice = need.filter((q) => !must.includes(q));
   const put = async (key: string, value: string, was: string, undo = true) => {
     const path = `admin/people/${id}`, next = facts.filter((f) => f.key !== key); if (value) next.push({ key, value, by: 'me', updated_at: new Date().toISOString() });
     patch((d, p) => (p === path ? { ...d, facts: next } : d));
@@ -149,7 +150,7 @@ function Facts({ id, facts, asks, settled, reading }: { id: number; facts: Fact[
   };
   const start = (key: string, v: string) => { setEdit(key); setText(v); }, done = (key: string, was: string) => { if (edit !== key) return; setEdit(null); const v = text.trim(); if (v !== was) put(key, v, was); };
   const box = (key: string, was: string, name: string) => <Area autoFocus value={text} min={1} aria-label={name} onChange={(e) => setText(e.target.value)} onBlur={() => done(key, was)} onFocus={(e) => { const l = e.target.value.length; e.target.setSelectionRange(l, l); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(key, was); } if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); } }} />;
-  const open = (q: typeof QUOTE[number]) => <li key={q.key} className={q.must ? 'must' : ''}>{edit === q.key ? <div className="factedit"><b>{q.name}</b>{box(q.key, '', q.name)}</div> : <button onClick={() => start(q.key, '')} title={q.why}><b>{q.name}</b><span>{q.ask}</span></button>}</li>;
+  const open = (q: typeof QUOTE[number]) => <li key={q.key} className={must.includes(q) ? 'must' : ''}>{edit === q.key ? <div className="factedit"><b>{q.name}</b>{box(q.key, '', q.name)}</div> : <button onClick={() => start(q.key, '')} title={q.why}><b>{q.name}</b><span>{q.ask}</span></button>}</li>;
   return (
     <div className="facts">
       <div><h3 className="hush">Known</h3>{known.length + extra.length === 0 ? reading ? <Bones n={3} h={38} /> : <p className="quiet-line">Nothing yet. Fill it in from their messages, or press a question and type what you know.</p> : <dl>{[...known.map((q) => ({ key: q.key, name: q.name })), ...extra.map((f) => ({ key: f.key, name: QUOTE.find((q) => q.key === f.key)?.name ?? f.key }))].map(({ key, name }) => { const f = facts.find((x) => x.key === key)!; return <div key={key}><dt>{name}</dt><dd>{edit === key ? box(key, f.value, name) : <button onClick={() => start(key, f.value)} title="Change">{f.value}</button>}{f.by === 'assistant' && edit !== key && <small>Read by the assistant</small>}</dd></div>; })}</dl>}</div>
