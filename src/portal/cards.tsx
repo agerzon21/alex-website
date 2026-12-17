@@ -16,7 +16,7 @@ export const linkOf = (d: Deliv) => (d.file_id ? fileUrl(d.file_id) : web(d.url)
 /** Something finished: open it, then say what you think. The amber button moves along with what comes next. */
 export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; quiet?: boolean }) {
   const { later, reload, say } = usePortal(), href = linkOf(d), [opened, setOpened] = useState(!href), [note, setNote] = useDraft(`d${d.id}`), [asking, setAsking] = useState(!!note.trim()) /* Words they began with are in sight again. */, [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const good = () => { if (big) toTop(); later({ text: d.kind === 'guide' ? 'Good. You find it here whenever you need it.' : p.phase === 'review' && d.kind === 'link' ? "Great, thank you. I'll put it live and email you." : 'Great, thank you. I go on with it.', path: `deliverables/${d.id}`, body: { answer: 'accepted', note: '' }, show: inside(p.id, (x) => ({ ...x, deliverables: x.deliverables.map((y) => (y.id === d.id ? { ...y, status: 'accepted', answered_at: now() } : y)) })) }); };
+  const good = () => { if (big) requestAnimationFrame(toTop); later({ text: d.kind === 'guide' ? 'Good. You find it here whenever you need it.' : p.phase === 'review' && d.kind === 'link' ? "Great, thank you. I'll put it live and email you." : 'Great, thank you. I go on with it.', path: `deliverables/${d.id}`, body: { answer: 'accepted', note: '' }, show: inside(p.id, (x) => ({ ...x, deliverables: x.deliverables.map((y) => (y.id === d.id ? { ...y, status: 'accepted', answered_at: now() } : y)) })) }); };
   const change = async () => {
     if (busy) return;
     if (!note.trim()) { setErr('Tell me in a few words what should be different.'); return document.getElementById(`c${d.id}`)?.focus(); }
@@ -54,7 +54,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
     setBusy(true); setErr('');
     try { await call('messages', { text: text.trim(), step: s.id, key: keyFor(`s${s.id}`, text.trim()) }); arrived(`s${s.id}`, text); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
-  const done = () => { toTop(); later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) }); };
+  const done = () => { requestAnimationFrame(toTop); later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) }); };
   return (
     <div className="try">
       <h2>{s.title}</h2>
