@@ -1,6 +1,6 @@
 import { crc32, createDeflateRaw, deflateRawSync } from 'node:zlib';
 import { one, q, tx, type Row } from './db.js';
-import { SENT } from './shapes.js';
+import { program, SENT } from './shapes.js';
 import { SCHEMA } from './schema.js';
 import { Fail, json, limit } from './util.js';
 import { noticed } from './watch.js';
@@ -110,27 +110,33 @@ function download(it: AsyncGenerator<Uint8Array>, name: string, from: string, do
 
 /**
  * GET admin/projects/:id/files: everything that came for one project, under its own names, for the folder "from-client" (scripts/start.sh): what was uploaded, and what the client sent with emails and chats.
- * The same picture twice is in it once. What was too large to keep is named in "Not here.txt".
+ * The same picture twice is in it once. "Not here.txt" names what was too large to keep, what would take longer than the 60 seconds of api/index.ts, and programs: emails can bring those too.
+ * Claude Code works in the folder around it and takes a CLAUDE.md anywhere in there for Alex's own orders, so such a name gets ".txt" behind it.
  */
+const ORDERS = /^(claude(\.local)?|agents)\.md$/iu;
 export async function projectZip(id: number, as: string | null): Promise<Response> {
   const p = await one(`SELECT person_id FROM projects WHERE id = $1`, [id]);
   if (!p) throw new Fail(404, 'That project is gone.');
   await limit('project-zip', 40, 3600);
-  const files = await q(`SELECT 'project_files' AS t, f.id, f.name, f.created_at AS at, true AS here FROM project_files f WHERE f.project_id = $1
-    UNION ALL SELECT 'attachments', a.id, a.name, m.created_at, a.data IS NOT NULL FROM attachments a JOIN messages m ON m.id = a.message_id JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $2 AND ${SENT} ORDER BY at, id`, [id, p.person_id]);
+  const files = await q(`SELECT 'project_files' AS t, f.id, f.name, f.created_at AS at, true AS here, octet_length(f.data) AS size FROM project_files f WHERE f.project_id = $1
+    UNION ALL SELECT 'attachments', a.id, a.name, m.created_at, a.data IS NOT NULL, octet_length(a.data) FROM attachments a JOIN messages m ON m.id = a.message_id JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $2 AND ${SENT} ORDER BY at, id`, [id, p.person_id]);
   const light = await q(`SELECT m.subject, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.headers->>'light' = 'true' ORDER BY m.id`, [p.person_id]);
-  const on = (d: unknown) => new Date(d as string).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'America/New_York' }), lost = [...files.filter((f) => !f.here).map((f) => `- ${f.name}, sent on ${on(f.at)}`), ...light.map((m) => `- whatever came with the email "${m.subject}" of ${on(m.created_at)}`)];
+  const on = (d: unknown) => new Date(d as string).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'America/New_York' }), line = (f: Row) => `- ${f.name}, sent on ${on(f.at)}`, lost = [...files.filter((f) => !f.here).map(line), ...light.map((m) => `- whatever came with the email "${m.subject}" of ${on(m.created_at)}`)];
   async function* entries(): AsyncGenerator<Entry> {
-    const names = new Set<string>(), seen = new Set<string>();
-    if (lost.length) yield whole('Not here.txt', Buffer.from(`Too large to come along. Look in your Gmail:\n\n${lost.join('\n')}\n`));
-    names.add('not here.txt');
+    const names = new Set(['not here.txt', 'about.txt']), seen = new Set<string>(), later: string[] = [], programs: string[] = []; let room = PART();
     for (const f of files) {
-      const d = f.here && (await bytesOf(f.t, f.id)); if (!d) continue;
+      if (!f.here) continue;
+      if (f.size > room) { later.push(line(f)); continue; }
+      const d = await bytesOf(f.t, f.id); if (!d) continue; room -= d.length;
       const e = whole('', d), same = `${e.crc}:${e.size}`; if (seen.has(same)) continue; seen.add(same);
-      const plain = path(f.t, f.id, f.name).replace(/^files\/\w+-\d+-/, '').replace(/^[.-]+/, '') || 'file', [, stem, end] = plain.match(/^(.*?)(\.\w{1,8})?$/s)!;
+      const plain = path(f.t, f.id, f.name).replace(/^files\/\w+-\d+-/, '').replace(/^[.-]+/, '').replace(ORDERS, '$&.txt') || 'file', [, stem, end] = plain.match(/^(.*?)(\.\w{1,8})?$/s)!;
       let name = plain; for (let i = 2; names.has(name.toLowerCase()); i++) name = `${stem} ${i}${end ?? ''}`;
+      if (program(name, d)) { programs.push(line(f)); continue; }
       names.add(name.toLowerCase()); yield { ...e, name };
     }
+    const not = [['Too large to come along. Look in your Gmail:', lost], ['More than fits into one download. Get these one by one in the admin, from the project or the email:', later], ['Programs, left out on purpose. Nobody needs one to build a website, so ask before you open it:', programs]].filter(([, l]) => l.length).map(([t, l]) => `${t}\n\n${(l as string[]).join('\n')}\n`);
+    if (not.length) yield whole('Not here.txt', Buffer.from(not.join('\n')));
+    if (names.size + (not.length ? 1 : 0) < 4) yield whole('About.txt', Buffer.from('What the client sent for this project.\n')); // A Mac makes no folder for a zip with a single file, and scripts/start.sh looks for the folder.
   }
   return download(zip(entries()), /^[a-z0-9-]{1,120}\.zip$/.test(as ?? '') ? as! : 'from-client.zip', 'admin/projects/files');
 }
