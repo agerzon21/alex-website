@@ -31,7 +31,15 @@
   // A script is missing, as can happen in the seconds around a release. public/again.js fetches it and starts the page over.
   addEventListener('error', function (e) { if (!e.target || e.target.tagName !== 'SCRIPT' || window.again) return; window.again = true; var s = d.createElement('script'); s.src = '/again.js'; d.head.appendChild(s); }, true);
 
-  var early = window.early = { later: later, slots: {}, stop: function () { removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
+  var early = window.early = { later: later, slots: {}, stop: function () { alive = true; removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
+  // The page's script stopped before the page came to life: nothing will send this form any more, so they hear it at once.
+  var alive = false, dead = false;
+  addEventListener('error', function (e) { if (alive || !/\/assets\//.test(e.filename || '')) return; dead = true; for (var slot in early.slots) tooLong(d.querySelector('form[data-slot="' + slot + '"]')); });
+  function tooLong(form) {
+    var idea = form && form.querySelector('[data-field=idea]');
+    clearTimeout(late);
+    say('This is taking longer than usual. <a href="mailto:alex@gerz.dev?subject=' + encodeURIComponent('My idea') + '&body=' + encodeURIComponent('Hi Alex,\n\n' + (idea ? idea.value : '')) + '">Send it as an email instead</a>', true);
+  }
   function say(html, seen) {
     if (!note) { note = d.createElement('div'); note.setAttribute('role', 'status'); d.body.appendChild(note); }
     note.className = 'early' + (seen ? ' seen' : ''); note.innerHTML = html;
@@ -42,11 +50,10 @@
     e.preventDefault();
     if (early.slots[slot]) return;
     early.slots[slot] = true; form.setAttribute('data-early', '');
+    if (dead) return tooLong(form);
     say('Got it. Sending.');
-    late = setTimeout(function () {
-      var idea = form.querySelector('[data-field=idea]');
-      say('This is taking longer than usual. <a href="mailto:alex@gerz.dev?subject=' + encodeURIComponent('My idea') + '&body=' + encodeURIComponent('Hi Alex,\n\n' + (idea ? idea.value : '')) + '">Send it as an email instead</a>', true);
-    }, 12000);
+    // On a slow line the form is still sent when the script arrives; the email is only offered beside it.
+    late = setTimeout(function () { tooLong(form); }, 6000);
   }
   addEventListener('submit', hold, true);
 
