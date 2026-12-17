@@ -34,7 +34,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
   const ring = () => { if (call || rang) return; setRang(true); api('admin/events', { kind: 'call', person_id: p.id, title: `Call with ${first(p)}`, starts_at: new Date().toISOString() }).then(refresh, () => setRang(false)); };
   return (
     <Sheet title={`Call with ${first(p)}`} close={() => close(d)}><div className="call-sheet">
-      <div className="call-who" tabIndex={-1} data-first><p className="soft">{[p.name && p.name !== first(p) && p.name, p.company, call && `${nameDay(dayOf(call.starts_at))}, ${hours(call)}`].filter(Boolean).join(' · ')}</p>
+      <div className="call-who" tabIndex={-1} data-first><p className="soft">{[p.name && p.name !== first(p) && p.name, p.company, call && `${nameDay(dayOf(call.starts_at))}, ${hours(call)}`].filter(Boolean).join('\u00a0· ')}</p>
         {noPhone && <Field label="Their number" hint={call?.link ? undefined : 'None is noted yet.'}><input type="tel" autoComplete="off" value={answer('phone').text} maxLength={40} onChange={(e) => put('phone', { on: [], text: e.target.value })} /></Field>}
         {(phone.length > 5 || call?.link) && <div className="actions">{phone.length > 5 && <a className="go" href={`tel:${phone}`} onClick={ring}><Icon n="phone" s={19} />Call {now.person.phone}</a>}{call?.link && <a className={phone.length > 5 ? 'btn' : 'go'} href={call.link} target="_blank" rel="noreferrer"><Icon n="video" s={19} />Join</a>}</div>}</div>
       {offer && offer.warn.length > 0 && <p className="doubts"><b>Name no price in this call.</b> {offer.warn.join(' ')}</p>}

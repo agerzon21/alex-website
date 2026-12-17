@@ -10,7 +10,7 @@ export const key = (e: CalEvent) => `${e.from ?? ''}${e.id}`;
 export const openEvent = (e: CalEvent) => (e.from ? go(eventHome(e).slice(1)) : openAdd({ what: 'event', event: e }));
 export const hours = (e: CalEvent) => {
   if (e.all_day) return 'All day'; const a = clock(local(e.starts_at).min); if (!e.ends_at) return a; const b = clock(local(e.ends_at).min);
-  return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b}`;
+  return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b}`.replace(/ /g, '\u00a0'); // Where it is narrow, it breaks after the dash.
 };
 export const lastDay = (e: CalEvent) => (e.all_day && e.ends_at ? dayOf(e.ends_at) : dayOf(e.starts_at));
 export const startMin = (e: CalEvent) => (e.all_day ? -1 : local(e.starts_at).min);
