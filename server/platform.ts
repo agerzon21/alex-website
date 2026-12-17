@@ -12,7 +12,7 @@ import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, pr
 import { MailFail, tellClient } from './mail.js';
 import { again, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { likely, loose, merge, apart } from './same.js';
@@ -450,11 +450,11 @@ async function saveFact(id: number, b: Row) {
 export async function platform(req: Request, path: string, url: URL, body: Row): Promise<Response | null> {
   const [a, b, c, more] = path.split('/'), id = idOf(b), post = req.method === 'POST';
   if ((b && !id) || more || !Object.hasOwn(ROUTES, a)) return null;
-  const out = await (post ? write(a, id, c, body) : c ? null : read(a, id, url));
+  const out = await (post ? write(a, id, c, body) : c ? null : read(a, id, url, req));
   return out == null ? null : out instanceof Response ? out : json(out);
 }
 const ROUTES = { today: 1, people: 1, projects: 1, proposals: 1, requests: 1, events: 1, 'project-files': 1, steps: 1, deliverables: 1, payments: 1 };
-async function read(a: string, id: number, url: URL): Promise<unknown> {
+async function read(a: string, id: number, url: URL, req: Request): Promise<unknown> {
   if (a === 'today' && !id) return today();
   if (a === 'people') {
     if (id) return personPage(id);
@@ -469,7 +469,7 @@ async function read(a: string, id: number, url: URL): Promise<unknown> {
     return { requests: await requests(`$1 = '' OR r.status = $1`, [STATUSES.includes(s) ? s : '']) };
   }
   if (a === 'events' && !id) return { events: await calendar(...range(url)) };
-  if (a === 'project-files' && id) return sendFile((await one(`SELECT name, type, encode(data, 'base64') AS b64 FROM project_files WHERE id = $1`, [id])) ?? gone('file'));
+  if (a === 'project-files' && id) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f WHERE f.id = $1`, [id])) ?? gone('file'));
   return null;
 }
 /**
@@ -505,7 +505,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
     if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? inDays(21), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
-  if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
+  if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, given(b), 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }
   if (a === 'requests' && !id) return newRequest(b);
   if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') { await publishing(id, b.commit, () => approve(id, b)); return request(id); } }

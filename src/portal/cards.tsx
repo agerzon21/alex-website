@@ -5,7 +5,7 @@ import { call, daysTo, fileUrl, money, near, setDraft, up, useDraft, web } from 
 import { ApiError } from './api';
 import { isLive, late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
 import { PayButton } from './Pay';
-import { Go, Grow, Icon, Pick, Uploads, Words, usePortal, useUploads } from './ui';
+import { Fits, Go, Grow, Icon, Pick, Uploads, Words, usePortal, useUploads } from './ui';
 
 const now = () => new Date().toISOString();
 export const SAFE = "You pay on a secure page by Stripe. I never see your card.";
@@ -67,6 +67,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
         {files && !sent ? <button type="button" className="calm" onClick={done}><Icon n="check" />I've done this</button> : <Pick onFiles={up.add}>{sent ? 'Send more' : 'Send a file'}</Pick>}
         <button type="button" className="calm" onClick={() => setTyping(true)}><Icon n="chat" />{sent ? 'Type something' : 'Type it instead'}</button>
       </div>}
+      {files && !sent && !typing && <Fits />}
     </div>
   );
 }

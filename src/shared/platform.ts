@@ -74,7 +74,7 @@ export interface ProjectPage { project: Project; person: Person; steps: Step[]; 
 /** GET /api/admin/projects/:id/brief: everything known about a project, as Markdown for Claude Code. `held`: what a client wrote that reads like instructions for software; it isn't in the text. `open`: what has to be known before building. `read`: whether they wrote anything. `app`: the folder is made from the starter kit for apps, not from the one for websites. */
 export interface BuildBrief { text: string; name: string; app: boolean; held: { where: string; text: string }[]; open: string[]; files: number; read: boolean }
 /** The brief under a name of its own, so an older download can't be mistaken for it, and the command that makes the project's folder from it (scripts/start.sh). Only small letters, numbers and - get into it. */
-export const startWith = (name: string, now = Date.now()) => { const file = `${name.replace(/(-brief)?\.md$/, '').replace(/[^a-z0-9-]/g, '')}-brief-${now.toString(36)}.md`; return { file, command: `bash ~/Documents/Projects/AlexWebsite/scripts/start.sh ${file}` }; };
+export const startWith = (name: string, now = Date.now()) => { const file = `${name.replace(/(-brief)?\.md$/, '').replace(/[^a-z0-9-]/g, '')}-brief-${now.toString(36)}.md`; return { file, files: file.replace(/\.md$/, '-files.zip'), command: `bash ~/Documents/Projects/AlexWebsite/scripts/start.sh ${file}` }; };
 /** GET /api/admin/today. `waiting`: everything a client is waiting for, with their name in `what`. `next`: the one next thing per person, and a line of its own for every declined card, most urgent first. `events`: today and the next seven days. */
 export interface Today { waiting: Next[]; next: (Next & { person: string | null })[]; events: CalEvent[]; counts: { leads: number; clients: number; building: number; requests: number; monthly: number }; news: { when: string; text: string; where: Next['where']; id: number }[] }
 
@@ -109,6 +109,7 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   GET  admin/projects/:id/brief         BuildBrief                  server/build.ts. Made from what is stored, without the assistant
  *   POST admin/projects/:id/news          {text} -> {person, line: Line}   a result from Claude Code becomes suggestions in the client's conversation with the assistant (helper.ts)
  *   POST admin/steps, admin/steps/:id, admin/steps/:id/remove         the same for deliverables, payments, events
+ *   GET  admin/projects/:id/files         a zip of everything that came for it: uploads, and what the client sent with emails and chats
  *   POST admin/projects/:id/files         {name, type, data: base64}  up to 3 MB; GET admin/project-files/:id downloads. Clients see Alex's files only through a deliverable that isn't a draft
  *   POST admin/proposals, admin/proposals/:id ; admin/proposals/:id/send      changing one that was sent makes it a draft again, until it is sent again
  *   POST admin/people/:id/proposal        -> Proposal & {unsure: string[]}   the assistant writes a first draft from the facts; prices only from src/site/pricing.ts
@@ -128,7 +129,7 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST portal/messages/read {id} ; portal/requests/:id/read {id}   the newest message or note they have seen, for their other devices
  *   POST portal/steps/:id/done ; portal/deliverables/:id {answer: 'accepted' | 'changes', note}
  *   POST portal/proposals/:id {answer: 'accepted' | 'declined', name, sent_at}   sent_at exactly as it was shown, so nobody accepts a version they haven't seen
- *   POST portal/projects/:id/files {name, type, data, with?: 'request', step?} ; GET portal/files/:id
+ *   POST portal/projects/:id/files {name, type, data, with?: 'request', step?, key?, n?, of?} ; GET portal/files/:id   over 3 MB in `of` pieces, one after the other, under the same `key`; before the last one the answer is {next}
  *   GET  portal/agreement/:id             Agreement                   with one published, accepting a proposal also needs {agreement: its id}
  *
  * Cards (server/stripe.ts), only while they are on:

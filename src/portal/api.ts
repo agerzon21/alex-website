@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { LARGEST, PIECE } from '../shared/files';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 const OFFLINE = 'No connection right now. Check your internet and try again.';
@@ -8,7 +9,7 @@ export const onSignedOut = (f: () => void) => { signedOut = f; };
 const check = (status: number, data: any) => {
   if (status >= 200 && status < 300) return data;
   if (status === 401) signedOut();
-  throw new ApiError(status, status === 413 ? 'That file is too big.' : typeof data?.error === 'string' ? data.error : "That didn't work. Please try again in a moment.");
+  throw new ApiError(status, typeof data?.error === 'string' ? data.error : status === 413 ? 'That file is too big.' : "That didn't work. Please try again in a moment.");
 };
 /** GET without a body, POST with one. `last` lets the request finish while the page is closing. */
 export async function call<T = any>(path: string, body?: unknown, last = false): Promise<T> {
@@ -20,39 +21,61 @@ export async function call<T = any>(path: string, body?: unknown, last = false):
   return check(r.status, data);
 }
 
-/** Files travel as text inside JSON, so the server takes 3 MB at most. */
-export const MAX = 3_000_000;
-const asBase64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => no(new ApiError(0, "I can't open that file. Is it still there?")); r.readAsDataURL(b); });
-/** Phone pictures are often 5 to 10 MB. They are made just small enough to travel, and stay sharp on any website. */
+const asBase64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => no(new ApiError(415, "I can't open that file. Is it still there?")); r.readAsDataURL(b); });
+/**
+ * Phone pictures are often 5 to 12 MB. They are made just small enough for one piece, and stay sharp on any website. An iPhone's own kind (HEIC) becomes a JPG where the browser can read it, because most others can't.
+ * Everything else goes as it is, and so does a picture that this browser can't open.
+ */
 async function shrink(file: File): Promise<{ name: string; blob: Blob }> {
-  if (file.size <= MAX) return { name: file.name, blob: file };
-  const big = new ApiError(413, `${file.name} is bigger than 3 MB. Send me a link to it in a message instead.`);
-  if (!/^image\/(?!svg|gif)/.test(file.type)) throw big;
-  const src = URL.createObjectURL(file);
-  try {
-    const img = new Image(); img.src = src;
-    await img.decode().catch(() => { throw new ApiError(415, `This device can't open ${file.name}. Save it as a JPG and try again.`); });
-    for (const side of [3200, 2400, 1800]) {
-      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.88));
-      if (blob && blob.size <= MAX) return { name: file.name.replace(/\.\w+$/, '') + '.jpg', blob };
-    }
-    throw big;
-  } finally { URL.revokeObjectURL(src); }
+  const heic = /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name), same = { name: file.name, blob: file }, fits = file.size <= LARGEST;
+  if (!heic && file.size <= PIECE) return same;
+  if (heic || /^image\/(jpe?g|webp|avif|bmp|tiff)/.test(file.type) || (!fits && file.type === 'image/png')) {
+    const src = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = src; await img.decode();
+      for (const side of [3200, 2400, 1800]) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.88));
+        if (blob && blob.size <= PIECE) return { name: file.name.replace(/\.\w+$/, '') + '.jpg', blob };
+      }
+    } catch { /* goes as it is */ } finally { URL.revokeObjectURL(src); }
+  }
+  if (fits) return same;
+  throw new ApiError(413, `It has ${bytes(file.size)}, and up to ${LARGEST / 1e6}\u00a0MB fit here. ${/^video\//.test(file.type) ? 'Send a shorter piece of the film, or' : 'Please'} put it into iCloud, Google Drive or Dropbox and send me the link in a message.`);
 }
-/** Sends one file. XMLHttpRequest, because fetch can't say how far it is. Resolves with the name it was saved under. */
-export async function sendFile(project: number, file: File, progress: (part: number) => void, from: { with?: 'request'; step?: number } = {}): Promise<string> {
-  const { name, blob } = await shrink(file), body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob), ...from });
-  return new Promise((ok, no) => {
-    const x = new XMLHttpRequest();
-    x.open('POST', `/api/portal/projects/${project}/files`); x.setRequestHeader('content-type', 'application/json');
-    x.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
-    x.onerror = () => no(new ApiError(0, OFFLINE));
-    x.onload = () => { let d: any = null; try { d = JSON.parse(x.responseText); } catch { /* not an answer */ } try { check(x.status, d); ok(typeof d?.name === 'string' ? d.name : name); } catch (e) { no(e); } };
-    x.send(body);
-  });
+/** Until there is a connection again and somebody looks at the page: a phone stops everything when its screen goes dark. At least so long. */
+const rest = (ms: number) => new Promise<void>((ok) => setTimeout(() => { const look = () => { if (navigator.onLine === false || document.hidden) return; removeEventListener('online', look); document.removeEventListener('visibilitychange', look); ok(); }; addEventListener('online', look); document.addEventListener('visibilitychange', look); look(); }, ms));
+/** One request. XMLHttpRequest, because fetch can't say how far it is. When nothing moves for so long, the connection is gone, also if the phone doesn't notice. */
+const SILENT = 45_000;
+const post = (path: string, body: string, progress: (part: number) => void) => new Promise<any>((ok, no) => {
+  const x = new XMLHttpRequest(); let t = 0;
+  const alive = () => { clearTimeout(t); t = window.setTimeout(() => x.abort(), SILENT); }, gone = () => { clearTimeout(t); no(new ApiError(0, OFFLINE)); };
+  x.open('POST', `/api/portal/${path}`); x.setRequestHeader('content-type', 'application/json');
+  x.upload.onprogress = (e) => { alive(); if (e.lengthComputable) progress(e.loaded / e.total); };
+  x.onerror = x.onabort = gone;
+  x.onload = () => { clearTimeout(t); let d: any = null; try { d = JSON.parse(x.responseText); } catch { /* not an answer */ } try { if (x.status === 200 && !d) throw new ApiError(502, "That didn't work. Please try again in a moment."); ok(check(x.status, d)); } catch (e) { no(e); } };
+  alive(); x.send(body);
+});
+/** What is already on its way, so that "Try again" goes on where it stopped. */
+const going = new WeakMap<File, { name: string; blob: Blob; key: string; n: number }>();
+/** Sends one file, in pieces if it is large. A lost connection is waited for, and the same piece sent again; the server knows it by its key. Resolves with the name it was saved under. */
+export async function sendFile(project: number, file: File, progress: (part: number, /** Waits for a connection. */ lost?: boolean) => void, from: { with?: 'request'; step?: number } = {}): Promise<string> {
+  let g = going.get(file);
+  if (!g) { g = { ...(await shrink(file)), key: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''), n: 0 }; going.set(file, g); }
+  const { name, blob, key } = g, of = Math.max(1, Math.ceil(blob.size / PIECE));
+  for (; ; g.n++) {
+    const n = g.n, body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob.slice(n * PIECE, (n + 1) * PIECE)), key, ...(of > 1 ? { n, of } : {}), ...from });
+    for (let wait = 1000; ; wait *= 3) {
+      try { const d = await post(`projects/${project}/files`, body, (p) => progress((n + p) / of)); if (n + 1 < of && !d.id) break; going.delete(file); return typeof d.name === 'string' ? d.name : name; } catch (e) {
+        const code = (e as ApiError).status;
+        if (code === 409) going.delete(file);
+        if ((code && code < 500) || code === 507 || wait > 30_000) throw e;
+        progress(n / of, true); await rest(wait);
+      }
+    }
+  }
 }
 export const fileUrl = (id: number) => `/api/portal/files/${id}`;
 

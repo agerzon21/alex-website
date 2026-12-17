@@ -66,6 +66,13 @@ async function prepare(connection: () => Promise<PoolClient>) {
     } catch (e) { guard.release(e as Error); throw e; }
   } finally { c.release(); }
 }
+/** How full the database is, in MB and percent. Neon's free plan holds 1 GB per project, and a full one can't save anything any more. */
+export async function full(): Promise<{ mb: number; percent: number }> {
+  const mb = Math.round(Number((await one(`SELECT pg_database_size(current_database())::bigint AS n`))!.n) / 1048576);
+  return { mb, percent: Math.round((mb / (Number(process.env.DB_LIMIT_MB) || 1024)) * 100) };
+}
+/** From here on no files are taken any more, so that there is always room for words: new ideas, messages, payments. */
+export const NO_ROOM = 90;
 const db = () => (ready ??= connect().catch((e) => { ready = null; throw e; }));
 export async function q(text: string, params: unknown[] = []): Promise<Row[]> {
   return (await (inside.getStore() ?? (await db()).query)(text, params)).rows;

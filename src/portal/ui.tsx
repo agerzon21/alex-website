@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import type { PortalHome } from '../shared/platform';
 import { PHASES } from '../shared/platform';
-import { ApiError, MAX, sendFile } from './api';
+import { LARGEST } from '../shared/files';
+import { ApiError, sendFile } from './api';
 import { at, type Proj } from './logic';
 
 /** What every page needs: the data, the project in view, and the ways to change things. */
@@ -69,31 +70,43 @@ export function Grow({ value, onChange, rows = 3, onSend, ...rest }: { value: st
   return <textarea ref={r} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (onSend && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSend(); } }} {...rest} />;
 }
 
-export interface Up { key: number; file: File; part: number; state: 'going' | 'done' | 'failed'; why?: string }
-let count = 0;
+export interface Up { key: number; file: File; part: number; state: 'waits' | 'going' | 'lost' | 'done' | 'failed'; why?: string; /** Trying again would change nothing. */ never?: boolean }
+/** What is being sent lives outside of the pages, so it goes on, and can still be seen, when somebody looks at another one meanwhile. One shelf for each project and step. */
+interface Shelf { list: Up[]; sent: number; seen: number; last: Promise<void> }
+const shelves = new Map<string, Shelf>(), ears = new Set<() => void>(), busy = (s: Shelf) => s.list.some((u) => u.state !== 'done' && u.state !== 'failed');
+let count = 0, turn = 0;
+const told = () => { turn++; ears.forEach((f) => f()); }, hear = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
+addEventListener('beforeunload', (e) => { if ([...shelves.values()].some(busy)) e.preventDefault(); });
 /** Sends files one after the other and keeps the failed ones, so they can be tried again. */
 export function useUploads(project: number | undefined, done: () => void, step?: number) {
-  const [list, setList] = useState<Up[]>([]), [sent, setSent] = useState(0);
-  const put = (key: number, o: Partial<Up>) => setList((l) => l.map((u) => (u.key === key ? { ...u, ...o } : u)));
+  const { say } = usePortal(), id = `${project}:${step ?? ''}`; useSyncExternalStore(hear, () => turn);
+  if (!shelves.has(id)) shelves.set(id, { list: [], sent: 0, seen: 0, last: Promise.resolve() });
+  const s = shelves.get(id)!;
+  useEffect(() => { s.seen++; return () => { s.seen--; }; }, [s]);
+  const put = (key: number, o: Partial<Up>) => { s.list = s.list.map((u) => (u.key === key ? { ...u, ...o } : u)); told(); };
   const run = async (ups: Up[]) => {
-    let ok = 0;
+    let ok = 0, bad = 0;
     for (const u of ups) {
-      put(u.key, { state: 'going', part: 0, why: undefined });
-      try { await sendFile(project!, u.file, (part) => put(u.key, { part }), { step }); put(u.key, { state: 'done', part: 1 }); ok++; } catch (e) { put(u.key, { state: 'failed', why: (e as ApiError).message }); }
+      put(u.key, { state: 'going' });
+      try { await sendFile(project!, u.file, (part, lost) => put(u.key, { part, state: lost ? 'lost' : 'going' }), { step }); put(u.key, { state: 'done', part: 1 }); ok++; } catch (e) { const { status, message } = e as ApiError; put(u.key, { state: 'failed', why: message, never: status === 413 || status === 415 }); bad++; }
     }
-    if (ok) { setSent((n) => n + ok); done(); }
-    setTimeout(() => setList((l) => l.filter((u) => u.state !== 'done')), 1500);
+    s.sent += ok; told(); if (ok) done();
+    if (bad && !s.seen) say(bad === 1 ? "One file didn't arrive. You find it where you chose it." : `${bad} files didn't arrive. You find them where you chose them.`, true);
+    setTimeout(() => { s.list = s.list.filter((u) => u.state !== 'done'); told(); }, 1500);
   };
-  return { list, sent, add: (files: File[]) => { const ups = files.map((file) => ({ key: ++count, file, part: 0, state: 'going' as const })); setList((l) => [...l, ...ups]); run(ups); }, again: (u: Up) => run([u]), drop: (u: Up) => setList((l) => l.filter((x) => x.key !== u.key)), busy: list.some((u) => u.state === 'going') };
+  const line = (ups: Up[]) => { s.last = s.last.then(() => run(ups)); };
+  return { list: s.list, sent: s.sent, add: (files: File[]) => { const ups = files.map((file) => ({ key: ++count, file, part: 0, state: 'waits' as const })); s.list = [...s.list, ...ups]; told(); line(ups); }, again: (u: Up) => { put(u.key, { state: 'waits', why: undefined }); line([u]); }, drop: (u: Up) => { s.list = s.list.filter((x) => x.key !== u.key); told(); }, busy: busy(s) };
 }
 export function Uploads({ up }: { up: ReturnType<typeof useUploads> }) {
   if (!up.list.length) return null;
-  return <ul className="ups" aria-live="polite">{up.list.map((u) => (
-    <li key={u.key} className={`is-${u.state}`}><div><b>{u.file.name}</b>{u.state === 'failed' ? <span className="bad">{u.why}</span> : <span>{u.state === 'done' ? 'Arrived' : u.part < 1 ? 'On its way' : 'Almost there'}</span>}</div>
-      {u.state === 'failed' && <span className="pair">{!(u.file.size > MAX && /bigger|open/.test(u.why ?? '')) && <button className="link" onClick={() => up.again(u)}>Try again</button>}<button className="ic" onClick={() => up.drop(u)} aria-label={`Remove ${u.file.name}`}><Icon n="x" /></button></span>}
-      {u.state === 'going' && <i className="bar" style={{ transform: `scaleX(${Math.max(0.04, u.part)})` }} />}</li>
-  ))}</ul>;
+  return <><ul className="ups" aria-live="polite">{up.list.map((u) => (
+    <li key={u.key} className={`is-${u.state}`}><div><b>{u.file.name}</b>{u.state === 'failed' ? <span className="bad">{u.why}</span> : <span>{u.state === 'done' ? 'Arrived' : u.state === 'waits' ? 'Comes next' : u.state === 'lost' ? 'No connection. It goes on by itself.' : u.part < 1 ? 'On its way' : 'Almost there'}</span>}</div>
+      {u.state === 'failed' && <span className="pair">{!u.never && <button className="link" onClick={() => up.again(u)}>Try again</button>}<button className="ic" onClick={() => up.drop(u)} aria-label={`Remove ${u.file.name}`}><Icon n="x" /></button></span>}
+      {(u.state === 'going' || u.state === 'lost') && <i className="bar" style={{ transform: `scaleX(${Math.max(0.04, u.part)})` }} />}</li>
+  ))}</ul>{up.busy && <p className="soft keep">Please keep this page open until everything has arrived.</p>}</>;
 }
+/** What may come, in one line. */
+export const Fits = () => <p className="soft fits">Photos, logos, texts, PDFs: straight from your phone, up to {LARGEST / 1e6}{'\u00a0'}MB each. Larger photos are made smaller by themselves.</p>;
 /** A button that opens the phone's own picker: camera, pictures or files. */
 export function Pick({ children, onFiles, images, amber, icon = 'plus', multiple = true }: { children: ReactNode; onFiles: (f: File[]) => void; images?: boolean; amber?: boolean; icon?: IconName; multiple?: boolean }) {
   const r = useRef<HTMLInputElement>(null);

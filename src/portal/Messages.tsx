@@ -4,7 +4,7 @@ import { soon } from './logic';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
 
 export default function Messages() {
-  const { home, reload } = usePortal(), [text, setText] = useDraft('message'), [going, setGoing] = useState<{ text: string; failed?: string } | null>(null), end = useRef<HTMLDivElement>(null);
+  const { home, project, reload } = usePortal(), [text, setText] = useDraft('message'), [going, setGoing] = useState<{ text: string; failed?: string } | null>(null), end = useRef<HTMLDivElement>(null);
   const list = [...home.messages].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)), last = Math.max(0, ...list.filter((m) => m.from === 'alex').map((m) => m.id)), latest = list[list.length - 1];
   useEffect(() => markRead('seen', 'messages', last, home.read), [last]); // eslint-disable-line
   // Opens at the newest message, and follows along when one arrives.
@@ -20,7 +20,7 @@ export default function Messages() {
   };
   let before = '';
   return <>
-    <Top title="Messages" sub={`You write to me, Alex. I answer ${soon(home)}, and you get an email when I do.`} />
+    <Top title="Messages" sub={`You write to me, Alex. I answer ${soon(home)}, and you get an email when I do.`}>{project && <p className="sub"><a href="#files">Send photos or files</a></p>}</Top>
     <div className="wide body chat">
       <section className="talk" role="log" aria-label="Conversation">
         {!list.length && !going && <div className="say"><Face /><span>Alex</span><div><p>Hi{home.me.name ? ` ${home.me.name.trim().split(/\s+/)[0]}` : ''}. This is the quickest way to reach me. Ask anything, there are no silly questions.</p></div></div>}

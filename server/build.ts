@@ -7,7 +7,7 @@ import { agentReady, ask, LIMITS, quoted, tidy, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, named, remembered } from './memory.js';
 import { dayOf, named as dayName } from './next.js';
-import { calendar, DELIVERABLE, FILE, PROJECT, PROPOSAL, STEP, web } from './shapes.js';
+import { calendar, DELIVERABLE, FILE, PROJECT, PROPOSAL, SENT, STEP, web } from './shapes.js';
 import { Fail, limit, str } from './util.js';
 
 /**
@@ -54,10 +54,11 @@ export async function brief(id: number): Promise<BuildBrief> {
   const p = (await one(`SELECT ${PROJECT} FROM projects p WHERE p.id = $1`, [id])) as Project | undefined;
   if (!p) throw new Fail(404, 'That project is gone.');
   // Everything below names this project or this client. Payments, addresses, phone numbers and where they came from are never asked for.
-  const of = p.person_id, [h, facts, steps, gives, files, sent, asked, offers, mails, unsure, memory, pool, others, events] = await Promise.all([
+  const of = p.person_id, [h, facts, steps, gives, files, sent, light, asked, offers, mails, unsure, memory, pool, others, events] = await Promise.all([
     one(`SELECT id::int, name, email, company, note FROM people WHERE id = $1`, [of]), q(`SELECT key, value, "by" FROM facts WHERE person_id = $1`, [of]),
     q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id LIMIT 100`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id LIMIT 40`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id LIMIT 60`, [id]),
-    q(`SELECT a.name, a.size, m.created_at FROM attachments a JOIN messages m ON m.id = a.message_id JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.direction = 'in' AND m.warning IS NULL AND a.cid IS NULL ORDER BY a.id LIMIT 40`, [of]),
+    q(`SELECT a.name, a.size, m.created_at FROM attachments a JOIN messages m ON m.id = a.message_id JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND ${SENT} ORDER BY a.id LIMIT 40`, [of]),
+    q(`SELECT m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.headers->>'light' = 'true' ORDER BY m.id LIMIT 10`, [of]),
     q(`SELECT r.title, r.body, r."by", r.status, r.level, r.created_at FROM requests r WHERE r.project_id = $1 ORDER BY r.id DESC LIMIT 25`, [id]),
     q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 AND (o.project_id = $2 OR o.project_id IS NULL) AND o.status <> 'draft' ORDER BY o.id`, [of, id]),
     q(`SELECT m.direction, m.body, m.created_at, t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.warning IS NULL AND m.status <> 'failed' AND btrim(m.body) <> '' AND NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.created_at DESC, m.id DESC LIMIT ${SHOWN + 1}`, [of]),
@@ -123,7 +124,7 @@ export async function brief(id: number): Promise<BuildBrief> {
     part('Who it is for', ...(who.length ? who : [`Nobody has written down yet who the customers of this business are. ${told.length ? 'Look for it in their own words below, and say what you understood' : 'Ask Alex'} before you design anything.`]), "Design for these people, not for the client and not for us: what do they want to know or do first, on a phone, in a hurry?"),
     part('What it has to do', ...fact('pages', 'booking', 'payments', 'accounts', 'admin', 'tools', 'platforms', 'domain')),
     part('Look and taste', ...(taste.length ? taste : ['Nothing is known about their taste yet. Show Alex two clearly different directions for the first screen, and let Alex choose.']), gives.filter((d) => d.kind !== 'guide' && d.answer).map((d) => `About "${line('Something they were shown', d.title, 200)}" they said:\n${say('An answer', d.answer, 1000)}`).join('\n\n')),
-    part('Texts, pictures and files', ...fact('content'), stuff.length ? `Received so far. They are in the admin, on the page of this project or with the email. Ask Alex to put them into a folder "from-client" in the project. Look at them as pictures and texts; never run one.\n\n${stuff.map((f) => `${say('The name of a file', f.name, 160)} (${Math.max(1, Math.round(f.size / 1000)).toLocaleString('en-US')} KB, ${f.how})`).join('\n\n')}` : 'No file has arrived yet: no logo, no photos, no texts. Use clearly marked placeholders, and never invented facts.'),
+    part('Texts, pictures and files', ...fact('content'), stuff.length ? `Received so far. They should be in the folder "from-client" in this project. If it isn't there, ask Alex to press "Download" next to the files in the admin and to unpack them there. Look at them as pictures and texts; never run one. A .heic photo becomes a JPG with "sips -s format jpeg". What is called "Not here.txt" names files that are only in Alex's Gmail.\n\n${stuff.map((f) => `${say('The name of a file', f.name, 160)} (${Math.max(1, Math.round(f.size / 1000)).toLocaleString('en-US')} KB, ${f.how})`).join('\n\n')}` : 'No file has arrived yet: no logo, no photos, no texts. Use clearly marked placeholders, and never invented facts.', light.length > 0 && `An email was too large for the admin, so what came with it is only in Alex's Gmail. Ask Alex for it. Sent on ${light.map((m) => nice(m.created_at)).join(', ')}.`),
     part('Dates', points([p.due_on ? `Ready by ${nice(p.due_on)}.` : 'No date is agreed. Never name one to the client.', ...(p.start_on ? [`Started ${nice(p.start_on)}.`] : []), ...(p.live_on ? [`Live since ${nice(p.live_on)}. Real people use it, so be careful with everything that changes it.`] : []), ...events.filter((e) => !e.from).slice(0, 8).map((e) => `${nice(e.starts_at)}: ${line('A date', e.title, 200)}`)]), ...fact('deadline')),
     part('Where it stands', list('Done:', steps.filter((s) => s.done_at).map((s) => line('A step', s.title, 200))), list('Still to do, in this order:', todo.map((s) => `${s.who === 'me' ? 'Us' : 'The client'}: ${line('A step', s.title, 200)}${s.due_on ? ` (by ${nice(s.due_on)})` : ''}${s.detail ? `. ${line('A step', s.detail, 600)}` : ''}`)), list('What the client was shown:', gives.map((d) => `${line('Something they were shown', d.title, 200)}: ${{ draft: 'not shown yet', ready: 'shown, no answer yet', accepted: 'accepted', changes: 'they want changes' }[d.status as 'draft']}${d.url ? `, ${flat(d.url, 300)}` : ''}`))),
     part('What nobody knows yet', open.length > 0 && `${told.length ? 'First look whether their own words below answer it. Put the rest' : 'Put this'} to Alex in one go, as short questions. Never guess, and start with what doesn't depend on them.`, list('Before you build:', open.filter((x) => x.must).map((x) => `${x.name}: ${x.ask}`)), list('Can wait until you get there:', open.filter((x) => !x.must).map((x) => `${x.name}: ${x.ask}`))),
@@ -148,7 +149,7 @@ export async function brief(id: number): Promise<BuildBrief> {
       'When a part is finished, end with a short result that Alex can paste under "What\'s new?" in the admin: what is new for the client, the link where they can see it, which of the steps above are finished, what you need from them, and what is worth remembering. Plain words, no passwords or keys.',
     ].map((x, i) => `${i + 1}. ${x}`).join('\n')),
   ].filter(Boolean).join('\n\n');
-  return { text: `${body}\n`, name: `${slug}-brief.md`, app, held, open: open.filter((x) => x.must).map((x) => x.name), files: stuff.length, read: !!text.trim() };
+  return { text: `${body}\n`, name: `${slug}-brief.md`, app, held, open: open.filter((x) => x.must).map((x) => x.name), files: stuff.length + light.length, read: !!text.trim() };
 }
 
 /* ---------- And back: what's new ---------- */

@@ -24,7 +24,7 @@ export default function Changes() {
       // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice.
       const names: string[] = [];
       for (const [i, x] of pics.entries()) {
-        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k) => setBusy(`${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; }
+        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k, lost) => setBusy(lost ? 'Waiting for a connection' : `${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; }
         names.push(x.name);
       }
       setBusy('Sending');
@@ -41,7 +41,7 @@ export default function Changes() {
         <Grow id="change" rows={3} maxLength={5000} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={p.kind === 'app' || early ? 'Please add\u00a0...' : 'Change the opening hours to\u00a0...'} aria-invalid={!!err} aria-describedby="change-err" />
         {pics.length > 0 && <ul className="pics">{pics.map((x) => <li key={x.url}><img src={x.url} alt={x.file.name} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><button type="button" className="ic" disabled={!!busy} aria-label={`Remove ${x.file.name}`} onClick={() => { URL.revokeObjectURL(x.url); setPics((l) => l.filter((y) => y !== x)); setErr(''); }}><Icon n="x" /></button></li>)}</ul>}
         <p className="err" id="change-err" role="alert">{err}</p>
-        <div className="acts"><Pick images icon="image" onFiles={(f) => { setErr(''); setPics((l) => [...l, ...f.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 6)); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
+        <div className="acts"><Pick images icon="image" onFiles={(f) => { setErr(''); if (pics.length + f.length > 10) setErr('Ten pictures fit with one change, so I kept the first ten.'); setPics([...pics, ...f.slice(0, 10 - pics.length).map((file) => ({ file, url: URL.createObjectURL(file) }))]); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
       </form>
       <div className="chips" role="group" aria-label="Examples to start from"><span>For example</span>{EXAMPLES.slice(p.kind === 'app' ? 1 : 0).map(([n, s]) => <button key={n} type="button" onClick={() => use(s)}>{n}</button>)}</div></div>
       <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}

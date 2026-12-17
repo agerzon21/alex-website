@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS project_files (
   data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS project_files_project ON project_files (project_id);
 ALTER TABLE project_files ADD COLUMN IF NOT EXISTS step_id bigint;
+ALTER TABLE project_files ADD COLUMN IF NOT EXISTS key text /* the browser's own name for one upload, so the same file sent twice is kept once */;
+CREATE UNIQUE INDEX IF NOT EXISTS project_files_key ON project_files (project_id, key) WHERE key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS file_parts (
+  project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, key text NOT NULL, n int NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (project_id, key, n));
 CREATE TABLE IF NOT EXISTS deliverables (
   id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, title text NOT NULL, note text NOT NULL DEFAULT '', kind text NOT NULL DEFAULT 'link' CHECK (kind IN ('link','file','guide')),
   url text, file_id bigint REFERENCES project_files ON DELETE SET NULL, status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','ready','accepted','changes')), answer text, answered_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());

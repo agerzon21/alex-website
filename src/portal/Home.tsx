@@ -53,8 +53,8 @@ const Date1 = ({ on, title, text, link }: { on: string; title: string; text: str
 };
 function Links({ p }: { p: Proj }) {
   const admin = web(p.admin_url), pre = web(p.preview_url);
-  if (isLive(p) ? !admin : !pre) return null;
-  return <section className="group"><h2>Quick links</h2><div className="rows">{isLive(p) && admin && <Row out href={admin} icon="gear" title="Your admin" text="Change things yourself" />}{!isLive(p) && pre && <Row out href={pre} icon="window" title="See it as it is today" text={p.phase === 'review' ? 'The version you can try' : 'Still being built, so expect loose ends'} />}</div></section>;
+  if (isLive(p) ? !admin : ['paused', 'ended'].includes(p.phase)) return null;
+  return <section className="group"><h2>Quick links</h2><div className="rows">{isLive(p) && admin && <Row out href={admin} icon="gear" title="Your admin" text="Change things yourself" />}{!isLive(p) && pre && <Row out href={pre} icon="window" title="See it as it is today" text={p.phase === 'review' ? 'The version you can try' : 'Still being built, so expect loose ends'} />}{!isLive(p) && <Row href="#files" icon="image" title="Send photos or files" text="Straight from your phone, any time" />}</div></section>;
 }
 /** What the monthly fee did. Only counts what really happened. */
 function Care({ p, above }: { p: Proj; /** The change that is already shown above. */ above: number }) {

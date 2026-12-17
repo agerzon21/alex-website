@@ -1,4 +1,5 @@
-import { q, type Row } from './db.js';
+import { PIECE } from '../src/shared/files.js';
+import { one, q, type Row } from './db.js';
 import { TZ } from './next.js';
 import { TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
@@ -80,19 +81,52 @@ export async function insert(table: string, set: Row): Promise<number> {
 /* ---------- Files ---------- */
 /** A picture that came with an email and was kept. */
 export const PICTURE = `data IS NOT NULL AND type ~* '^image/' AND type !~* 'svg'`;
-export const MAX_FILE = 3_000_000, MAX_BODY = 4_300_000;
-export async function saveFile(project: number, b: Row, by: 'me' | 'client'): Promise<Row> {
-  const name = str(b.name, 200).replace(/[\u0000-\u001f\u007f/\\]/g, '_') || 'file', type = /^[\w.+-]+\/[\w.+-]+$/.test(str(b.type, 100)) ? str(b.type, 100) : 'application/octet-stream';
-  const raw = typeof b.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '', data = Buffer.from(raw, 'base64');
+export const MAX_FILE = PIECE, MAX_BODY = 4_300_000;
+/** What a person sent with their emails and chats: files, and the photos inside an email, as phones send them. Small pictures there are mostly the logo under a signature. Needs attachments a, messages m and threads t. */
+export const SENT = `t.folder <> 'junk' AND m.direction = 'in' AND m.warning IS NULL AND (a.cid IS NULL OR (a.type ~* '^image/' AND a.size > 50000))`;
+/** What starts something when it is opened, on a Mac or on Windows. Nobody needs it to build a website. The first bytes tell it too, whatever the name says. */
+const RUNS = /\.(app|dmg|m?pkg|exe|msi|bat|cmd|scr|hta|jar|apk|command|tool|terminal|workflow|action|scpt|applescript|zsh|bash|sh|webloc|inetloc|fileloc|lnk|iso|docm|xlsm|pptm)[. ]*$/i;
+export const program = (name: string, start: Buffer | null) => RUNS.test(name) || (!!start && /^(4d5a|7f454c46|2321|feedfac[ef]|c[ef]faedfe|cafebabe)/.test(start.subarray(0, 4).toString('hex')));
+/** What kind of picture it really is. */
+const kind = (d: Buffer) => { const s = d.subarray(0, 12).toString('latin1'); return s.startsWith('\xff\xd8\xff') ? 'image/jpeg' : s.startsWith('\x89PNG') ? 'image/png' : s.startsWith('GIF8') ? 'image/gif' : s.startsWith('RIFF') && s.endsWith('WEBP') ? 'image/webp' : null; };
+/** One file, or one piece of it, as the browser sends it. `first`: the beginning of the file is in it, so it can be looked at. */
+export function given(b: Row, first = true): { name: string; type: string; data: Buffer } {
+  const name = str(b.name, 200).replace(/[\u0000-\u001f\u007f/\\]/g, '_') || 'file', said = /^[\w.+-]+\/[\w.+-]+$/.test(str(b.type, 100)) ? str(b.type, 100) : 'application/octet-stream';
+  const data = Buffer.from(typeof b.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '', 'base64');
   if (!data.length) no('That file is empty.');
   if (data.length > MAX_FILE) throw new Fail(413, 'That file is larger than 3 MB.');
-  return (await q(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${FILE}`, [project, name, type, data.length, by, data]))[0];
+  return { name, type: (first && kind(data)) || said, data };
+}
+export async function saveFile(project: number, f: ReturnType<typeof given>, by: 'me' | 'client', key: string | null = null): Promise<Row> {
+  return (await q(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data, key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${FILE}`, [project, f.name, f.type, f.data.length, by, f.data, key]))[0];
 }
 /** Sounds that a browser can play from here. */
 export const SOUND = /^audio\/(ogg|mpeg|mp4|aac|amr)$/;
-/** Always a download and never a page, whatever somebody uploaded. Only plain pictures and voice notes keep their type, so they can be shown and heard. Safari plays a sound only when it can ask for a part of it (`range`). */
+/** Always a download and never a page, whatever somebody uploaded. Only plain pictures and voice notes keep their type, so they can be shown and heard. */
+const safe = (f: Row) => ({ 'content-type': SOUND.test(f.type) || /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? f.type : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, no-store' });
+/** Safari plays a sound only when it can ask for a part of it (`range`). */
 export function sendFile(f: Row, range?: string | null) {
   const all = Buffer.from(f.b64, 'base64'), sound = SOUND.test(f.type), m = sound ? range?.match(/^bytes=(\d{0,12})-(\d{0,12})$/) : null;
   const from = !m ? 0 : m[1] ? Number(m[1]) : Math.max(0, all.length - Number(m[2])), to = m?.[1] && m[2] ? Math.min(Number(m[2]), all.length - 1) : all.length - 1, partly = !!m && !!(m[1] || m[2]) && from <= to;
-  return new Response(partly ? all.subarray(from, to + 1) : all, { status: partly ? 206 : 200, headers: { ...(sound ? { 'accept-ranges': 'bytes' } : {}), ...(partly ? { 'content-range': `bytes ${from}-${to}/${all.length}` } : {}), 'content-type': sound || /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? f.type : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, no-store' } });
+  return new Response(partly ? all.subarray(from, to + 1) : all, { status: partly ? 206 : 200, headers: { ...safe(f), ...(sound ? { 'accept-ranges': 'bytes' } : {}), ...(partly ? { 'content-range': `bytes ${from}-${to}/${all.length}` } : {}) } });
+}
+/** The columns `projectFile` needs. */
+export const WHOLE = `f.id::int, f.name, f.type, octet_length(f.data) AS size`;
+/**
+ * A project's file, piece by piece: Vercel allows 4.5 MB for an answer, but not for one that is streamed. Whoever may see it was asked before.
+ * A browser that has it already keeps it, because a file never changes. It still asks each time, so nothing shows after signing out. Neon's free plan sends 5 GB a month, and then stops the whole site.
+ */
+export function projectFile(req: Request, f: Row): Response {
+  const tag = `"file-${f.id}"`, keep = { etag: tag, 'cache-control': 'private, no-cache' };
+  if (req.headers.get('if-none-match')?.includes(tag)) return new Response(null, { status: 304, headers: keep });
+  let at = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(c) {
+      if (at >= f.size) return c.close();
+      const r = await one(`SELECT encode(substring(data FROM $2 FOR $3), 'base64') AS b64 FROM project_files WHERE id = $1`, [f.id, at + 1, PIECE]);
+      if (!r?.b64) return c.error(new Error('that file is gone'));
+      at += PIECE; c.enqueue(new Uint8Array(Buffer.from(r.b64, 'base64')));
+    },
+  }, { highWaterMark: 1 });
+  return new Response(body, { headers: { ...safe(f), ...keep, 'content-length': String(f.size) } });
 }

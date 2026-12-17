@@ -21,6 +21,17 @@ if ! cp -R "$kit/." "$to/" || ! cp "$brief" "$to/$name-brief.md"; then rm -rf "$
 # These are for Alex: prices, hours, open questions. The folder becomes the client's, so they don't go along. Nor does what was only built to try the kit.
 rm -rf "$to/GUIDE.md"; [ $kind = app ] && rm -rf "$to/SCOPE.md" "$to/QUESTIONS.md" "$to/node_modules" "$to/.expo" "$to/dist" "$to/shots"
 rm -f "$brief" # It holds a client's own words, so one copy is enough.
+# What the client sent was downloaded together with the brief, under the same name. Safari unpacks it by itself. A large one may still be on its way.
+files="${brief%.md}-files"; for i in $(seq 60); do compgen -G "$files*.crdownload" >/dev/null || compgen -G "$files*.download" >/dev/null || break; [ "$i" = 1 ] && echo 'Waiting for their files to finish downloading...'; sleep 1; done
+sent=''; into="$to/from-client"
+if [ -d "$files" ] && [ ! -L "$files" ]; then mv "$files" "$into" && sent=yes
+elif [ -f "$files.zip" ] && [ ! -L "$files.zip" ]; then
+  if ! unzip -Z1 "$files.zip" | grep -qE '(^|/)\.\.(/|$)|^/' && ditto -x -k "$files.zip" "$into" 2>/dev/null; then rm -f "$files.zip"; sent=yes; else rm -rf "$into"; fi
+fi
+grep -qx 'from-client' "$to/.gitignore" 2>/dev/null || echo 'from-client' >> "$to/.gitignore"
+if [ -n "$sent" ]; then sent="
+What the client sent is in from-client."; elif grep -q '^Received so far' "$to/$name-brief.md"; then sent="
+Their files are NOT in it yet. In the admin: the project, Files, Download. Unpack that into $into"; fi
 cat <<END
 
 Done: $to
@@ -28,5 +39,5 @@ Done: $to
 Open Claude Code in that folder and say:
   $say Read CLAUDE.md first, then $name-brief.md, and begin with its first steps.
 
-The brief is in there too, and no longer in Downloads. It stays on this Mac: git leaves it out.
+The brief is in there too, and no longer in Downloads. It stays on this Mac: git leaves it out.$sent
 END

@@ -1,7 +1,7 @@
 import { connect as tls } from 'node:tls';
 import { ask, agentReady } from './agent.js';
 import { lookAfter } from './care.js';
-import { one, q, tx } from './db.js';
+import { full, NO_ROOM, one, q, tx } from './db.js';
 import { Silent } from './chat.js';
 import { keepAlive } from './instagram.js';
 import { checkComplaints, checkDeliveries, part, room } from './mail.js';
@@ -28,11 +28,10 @@ const online = () => !!process.env.VERCEL || !!process.env.WATCH_SITE;
 export const database: Check = async () => {
   const want = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => [m[1], '']).concat([...SCHEMA.matchAll(/ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)/g)].map((m) => [m[1], m[2]]));
   const have = new Set((await q(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = current_schema()`)).flatMap((r) => [`${r.t}.`, `${r.t}.${r.c}`])), gone = want.filter(([t, c]) => !have.has(`${t}.${c}`)).map((x) => x.join('.').replace(/\.$/, ''));
-  // Neon's free plan holds 1 GB per project.
-  const mb = Math.round(Number((await one(`SELECT pg_database_size(current_database())::bigint AS n`))!.n) / 1048576), most = Number(process.env.DB_LIMIT_MB) || 1024, full = Math.round((mb / most) * 100);
+  const { mb, percent } = await full();
   return { said: `Answers, every table is there, ${mb} MB used`, found: [
     ...(gone.length ? [{ key: 'database.tables', bad: true, title: 'The database is missing something', means: 'Parts of the site and the admin fail, perhaps the idea form too.', todo: `Give this to Claude Code: the database lacks ${gone.slice(0, 8).join(', ')}.` }] : []),
-    ...(full >= 80 ? [{ key: 'database.room', bad: false, sig: String(Math.floor(full / 5)), title: `The database is ${full}% full`, means: 'Nothing is wrong yet. When it is full, no new idea or email can be saved.', todo: 'Download everything in the admin, then delete large files there or move Neon to a paid plan.' }] : []),
+    ...(percent >= 80 ? [{ key: 'database.room', bad: false, sig: String(Math.floor(percent / 5)), title: `The database is ${percent}% full`, means: `Nothing is wrong yet. From ${NO_ROOM}% on, no files are taken any more, neither from clients nor with emails. When it is full, no new idea can be saved.`, todo: 'Download everything in the admin, then move Neon to its paid plan. It costs about $0.35 per GB a month, and a little for computing.' }] : []),
   ] };
 };
 class Back extends Error {}

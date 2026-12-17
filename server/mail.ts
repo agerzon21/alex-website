@@ -1,6 +1,6 @@
 import { chatName } from '../src/shared/chats.js';
 import { keepClick, type Click } from './clicks.js';
-import { one, q, tx, type Row } from './db.js';
+import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
 import { named } from './next.js';
@@ -178,7 +178,7 @@ export const sendCodeMail = (m: Letter, to: string, /** Where an answer goes, su
 export const tellClient = (email: string | null, m: Letter, /** Nobody pressed a button for it. */ auto = false) => (!email ? Promise.resolve(false) : sendTo({ ...m, to: email, auto })).then(() => !!email, (e) => { console.error('email to a client not sent:', e.message); return false; });
 
 /* ---------- Receiving ---------- */
-interface Incoming { /** How far this email was checked on its way here, see sender.ts. */ sure: boolean; proof: unknown; fromName: string; from: string; to: string; subject: string; text: string; html: string; headers: Record<string, unknown>; messageId: string | null; inReplyTo: string | null; references: string[]; date: Date; files: { name: string; type: string; cid: string | null; data: Buffer }[] }
+interface Incoming { /** The second copy without its files, see LOST. */ light?: boolean; /** How far this email was checked on its way here, see sender.ts. */ sure: boolean; proof: unknown; fromName: string; from: string; to: string; subject: string; text: string; html: string; headers: Record<string, unknown>; messageId: string | null; inReplyTo: string | null; references: string[]; date: Date; files: { name: string; type: string; cid: string | null; data: Buffer }[] }
 const header = (h: Record<string, unknown>, name: string) => values(h, name).join(' ');
 const address = (v: any): { name: string; email: string } => {
   if (Array.isArray(v)) v = v[0];
@@ -214,13 +214,22 @@ export const fresh = (text: string, subject = '') => {
   return [...l.slice(0, end), ...l.slice(from)].filter((x) => !x.startsWith('>')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
+/**
+ * Vercel takes 4.5 MB at once, so an email with a few photos never gets here: ImprovMX tries three times, gives up, and tells nobody. So it sends every email twice, the second time to the same address with "&attachments=false".
+ * That copy always fits. Where only it arrives, the words are here, and Alex reads this. When the whole email comes too, earlier or later, it is one message with its files.
+ */
+export const LOST = 'Too large to come here whole. The files or pictures in it are in your Gmail.';
+/** Whether something is missing without them. Without the note about its parts, better one remark too many. */
+const hadFiles = (h: Record<string, unknown>, html: string) => { const t = header(h, 'content-type').trim(); return /\bcid:/i.test(html) || !/^(text\/|multipart\/alternative)/i.test(t); };
+/** How long the whole email gets before Alex hears that it didn't come. */
+const WHOLE_IN = () => Number(process.env.MAIL_WHOLE_IN) || 25_000;
 export async function fromImprovmx(req: Request, body: string): Promise<Incoming> {
   const want = process.env.INBOX_TOKEN;
   if (!want || !same(new URL(req.url).searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
   const p: any = parsed(body) ?? {}, h = p.headers && typeof p.headers === 'object' ? p.headers : {}, path = address(p['return-path']).email;
   const files = [...(p.inlines ?? []), ...(p.attachments ?? [])].filter((f: any) => f?.content || f?.name).map((f: any) => ({ name: str(f.name, 200) || 'file', type: str(f.type, 100) || 'application/octet-stream', cid: str(f.cid, 200).replace(/[<>]/g, '') || null, data: Buffer.from(String(f.content ?? ''), 'base64') }));
   const from = address(p.from);
-  return { ...check(from.email, h, path, /(^|\.)improvmx\.com$/i), fromName: from.name, from: from.email, to: address(p.to).email, subject: str(p.subject, 500).replace(/\s+/g, ' '), text: words(p.text), html: words(p.html, 2_000_000), headers: h, messageId: cleanId(p['message-id'] ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
+  return { ...(new URL(req.url).searchParams.get('attachments') === 'false' ? { light: true } : {}), ...check(from.email, h, path, /(^|\.)improvmx\.com$/i), fromName: from.name, from: from.email, to: address(p.to).email, subject: str(p.subject, 500).replace(/\s+/g, ' '), text: words(p.text), html: words(p.html, 2_000_000), headers: h, messageId: cleanId(p['message-id'] ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
 /** The notes themselves are kept too: they show why an email was trusted or not. */
 const check = (from: string, h: Record<string, unknown>, path: string, service: RegExp) => ({ sure: verified(from, h, path, service), proof: { results: values(h, 'authentication-results').slice(0, 5).map((v) => str(v, 600)), spf: values(h, 'received-spf').slice(0, 5).map((v) => str(v, 600)), path } });
@@ -256,7 +265,8 @@ export async function receive(m: Incoming) {
   const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = (m.text || words(toText(m.html))).replace(/\r\n/g, '\n'), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
   // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email.
   const id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.text ?? text).replace(/\r\n/g, '\n') !== text)) ? own : m.messageId;
-  if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
+  const here = await one(`SELECT id FROM messages WHERE message_id = $1`, [id]);
+  if (here) { if (!m.light) await filled(here.id, m); return; }
   const h = (n: string) => header(m.headers, n);
   const refs = [m.inReplyTo, ...m.references].filter(Boolean), answered = () => one(`SELECT m.thread_id AS id, p.email FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people p ON p.id = t.person_id WHERE m.message_id = ANY($1) AND (t.channel <> 'portal' OR m.direction = 'out') ORDER BY m.created_at DESC LIMIT 1`, [refs]);
   // Same conversation if it answers one of our messages, even from another address. That address is then no new person, and neither is a robot's.
@@ -272,32 +282,47 @@ export async function receive(m: Incoming) {
   const at = await tx(async () => {
     const t = known ?? (await ownThread(nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto));
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
-    for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]);
+    await attach(row.id, m, whole);
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
-  if (at && !auto) await later(heard(at, m, fresh(text, m.subject) || text, warning), 4000);
+  if (!at && !m.light) { const there = await one(`SELECT id FROM messages WHERE message_id = $1`, [id]); if (there) await filled(there.id, m); } // Both copies at the same moment, and the light one was first.
+  const said = fresh(text, m.subject) || text, files = m.files.filter((f) => !f.cid).length;
+  if (at && !auto) await later(m.light && hadFiles(m.headers, m.html) ? half(at, m, said, warning) : heard(at, m, said, files, warning), 4000);
   return at?.thread;
+}
+const attach = async (message: unknown, m: Incoming, whole: boolean) => { for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [message, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]); };
+/** The whole email, after its copy without files: the files go where they belong. */
+async function filled(message: unknown, m: Incoming) {
+  const whole = await fits(m);
+  await tx(async () => { if (await one(`UPDATE messages SET headers = headers - 'light', html = COALESCE($2, html) WHERE id = $1 AND headers ? 'light' RETURNING id`, [message, (whole && m.html) || null])) await attach(message, m, whole); });
+}
+/** Only the copy without files is here so far. Alex hears about it once it is clear whether the rest comes. */
+async function half(at: { thread: number; message: number }, m: Incoming, text: string, warning: string | null) {
+  await new Promise((ok) => setTimeout(ok, WHOLE_IN()));
+  const r = await one(`SELECT headers->>'light' = 'true' AS light, (SELECT count(*)::int FROM attachments WHERE message_id = m.id AND cid IS NULL) AS files FROM messages m WHERE id = $1`, [at.message]);
+  if (r) await heard(at, m, r.light ? `${text}\n\n(${LOST})`.trim() : text, r.files, warning);
 }
 /**
  * Somebody who already got an email from here wrote again. Their email is in Alex's mailbox too, but only this notice leads to the conversation. Strangers are just listed in the inbox.
  * Anybody gets an email from here by using the form, and anybody can write a client's address as the sender. So only a verified email from a client counts as theirs.
  */
-async function heard(at: { thread: number; message: number }, m: Incoming, text: string, warning: string | null) {
+async function heard(at: { thread: number; message: number }, m: Incoming, text: string, files: number, warning: string | null) {
   if ((process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().split(',').some((x) => x.trim() === m.from)) return;
   const p = await one(`SELECT h.id::int, h.name, $3 AND h.email = $4 AND (EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft')) AS client
     FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.folder <> 'junk' AND EXISTS (SELECT 1 FROM messages x JOIN threads o ON o.id = x.thread_id WHERE o.person_id = h.id AND x.direction = 'out' AND x.status <> 'failed' AND x.id < $2)`, [at.thread, at.message, m.sure, m.from]);
-  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files: m.files.filter((f) => !f.cid).length, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, ...(p.client ? (['clients', p.id] as const) : (['back'] as const)));
+  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, ...(p.client ? (['clients', p.id] as const) : (['back'] as const)));
 }
 /**
  * Anybody can send emails, and a full database stops the whole site. So strangers get this many bytes a day for files and layout. After that only their words are kept, and the rest is in Gmail.
- * Clients are never cut short, as long as it is certain that the email is theirs.
+ * Clients are never cut short, as long as it is certain that the email is theirs and the database isn't nearly full.
  */
 const STRANGERS = 60_000_000;
 async function fits(m: Incoming): Promise<boolean> {
+  if (m.files.length && (await full()).percent >= NO_ROOM) return false;
   if (m.sure && (await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]))) return true;
   return spare(m.html.length + m.files.reduce((t, f) => t + f.data.length, 0));
 }

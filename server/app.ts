@@ -1,7 +1,7 @@
 import { agentReady, assist, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
-import { backup } from './backup.js';
+import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
 import { careRoute } from './care.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
@@ -9,7 +9,7 @@ import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
 import { later } from './later.js';
-import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, newer, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
@@ -91,6 +91,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
+  if (a === 'projects' && idOf(id) && b === 'files' && !post) return projectZip(idOf(id), url.searchParams.get('name'));
   if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
@@ -123,8 +124,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
-    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, CASE WHEN m.html IS NULL AND m.direction = 'in' AND btrim(replace(m.headers->>'text', E'\\r', ''), E' \\n') <> btrim(replace(m.body, E'\\r', ''), E' \\n') THEN m.headers->>'text' END AS whole, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
-      (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n]);
+    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, CASE WHEN m.html IS NULL AND m.direction = 'in' AND btrim(replace(m.headers->>'text', E'\\r', ''), E' \\n') <> btrim(replace(m.body, E'\\r', ''), E' \\n') THEN m.headers->>'text' END AS whole, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, NULLIF(concat_ws(' ', m.headers->>'note', CASE WHEN m.headers->>'light' = 'true' THEN $2 END), '') AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
+      (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n, LOST]);
     const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL ORDER BY a.id`, [n])).map((f) => ({ ...f, sound: !!CHANNEL[t.channel] && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
     // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
     const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);

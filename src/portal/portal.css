@@ -136,3 +136,4 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .points{display:grid;gap:.5rem;padding-left:1.125rem;list-style:disc}.points li::marker{color:var(--mut)}.group.later{font-size:.9375rem;line-height:1.5;color:var(--mut)}.group.later h2{font-size:1.125rem}.group.later .points{margin-top:.5rem}.group.later .points+p{margin-top:.625rem}.group.later b{color:var(--text);font-weight:620}.noline{margin-top:1rem}.noline b{color:var(--text)}
 /* The keyboard is open on a phone: the button has to stay in sight. */
 @media(max-height:560px) and (max-width:759px){.hello{padding-bottom:1rem}.hello p{display:none}.sign main{gap:1rem;padding-top:1.25rem}.in h1+p{margin-bottom:1rem}}
+.top .sub a{color:#fff;text-decoration:underline;text-underline-offset:4px}.ups+.keep{margin:-.25rem 0 1rem}.fits{margin-top:.75rem;font-size:1rem}.ups .is-waits b{font-weight:450}h2:focus{outline:0}#files{scroll-margin-top:6rem}

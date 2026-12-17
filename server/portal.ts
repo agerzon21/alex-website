@@ -1,19 +1,20 @@
 import { agreedTo, agreement, withAgreement } from './agreement.js';
 import { runs } from '../src/shared/after.js';
+import { LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
 import { firstSteps, halves, letterOf, monthly } from '../src/shared/parts.js';
 import { careTax, kindOf, plusTax, sums } from '../src/shared/tax.js';
 import type { Proposal } from '../src/shared/platform.js';
 import { dollars, NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
-import { one, q, tx, type Row } from './db.js';
+import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { jar, live, MAY, newCode, remember, useCode } from './door.js';
 import { acceptedLetter, alert, clientCode } from './letters.js';
 import { codeOut, later } from './later.js';
 import { sendCodeMail, tellAlex, tellClient } from './mail.js';
 import { dayOf, inDays, named } from './next.js';
 import { backOn, follows, onlyOpen, syncMoney } from './platform.js';
-import { DELIVERABLE, FILE, idOf, MAX_BODY, no, PAYMENT, PROPOSAL, saveFile, sendFile, TODAY } from './shapes.js';
+import { DELIVERABLE, FILE, given, idOf, MAX_BODY, no, PAYMENT, projectFile, PROPOSAL, program, saveFile, TODAY, WHOLE } from './shapes.js';
 import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
@@ -112,6 +113,7 @@ const forStep = async (me: Me, v: unknown): Promise<number | null> => (await one
 const wrote = async (step: number) => (await q(`SELECT body FROM messages WHERE direction = 'in' AND headers->>'step' = $1 ORDER BY id LIMIT 12`, [String(step)])).map((m) => m.body).join('\n\n').slice(0, 5000);
 /** Called once a day: somebody sent things for a step and never said that's everything. Alex hears about each step once. */
 export async function unfinished() {
+  await q(`DELETE FROM file_parts WHERE created_at < now() - interval '1 day'`); // Uploads that nobody went on with.
   const open = await q(`SELECT s.id::int, s.title, s.project_id::int, h.id::int AS person, h.email, h.name, h.company, x.files FROM steps s JOIN projects p ON p.id = s.project_id JOIN people h ON h.id = p.person_id
       JOIN LATERAL (SELECT (SELECT array_agg(f.name ORDER BY f.id) FROM project_files f WHERE f.step_id = s.id) AS files, GREATEST((SELECT max(created_at) FROM project_files WHERE step_id = s.id), (SELECT max(created_at) FROM messages WHERE headers->>'step' = s.id::text)) AS at) x ON x.at BETWEEN now() - interval '7 days' AND now() - interval '2 hours'
     WHERE s.who = 'client' AND s.visible AND s.done_at IS NULL`);
@@ -235,15 +237,47 @@ async function answerProposal(me: Me, id: number, b: Row) {
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }
 }
+/**
+ * A file, whole or in pieces, because Vercel takes 4.5 MB at once. `key` is the browser's name for this upload: after a lost connection it sends the same again, and nothing is kept or told twice.
+ * The pieces come one after the other and wait in file_parts. The last one turns them into a file.
+ */
 async function upload(me: Me, id: number, b: Row) {
-  const p = (await one(`SELECT p.id::int, (SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = p.id AND "by" = 'client')::int AS used FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [id, me.id])) ?? missing();
-  await pace(me, 'file', 40, 60);
-  if (p.used > 100_000_000) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
-  const f = await saveFile(p.id, b, 'client'), step = await forStep(me, b.step);
-  if (step) await q(`UPDATE project_files SET step_id = $2 WHERE id = $1`, [f.id, step]);
+  (await one(`SELECT 1 FROM projects WHERE id = $1 AND person_id = $2`, [id, me.id])) ?? missing();
+  const key = /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : null, count = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most ? (v as number) : no('That file could not be read. Try again.'));
+  const of = key && b.of !== undefined ? Math.max(1, count(b.of, Math.ceil(LARGEST / PIECE))) : 1, n = of > 1 ? count(b.n, of - 1) : 0, f = given(b, !n), big = f.data.length, kept = () => one(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 AND f.key = $2`, [id, key]);
+  if (program(f.name, n ? null : f.data)) throw new Fail(415, `${f.name.length > 60 ? 'That file' : f.name} is a program, and I can't take those. Pictures, texts, PDFs and films are fine.`);
+  const was = key ? await kept() : undefined; if (was) return was;
+  if (!n) {
+    await pace(me, 'file', 40, 60);
+    if ((await full()).percent >= NO_ROOM) {
+      if ((await tally('room:files', 86_400)) === 1) await tell(me, `${called(me)} couldn't send a file`, 'The database is nearly full.', `So the site takes no files any more, and it asked them to send it by email. Words still arrive.\n\nMove Neon to its paid plan, and it works again.`, admin(`#project/${id}`), true);
+      throw new Fail(507, "I can't take files here right now, and I know about it. Please send it to alex@gerz.dev.");
+    }
+  }
+  const saved = await inTurn(me, async () => {
+    const old = key ? await kept() : undefined; if (old) return { f: old, fresh: false };
+    const used = (await one(`SELECT ((SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = $1 AND "by" = 'client') + (SELECT COALESCE(sum(octet_length(data)), 0) FROM file_parts WHERE project_id = $1 AND NOT (key = COALESCE($2, '') AND n = $3)))::int AS n`, [id, key, n]))!.n;
+    if (used + big > PROJECT) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
+    if (of === 1) return { f: await saveFile(id, f, 'client', key), fresh: true };
+    await q(`INSERT INTO file_parts (project_id, key, n, data) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [id, key, n, f.data]);
+    const have = (await one(`SELECT count(*)::int AS n, sum(octet_length(data))::int AS size, min(n) AS first FROM file_parts WHERE project_id = $1 AND key = $2 AND n < $3`, [id, key, of]))!;
+    if (have.n <= n) { if (have.first) await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return { again: true as const }; }
+    if (have.n < of) return { f: null, fresh: false };
+    if (have.size > LARGEST) { await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return { big: true as const }; }
+    const type = given({ ...b, data: (await one(`SELECT encode(substring(data FROM 1 FOR 32), 'base64') AS b64 FROM file_parts WHERE project_id = $1 AND key = $2 AND n = 0`, [id, key]))!.b64 }).type;
+    const made = (await one(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data, key) SELECT $1, $3, $4, sum(octet_length(x.data)), 'client', string_agg(x.data, ''::bytea ORDER BY x.n), $2 FROM file_parts x WHERE x.project_id = $1 AND x.key = $2 RETURNING ${FILE}`, [id, key, f.name, type]))!;
+    await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]);
+    return { f: made, fresh: true };
+  });
+  if ('again' in saved) throw new Fail(409, "A part of that file is missing. Try again, and it starts from the beginning.");
+  if ('big' in saved) throw new Fail(413, 'That file is larger than 25 MB. Send me a link in a message instead.');
+  if (!saved.f) return { next: n + 1 };
+  if (!saved.fresh) return saved.f;
+  const file = saved.f, step = await forStep(me, b.step);
+  if (step) await q(`UPDATE project_files SET step_id = $2 WHERE id = $1`, [file.id, step]);
   // One email for a handful of files. Pictures that belong to a request come with the request, and what belongs to a step with the step.
-  if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [p.id, f.id]))) await tell(me, `${called(me)} sent you a file: ${f.name}`, 'A client sent something.', `${f.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${p.id}`));
-  return f;
+  if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [id, file.id]))) await tell(me, `${called(me)} sent you a file: ${file.name}`, 'A client sent something.', `${file.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${id}`));
+  return file;
 }
 
 /** Every route under portal/. */
@@ -257,7 +291,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (more !== undefined) return missing();
   if (!post) {
     if (path === 'home') return json(await withAgreement(await withCards(await home(me))), 200, await remember(req, 'gerz-portal', String(me.id)));
-    if (a === 'files' && id && !c) return sendFile((await one(`SELECT f.name, f.type, encode(f.data, 'base64') AS b64 FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
+    if (a === 'files' && id && !c) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
     if (a === 'agreement' && id && !c) return json((await agreement(id)) ?? missing());
     return (await portalCards(req, me, path, {})) ?? missing();
   }

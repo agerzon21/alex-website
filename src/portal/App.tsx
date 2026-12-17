@@ -98,14 +98,14 @@ export default function App() {
   const paying = portal?.home.projects.flatMap((x) => x.payments.map((y) => ({ x, y }))).find((z) => z.y.id === id), planned = portal?.home.projects.find((x) => x.id === id);
   const view = !portal ? null
     : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} />
-    : page === 'yours' && p ? <Yours key={p.id} at={id} /> : page === 'changes' && request ? <Change key={id} r={request.r} p={request.x} /> : page === 'changes' && p ? <Changes key={p.id} />
+    : (page === 'yours' || page === 'files') && p ? <Yours key={p.id} at={id} files={page === 'files'} /> : page === 'changes' && request ? <Change key={id} r={request.r} p={request.x} /> : page === 'changes' && p ? <Changes key={p.id} />
     : page === 'messages' ? <Messages /> : page === 'payments' && p ? <Payments /> : page === 'help' ? <Help /> : page === 'more' ? <More /> : page === 'proposal' && offer ? <Offer key={offer.id} o={offer} /> : <Home key={p?.id ?? 0} />;
-  const title = page === 'yours' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
+  const title = page === 'yours' || page === 'files' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
   const mine = portal ? turns(portal.home, p).length : 0;
   useEffect(() => { document.title = !signedIn ? 'Sign in · gerz.dev' : `${title ?? (mine ? `(${mine}) Your project` : 'Your project')} · gerz.dev`; }, [signedIn, title, mine]);
 
   if (out) return <SignIn key={out} expired={out === 'expired'} email={home?.me.email ?? ''} done={reload} />;
-  const here = page === 'paid' || page === 'plan' ? 'payments' : page === 'agreement' || page === 'proposal' && !tabs.some((t) => t.page === page) ? 'more' : page === 'home' || tabs.some((t) => t.page === page) || page === 'more' ? page : 'home';
+  const here = page === 'files' && p ? 'yours' : page === 'paid' || page === 'plan' ? 'payments' : page === 'agreement' || page === 'proposal' && !tabs.some((t) => t.page === page) ? 'more' : page === 'home' || tabs.some((t) => t.page === page) || page === 'more' ? page : 'home';
   const link = (t: (typeof tabs)[number], bar: boolean) => <a key={t.page} href={`#${t.page === 'home' ? '' : t.page}`} aria-current={(bar && t.page === 'more' ? ['more', 'payments', 'help'].includes(here) : here === t.page) ? 'page' : undefined}>{bar && <Icon n={t.icon} />}<span>{t.name}</span>{t.n > 0 && <i className="n">{t.n > 9 ? '9+' : t.n}<span className="sr"> new</span></i>}</a>;
   return (
     <div className="portal">
