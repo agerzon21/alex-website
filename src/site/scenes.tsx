@@ -4,7 +4,7 @@ import Devices from './Devices';
 import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
-import { beside, fit2d, inQuiet, isPhone, lerp, panelEdge, PHONE, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
+import { beside, fit2d, gutter, inQuiet, isPhone, lerp, panelEdge, PHONE, reducedMotion, sizeOf, useLoop, type SceneProps } from './loop';
 import { ADS } from './ads';
 import { createSmoke } from './smoke';
 
@@ -229,9 +229,9 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
   );
 };
 
-/** He flies by himself, never past the edges of what you can see or, on a phone, behind the name and the Open button, and chases the pointer when there is one. */
+/** He flies by himself, never past the edges of what you can see or, on a phone, behind the name and the Open button, and chases the pointer when there is one. On a computer he also flies above the open details, around their corner and never over the name. */
 const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
-  const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null);
+  const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null), name = useRef<HTMLParagraphElement>(null);
   const at = useRef({ x: 0, y: 0, vx: 0, tilt: 0, t: 0, size: 0, ready: false }), show = !!panel && !mini, { step, ui } = useHearts(show);
   useLoop((t) => {
     const { c, w, h, m, u, full: tall } = fit2d(cv.current!), k = w / sizeOf(cv.current!).w, W = w / k, H = u / k, far = h / k, y0 = pointer.current!.scroll ?? 0, d = at.current, dt = Math.min(0.05, Math.max(0.001, t - d.t)); d.t = t;
@@ -240,8 +240,20 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     const r = d.size / 2, q = pointer.current!, roam = show ? 0.8 : 0.45, top = H * (show && phone ? 0.36 : 0.3), low = H * (show ? phone ? 0.62 : 0.66 : 0.74);
     const fit = (v: number, a: number, b: number) => a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
     const gx = q.on ? q.x * W : (L + R) / 2 + Math.sin(t * 0.55) * Math.max(0, (R - L) / 2 - r) * roam, low2 = tall && y0 > H * 0.2, gy = q.on ? q.y * far : low2 ? far : (top + low) / 2 + Math.sin(t * 0.83 + 1) * (low - top) / 2 * roam;
-    const x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, r + (mini ? 0 : phone ? 64 : 56 + H * 0.07), low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0)), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
-    d.x += (x - d.x) * e; d.y += (y - d.y) * e; d.ready = true;
+    const under = r + (mini ? 0 : phone ? 64 : 56 + H * 0.07), foot = low2 ? far - r * 0.75 : tall && q.on ? far - r : H - r - (show ? phone ? 132 : 210 : 0), e = d.ready && !reducedMotion() ? 1 - Math.exp(-dt * (q.on ? 8 : 2.6)) : 1, px = d.x;
+    let x = fit(gx, L + r * 1.04, R - r * 1.04), y = fit(gy, under, foot), by = (x: number, y: number) => [x, y];
+    const card = show && !phone && root.current!.closest('.strip')?.querySelector<HTMLElement>('.details');
+    if (card) {
+      // `body` is what you see of him, without the picture's empty rim. Beside the details he stays right of `side`; above them he stays over `sill`, and left of the name he may fly up to `roof`.
+      const body = r * 0.85, top = H - gutter() - sizeOf(card).h, side = L - 24 + body, high = body + H * 0.04, clear = W / 2 - sizeOf(name.current!).w / 2 - body, room = top - body > high - body * 0.65;
+      const roof = (x: number) => { const n = Math.max(0, Math.min(1, (clear - x) / r)); return lerp(under, high, n * n * (3 - 2 * n)); }, sill = (x: number) => Math.max(top - body, roof(x));
+      // Out of the corner that the details fill: up or to the right, whichever is nearer.
+      const out = (x: number, y: number) => x >= side || y <= sill(x) ? [x, Math.max(y, roof(x))] : y - sill(x) < side - x ? [x, sill(x)] : [side, y];
+      if (q.on) { [x, y] = room ? out(fit(gx, (W - seen) / 2 + body, R - r * 1.04), gy) : [fit(gx, side, R - r * 1.04), y]; y = Math.min(y, foot); }
+      // On his way he goes around them too, unless they have just opened over him.
+      if (room && (d.x > side - 1 || d.y < sill(d.x) + 1)) by = out;
+    }
+    [d.x, d.y] = by(d.x + (x - d.x) * e, d.y + (y - d.y) * e); d.ready = true;
     d.vx += ((d.x - px) / dt - d.vx) * (1 - Math.exp(-dt * 6)); d.tilt = Math.max(-18, Math.min(18, d.vx * 0.035));
     dog.current!.style.transform = `translate3d(${(d.x - r).toFixed(2)}px,${(d.y - r + Math.sin(t * 2) * H * 0.008).toFixed(2)}px,0) rotate(${d.tilt.toFixed(2)}deg)`;
     c.clearRect(0, 0, w, h);
@@ -258,7 +270,7 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     <div className="grumpy" ref={root}>
       <canvas ref={cv} className="fill sky" />
       <img ref={dog} className="grumpy-dog" src="/worlds/shiba.svg" alt="The GrumpyShib mascot, a flying Shiba in a cape" />
-      <p className="mark grumpy-mark">GrumpyShib</p>
+      <p ref={name} className="mark grumpy-mark">GrumpyShib</p>
       {ui}
     </div>
   );

@@ -27,10 +27,12 @@ export const strips = (shares: number[], tabs: boolean) => {
   const sum = (n: number) => shares.slice(0, n).map((_, i) => `var(--row-g${i})`).join(' + ') || '0';
   return { row: { '--row-tabs': tabs ? 1 : 0, ...Object.fromEntries(shares.map((g, i) => [`--row-g${i}`, g])) } as CSSProperties, one: (i: number) => ({ '--i': i, '--row-count': shares.length, '--row-mine': `var(--row-g${i})`, '--row-before': `(${sum(i)})`, '--row-all': `max(1, ${sum(shares.length)})` }) };
 };
+/** The room around the edges, --gut in base.css. */
+export const gutter = () => Math.max(18, Math.min(innerWidth * 0.03, 44));
 /** Where the free space beside the open details begins, in pixels from the left of the screen. Follows --side, --gut and --pw in site.css. */
 export const panelEdge = (open: boolean) => {
   const W = innerWidth, clamp = (a: number, v: number, b: number) => Math.max(a, Math.min(b, v)), strip = open ? W : W - (PROJECTS.length - 1) * clamp(58, W * 0.05, 88);
-  return (W - strip) / 2 + clamp(18, W * 0.03, 44) + (W > 1920 ? 600 * Math.min(0.5 + W / 3840, Math.max(1, innerHeight / 1080)) : clamp(440, W * 0.34, 600)) + 24;
+  return (W - strip) / 2 + gutter() + (W > 1920 ? 600 * Math.min(0.5 + W / 3840, Math.max(1, innerHeight / 1080)) : clamp(440, W * 0.34, 600)) + 24;
 };
 /** Where the middle of something `half` pixels wide belongs while the details are open: the center if it fits, otherwise just beside them. 0 to 1. */
 export const beside = (half: number, open: boolean) => Math.min(0.86, Math.max(0.5, (panelEdge(open) + half) / innerWidth));
