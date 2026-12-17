@@ -228,7 +228,9 @@ for (const to of UNDER_ADS) {
     if (first) bad(at, `should say consultation: "${first[0]}"`)
     if (monthly) bad(at, `talks about what we take each month: "${monthly[0]}"`)
   }
-  for (const f of fs.readdirSync(file('assets')).filter((f) => /^(main|page)-.*\.js$/.test(f))) { const js = read(`assets/${f}`); check(f.replace(/-.*/, '.js'), js); if (/first call is free|free call/i.test(js)) bad(f, 'should say consultation') }
+  // Only this release's own: the files of earlier ones lie beside them for a week, with their old words (keep-old.mjs).
+  const old = fs.existsSync(file('kept.json')) ? JSON.parse(read('kept.json')) : {};
+  for (const f of fs.readdirSync(file('assets')).filter((f) => /^(main|page)-.*\.js$/.test(f) && !old[f])) { const js = read(`assets/${f}`); check(f.replace(/-.*/, '.js'), js); if (/first call is free|free call/i.test(js)) bad(f, 'should say consultation') }
   for (const at of ['/', '/booking']) if (!/made-up salon/i.test(plain(page(routes.get(at)).body.split('class="ib"')[1] ?? ''))) bad(at, "doesn't say beside the inbox that the salon is made up")
 }
 
