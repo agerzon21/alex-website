@@ -11,7 +11,7 @@ const How = () => <ol className="how"><li><b>Tell me what you need.</b> A senten
 
 export const PHOTOGRAPHERS: Page = {
   path: '/photographers', name: 'Websites for photographers', kind: 'offer', color: '#5f6e43', project: 'vero', published: DAY, changed: DAY, about: ['Vero Photography', 'https://vero.photography'],
-  title: "A photographer's website with contracts, payments, galleries",
+  title: 'Photographer website with contracts, payments and galleries',
   description: `I built Vero Photography's website: galleries, contracts signed online, card payments and photo delivery in one place. What it does, and what yours costs.`,
   image: '/shots/share-photographers.jpg', imageAlt: "Vero Photography's website on a computer and a phone",
   teaser: 'Photos, contracts and payments in one place', h1: "A photographer's website that handles contracts, payments and galleries.",
@@ -35,7 +35,7 @@ export const PHOTOGRAPHERS: Page = {
     <Show k="mix" note="What a couple sees: one clear next step, then their photos. The clients and amounts are made up."><Window host="vero.photography" src="/play/vw-portal.webp" alt="The client portal: contract signed, retainer received, event, balance, photos" /><Phone src="/play/va-contract.webp" alt="A wedding contract on a phone, ready to read and sign" /></Show>
     <Part h="What clients get">
       <Points list={[
-        ['One private page each.', 'It shows where they are: contract, retainer, event, balance, photos.'],
+        ['A client portal.', 'One private page each. It shows where they are: contract, retainer, event, balance, photos.'],
         ['A contract on the screen.', 'It fills itself in from the booking. They sign with a finger, and both sides get the PDF with a record of who signed and when.'],
         ['Payments.', 'By card through Stripe, or another way that she records by hand.'],
         ['Their photos, on the same page.', 'They mark favorites, download everything, and share a separate link with family. Nothing shows until she sends it.'],
@@ -47,15 +47,15 @@ export const PHOTOGRAPHERS: Page = {
       <p>New photos go into a Google Drive folder, the way she already worked. The site picks them up, and she decides which ones go public.</p>
     </Part>
     <Part h="HoneyBook, or your own?" id="compare">
-      <p>If all you need is contracts and invoices, take HoneyBook or something like it. It is ready today, and you don't need me. Your own site makes sense when you want the website, the contracts and the galleries to be one thing, in your look.</p>
+      <p>If contracts, invoices and photo delivery are all you need, take HoneyBook or something like it. It is ready today, it has galleries with a print store now, and you don't need me. Your own site makes sense when the website should be part of it too, in your look, and when you want to own the whole thing.</p>
       <Table head={['', 'HoneyBook', 'Your own site']} rows={[
         ['Price', '$36, $59 or $129 a month, paid monthly', `From ${BOOK} once`],
         ['Three years', '$1,296 to $4,644', `From ${BOOK}, plus hosting and your web address`],
         ['Your website', 'Comes from somewhere else', 'Part of it'],
-        ['Galleries', 'Through another service', 'Part of it'],
+        ['Galleries', 'Part of it. Unlimited storage from the $59 plan', 'Part of it. You pay for the storage you use'],
         ['Card fees', 'Yes', 'Yes. Stripe takes 2.9% and 30 cents'],
         ['If you leave', 'Your account ends with the plan', 'Nothing to leave: site, code and accounts are yours'],
-      ]} note={<>Prices from <Out to="https://www.honeybook.com/pricing">honeybook.com</Out> and <Out to="https://stripe.com/pricing">stripe.com</Out>, December 2026. They change, so look again before you decide.</>} />
+      ]} note={<>Prices from HoneyBook (<Out to="https://www.honeybook.com/pricing">plans</Out>, <Out to="https://www.honeybook.com/blog/the-new-honeybook-for-photographers-is-here">galleries</Out>) and <Out to="https://stripe.com/pricing">stripe.com</Out>, December 2026. They change, so look again before you decide.</>} />
     </Part>
     <Part h="What yours would cost">
       <Price from={BOOK} name={RUNS.name}>{items(RUNS.features)}</Price>
@@ -70,8 +70,8 @@ export const PHOTOGRAPHERS: Page = {
 
 export const PRICES: Page = {
   path: '/prices', name: 'Prices', kind: 'offer', color: '#ffb938', on: '#191204', published: DAY, changed: DAY,
-  title: `A small business website from ${WEB}: what you get`,
-  description: `A website from ${WEB}, one with booking and payments from ${BOOK}, an app from ${PHONE_APP}. Paid once. What is included, what isn't, and what it costs each year.`,
+  title: `What a small business website costs: from ${WEB}, paid once`,
+  description: `A website from ${WEB}, one with booking and payments from ${BOOK}, an app from ${PHONE_APP}. What you get, what others charge, and what you pay each year after.`,
   image: '/shots/share-prices.jpg', imageAlt: `Three prices: ${WEB}, ${BOOK} and ${PHONE_APP}`,
   teaser: 'What you get, and what it costs each year', h1: `A small business website from ${WEB}, paid once.`,
   lead: <p>One fixed price before I start, half to begin and half at launch. Here is what is in it, when it isn't enough, and what you will pay other companies each year.</p>,
@@ -87,6 +87,16 @@ export const PRICES: Page = {
     <Part h={`When ${WEB} is enough`}>
       <p>When people should find you, see what you do, and write or call. A page for each thing you offer, your photos, your hours, and a form that lands in your inbox. For many small businesses that is all a website has to do.</p>
       <p><b>It isn't enough when</b> people should book, sign or pay on the site, sign in to something of their own, or search through a lot of items. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>, or <a href="/examples/salon">try one that I made up</a>.</p>
+    </Part>
+    <Part h="What others charge" id="compare">
+      <p>Ask three people what a small business website costs and you get three very different numbers. They are selling different things.</p>
+      <Table head={['', 'To build it', 'What you get for it']} rows={[
+        ['You, with a website builder', 'Your own time', `You start from a template and fill it in. Squarespace is $19 a month paid yearly, or $25 paid monthly, for as long as the site is up`],
+        ['A freelancer', '$500 to $5,000 and more', 'One person. Ask what is included, and who owns it'],
+        ['An agency', '$5,000 to $15,000 and more', 'A team, with people for design, code and the project itself'],
+        ['Me', `From ${WEB}, or from ${BOOK} with booking and payments`, 'One person who designs and builds it, at a fixed price. It is yours'],
+      ]} note={<>Freelancers and agencies: <Out to="https://wpengine.com/blog/how-much-does-a-small-business-website-cost-in-2026/">WP Engine</Out>, a hosting company. Builder: <Out to="https://www.squarespace.com/pricing">Squarespace</Out>. Both looked up in December 2026.</>} />
+      <p>If you have more time than money and like doing it yourself, a builder is a good start. If you want it done, compare what is in the price, not only the number.</p>
     </Part>
     <Part h="What moves the price">
       <Points list={[
@@ -124,7 +134,7 @@ export const PRICES: Page = {
 };
 
 const CHECKS: [string, string, string][] = [
-  ['Is the web address registered in my name?', 'Whoever holds the account holds the address. It should be your name, your email and your card.', 'Yes. It is registered to you.'],
+  ['Is the web address, the domain, registered in my name?', 'Whoever holds the account holds the address. It should be your name, your email and your card.', 'Yes. It is registered to you.'],
   ['Can I sign in to the hosting myself?', 'If only the designer can, you depend on them for everything, also for leaving.', 'Yes, the account is yours. If you choose my monthly care, hosting is part of it and runs in my account. When you stop, I move it to yours.'],
   ['Do I get the code, and does the contract say so?', 'Paying for a website doesn\'t make its code yours by itself. In the US, copyright only changes hands in writing.', 'Yes. The code is part of what you pay for.'],
   ['Can another developer take over?', 'Ask what it is built with, and whether others work with that too.', 'Yes. I use common tools such as React, and you have the code.'],
@@ -136,8 +146,8 @@ const CHECKS: [string, string, string][] = [
 ];
 export const YOURS: Page = {
   path: '/yours', name: 'Who owns your website?', kind: 'offer', color: '#131828', published: DAY, changed: DAY,
-  title: 'Who owns your website? What to check before you pay',
-  description: 'Nine questions to ask any web designer before you pay: the address, the code, the hosting, the monthly plan. With my own answers.',
+  title: 'Who owns your website and domain? Check before you pay',
+  description: 'Nine questions to ask a web designer before you pay: who owns the domain, the code and the hosting, and what happens when you cancel. With my own answers.',
   image: '/shots/share-yours.jpg', imageAlt: 'A checklist: who owns your website?',
   teaser: 'Nine questions before you pay anyone', h1: 'Who owns your website? Check before you pay.',
   lead: <p>You can pay for a website and still not own it. These nine questions tell you where you stand. Ask them to anyone you want to hire, me included.</p>,
@@ -145,7 +155,7 @@ export const YOURS: Page = {
   side: <div className="own" aria-hidden><p>Yours</p><ul>{['The address', 'The design', 'The code', 'The accounts'].map((x) => <li key={x}>{x}</li>)}</ul></div>,
   body: <>
     <Part h="The short answer">
-      <p>A website is four things: <b>the address</b> people type in, <b>the hosting</b> it runs on, <b>the code and design</b>, and <b>your words and pictures</b>. Each can belong to someone else. You own your website when all four are in your name, or written down as yours.</p>
+      <p>A website is four things: <b>the address</b> people type in, also called the domain, <b>the hosting</b> it runs on, <b>the code and design</b>, and <b>your words and pictures</b>. Each can belong to someone else. You own your website when all four are in your name, or written down as yours.</p>
       <p>The web address matters most. A lost site can be built again. A lost address takes your email, your links and your place on Google with it.</p>
     </Part>
     <section className="checks" id="list"><header><h2>Nine questions to ask</h2><p>Tick what the person you're talking to can answer with a clear yes or a clear number. Nothing you tick is saved or sent.</p></header>
@@ -158,7 +168,7 @@ export const YOURS: Page = {
       <p><b>With a website builder,</b> your words, your pictures and usually your address can come with you. The site itself is made for their system. Here is <a href="/leave-wix">what you can take from Wix and Squarespace</a>.</p>
     </Part>
     <Part h="My designer is gone. What now?">
-      <ol className="how"><li><b>Find the address first.</b> Look through your email for a yearly bill from a registrar. You can also look up who manages a name at <Out to="https://lookup.icann.org/">lookup.icann.org</Out>.</li><li><b>Get into that account.</b> If it is in your name, the registrar can help you back in. If it isn't, ask the designer, kindly and in writing, to move it to you.</li><li><b>Save what you can see.</b> Copy your texts and pictures from the live site while it is still there.</li><li><b>Then decide.</b> With the code and the hosting, another developer can carry on. Without them, it is often simpler to build it again on your own address.</li></ol>
+      <p>Find the domain first, then the hosting, then the files. In that order, because only the first one can be lost for good. Here is <a href="/designer-gone">what to do, step by step</a>, with an email you can send your designer.</p>
     </Part>
     <Part h="Where this comes from">
       <p>I build websites and apps, so I have an interest here. That is why my own answers are in the list. The rule about copyright is in <Out to="https://www.copyright.gov/title17/92chap2.html#204">section 204 of the US copyright law</Out>. This is practical advice from a developer, not legal advice.</p>
@@ -171,8 +181,8 @@ export const YOURS: Page = {
 
 export const BOOKING: Page = {
   path: '/booking', name: 'Booking websites', kind: 'offer', color: '#1d6b52', project: 'vero', published: DAY, changed: DAY,
-  title: 'Your own booking website, or Booksy, Vagaro and Square?',
-  description: `When a booking app is enough, when your own site pays off, and what each costs over three years. Mine start at ${BOOK}, with payments.`,
+  title: 'Booking website with deposits: your own, or Booksy or Square?',
+  description: `When an app like Booksy, Vagaro or Square is enough, when your own booking website pays off, and what each costs over three years. Mine start at ${BOOK}.`,
   image: '/shots/share-booking.jpg', imageAlt: 'A booking with its steps, on a computer and a phone',
   teaser: 'Or is an app like Booksy enough?', h1: 'Your own booking website, or an app like Booksy?',
   lead: <p>Often the app is enough, and I'd rather tell you now than after you've paid me. Here is how to decide, with the prices next to each other.</p>,
@@ -185,12 +195,23 @@ export const BOOKING: Page = {
     </Part>
     <Part h="What it costs over three years" id="cost">
       <Table head={['', 'Each month', 'Three years', 'Good to know']} rows={[
-        ['Square Appointments, Free', '$0', '$0', 'Online payments cost 3.3% and 30 cents'],
+        ['Square Appointments, Free', '$0', '$0', 'Online payments cost 3.3% and 30 cents. Fees for no-shows need the $49 plan'],
         ['Booksy', '$34.99, and $20 for each extra person', '$1,260 for one person', 'New clients through its Boost cost 30% of the first visit, once, up to $100'],
-        ['Vagaro', '$23.99 for six months, then $30', '$1,044 for one calendar', 'Its website is $20 a month more'],
+        ['Vagaro', '$23.99 for six months, then $30', '$1,044 for one calendar', 'Can drop to $0 if you take enough payments through it. Its website is $20 a month more'],
         ['Your own site', `Hosting, about ${dollars(HOSTING)} as a guide`, `From about ${dollars(RUNS.from + 36 * HOSTING + 3 * ADDRESS)}: ${BOOK} once, ${dollars(36 * HOSTING)} hosting, ${dollars(3 * ADDRESS)} for the address`, 'Online payments cost 2.9% and 30 cents at Stripe'],
       ]} note={<>List prices without tax, December 2026: <Out to="https://squareup.com/us/en/appointments/pricing">Square</Out>, <Out to="https://biz.booksy.com/en-us/pricing">Booksy</Out>, <Out to="https://www.vagaro.com/pro/pricing">Vagaro</Out>, <Out to="https://vercel.com/pricing">Vercel</Out>, <Out to="https://stripe.com/pricing">Stripe</Out>. They change, so look again before you decide.</>} />
       <p>So your own site isn't the cheapest way to take a booking. It pays off through what the apps don't do, or when you pay for three tools that should be one.</p>
+    </Part>
+    <Part h="Deposits and no-shows" id="deposits">
+      <p>A deposit is the plainest answer to people who book and don't come. It holds the time, and it comes off the bill. On your own site you make the rule, and the site keeps to it.</p>
+      <Points list={[
+        ['How much, and for what.', 'The same for everything, or more for the long appointments. It can also be the first part of a bigger sum, as with a wedding.'],
+        ['Until when they can cancel.', 'Say it before they pay, in one sentence. Then nobody is surprised, and you don\'t have to argue.'],
+        ['Where the money goes.', 'To your own Stripe account. It doesn\'t pass through me.'],
+        ['What a refund costs you.', 'Stripe keeps its fee when you give money back. On a $25 deposit that is about $1.'],
+      ]} />
+      <p>The apps can do this too, so a deposit alone is no reason to hire me. You can <a href="/examples/salon">go through one in a made-up salon</a>, from the first tap to the owner's list. Nothing is charged.</p>
+      <p className="fine">Source: Stripe on <Out to="https://docs.stripe.com/refunds">refunds</Out>, December 2026.</p>
     </Part>
     <Show k="mix" note="Vero Photography: the steps of a booking, and the page where the couple follows them. Made-up client."><Window host="vero.photography" src="/play/vw-portal.webp" alt="A couple's private page with contract, retainer, event, balance and photos" /><Phone src="/play/va-contract.webp" alt="The contract on a phone, ready to sign" /></Show>
     <Part h="What I can build for you">
@@ -209,8 +230,8 @@ export const BOOKING: Page = {
 
 export const APPS: Page = {
   path: '/apps', name: 'Apps for iPhone and Android', kind: 'offer', color: '#b9460f', project: 'spysocial', published: DAY, changed: DAY,
-  title: 'What a small app costs when one person builds it',
-  description: `An app for iPhone and Android from ${PHONE_APP}, with its website and the store listing. What that buys, what the stores charge, and when a website is enough.`,
+  title: `App for a small business: what it costs, from ${PHONE_APP}`,
+  description: `An app for iPhone and Android from ${PHONE_APP}, built by one person. What that buys, what others paid, what the stores charge, and when a website is enough.`,
   image: '/shots/share-apps.jpg', imageAlt: 'Two phones with an app on them',
   teaser: 'One app for iPhone and Android', h1: 'What a small app costs when one person builds it.',
   lead: <p>From {PHONE_APP}, for iPhone and Android together. I design it, build it, and take it through both stores. SpySocial, the game in the pictures, is one I built from the first sketch.</p>,
@@ -238,7 +259,9 @@ export const APPS: Page = {
     </Part>
     <Part h="One person, or an agency?">
       <p>With me, you talk to the person who draws it and writes the code. Nothing gets lost between a salesperson, a designer and a developer, and you don't pay for all three.</p>
+      <p>To compare: Clutch, a directory of agencies, asked 158 small businesses in the US what their app had cost. One in three paid $10,000 or less. Another third paid more than $50,000.</p>
       <p>The honest other side: I am one person. If you need a team that works on your app full time, or someone on duty around the clock, an agency is the better choice, and it will cost more.</p>
+      <p className="fine">Source: <Out to="https://clutch.co/resources/app-development-cost-breakdown">Clutch</Out>, read in December 2026. It doesn't say when it asked.</p>
     </Part>
     <Part h="After launch">
       <p>Phones change every year, so an app needs a little care to stay in the stores. You can do that yourself, hand the code to another developer, or leave it to me.</p>
@@ -253,10 +276,10 @@ export const APPS: Page = {
 export const SEO: Page = {
   path: '/seo', name: 'Help with getting found', kind: 'offer', color: '#3768d4', published: DAY, changed: DAY,
   title: `SEO for a small business: ${dollars(SEO_ONCE)} once, no contract`,
-  description: `Getting found on Google without a contract: a cleanup for ${dollars(SEO_ONCE)}, optional help for $150 a month, and an honest list of what nobody can promise you.`,
+  description: `SEO without a monthly contract: your Google profile and up to five pages put in order for ${dollars(SEO_ONCE)}, once. And an honest list of what nobody can promise.`,
   image: '/shots/share-seo.jpg', imageAlt: 'Can people find you? A search field with a magnifying glass',
   teaser: `Once for ${dollars(SEO_ONCE)}, no contract`, h1: 'Getting found on Google, without a contract.',
-  lead: <p>Most small businesses need clear pages, a correct Google profile and a fast site. That is work you can finish. You don't have to pay for it every month for years.</p>,
+  lead: <p>People call it SEO. For most small businesses it means clear pages, a correct Google profile and a fast site. That is work you can finish. You don't have to pay for it every month for years.</p>,
   actions: <Go>Ask if you need it</Go>, sideKind: 'list',
   side: <div className="found" aria-hidden><p><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500" /><path d="m15.500 15.500 5 5" /></svg>who can fix my roof today</p><ul><li><b>A page that answers it</b><i /><i /></li><li><b>A profile that is right</b><i /><i /></li><li><b>A site that opens fast</b><i /><i /></li></ul></div>,
   body: <>
@@ -297,11 +320,11 @@ export const SEO: Page = {
 
 export const LEAVE: Page = {
   path: '/leave-wix', name: 'Leaving Wix', kind: 'offer', color: '#7b2d52', published: DAY, changed: DAY,
-  title: 'Leaving Wix: keep your web address and your place on Google',
-  description: 'What you can take from Wix or Squarespace, what stays behind, how to move your address without losing email, and when staying is the better choice.',
+  title: 'Leaving Wix: keep your domain and your place on Google',
+  description: 'What you can take from Wix or Squarespace, what stays behind, how to move your domain without losing email, and when staying is the better choice.',
   image: '/shots/share-leave-wix.jpg', imageAlt: 'A moving list: the address, the words, the photos and the customers come along, the design stays',
   teaser: 'What comes along, what stays behind', h1: 'Leaving Wix without losing your address or your place on Google.',
-  lead: <p>Your address, words and pictures can come with you. The design usually can't. Here is how the move works, for Squarespace too, and when I'd tell you to stay.</p>,
+  lead: <p>Your web address (your domain), words and pictures can come with you. The design usually can't. Here is how the move works, for Squarespace too, and when I'd tell you to stay.</p>,
   actions: <><Go>Ask about your move</Go><a className="plain" href="#stay">When to stay</a></>, sideKind: 'list',
   side: <div className="own" aria-hidden><p>Take</p><ul>{['Your address', 'Your words', 'Your photos', 'Your customers'].map((x) => <li key={x}>{x}</li>)}<li className="no">The design</li></ul></div>,
   body: <>
@@ -325,7 +348,7 @@ export const LEAVE: Page = {
       <p>Wix says it plainly: the content you build there belongs to you. And if you are leaving, you may want a new design anyway.</p>
     </Part>
     <Part h="Your address" id="address">
-      <p>You don't have to transfer it to leave. You can <b>point</b> it to the new site and keep paying Wix or Squarespace for the address only. Or you <b>transfer</b> it to another company. Pointing first and transferring later is the calm way.</p>
+      <p>You don't have to transfer your domain to leave. You can <b>point</b> it to the new site and keep paying Wix or Squarespace for the address only. Or you <b>transfer</b> it to another company. Pointing first and transferring later is the calm way.</p>
       <Points list={[
         ['There is a 60-day lock.', 'You can\'t transfer an address in the first 60 days after you bought or last transferred it. You can still point it.'],
         ['Don\'t tidy up your contact details first.', 'Changing the owner\'s details can lock the address for another 60 days.'],
@@ -364,6 +387,69 @@ export const LEAVE: Page = {
   </>,
   start: 'Move my website to one of my own',
   end: 'What does your site do today?', next: ['/yours', '/booking', '/prices'],
+};
+
+const LETTER: (string | string[])[] = [
+  'Hi [name],', 'I need to look after my website [address] myself from now on. Please send me these by [date]:',
+  ['The domain: move it to an account in my name, or send me the transfer code.', 'The hosting: which company it is, and how I get in.', 'The files of the website, and its database if it has one.', 'Owner access to my Google Business Profile, Search Console and Analytics.'],
+  'Is there anything I still owe you? If so, please send me the bill with it.', 'Thank you for your work on it.',
+];
+export const GONE: Page = {
+  path: '/designer-gone', name: 'When your designer is gone', kind: 'offer', color: '#3f5a6b', published: DAY, changed: DAY,
+  title: 'Web designer disappeared? How to get your website back',
+  description: 'Your web designer stopped answering? How to get your domain, hosting, files and Google profile back, in the right order, with an email you can send today.',
+  image: '/shots/share-designer-gone.jpg', imageAlt: 'A list of what to find, in this order: the domain, the hosting, the files, the Google profile',
+  teaser: 'Get your domain and your site back', h1: 'Your web designer disappeared. How to get your website back.',
+  lead: <p>A website doesn't switch itself off when somebody stops answering. What usually ends it is a bill that nobody pays. So start with your domain, the address people type in, and you may not need a new website at all.</p>,
+  actions: <><a className="cta" href="#steps">Go to the steps<svg viewBox="0 0 24 24" aria-hidden><path d="M12 4v15M6 13l6 6 6-6" /></svg></a><a className="plain" href="#email">The email to send</a></>, sideKind: 'list',
+  side: <div className="own" aria-hidden><p>Find</p><ul>{['The domain', 'The hosting', 'The files', 'The Google profile'].map((x) => <li key={x}>{x}</li>)}</ul></div>,
+  body: <>
+    <Part h="What to do today" id="steps">
+      <ol className="how">
+        <li><b>Look up your domain.</b> Type it in at <Out to="https://lookup.icann.org/">lookup.icann.org</Out>. It shows the registrar, which is the company where it is registered, and the day it runs out. The owner's name is often hidden. That is normal.</li>
+        <li><b>Search your email for that company.</b> If its bills or reminders came to you, the account is probably yours. Use "forgot password" with that address.</li>
+        <li><b>Look at the date.</b> If it runs out soon and you can get in, renew it now, with your own card.</li>
+        <li><b>Save what you can see.</b> Copy the texts and pictures from your site while it is up, and write down the address of every page. If it is down already, the <Out to="https://web.archive.org/">Wayback Machine</Out> may have kept a copy.</li>
+        <li><b>Write to your designer once more.</b> Calmly, with a list and a date. People get sick, change jobs or forget an inbox. The email below asks for everything at once.</li>
+      </ol>
+    </Part>
+    <Part h="The email to send" id="email">
+      <blockquote className="letter">
+        {LETTER.map((x, i) => typeof x === 'string' ? <p key={i}>{x}</p> : <ul key={i}>{x.map((y) => <li key={y}>{y}</li>)}</ul>)}
+      </blockquote>
+      <p><a href={`mailto:?subject=${encodeURIComponent('My website')}&body=${encodeURIComponent(LETTER.map((x) => typeof x === 'string' ? x : x.map((y) => `- ${y}`).join('\r\n')).join('\r\n\r\n'))}`}>Open it in your email app</a>, and fill in the parts in brackets.</p>
+      <p>Keep your old invoices with it. They show that you paid.</p>
+    </Part>
+    <Part h="Who has the domain?" id="domain">
+      <Points list={[
+        ['You, but you can\'t get in.', 'Ask the registrar\'s support, not the designer. They can check who you are. Once you are in, you can move it to another company: the registrar has to let you make a transfer code yourself, or give you one within five days of asking.'],
+        ['Your designer, in their own name.', 'Then the registrar sees them as the owner, and only they can hand it over. Ask in writing. If they refuse, or the domain is worth a lot to you, talk to a lawyer before you print a new address on anything.'],
+        ['Nobody renewed it.', 'Be quick, it may not be lost. After a .com is deleted, there are 30 days in which the last owner can still get it back through the registrar, usually for an extra fee.'],
+      ]} />
+      <p className="fine">From ICANN, which makes the rules for addresses like .com: <Out to="https://www.icann.org/en/resources/compliance/complaints/transfer/auth">transfer codes</Out> and <Out to="https://www.icann.org/resources/pages/errp-2013-02-28-en">expired domains</Out>. Read in December 2026. Country addresses such as .us have their own rules.</p>
+    </Part>
+    <Part h="And the Google profile?" id="google">
+      <p>If your designer set up your Business Profile, find it on Google Maps and ask for ownership there. Google writes to the person who has it, and they get three days to answer. If they don't, you may be able to claim it yourself. Google says that isn't always possible.</p>
+      <p>Search Console is simpler. As soon as the website is in your hands, you can prove that it is yours and see its numbers again.</p>
+      <p className="fine">From Google's help pages on <Out to="https://support.google.com/business/answer/4566671?hl=en">profiles</Out> and <Out to="https://support.google.com/webmasters/answer/7687615?hl=en">Search Console</Out>, December 2026.</p>
+    </Part>
+    <Part h="Repair it, or build it again?" id="next">
+      <Table head={['What you got back', 'What that means']} rows={[
+        ['Domain, hosting and files', 'Another developer can carry on. There may be nothing to rebuild'],
+        ['Only the domain', 'A new site on the same address, with the words and pictures you saved. If the pages keep their addresses, people and Google still find them'],
+        ['Files, but no domain', 'Keep trying for the domain first. A new one means new cards, new email addresses and starting over on Google'],
+        ['Nothing', 'A new domain, this time in your name, and a new site. Tell your customers, and change the link on every profile you have'],
+      ]} />
+      <p>If you do change the addresses of your pages, <a href="/leave-wix#google">here is how to keep your place on Google</a>.</p>
+    </Part>
+    <Part h="If you want help">
+      <p>Send me your address and what you still have. I'll tell you what I see from the outside, and whether I'd repair it or build it again. If you don't need me, I'll say so.</p>
+      <p>A new website starts at {WEB}, at one fixed price you know before I start. The domain, the code and the accounts are in your name, so you never have to read this page again. Here is <a href="/yours">what to ask the next designer</a>, me included, and <a href="/prices">what is in the price</a>.</p>
+      <p className="fine">This is practical advice from a developer, not legal advice.</p>
+    </Part>
+  </>,
+  start: 'My web designer is gone, and my website is ',
+  end: 'What do you still have?', next: ['/yours', '/leave-wix', '/prices'],
 };
 
 export const NOT_FOUND: Page = {

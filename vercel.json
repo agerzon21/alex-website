@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "trailingSlash": false,
   "crons": [{ "path": "/api/watch", "schedule": "0 11 * * *" }],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index?path=:path*" },
@@ -22,6 +23,7 @@
     { "source": "/prices", "destination": "/prices/index.html" },
     { "source": "/booking", "destination": "/booking/index.html" },
     { "source": "/leave-wix", "destination": "/leave-wix/index.html" },
+    { "source": "/designer-gone", "destination": "/designer-gone/index.html" },
     { "source": "/apps", "destination": "/apps/index.html" },
     { "source": "/seo", "destination": "/seo/index.html" },
     { "source": "/work/spysocial", "destination": "/work/spysocial/index.html" },

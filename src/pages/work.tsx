@@ -133,7 +133,7 @@ export const INHALED: Page = {
     </Part>
     <Part h="What it does today">
       <p>The site has been public since December 15, 2026. The numbers above are from that day, and they change as products and prices are checked again.</p>
-      <p>Do you have a lot of products, places or prices that people should be able to search and compare? This is the kind of site that does it, and it starts at <a href="/prices">$1,490</a>.</p>
+      <p>Do you have a lot of products, places or prices that people should be able to search and compare? This is the kind of site that does it, and here is <a href="/prices">what a website like that costs</a>, from $1,490.</p>
     </Part>
     <Part h="Built with"><p>Next.js and Postgres, with pages prepared ahead of time so they open fast. Tailwind CSS for the light and the dark look. More than 5,700 automated tests check the rules, and walk through the site the way a visitor would.</p></Part>
   </>,
