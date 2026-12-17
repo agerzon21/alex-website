@@ -7,8 +7,9 @@ import { DECIDED, extrasOf, isSuggested, keysIn, notIn, packOf, weeksFor, type E
 import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
-import { api, money } from './api';
+import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
+import { changedTo, Choose, typed } from './Newer';
 import { create, note, oops, patch, refresh, useData } from './store';
 import { addDays, longDay, since, shortDay, today } from './time';
 import { Area, Block, DateField, Dollars, Field, Icon, PHONE, Seg, Switch, useMedia } from './ui';
@@ -19,6 +20,10 @@ export const unsure = new Map<number, string[]>();
 export const state = (p: Proposal) => (p.status === 'draft' ? 'draft' : p.status === 'accepted' ? `accepted${p.answered_at ? ` ${since(p.answered_at)}` : ''}` : p.status === 'declined' ? 'declined' : p.seen_at ? `seen ${since(p.seen_at)}` : `sent${p.sent_at ? ` ${since(p.sent_at)}` : ''}, not opened yet`);
 type Form = Pick<Proposal, 'title' | keyof Letter | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'weeks' | 'valid_until'>;
 const pick = (p: Proposal): Form => ({ title: p.title, ...letterOf(p), items: p.items, one_time: p.one_time, monthly: p.monthly, deposit: p.deposit, credit_line: p.credit_line, weeks: p.weeks, valid_until: p.valid_until });
+
+/** Only these fields of something. */
+const only = <T extends object>(o: T, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k))) as Partial<T>;
+const FORM = ['title', 'intro', 'items', 'needs', 'steps', 'without', 'after', 'one_time', 'monthly', 'deposit', 'credit_line', 'weeks', 'valid_until'];
 
 /** What Alex picked for "Questions for" on the client's page. */
 export const pickedKind = (person: number) => { try { return localStorage.getItem(`gerz.kind.${person}`) as Kind | null; } catch { return null; } };
@@ -32,16 +37,41 @@ const packIn = (l: Proposal['items']) => l.map((i) => packOf(i.text.trim())).fin
 
 /** Writing on the left, what the client will see on the right. Every change saves itself. A part shows its details once they are filled in or the part is being changed. */
 export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
-  const who = page.person, name = first(who), locked = p.status !== 'draft', [f, setF] = useState(() => ({ ...pick(p), items: p.items.length || locked ? p.items : [{ text: '', detail: '', price: 0 }] })), [doubts, setDoubts] = useState(unsure.get(p.id) ?? []), [st, setSt] = useState(''), [check, setCheck] = useState(false), [busy, setBusy] = useState(false), [side, setSide] = useState<'write' | 'look'>('write'), narrow = useMedia('(max-width:1050px)');
-  const [parts, setParts] = useState(() => texts(letterOf(p))), [more, setMore] = useState(false), [opened, setOpened] = useState<number[]>([]), phone = useMedia(PHONE), bare = !f.intro.trim() && f.one_time + f.monthly === 0 && !f.items.some((i) => i.text.trim() || i.detail.trim()), [choosing, setChoosing] = useState(!locked && bare);
+  const key = `proposal.${p.id}`, [left] = useState(() => typed.get<{ form: Partial<Form>; was: Partial<Proposal> }>(key)); // Typed before, and not saved: somebody changed the same meanwhile, or there was no connection.
+  const who = page.person, name = first(who), locked = p.status !== 'draft', [f, setF] = useState(() => ({ ...pick(p), items: p.items.length || locked ? p.items : [{ text: '', detail: '', price: 0 }], ...left?.form })), [doubts, setDoubts] = useState(unsure.get(p.id) ?? []), [st, setSt] = useState(''), [check, setCheck] = useState(false), [busy, setBusy] = useState(false), [side, setSide] = useState<'write' | 'look'>('write'), narrow = useMedia('(max-width:1050px)');
+  const [parts, setParts] = useState(() => texts({ ...letterOf(p), ...left?.form } as Letter)), [more, setMore] = useState(false), [opened, setOpened] = useState<number[]>([]), phone = useMedia(PHONE), bare = !f.intro.trim() && f.one_time + f.monthly === 0 && !f.items.some((i) => i.text.trim() || i.detail.trim()), [choosing, setChoosing] = useState(!locked && bare);
   const deal = useData<{ agreement: object | null }>('admin/agreement').data, extras = FIELDS.some(([k]) => parts[k].trim());
-  const waiting = useRef<Partial<Form>>({}), timer = useRef<ReturnType<typeof setTimeout>>(), v = locked ? pick(p) : f;
-  const save = useCallback(async () => {
-    clearTimeout(timer.current); const b = { ...waiting.current }; waiting.current = {}; if ('title' in b && !b.title?.trim()) delete b.title; if (!Object.keys(b).length) return true; setSt('Saving');
-    try { await api(`admin/proposals/${p.id}`, b); setSt('Saved'); patch((d, path) => (path === `admin/people/${p.person_id}` ? { ...d, proposals: d.proposals.map((x: Proposal) => (x.id === p.id ? { ...x, ...b } : x)) } : d)); return true; } catch (e) { waiting.current = { ...b, ...waiting.current }; setSt('Not saved'); oops(e); return false; }
-  }, [p.id, p.person_id]);
-  useEffect(() => { const leave = () => { save(); }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); save(); }; }, [save]);
-  const put = (b: Partial<Form>) => { setF((o) => ({ ...o, ...b })); waiting.current = { ...waiting.current, ...b }; setSt(''); setCheck(false); clearTimeout(timer.current); timer.current = setTimeout(save, 700); };
+  const waiting = useRef<Partial<Form>>(left?.form ?? {}), timer = useRef<ReturnType<typeof setTimeout>>(), v = locked ? pick(p) : f;
+  // What the server has, as far as this page knows. Fields that Alex is typing in keep the value they began with, so the server notices when somebody else changed them.
+  const base = useRef<Proposal>({ ...p, ...left?.was }), flying = useRef<Promise<boolean> | null>(null), [clash, setClash] = useState<Clash | null>(null), stuck = useRef<Clash | null>(null); stuck.current = clash;
+  const aside = useCallback(() => { const k = Object.keys(waiting.current); typed.set(key, k.length ? { form: waiting.current, was: only(base.current, [...k, 'status']) } : null); }, [key]);
+  /** The newest from the server. What was changed elsewhere shows here too, unless Alex is typing there. `mine` was just saved from here. */
+  const took = useCallback((r: Proposal, mine: object = {}) => {
+    const was = base.current, open = Object.keys(waiting.current), news = FORM.filter((k) => !open.includes(k) && !(k in mine) && JSON.stringify((r as any)[k]) !== JSON.stringify((was as any)[k]));
+    base.current = { ...r, ...only(was, open.filter((k) => !(k in mine))), ...(open.length && !Object.keys(mine).length ? { status: was.status } : {}) };
+    if (news.length) { setF((o) => ({ ...o, ...only(pick(r), news) })); setParts((o) => ({ ...o, ...only(texts(letterOf(r)), news) })); }
+  }, []);
+  const run = useCallback(async (leaving = false) => {
+    clearTimeout(timer.current); if (stuck.current) { aside(); return false; }
+    const b = { ...waiting.current }; waiting.current = {}; if ('title' in b && !b.title?.trim()) delete b.title; if (!Object.keys(b).length) return true; setSt('Saving');
+    try {
+      const r = await api<Proposal>(`admin/proposals/${p.id}`, leaving ? b : { ...b, was: only(base.current, [...Object.keys(b), 'status']) }); took(r, b); aside(); setSt('Saved');
+      patch((d, path) => (path === `admin/people/${p.person_id}` ? { ...d, proposals: d.proposals.map((x: Proposal) => (x.id === p.id ? { ...x, ...r } : x)) } : d)); return true;
+    } catch (e) { const c = (e as ApiError).clash; waiting.current = { ...b, ...waiting.current }; aside(); setSt('Not saved'); if (c) { stuck.current = c; setClash(c); setCheck(false); refresh(); } else oops(e); return false; }
+  }, [p.id, p.person_id, aside, took]);
+  /** One after the other: the second one has to know what the first one changed. */
+  const save = useCallback((): Promise<boolean> => { const next = (flying.current ?? Promise.resolve(true)).then(() => run()); flying.current = next; next.finally(() => { if (flying.current === next) flying.current = null; }); return next; }, [run]);
+  // Leaving with a save on its way: the rest follows at once. It can't name what it began with, because that is changing right now.
+  useEffect(() => { const leave = () => { if (flying.current) run(true); else save(); }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); save(); }; }, [run, save]);
+  useEffect(() => { if (left) save(); }, [left, save]);
+  useEffect(() => { if (!flying.current) took(p); }, [p, took]);
+  const settle = (mine: boolean) => {
+    const c = clash!, own = { wait: waiting.current, f, parts }; base.current = { ...base.current, ...c.now }; stuck.current = null; setClash(null);
+    if (mine) { save(); return; }
+    waiting.current = {}; aside(); const newer = { ...base.current, ...p, ...c.now } as Proposal; base.current = newer; setF(pick(newer)); setParts(texts(letterOf(newer))); setSt('');
+    note('The newer one is here', { undo: () => { setParts(own.parts); setF(own.f); put(own.wait); } });
+  };
+  const put = (b: Partial<Form>) => { setF((o) => ({ ...o, ...b })); waiting.current = { ...waiting.current, ...b }; setSt(''); setCheck(false); clearTimeout(timer.current); timer.current = setTimeout(save, 700); if (stuck.current) aside(); };
   // What is on the page right now, also for an undo that is pressed later.
   const now = useRef({ f, parts }); now.current = { f, parts };
   const items = (l: Proposal['items']) => {
@@ -71,9 +101,10 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   // Nothing here stops Alex. It is what a tired eye misses.
   const { best, why } = starts(page, pickedKind(who.id)), pack = [...PACKAGES, RUNS].find((x) => f.items.some((i) => i.text.trim() === x.name)) ?? (/asked/.test(why) ? best.pack : undefined), least = pack?.from ?? SEO_ONCE;
   const liveOn = page.projects.find((x) => x.id === p.project_id)?.live_on, slips = [!runs(f, liveOn) && !isSeo(f) && !liveOn && !f.after.trim() && 'It names no costs after launch. If there are any, write them down first.', !p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`].filter(Boolean) as string[];
-  const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, {}); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { oops(e); } } setBusy(false); };
+  const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, { was: only(base.current, [...FORM, 'status']) }); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { const c = (e as ApiError).clash; if (c) { took({ ...base.current, ...c.now } as Proposal); setCheck(false); refresh(); note(`Not sent. In another tab or on another device you changed ${changedTo(c)}. It shows here now, so read it once more.`, { bad: true }); } else oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
-  const again = async () => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...pick(p), valid_until: addDays(today(), 21) }, 'A new draft with the same text'); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); };
+  const again = async (form: Form = pick(p), said = 'A new draft with the same text') => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...form, valid_until: addDays(today(), 21) }, said); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); return x; };
+  const answered = clash?.now.status === 'accepted', moved = !!clash && clash.fields.includes('status');
   // A draft shows the tax that counts now. Sending fixes it.
   const tax = locked ? p.tax : offerTax(page.tax, who, v), t = sums({ ...v, tax });
   const paper = <Paper liveOn={liveOn} p={{ ...p, ...v, tax }} who={called(who)} deal={!!deal?.agreement} />;
@@ -81,7 +112,8 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
     <main className="pg proposal">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
       <header className="head"><div><h1>{locked ? 'Proposal' : 'Write the proposal'}</h1><p className="lead">{p.number}{locked ? `, ${state(p)}` : st ? <span role="status">, {st.toLowerCase()}</span> : ', draft'}{p.status === 'accepted' && p.accepted_name && ` by ${p.accepted_name}`}</p></div>
-        {locked ? <div className="actions">{p.status !== 'accepted' && <button className="btn" onClick={reopen}><Icon n="edit" s={18} />Change it</button>}<button className="btn" onClick={again}><Icon n="copy" s={18} />Copy to a new draft</button>{p.status !== 'accepted' && <button className="go" onClick={() => writeTo(who)}>Write to {name}</button>}</div> : choosing || check ? null : <button className="go" disabled={miss.length > 0 || busy} onClick={() => setCheck(true)} title={miss.length ? `Still needs ${miss.join(', ')}` : undefined}>Send to {name}</button>}</header>
+        {locked ? <div className="actions">{p.status !== 'accepted' && <button className="btn" onClick={reopen}><Icon n="edit" s={18} />Change it</button>}<button className="btn" onClick={() => again()}><Icon n="copy" s={18} />Copy to a new draft</button>{p.status !== 'accepted' && <button className="go" onClick={() => writeTo(who)}>Write to {name}</button>}</div> : choosing || check ? null : <button className="go" disabled={miss.length > 0 || busy || !!clash} onClick={() => setCheck(true)} title={miss.length ? `Still needs ${miss.join(', ')}` : undefined}>Send to {name}</button>}</header>
+      {clash && <Choose clash={clash} mine={answered ? 'New draft with mine' : moved ? 'Change it, with mine' : undefined} take={() => settle(false)} keep={answered ? async () => { if (await again({ ...f, ...waiting.current } as Form, 'A new draft with what you typed')) settle(false); } : () => settle(true)}>{moved ? (answered ? `${name} accepted it meanwhile, without what you typed here.` : clash.now.status === 'draft' ? undefined : `It was sent from another tab or device, without what you typed here. With yours, ${name} can't accept it until you send it again.`) : undefined}</Choose>}
       {check && <div className="second" role="group" aria-label="Check before sending"><div><h2>Send this to {called(who)}?</h2><p>{who.email ? <>An email goes to <b>{who.email}</b></> : <><b>Add their email first.</b> Then they get one</>} with a link to read and accept it. {money(t.total)} once{t.tax > 0 && `, with ${money(t.tax)} sales tax (${t.rate}%)`}{f.deposit > 0 && `, ${money(t.first)} of it to start`}. {page.tax && !t.tax && `No sales tax on this one${who.tax_rate === 0 ? `: ${who.tax_why}` : ''}. `}{f.monthly > 0 && 'Accepting agrees to nothing monthly: they choose that after launch.'}</p>{slips.map((s) => <p key={s} className="slip">{s}</p>)}</div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Keep writing</button>{who.email ? <button className="go" autoFocus disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send now'}</button> : <button className="go" onClick={() => openAdd({ what: 'client', person: who })}>Add their email</button>}</div></div>}
       {!locked && !choosing && doubts.length > 0 && <div className="doubts"><p><b>Check these before you send it</b><button className="txt" onClick={() => { unsure.delete(p.id); setDoubts([]); }}>Done</button></p><ul>{doubts.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {!locked && !choosing && miss.length > 0 && <p className="quiet-line">Still needs {miss.join(', ')}.</p>}

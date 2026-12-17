@@ -1,4 +1,5 @@
 import type { Line, Memory, Offer, Scope, Sort } from '../src/shared/helper.js';
+import { reword } from './clash.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -100,7 +101,7 @@ export async function saveMemory(personId: number, b: Row) {
   const text = str(b.text, 300), id = Number(b.id) || 0;
   if (!id) { if (!text) throw new Fail(400, 'Write something first.'); await add('client', personId, 'fact', text, 'active'); }
   else {
-    if (text) await q(`UPDATE client_memory SET text = $3 WHERE id = $1 AND person_id = $2`, [id, personId, text]);
     if (['active', 'off'].includes(b.status)) await q(`UPDATE client_memory SET status = $3 WHERE id = $1 AND person_id = $2`, [id, personId, b.status]);
+    if (text) await reword(id, personId, text, b.was);
   }
 }

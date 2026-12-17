@@ -202,6 +202,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
   const [now, setNow] = useState<Version>(() => { const own = localStorage.getItem(key) ?? t.draft?.text ?? ''; return own.trim() ? { text: own, used: t.draft?.used ?? null } : { text: offered(Number(t.id)), used: null }; });
+  const stored = useRef<string | null>((() => { try { return localStorage.getItem(key); } catch { return null; } })());
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
@@ -211,8 +212,16 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
     setNow(v); setBack(b); setFwd(f); setCheck(false); offer(Number(t.id), '');
-    try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
+    stored.current = v.text; try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
   };
+  // Two tabs with the same conversation share one reply. What the other one wrote shows here too, and what was only here comes back with Undo, so the older tab never writes over the newer text.
+  const meet = useRef<() => void>(() => {}); meet.current = () => {
+    let there: string | null; try { there = localStorage.getItem(key); } catch { return; } if ((there ?? '') === (stored.current ?? '') || busy) return;
+    const mine = now.text.trim() && now.text !== there && now.text !== stored.current, b = mine ? [...back, now].slice(-12) : back, kept = stored.current !== null; stored.current = there; if (now.text === (there ?? '')) return;
+    setNow({ text: there ?? '', used: null }); setBack(b); setCheck(false); try { sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd })); } catch { /* as above */ }
+    if (mine && kept) note('This reply was changed in another tab. Undo brings back what stood here.'); else if (there === null) reload();
+  };
+  useEffect(() => { const look = () => { meet.current(); }, told = (e: StorageEvent) => { if (e.key === key) look(); }, back = () => { if (!document.hidden) look(); }; addEventListener('storage', told); document.addEventListener('visibilitychange', back); return () => { removeEventListener('storage', told); document.removeEventListener('visibilitychange', back); }; }, [key]);
   // `typed` is what Alex told the assistant in their own words; the quick buttons are not worth keeping.
   const write = async (how: string, typed = false) => {
     setBusy('write'); setFail(''); setCheck(false);
@@ -235,7 +244,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
     try {
       const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
       offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); refresh();
-      clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
+      clearNews(); stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
       // It takes the assistant a moment to see what Alex changed. Nobody waits for that. Asked once the sent email stands there, because the page moves to that one first.
       if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).then((x) => { if (x.learned.length) { setLearned(x.learned); refresh(); } }, () => {});
@@ -251,7 +260,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
   const lang = useMemo(() => foreign(t.messages), [t.messages]), english = !!lang && busy !== 'write' && tongue(text) === 'English', into = (how = '') => write(`${how}Write it in ${lang}, the language they wrote in.`);
   const pickPhoto = async (f?: File) => { if (f) try { setFail(''); setPhoto(await photoOf(f)); } catch (e) { setFail((e as Error).message); } };
-  if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
+  if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
   return (
     <div className="ib-reply">
       {learned.length > 0 && !beside && <div className="ib-learned" ref={asked} style={{ scrollMargin: 90 }}>{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}

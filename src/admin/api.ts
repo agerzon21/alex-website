@@ -1,4 +1,6 @@
-export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+/** How something is now that was changed somewhere else meanwhile, and which fields both changed (server/clash.ts). */
+export interface Clash { now: Record<string, any>; fields: string[] }
+export class ApiError extends Error { constructor(public status: number, message: string, public clash?: Clash) { super(message); } }
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   // A small change still arrives when the page is being closed.
@@ -6,7 +8,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   try { r = await fetch(`/api/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: text, keepalive: text.length < 12_000 }); } catch { throw new ApiError(0, 'No connection. Check your internet and try again.'); }
   const data = await r.json().catch(() => { if (r.ok) throw new ApiError(0, 'No connection. Check your internet and try again.'); return {}; }); // An answer that breaks off midway is no answer.
   if (r.status === 401 && path.startsWith('admin/')) dispatchEvent(new Event('signed-out'));
-  if (!r.ok) throw new ApiError(r.status, data.error ?? 'Something went wrong.');
+  if (!r.ok) throw new ApiError(r.status, data.error ?? 'Something went wrong.', data.fields && data.now ? data : undefined);
   return data;
 }
 export const ago = (iso: string) => {

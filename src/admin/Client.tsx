@@ -3,13 +3,14 @@ import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type Perso
 import { callOf, missing, needed } from '../shared/call';
 import { kindOf, letters } from '../shared/kit';
 import { whole } from '../shared/tax';
-import { api, money, STAGES, subjectOf } from './api';
+import { api, money, STAGES, subjectOf, type Clash } from './api';
 import { AfterSheet, CallSheet } from './Call';
 import { called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
+import { Choose, typed } from './Newer';
 import Editor, { pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Same } from './Same';
@@ -97,7 +98,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}</Block>}
         </div>
         <div className="col last">
-          <Block title="Note" className="notebox"><Private text={p.note} hint="Only you and the assistant read this." save={(note) => change('people', p, { note })} /></Block>
+          <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
           <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
@@ -135,14 +136,21 @@ function Remove({ d, close }: { d: PersonPage; close: () => void }) {
 }
 
 /** Text only Alex sees, saved when they leave the box. */
-export function Private({ text, save, hint }: { text: string; save: (t: string) => Promise<boolean>; hint: string }) {
-  const [v, setV] = useState(text), [st, setSt] = useState(''), dirty = useRef(false), last = useRef(v); last.current = v;
-  useEffect(() => { if (!dirty.current) setV(text); }, [text]);
-  const send = useRef(save); send.current = save;
-  const put = async () => { if (!dirty.current) return; dirty.current = false; setSt('Saving'); setSt((await send.current(last.current)) ? 'Saved' : ''); };
+export function Private({ kind, thing, field, hint }: { kind: 'people' | 'projects'; thing: { id: number }; field: 'note' | 'private_note'; hint: string }) {
+  const text = String((thing as any)[field] ?? ''), key = `${kind}.${thing.id}`, [left] = useState(() => typed.get<{ v: string; was: string }>(key)), [v, setV] = useState(left?.v ?? text), [st, setSt] = useState(''), [clash, setClash] = useState<Clash | null>(null);
+  // `was` is the note this one began with. What couldn't be saved stays on this device.
+  const dirty = useRef(!!left), busy = useRef(false), was = useRef(left?.was ?? text), now = useRef({ v, thing, clash }); now.current = { v, thing, clash };
+  useEffect(() => { if (!dirty.current) { was.current = text; setV(text); } }, [text]);
+  const put = async () => {
+    const { v, thing, clash } = now.current; if (!dirty.current || busy.current) return; if (clash) return typed.set(key, { v, was: was.current });
+    busy.current = true; setSt('Saving'); let other: Clash | null = null; const r = await change(kind, { ...thing, [field]: was.current }, { [field]: v }, undefined, (c) => { other = c; }); busy.current = false; setSt(r ? 'Saved' : '');
+    if (!r) { typed.set(key, { v: now.current.v, was: was.current }); now.current.clash = other; setClash(other); return; }
+    was.current = r[field] ?? v; typed.set(key, null); if (now.current.v === v) dirty.current = false; else put(); // Alex typed on meanwhile.
+  };
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(put, 1200); return () => clearTimeout(t); }, [v]); // eslint-disable-line
-  useEffect(() => () => { if (dirty.current) { dirty.current = false; send.current(last.current); } }, []);
-  return <div className="private"><Area value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" /><p className="soft" role="status">{st || hint}</p></div>;
+  useEffect(() => () => { put(); }, []); // eslint-disable-line
+  const settle = (mine: boolean) => { const newer = String(clash!.now[field] ?? ''), own = v; was.current = newer; setClash(null); now.current.clash = null; if (mine) { put(); return; } dirty.current = false; typed.set(key, null); setV(newer); note('The newer note is here', { undo: () => { dirty.current = true; setV(own); } }); };
+  return <div className="private">{clash && <Choose clash={clash} keep={() => settle(true)} take={() => settle(false)} />}<Area value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" />{clash && /\n|.{60}/.test(clash.now[field] ?? '') && <details open><summary>The newer one</summary><p style={{ whiteSpace: 'pre-wrap' }}>{clash.now[field]}</p></details>}<p className="soft" role="status">{st || hint}</p></div>;
 }
 
 /** The heart of the page: each question Alex needs answered before naming a price, answered or not. */

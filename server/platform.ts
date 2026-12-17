@@ -5,6 +5,7 @@ import { QUOTE } from '../src/shared/platform.js';
 import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, look, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
+import { asShown, keepBoth } from './clash.js';
 import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
 import { later } from './later.js';
@@ -300,8 +301,12 @@ const proposal = async (id: number) => (await one(`SELECT ${PROPOSAL} FROM propo
 const lines: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 20).map((x) => str(x, 400).replace(/\s+/g, ' ')).filter(Boolean));
 const items: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 40).map((x) => ({ text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number })).filter((x) => x.text));
 const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
-async function saveProposal(id: number, b: Row): Promise<Row> {
+/** One after the other, so that two tabs can't both believe they were first. */
+const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });
+async function writeProposal(id: number, b: Row): Promise<Row> {
   const old = id ? await proposal(id) : null;
+  // Sent or answered meanwhile: writing on would take it back without a word.
+  if (old && b.was) { if (b.was.status) asShown({ status: b.was.status }, old); keepBoth(b, old); }
   if (old?.status === 'accepted') throw new Fail(409, 'This proposal was accepted, so it can no longer be changed. Write a new one.');
   const set: Row = pick(old ? b : { title: '', ...b }, PROPOSAL_RULES);
   if (set.items && !('one_time' in set)) set.one_time = JSON.parse(set.items).reduce((t: number, x: Row) => t + x.price, 0); // Without a total of its own, the price is the sum of its parts.
@@ -332,8 +337,9 @@ async function saveProposal(id: number, b: Row): Promise<Row> {
 const silent = (e: unknown) => e instanceof MailFail && e.code === 0;
 /** A proposal for something that is live already adds to it, and nothing new has to run. */
 const liveOn = async (o: Row) => (o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on ?? null : null) as string | null;
-async function sendProposal(id: number) {
+async function sendProposal(id: number, shown: unknown) {
   const o = await proposal(id), h = await person(o.person_id);
+  asShown(shown, o);
   if (o.status === 'accepted') throw new Fail(409, 'This proposal was already accepted.');
   if (o.status === 'sent' && Date.now() - +new Date(o.sent_at) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   if (await one(`SELECT 1 FROM people WHERE id = $1 AND access_ended_at IS NOT NULL`, [h.id])) throw new Fail(409, 'Their access has ended, so they could not open it. Invite them again first.');
@@ -492,6 +498,7 @@ async function removePerson(id: number, b: Row) {
   });
 }
 async function write(a: string, id: number, c: string | undefined, b: Row): Promise<unknown> {
+  if (id && !c && b.was && a !== 'proposals') keepBoth(b, a === 'people' ? await person(id) : a === 'projects' ? await project(id) : Object.hasOwn(ITEMS, a) ? (await one(ITEMS[a].select, [id])) ?? gone(ITEMS[a].noun) : {});
   if (a === 'people') {
     if (!id) return newPerson(b);
     if (!c) return savePerson(id, b);
@@ -510,7 +517,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? inDays(21), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, given(b), 'me'); }
-  if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }
+  if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id, b.was); }
   if (a === 'requests' && !id) return newRequest(b);
   if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') { await publishing(id, b.commit, () => approve(id, b)); return request(id); } }
   if (Object.hasOwn(ITEMS, a)) {

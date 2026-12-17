@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Action, Estimate, HelperPage, Line, Memory, Offer, Scope } from '../shared/helper';
 import './helper.css';
-import { api } from './api';
+import { api, type ApiError, type Clash } from './api';
 import type { Deliverable, PersonPage, Proposal, Step } from '../shared/platform';
 import { BESIDE, getDesk, putReply, setDesk, useDesk } from './desk';
 import { unsure } from './Proposal';
@@ -141,12 +141,16 @@ export default function Helper({ where, ready }: { where: Where; ready: any }) {
 
 /* ---------- What is remembered, on the pages ---------- */
 /** A list Alex can correct by clicking on a line, and clear with the cross. */
-export function Known({ items, save, remove }: { items: { id: number; text: string; small?: string }[]; save: (id: number, text: string) => void; remove: (id: number) => void }) {
-  const [edit, setEdit] = useState<number | null>(null), [text, setText] = useState('');
-  const done = (id: number, was: string) => { if (edit !== id) return; setEdit(null); const v = text.trim(); if (v && v !== was) save(id, v); };
-  return <ul className="rowlist know-list">{items.map((i) => <li key={i.id}><div>{edit === i.id
-    ? <Area autoFocus className="hp-edit" value={text} min={1} maxLength={300} aria-label="Correct it" onChange={(e) => setText(e.target.value)} onBlur={() => done(i.id, i.text)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(i.id, i.text); } if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); } }} />
-    : <><button className="rowtext hp-fix" title="Correct it" onClick={() => { setText(i.text); setEdit(i.id); }}><span>{i.text}{i.small && <small>{i.small}</small>}</span></button><button className="ico" aria-label={`Remove: ${i.text}`} title="Remove" onClick={() => remove(i.id)}><Icon n="x" s={18} /></button></>}</div></li>)}</ul>;
+/** Saves one corrected sentence. */
+export const fix = (path: string, b: object, said?: string) => api(`admin/${path}`, b).then(() => { if (said) note(said); refresh(); return null; }, (e) => { const c = (e as ApiError).clash ?? null; if (!c) oops(e); refresh(); return c; });
+export function Known({ items, save, remove }: { items: { id: number; text: string; small?: string }[]; /** `was` is the text Alex began with. Gives back how it is when it was changed elsewhere meanwhile. */ save: (id: number, text: string, was: string, again: boolean) => Promise<Clash | null>; remove: (id: number) => void }) {
+  const [edit, setEdit] = useState<number | null>(null), [text, setText] = useState(''), [was, setWas] = useState(''), [clash, setClash] = useState<Clash | null>(null), gone = clash?.now.status === 'off';
+  const done = (id: number) => { if (edit !== id) return; setEdit(null); setClash(null); const v = text.trim(); if (v && v !== was) save(id, v, was, gone).then((c) => { if (c) { setClash(c); setWas(c.now.text); setText(v); setEdit(id); } }); };
+  // One that was removed elsewhere while Alex writes stays until that is settled.
+  const list = edit === null || items.some((i) => i.id === edit) ? items : [{ id: edit, text: was }, ...items];
+  return <ul className="rowlist know-list">{list.map((i) => <li key={i.id}><div>{edit === i.id
+    ? <Area autoFocus className="hp-edit" value={text} min={1} maxLength={300} aria-label="Correct it" onChange={(e) => setText(e.target.value)} onBlur={() => { if (!clash) done(i.id); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(i.id); } if (e.key === 'Escape') { e.stopPropagation(); setEdit(null); setClash(null); } }} />
+    : <><button className="rowtext hp-fix" title="Correct it" onClick={() => { setText(i.text); setWas(i.text); setClash(null); setEdit(i.id); }}><span>{i.text}{i.small && <small>{i.small}</small>}</span></button><button className="ico" aria-label={`Remove: ${i.text}`} title="Remove" onClick={() => remove(i.id)}><Icon n="x" s={18} /></button></>}</div>{edit === i.id && clash && <div role="alert"><p className="warn">{gone ? 'This was removed somewhere else meanwhile.' : `This was changed somewhere else meanwhile: “${clash.now.text}”`}</p><button className="btn small" onClick={() => { setEdit(null); setClash(null); }}>{gone ? 'Leave it out' : 'Take that one'}</button><button className="btn small solid" onClick={() => done(i.id)}>Keep mine</button></div>}</li>)}</ul>;
 }
 /** On a client's page: what only this client's assistant knows. */
 export function ClientMemory({ id, name }: { id: number; name: string }) {
@@ -154,7 +158,7 @@ export function ClientMemory({ id, name }: { id: number; name: string }) {
   const put = async (b: object, said?: string, undo?: object) => { const r = await create('helper/memory', { person: id, ...b }); if (r && said) note(said, undo ? { undo: () => { put(undo); } } : {}); return r; };
   return <>
     {open.length > 0 && <ul className="rowlist hp-open">{open.map((m) => <li key={m.id}><div><span><small>Should I remember this?</small>{m.text}</span><button className="btn small" onClick={() => put({ id: m.id, status: 'off' }, 'Left out', { id: m.id, status: 'active' })}>No</button><button className="btn small solid" onClick={() => put({ id: m.id, status: 'active' })}>Yes</button></div></li>)}</ul>}
-    {list.length > 0 && <Known items={list} save={(m, t) => put({ id: m, text: t })} remove={(m) => put({ id: m, status: 'off' }, 'Removed', { id: m, status: 'active' })} />}
+    {list.length > 0 && <Known items={list} save={(m, text, was, again) => fix('helper/memory', { person: id, id: m, text, was, ...(again ? { status: 'active' } : {}) })} remove={(m) => put({ id: m, status: 'off' }, 'Removed', { id: m, status: 'active' })} />}
     {data && all.length === 0 && <p className="quiet-line">Nothing yet. What you tell the assistant about {name} is kept here and used only for {name}.</p>}
     <form className="hp-add" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await put({ text }))) setText(''); }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something" aria-label={`What to remember about ${name}`} maxLength={300} />{text.trim() && <button className="btn small">Add</button>}</form>
   </>;

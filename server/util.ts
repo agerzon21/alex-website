@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { q } from './db.js';
 
-export class Fail extends Error { constructor(public status: number, message: string) { super(message); } }
+export class Fail extends Error { constructor(public status: number, message: string, /** Sent along with the message. */ public more: object = {}) { super(message); } }
 /** Somebody who only wrote on WhatsApp or Instagram has no address. What can only go out by email says so. */
 export const NO_EMAIL = 'Add their email first.';
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });

@@ -6,6 +6,7 @@ import { api, money } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import Build from './Build';
 import { Payments, Private } from './Client';
+import { useEdit } from './Newer';
 import { Care, useCareNext } from './Care';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
@@ -76,7 +77,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
         <div className="col last">
           {p.care && p.phase === 'live' && <Care id={p.id} name={name} />}
           <Files d={d} name={name} />
-          <Block title="Note" className="notebox"><Private text={p.private_note} hint="Only you see this." save={(private_note) => change('projects', p, { private_note })} /></Block>
+          <Block title="Note" className="notebox"><Private kind="projects" thing={p} field="private_note" hint="Only you see this." /></Block>
         </div>
       </div>
       {pay && <PayForm pay={pay === 'new' ? null : pay} d={d} close={() => setPay(null)} />}
@@ -103,23 +104,24 @@ function Steps({ who, title, project, list, next, tick, client }: { who: Step['w
     {done.length > 0 && <button className="txt" aria-expanded={past} onClick={() => setPast(!past)}>{past ? 'Hide what is done' : `${done.length} done`}</button>}</div>;
 }
 function StepForm({ s, client, close }: { s: Step; client: string; close: () => void }) {
-  const [f, setF] = useState({ title: s.title, detail: s.detail, due_on: s.due_on, visible: s.visible, who: s.who });
-  const save = (e?: FormEvent) => { e?.preventDefault(); const b = { ...f, title: f.title.trim() || s.title }; close(); if (JSON.stringify(b) !== JSON.stringify({ title: s.title, detail: s.detail, due_on: s.due_on, visible: s.visible, who: s.who })) change('steps', s, b, 'Step changed'); };
+  const [f, setF] = useState({ title: s.title, detail: s.detail, due_on: s.due_on, visible: s.visible, who: s.who }), [was] = useState(f), edit = useEdit('steps', s);
+  const save = async (e?: FormEvent) => { e?.preventDefault(); const b = { ...f, title: f.title.trim() || was.title }; if (JSON.stringify(b) === JSON.stringify(was) || (await edit.save(b, 'Step changed'))) close(); };
   return <form className="stepform" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}><input autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} aria-label="Step" /><Area value={f.detail} min={1} onChange={(e) => setF({ ...f, detail: e.target.value })} placeholder="Details" aria-label="Details" />
-    <div className="steprow"><DateField label="Due" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /><Seg label="Whose step" value={f.who} items={[['me', 'You'], ['client', client]]} set={(who) => setF({ ...f, who })} /></div><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>{client} sees it</Switch>
+    <div className="steprow"><DateField label="Due" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /><Seg label="Whose step" value={f.who} items={[['me', 'You'], ['client', client]]} set={(who) => setF({ ...f, who })} /></div><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>{client} sees it</Switch>{edit.newer}
     <div className="actions"><button type="button" className="btn bad" onClick={() => { close(); remove('steps', s.id, `Removed: ${s.title}`); }}>Remove</button><i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn solid">Save</button></div></form>;
 }
 const METHODS = ['Card', 'Bank transfer', 'Zelle', 'Check', 'Cash'].map((v) => ({ v, label: v }));
 function PayForm({ pay, d, close }: { pay: Payment | null; d: ProjectPage; close: () => void }) {
-  const [f, setF] = useState({ label: pay?.label ?? '', amount: pay?.amount ?? 0, due_on: pay ? pay.due_on : today(), paid_on: pay?.paid_on ?? null, method: pay?.method ?? '', monthly: pay?.monthly ?? false, taxed: pay ? pay.tax > 0 : null as boolean | null }), [busy, setBusy] = useState(false), fixed = !!pay && (pay.card || (pay.monthly && pay.state === 'failed')), usual = f.monthly ? rateFor(d.tax, d.person, 'care') : kindRate(d.tax, d.person, d.project.kind), plan = !pay && f.monthly ? d.plan : null, rate = pay?.tax_rate || plan?.by?.rate || usual, taxed = f.taxed ?? (!plan || !!plan.tax); // A new month of care has the tax the client chose it with.
+  const [f, setF] = useState({ label: pay?.label ?? '', amount: pay?.amount ?? 0, due_on: pay ? pay.due_on : today(), paid_on: pay?.paid_on ?? null, method: pay?.method ?? '', monthly: pay?.monthly ?? false, taxed: pay ? pay.tax > 0 : null as boolean | null }), [busy, setBusy] = useState(false), fixed = !!pay && (pay.card || (pay.monthly && pay.state === 'failed')), usual = f.monthly ? rateFor(d.tax, d.person, 'care') : kindRate(d.tax, d.person, d.project.kind), plan = !pay && f.monthly ? d.plan : null, rate = pay?.tax_rate || plan?.by?.rate || usual, taxed = f.taxed ?? (!plan || !!plan.tax), edit = useEdit<Payment & { taxed?: boolean }>('payments', pay ? { ...pay, taxed: pay.tax > 0 } : undefined); // A new month of care has the tax the client chose it with.
   // What they will pay. Not said while the hosting isn't known: sales tax is off again, and a taxed month gets another amount.
   const hosting = plan?.by?.hosting ?? d.tax?.hosting, cents = pay?.tax && pay.amount === f.amount && pay.monthly === f.monthly ? pay.tax * 100 : !f.monthly ? taxCents(f.amount, rate) : hosting === undefined ? 0 : careCents(f.amount, rate, hosting);
-  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); const { taxed: _, ...own } = f, b: Partial<Payment> & { taxed?: boolean } = fixed ? { label: f.label.trim() || pay.label } : { ...own, ...(rate ? { taxed, tax_rate: rate } : {}), label: f.label.trim() || 'Payment', method: f.method || null }; if (pay ? await change('payments', { ...pay, taxed: pay.tax > 0 }, b, 'Saved') : await create('payments', { project_id: d.project.id, ...b }, `${b.label} is added`)) return close(); setBusy(false); };
+  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); const { taxed: _, ...own } = f, b: Partial<Payment> & { taxed?: boolean } = fixed ? { label: f.label.trim() || pay.label } : { ...own, ...(rate ? { taxed, tax_rate: rate } : {}), label: f.label.trim() || 'Payment', method: f.method || null }; if (pay ? await edit.save(b, 'Saved') : await create('payments', { project_id: d.project.id, ...b }, `${b.label} is added`)) return close(); setBusy(false); };
   return <Sheet title={pay ? 'Payment' : 'New payment'} close={close}><form className="form" onSubmit={save}>
     <Field label="For what" wide={fixed}><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="Deposit" autoComplete="off" /></Field>{fixed ? <p className="said wide">{pay.card ? `${money(whole(pay))}, paid by card. To give money back, refund it in Stripe. It changes here by itself.` : `${money(whole(pay))}. Stripe collects this one every month and keeps trying. It changes here by itself.`}</p> : <><Field label="Amount" group><Dollars label="Amount" value={f.amount} set={(amount) => setF({ ...f, amount })} /></Field>
     <Field label="Due" group><DateField label="Due" value={f.due_on} set={(due_on) => setF({ ...f, due_on })} /></Field><Field label="Paid" group><DateField label="Paid" none="Not yet" value={f.paid_on} set={(paid_on) => setF({ ...f, paid_on })} /></Field>
     {f.paid_on && <Field label="How" group wide><Select label="How" value={f.method} items={METHODS} none="Not noted" set={(method) => setF({ ...f, method })} /></Field>}
     <div className="f wide"><Switch on={f.monthly} set={(monthly) => setF({ ...f, monthly })}>Every month</Switch>{rate > 0 && <Switch on={taxed} set={(taxed) => setF({ ...f, taxed })}>Plus {rate}% sales tax{f.monthly && ', not on the hosting'}{taxed && cents > 0 && `: ${money(whole({ amount: f.amount, tax: cents / 100 }))} together`}</Switch>}</div></>}
+    {edit.newer}
     <footer>{pay && !fixed && <button type="button" className="btn bad" onClick={() => { close(); remove('payments', pay.id, `Removed: ${pay.label}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy || !f.amount}>Save</button></footer></form></Sheet>;
 }
 /** Going live is one moment with several chores. This does them together: the address, the date of the second payment and the email. */
@@ -139,12 +141,12 @@ const GUIDE = "Your web address: registered at [company], in your name.\n\nHosti
 function GiveForm({ give, guide, d, name, close }: { give: Deliverable | null; guide: boolean; d: ProjectPage; name: string; close: () => void }) {
   const early = ['planning', 'design'].includes(d.project.phase), fresh = !give && !guide && !d.deliverables.some((x) => (early ? /design/i : /ready to try/i).test(x.title));
   const [f, setF] = useState({ title: give?.title ?? (guide ? 'How to run it yourself' : fresh && early ? 'The design' : fresh && d.project.phase !== 'live' ? `Your ${d.project.kind === 'app' ? 'app' : 'website'}, ready to try` : ''), kind: give?.kind ?? (guide ? 'guide' : 'link') as Deliverable['kind'], note: give?.note ?? (guide ? GUIDE : ''), url: give?.url ?? (fresh && !early ? d.project.preview_url ?? d.deliverables.find((x) => x.kind === 'link')?.url ?? '' : ''), file_id: give?.file_id ?? null as number | null }), [show, setShow] = useState(give ? give.status !== 'draft' : true), [busy, setBusy] = useState(false);
-  const tells = show && !(give && ['accepted', 'ready'].includes(give.status));
+  const edit = useEdit('deliverables', give ?? undefined), tells = show && !(give && ['accepted', 'ready'].includes(give.status));
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); const u = f.url.trim();
     const gap = f.kind === 'guide' && show && f.note.match(/\[[^\]\n]{1,}\]/)?.[0]; if (gap) { note(`There is still a gap to fill in: ${gap}`, { bad: true }); return setBusy(false); }
     const b = { title: f.title.trim(), kind: f.kind, note: f.note, url: f.kind === 'link' && u ? (/^https?:/i.test(u) ? u : `https://${u}`) : null, file_id: f.kind === 'file' ? f.file_id : null, ...(show ? (give && ['accepted', 'ready'].includes(give.status) ? {} : { status: 'ready' as const }) : { status: 'draft' as const }) };
-    const r = give ? await change('deliverables', give, b, 'status' in b && b.status === 'ready' ? undefined : 'Saved') : await create('deliverables', { project_id: d.project.id, ...b }, show ? undefined : 'Saved');
+    const r = give ? await edit.save(b, 'status' in b && b.status === 'ready' ? undefined : 'Saved') : await create('deliverables', { project_id: d.project.id, ...b }, show ? undefined : 'Saved');
     if (r) { if (tells) { if (r.emailed === false) mailed(r, name); else note(`${name} got an email about it`); } return close(); } setBusy(false);
   };
   return <Sheet title={give ? give.title : `Something for ${name}`} close={close}><form className="form" onSubmit={save}>
@@ -155,6 +157,7 @@ function GiveForm({ give, guide, d, name, close }: { give: Deliverable | null; g
     {f.kind === 'file' && <Field label="File" hint={d.files.length ? undefined : 'Add it under Files first.'} wide group><Select label="File" value={String(f.file_id ?? '')} items={d.files.map((x) => ({ v: String(x.id), label: x.name, hint: size(x.size) }))} none="Choose a file" set={(v) => setF({ ...f, file_id: Number(v) })} /></Field>}
     <Field label={f.kind === 'guide' ? 'The instructions' : 'A few words about it'} wide><Area value={f.note} min={f.kind === 'guide' ? 6 : 2} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
     <div className="f wide"><Switch on={show} set={setShow}>{name} can see it{f.kind !== 'guide' && ' and answer'}</Switch></div>
+    {edit.newer}
     <footer>{give && <button type="button" className="btn bad" onClick={() => { close(); remove('deliverables', give.id, `Removed: ${give.title}`); }}><Icon n="trash" s={18} />Remove</button>}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{tells ? `Save and email ${name}` : 'Save'}</button></footer></form></Sheet>;
 }
 function Files({ d, name }: { d: ProjectPage; name: string }) {

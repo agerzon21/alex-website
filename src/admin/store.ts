@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { api } from './api';
+import { api, ApiError, type Clash } from './api';
 
 /**
  * One small memory for everything the admin has loaded. A screen shows what is already here at once and checks for news behind it.
@@ -62,11 +62,11 @@ export const oops = (e: unknown) => note((e as Error).message, { bad: true });
 
 /** Writes fields into one thing wherever it is shown. Without a connection this is also the only way back. */
 const put = (kind: string, id: number, fields: object) => patch((d) => swap(d, (o) => (is(kind, id)(o) ? { ...o, ...fields } : o)));
-/** Changes some fields of one thing: shown now, sent now, undone with one click. */
-export async function change<T extends { id: number }>(kind: string, thing: T, fields: Partial<T>, said?: string) {
+/** Changes some fields of one thing: shown now, sent now, undone with one click. With `clash`, for what is written for longer: `thing` is what Alex saw, and the server doesn't save over anything newer. */
+export async function change<T extends { id: number }>(kind: string, thing: T, fields: Partial<T>, said?: string, clash?: (c: Clash) => void) {
   const before = Object.fromEntries(Object.keys(fields).map((k) => [k, (thing as any)[k]]));
   put(kind, thing.id, fields);
-  try { const r = await api(`admin/${kind}/${thing.id}`, fields); if (said) note(said, { undo: () => { change(kind, { ...thing, ...fields }, before as Partial<T>); } }); refresh(); return r ?? {}; } catch (e) { put(kind, thing.id, before); oops(e); refresh(); return null; }
+  try { const r = await api(`admin/${kind}/${thing.id}`, clash ? { ...fields, was: before } : fields); if (said) note(said, { undo: () => { change(kind, { ...thing, ...fields }, before as Partial<T>); } }); refresh(); return r ?? {}; } catch (e) { put(kind, thing.id, before); const c = (e as ApiError).clash; if (c && clash) clash(c); else oops(e); refresh(); return null; }
 }
 /** What the server says when a client could not be reached. */
 export const mailed = (r: any, who: string) => { if (r?.emailed === false) note(`Saved, but the email to ${who} didn't go out. Tell them another way.`, { bad: true }); };

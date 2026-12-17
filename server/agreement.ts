@@ -19,6 +19,7 @@ export async function publish(b: Row): Promise<Agreement> {
   if (lawyer || empty) throw new Fail(409, `Not ready yet: ${[lawyer && `${lawyer} ${lawyer === 1 ? 'sentence is' : 'sentences are'} still marked for a lawyer`, empty && `${empty} ${empty === 1 ? 'gap is' : 'gaps are'} still empty`].filter(Boolean).join(', and ')}. Take the marks out once that is settled.`);
   const old = await newest();
   if (old?.text === text) throw new Fail(409, 'This is exactly the version clients already see.');
+  if (b.from !== undefined && Number(b.from) !== (old?.id ?? 0)) throw new Fail(409, `Version ${old?.id} was published somewhere else meanwhile. Nothing was published now.`, { now: old, fields: ['text'] });
   const made = await one(`INSERT INTO agreements (id, text) SELECT COALESCE(max(id), 0) + 1, $1 FROM agreements ON CONFLICT DO NOTHING RETURNING id, text, created_at`, [text]);
   return (made as Agreement | undefined) ?? (() => { throw new Fail(409, 'Another version was published a moment ago. Reload the page.'); })();
 }

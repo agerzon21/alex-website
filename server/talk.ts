@@ -1,4 +1,5 @@
 import { HOURS, type Hours, type Talk } from '../src/shared/talk.js';
+import { keepBoth } from './clash.js';
 import { one, q, type Row } from './db.js';
 import { dayOf, inDays } from './next.js';
 import { moment } from './shapes.js';
@@ -40,6 +41,7 @@ const span = (v: unknown, old: [number, number]): [number, number] => {
 export async function talk(b: Row | null): Promise<Talk> {
   let hours = await setting();
   if (b) {
+    keepBoth(b, hours);
     if (b.days !== undefined && !(Array.isArray(b.days) && b.days.length === 7)) throw new Fail(400, 'Those days could not be read.');
     hours = { days: b.days ? b.days.map((x: unknown) => x === true) : hours.days, week: span(b.week, hours.week), weekend: span(b.weekend, hours.weekend) };
     await q(`INSERT INTO settings (key, value) VALUES ('talk', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(hours)]);

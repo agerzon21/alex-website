@@ -4,6 +4,7 @@ import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.j
 import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
 import { careRoute } from './care.js';
+import { reword } from './clash.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
@@ -170,7 +171,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
         theirs: await q(`SELECT m.id::int, m.text, h.id::int AS person, COALESCE(NULLIF(h.name, ''), h.email) AS name FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.status = 'proposed' ORDER BY m.id DESC LIMIT 50`) });
     }
     if (!id && post) { const text = str(body.text, 500), kind = ['fact', 'rule', 'style'].includes(body.kind) ? body.kind : 'fact'; if (!text) throw new Fail(400, 'Write something first.'); return json(await one(`INSERT INTO knowledge (kind, text) VALUES ($1,$2) RETURNING *`, [kind, text])); }
-    if (post) { if (['active', 'off'].includes(body.status)) await q(`UPDATE knowledge SET status = $2 WHERE id = $1`, [n, body.status]); if (str(body.text, 500)) await q(`UPDATE knowledge SET text = $2 WHERE id = $1`, [n, str(body.text, 500)]); return json({ ok: true }); }
+    if (post) { if (['active', 'off'].includes(body.status)) await q(`UPDATE knowledge SET status = $2 WHERE id = $1`, [n, body.status]); if (str(body.text, 500)) await reword(n, null, str(body.text, 500), body.was); return json({ ok: true }); }
   }
   if (a === 'samples' && post) return json(await samples(id ?? '', b, body));
   if (a === 'helper') return json(await helper(id ?? '', post, body, url));
@@ -189,7 +190,7 @@ export async function handle(req: Request): Promise<Response> {
     await requireOwner(req);
     return await admin(req, path.slice(6), url);
   } catch (e) {
-    if (e instanceof Fail) return json({ error: e.message }, e.status);
+    if (e instanceof Fail) return json({ ...e.more, error: e.message }, e.status);
     console.error(e);
     await later(noticed(e, path), 2000);
     return json({ error: 'Something went wrong on our side. Try again.' }, 500);
