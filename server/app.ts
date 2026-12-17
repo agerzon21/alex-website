@@ -99,7 +99,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'} ORDER BY t.last_at DESC LIMIT 100`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder]);
-    return json({ threads: rows, unread: (await one(`SELECT count(*)::int AS n FROM threads WHERE unread AND folder = 'inbox'`))!.n });
+    return json({ threads: rows, ...(await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk FROM threads WHERE unread`)) });
   }
   if (a === 'threads' && n && !b) {
     if (post) {
@@ -107,6 +107,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
         await tx(async () => {
           // What came in since Alex last looked must not disappear together with what is done.
           if (body.folder === 'done' && Number.isInteger(body.seen) && (await newer(n, body.seen))) throw new Fail(409, 'They wrote again. Read that first.');
+          // Out of Junk: Alex says that it is no newsletter, so it counts as written by a person from now on.
+          if (body.folder === 'inbox') await q(`UPDATE messages SET headers = headers - 'bulk' || '{"auto": false}' WHERE thread_id = $1 AND headers ? 'bulk'`, [n]);
           await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
         });
         // Junk is no idea, or every robot would make the ads look better than they are.

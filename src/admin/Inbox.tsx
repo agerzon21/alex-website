@@ -15,9 +15,9 @@ const Insta = () => <svg className="ib-insta" width="18" height="18" viewBox="0 
 const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Junk']] as const;
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
-  const [folder, setFolder] = useState('inbox'), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null), [fail, setFail] = useState('');
+  const [folder, setFolder] = useState('inbox'), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null), [fail, setFail] = useState(''), [junk, setJunk] = useState(0);
   const [open, setOpen] = useState<number | null>(() => Number(location.hash.slice(1)) || null);
-  const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}`).then((r) => { setList(r.threads); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, unread]);
+  const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}`).then((r) => { setList(r.threads); setJunk(r.junk); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, unread]);
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), look = () => { if (!document.hidden) load(); }, every = setInterval(look, 30_000); document.addEventListener('visibilitychange', look); /* Read on the phone meanwhile. */ return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', look); }; }, [load, find]);
   useEffect(() => { const on = () => { if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   // Back in the list, the focus is on the conversation they come from.
@@ -40,7 +40,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     <div ref={root} className="ib-room"><div className={`ib${open ? ' ib-reading' : ''}`}>
       <section className="ib-list" aria-label="Conversations">
         <div className="ib-find"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search names, emails, words" aria-label="Search" />
-          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); }}>{l}</button>)}</div></div>
+          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); }}>{l}{k === 'junk' && junk > 0 && <span aria-label={`, ${junk} new`}> {junk > 99 ? '99+' : junk}</span>}</button>)}</div></div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
         {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${said} and ideas from the site land here.` : 'Nothing here.'}</p>}

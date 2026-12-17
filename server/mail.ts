@@ -215,22 +215,27 @@ async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
     ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp','instagram') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
     ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
 }
+/** Addresses that nobody reads. */
+const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
 export async function receive(m: Incoming) {
   if (!isEmail(m.from) || ROBOTS.test(m.from)) return;
   const id = m.messageId ?? `local-${sha(m.from + m.subject + m.text + m.html)}`;
   if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
-  const h = (n: string) => header(m.headers, n), auto = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|notifications?)@/i.test(m.from) || /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
+  const h = (n: string) => header(m.headers, n);
   const refs = [m.inReplyTo, ...m.references].filter(Boolean), answered = () => one(`SELECT m.thread_id AS id, p.email FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people p ON p.id = t.person_id WHERE m.message_id = ANY($1) AND (t.channel <> 'portal' OR m.direction = 'out') ORDER BY m.created_at DESC LIMIT 1`, [refs]);
   // Same conversation if it answers one of our messages, even from another address. That address is then no new person, and neither is a robot's.
   const known = refs.length ? (await answered()) ?? ((await findIds()) ? await answered() : undefined) : undefined;
   // Where they want the answer, if that is another mailbox, as with forms and shared addresses. Alex's answer still goes to the sender, because a forged email would name the forger here; the admin shows both.
   const wish = address(h('reply-to')).email, elsewhere = isEmail(wish) && mailbox(wish) !== mailbox(m.from) ? wish : '';
+  const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
+  // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
+  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
   const warning = m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", text = m.text || words(toText(m.html)), whole = await fits(m);
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
   const at = await tx(async () => {
     const t = known ?? (await ownThread(await person(m.from, m.fromName, m.sure), m.subject, auto));
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, proof: m.proof, ...(elsewhere ? { reply: elsewhere, note: `They ask for answers at ${elsewhere}.` } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere, note: `They ask for answers at ${elsewhere}.` } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     for (const f of m.files.slice(0, 15)) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, whole && f.data.length <= 4_000_000 ? f.data : null]);
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
