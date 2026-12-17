@@ -57,6 +57,7 @@ let sharp = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: 
 let seen = 0;
 const watch = (ms: number) => {
   const gap = ms - seen; if (gap <= 0) return; seen = ms;
+  if (ms < 2500) return; // While the page loads every phone is slow, and a step would seem to help because the loading ends.
   if (settled || gap > 400) return;
   pace += (gap - pace) * Math.min(0.2, gap / 320);
   slow = pace > 23 ? slow + gap : 0; fine = pace < 18.5 ? fine + gap : 0;
