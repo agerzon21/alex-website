@@ -33,7 +33,12 @@ export const prerender = (): Plugin => {
     name: 'prerender',
     configResolved(c) { root = c.root; out = path.resolve(c.root, c.build.outDir); building = c.command === 'build' },
     // In every page that asks for it, also while developing.
-    async transformIndexHtml(html) {
+    async transformIndexHtml(html, at) {
+      // While developing, /build opens the page for the film like the live site does: vercel.json knows the campaign's name.
+      if (at.server && at.originalUrl?.startsWith('/build')) {
+        const { rewrites } = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')) as { rewrites: { destination: string; has?: { value: string }[] }[] }, ad = new URL(at.originalUrl, 'http://x').searchParams.get('utm_campaign')
+        if (rewrites.some((r) => r.destination === '/pages/build-film.html' && r.has?.[0].value === ad)) html = html.replace('<div id="root">', '<div id="root" data-page="film">')
+      }
       if (!html.includes('<!--early-->')) return html
       const { code } = await transformWithEsbuild(fs.readFileSync(path.join(root, 'src/early.js'), 'utf8'), 'early.js', { minify: true, target: 'es2015' })
       return html.replace('<!--early-->', () => `<script>${code.trim()}</script>`)
@@ -76,10 +81,12 @@ export const prerender = (): Plugin => {
         .replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin/g, '<link rel="modulepreload" fetchpriority="low" crossorigin')
 
       // On a phone only the first two projects are on the first screen. Pictures after them wait for early.js, so they don't slow those down.
+      // On the page for the film even these two stand below it. Their pictures are lazy there, so the film's own phones come first.
       const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
-      const hold = (html: string) => {
+      const hold = (html: string, below = false) => {
         const at = html.split('<article').slice(0, 3).join('<article').length
-        return `${html.slice(0, at)}${html.slice(at).replace(/<img [^>]*>/g, (img) => !/ src="[^"]+\.(webp|png|jpg)"/.test(img) ? img : img.replace(/ srcSet="/i, ' data-srcset="').replace(/ src="([^"]+)"/, ` src="${BLANK}" data-src="$1"`))}</div><script>early.later()</script>`
+        const top = below ? html.slice(0, at).replace(/(<article[\s\S]*)/, (two) => two.replace(/<img /g, '<img loading="lazy" ')) : html.slice(0, at)
+        return `${top}${html.slice(at).replace(/<img [^>]*>/g, (img) => !/ src="[^"]+\.(webp|png|jpg)"/.test(img) ? img : img.replace(/ srcSet="/i, ' data-srcset="').replace(/ src="([^"]+)"/, ` src="${BLANK}" data-src="$1"`))}</div><script>early.later()</script>`
       }
 
       const s = await load()
@@ -88,10 +95,10 @@ export const prerender = (): Plugin => {
       // One page per ad campaign, so the right headline is there before anything else. vercel.json picks it by utm_campaign.
       // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too. What stands there instead must not be the name of a class in use.
       const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'left-out'))
-      for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website']) {
-        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp())}`)
-        // The photo that loads first on the other pages isn't on this one.
-        write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
+      for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website', 'film']) {
+        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp(), ad === 'film')}`)
+        // The photo that loads first on the other pages isn't on these two.
+        write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' || ad === 'film' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
       }
 
       // The example has its own letters and colors. They travel inside the page as well.

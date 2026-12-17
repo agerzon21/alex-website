@@ -17,6 +17,7 @@ import { Lead, RequestRow } from './Requests';
 import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
 import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Trouble } from './ui';
+import { campaign } from './journey';
 import { go, step } from './where';
 
 const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
@@ -95,7 +96,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
           <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{(d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
-          <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${d.visit.campaign}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
+          <Block title="Where they came from">{d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${campaign(d.visit.campaign)}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
       </div>

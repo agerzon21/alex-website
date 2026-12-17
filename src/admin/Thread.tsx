@@ -10,6 +10,7 @@ import { addTalk, Remember, writeProposal } from './Helper';
 import { pickedKind } from './Proposal';
 import { note, oops, refresh, useData } from './store';
 import { PHONE, useMedia } from './ui';
+import { campaign } from './journey';
 import { go } from './where';
 
 type Any = any;
@@ -66,7 +67,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{p.phone}</a></dd></div>}
           {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
           {soon && <div><dt>When</dt><dd>{soon}</dd></div>}
-          <div><dt>Came from</dt><dd>{visit ? <>{visit.source}{visit.campaign ? `, campaign "${visit.campaign}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : 'An email to you'}</dd></div>
+          <div><dt>Came from</dt><dd>{visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : 'An email to you'}</dd></div>
         </dl>
         <div className="ib-fields">
           <div className="ib-full" role="group" aria-label="Where are you with them?"><span>Where are you with them?</span><div className="ib-stages">{STAGES.map(([k, l]) => <button key={k} aria-pressed={p.stage === k} onClick={() => p.stage !== k && save({ stage: k })}>{l}</button>)}</div></div>

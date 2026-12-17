@@ -11,7 +11,7 @@ import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
-import { OPENING } from './site/ads';
+import { AD, OPENING } from './site/ads';
 import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
@@ -36,7 +36,7 @@ function Header() {
     return () => { stop(); io.disconnect(); };
   }, []);
   return (
-    <header className={`nav${past ? ' past' : ''}`}>
+    <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
       <Still words />
       <nav aria-label="Main">{LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a>)}</nav>

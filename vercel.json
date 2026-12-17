@@ -14,6 +14,7 @@
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Booking-sites" }], "destination": "/pages/build-booking-sites.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "App-ideas" }], "destination": "/pages/build-app-ideas.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "New-website" }], "destination": "/pages/build-new-website.html" },
+    { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Picture-ads" }], "destination": "/pages/build-film.html" },
     { "source": "/build", "destination": "/pages/build.html" },
     { "source": "/examples/salon", "destination": "/pages/salon.html" },
     { "source": "/login", "destination": "/pages/portal.html" },

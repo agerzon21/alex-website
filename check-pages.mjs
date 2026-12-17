@@ -28,7 +28,7 @@ for (const r of vercel.rewrites) {
   if (!r.has) routes.set(r.source, r.destination.slice(1))
 }
 routes.set('/', 'index.html')
-if (ads.size !== 4) bad('/build', `expected four versions (three campaigns and a general one), found ${ads.size}`)
+if (ads.size !== 5) bad('/build', `expected five versions (four campaigns and a general one), found ${ads.size}`)
 const LEGAL = ['/privacy', '/support', '/terms'] // Plain files in public/, for clients rather than for search.
 const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
@@ -174,13 +174,21 @@ for (const f of ads) {
   for (const a of tags(p.body, 'a')) if (a.href?.startsWith('/') && !MAY.includes(a.href.split(/[?#]/)[0])) bad(name, `leads to ${a.href}, where those names appear`)
 }
 
+// No price in the opening of any page for ads: it stands at the prices (Alex, December 17, 2026). And nobody may take the salon from the film for a real one.
+for (const f of ads) {
+  const first = plain(page(f).body.split('id="pieces"')[0])
+  if (/\$\s?\d|fixed price|half to start/i.test(first)) bad(f, 'talks about money on its first screen')
+  if (f.endsWith('build-film.html') && !/salon is made up/.test(first)) bad(f, "doesn't say on the first screen that the salon is made up")
+  if (f.endsWith('build-film.html') && /first call/i.test(plain(page(f).body))) bad(f, 'should say consultation, not first call')
+}
+
 // The links under the ads, as they stand in Google Ads (December 17, 2026). A place that goes away here has to be changed there first, or Google stops the ad.
 const UNDER_ADS = ['/build#start', '/build#how', '/build#spysocial', '/examples/salon', '/booking', '/prices', '/photographers', '/yours', '/apps', '/seo', '/leave-wix', '/designer-gone']
 for (const to of UNDER_ADS) {
   const [at, place] = to.split('#'), f = routes.get(at)
   if (!f) { bad(to, 'is linked from the ads, but is gone'); continue }
-  // Only the ads for apps lead to SpySocial, and only their page and the general one always show it.
-  for (const x of at !== '/build' ? [f] : place === 'spysocial' ? [...ads].filter((y) => /build(-app-ideas)?\.html$/.test(y)) : ads) {
+  // Only the ads for apps lead to SpySocial, and their page, the general one and the one for the film always show it.
+  for (const x of at !== '/build' ? [f] : place === 'spysocial' ? [...ads].filter((y) => /build(-app-ideas|-film)?\.html$/.test(y)) : ads) {
     const hit = page(x).html.match(NEVER)
     if (place && !page(x).ids.includes(place) && !page(x).html.includes(`data-id="${place}"`)) bad(x, `has no place called ${place}, where a link under the ads leads`)
     if (hit) bad(at, `is linked from the ads and mentions "${hit[0]}"`)

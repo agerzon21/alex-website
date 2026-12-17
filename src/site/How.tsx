@@ -1,11 +1,11 @@
-import { AD } from './ads';
+import { AD, TALK } from './ads';
 import { VERO } from './numbers';
 
 /** The page for ads only: what happens after they write, when they pay, and where they can check the work. */
 /** Some of the ads for New-website promise people with an old site that they keep its address. */
 const STEPS: [string, string][] = [
   ['Tell me what you need.', `A sentence is enough. ${AD === 'New-website' ? 'Have a website already? Send me the link, and you keep your address. ' : ''}I answer within 24 hours.`],
-  ['We talk.', 'The first call is free. You get one fixed price in writing.'],
+  ['We talk.', `The ${TALK} is free. You get one fixed price in writing.`],
   ['I build it.', 'You pay half to start. You see it grow and tell me what to change.'],
   ['It goes live.', 'You pay the other half at launch. Everything is yours.'],
 ];

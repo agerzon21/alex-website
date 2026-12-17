@@ -6,6 +6,7 @@ import { SCENES } from './scenes';
 import Panel from './Panel';
 import { AD, ADS, FIRST_PART, OPENING } from './ads';
 import Quick from './Quick';
+import { Fan, Tiles } from './Film';
 import { SLIDES } from './Slides';
 import { HEADLINE } from './copy';
 import { useStopped } from './still';
@@ -214,14 +215,14 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`} {...(open && { role: 'dialog', 'aria-modal': true, 'aria-label': PROJECTS[at].name })}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
-        {OPENING ? <div className="offer"><p>{OPENING.offer}</p><small>Half to start, half when it goes live. Then it's yours.</small></div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
-        {OPENING && <div className="quick"><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small="I answer within 24 hours. The first call is free." />{AD === 'Booking-sites' && <Try />}</div>}
+        {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
+        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} button={OPENING.send} small={OPENING.after ?? 'I answer within 24 hours. The first call is free.'} />{AD === 'Booking-sites' && <Try />}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
       {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
       {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}
-      <div className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
+      <div id="pieces" className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
         {AD === 'Booking-sites' && <a className="booked" href="#pricing" aria-label="A calendar, a card, and a finished booking: Friday at 11, booked and paid. See the prices"><Booked /></a>}
         {PROJECTS.map((p, i) => {
           const Scene = SCENES[p.id], on = shown === p.id, panel = on && (deep || !!open);
@@ -243,6 +244,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
             </article>
           );
         })}
+        {AD === 'film' && <Tiles />}
       </div>
       {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd><span> switch projects</span></p>}
     </section>
