@@ -12,7 +12,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
+  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly' | 'card';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -41,6 +41,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     const write = (what = '') => { out.at(-1)!.go = { text: what ? 'See the draft' : 'Write', to: `#client/${m.person_id}/write${what && `/${what}`}` }; };
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
     if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true);
+    // Money that doesn't come. Here `due` is empty: it is about the card, not about a day.
+    else if (m.kind === 'card') { add(2.5, `Their card was declined: ${m.title}`, 'project', true, false, null); out.at(-1)!.card = true; }
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
     else if (m.kind === 'flagged') add(3, `Check the flagged request ${t}`, 'request', true, true);
     else if (m.kind === 'request') add(3, `Look at the new request ${t}`, 'request', true, true);
@@ -82,7 +84,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);
 }
 /** Only what the interface needs. */
-export const bare = ({ what, where, id, due, urgent, by, draft, go }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}), ...(draft ? { draft } : {}), ...(go ? { go } : {}) });
+export const bare = ({ what, where, id, due, urgent, by, draft, go, card }: Next): Next => ({ what, where, id, due, urgent, ...(card ? { card } : {}), ...(by ? { by } : {}), ...(draft ? { draft } : {}), ...(go ? { go } : {}) });
 /** The single next thing per person, most urgent person first. */
 export function nextPer(list: Matter[], now = new Date()): Map<number, Thing> {
   const m = new Map<number, Thing>();

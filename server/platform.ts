@@ -49,7 +49,9 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
         FROM steps s JOIN projects p ON p.id = s.project_id WHERE s.done_at IS NULL AND p.phase NOT IN ('paused','ended') AND (s.due_on IS NOT NULL OR (s.who = 'me' AND s.id = (SELECT id FROM steps WHERE project_id = p.id AND done_at IS NULL ORDER BY sort, id LIMIT 1)))
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.created_at, NULL, NULL, 'plan' FROM projects p WHERE p.phase IN ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM steps WHERE project_id = p.id AND done_at IS NULL)
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, NULL, p.due_on::text, NULL, 'project' FROM projects p WHERE p.due_on IS NOT NULL AND p.phase IN ${ACTIVE}
-      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended')
+      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, NULL, y.due_on::text, NULL, 'payment' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT (y.failed_at IS NOT NULL AND (y.stripe_invoice IS NULL OR EXISTS (SELECT 1 FROM plans WHERE id = y.stripe_plan AND status IN ('past_due','unpaid')))) -- A declined card says it already, below.
+      UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, y.failed_at, NULL, NULL, 'card' FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NULL AND y.failed_at IS NOT NULL AND y.stripe_invoice IS NULL AND p.phase NOT IN ('paused','ended')
+      UNION ALL SELECT p.person_id::int, p.id::int, CASE n.what WHEN 'care' THEN 'care plan, ' ELSE 'plan without the gerz.dev line, ' END || to_char(n.cents / 100.0, CASE WHEN n.cents % 100 = 0 THEN 'FM$999,999,999' ELSE 'FM$999,999,990.00' END) || ' a month', n.failed_at, NULL, NULL, 'card' FROM plans n JOIN projects p ON p.id = n.project_id WHERE n.status IN ('past_due','unpaid')
       ${cards() ? '' : `UNION ALL SELECT p.person_id::int, p.id::int, y.label || ', ' || ${SUM}, NULL, y.due_on::text, NULL, 'details' FROM payments y JOIN projects p ON p.id = y.project_id
         WHERE y.paid_on IS NULL AND NOT y.monthly AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > GREATEST(y.created_at, (y.due_on - 7)::timestamptz))`}
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
@@ -130,9 +132,9 @@ async function today() {
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
   ]);
-  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open, now);
+  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: [...per.values()].map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {
