@@ -20,6 +20,46 @@ const locked = (html: string) => {
 }
 
 /**
+ * Pieces that aren't on every page, and how their styles begin. Each piece is always drawn into the HTML (a project: its place on the stage), so where it isn't, its styles can't match anything and stay out of the page.
+ * A piece that comes back, such as the card for calls, brings them along again by itself.
+ */
+const PIECES: [there: string, styles: string][] = [['class="ib"', 'ib'], ['id="reach-card"', 'reach-card|reach-head|reach-tel|reach-note|quickly'], ['class="proof"', 'proof(?!-)'], ['data-ad="film"', 'film|fan|tile|blank|on-paper'], ['class="how-it"', 'how-it|proof-it']]
+const WORLDS: [there: string, styles: string][] = [['data-id="wellinhaled"', 'inhaled|vapes?|lab'], ['data-id="whathelped"', 'helped|cap|log'], ['data-id="grumpyshib"', 'grumpy|give'], ['data-id="duotrackr"', 'duo'], ['data-id="neptolab"', 'nepto|lineup']]
+/** The styles without the rules for these names. What stands in brackets, such as :not(.log), doesn't count: the rest of it may still match. */
+const without = (css: string, names: RegExp): string => {
+  let kept = ''
+  for (let i = 0; i < css.length;) {
+    // One rule or one block such as @media, up to its last bracket. Text in quotes may hold brackets too.
+    let open = -1, deep = 0, quote = '', j = i
+    for (; j < css.length; j++) {
+      const c = css[j]
+      if (quote) { if (c === '\\') j++; else if (c === quote) quote = '' }
+      else if (c === '"' || c === "'") quote = c
+      else if (c === '{') { if (!deep++) open = j }
+      else if ((c === '}' && !--deep) || (c === ';' && !deep)) break
+    }
+    const head = css.slice(i, Math.max(open, i)), body = css.slice(open + 1, j), whole = css.slice(i, j + 1)
+    i = j + 1
+    if (open < 0 || /^\s*@(?!media|supports|container)/.test(head)) kept += whole
+    else if (/^\s*@/.test(head)) { const rest = without(body, names); if (rest.trim()) kept += `${head}{${rest}}` }
+    else {
+      // The commas between selectors, not those inside :is(...). What is inside is blanked out for the test.
+      let deep = 0
+      const flat = [...head].map((c) => { if (c === ')') deep--; const out = deep ? ' ' : c; if (c === '(') deep++; return out }).join('')
+      let at = 0
+      const left = flat.split(',').map((one) => { const from = at; at += one.length + 1; return names.test(one) ? '' : head.slice(from, at - 1) }).filter(Boolean)
+      if (left.length) kept += `${left.join(',')}{${body}}`
+    }
+  }
+  return kept
+}
+/** The page with the styles of only those pieces that are on it. */
+const slim = (html: string) => {
+  const drawn = html.replace(/<style>[\s\S]*?<\/style>/g, ''), gone = [...PIECES, ...(drawn.includes('<div id="root"') ? WORLDS : [])].filter(([there]) => !drawn.includes(there)).map(([, styles]) => styles)
+  return gone.length ? html.replace(/(<style>)([\s\S]*?)(?=<\/style>)/g, (_, tag, css) => tag + without(css, new RegExp(`(\\.|\\[data-ad=)(${gone.join('|')})(?![a-z])`))) : html
+}
+
+/**
  * Puts real text into every public page while the site is built, so search engines, AI assistants and slow phones get it in the first answer.
  * - index.html and the pages for ads are drawn from src/App.tsx; the browser then takes them over (src/main.tsx).
  * - The pages in src/pages/list.ts are finished HTML, made from the template pages/page.html.
@@ -65,7 +105,7 @@ export const prerender = (): Plugin => {
       await build({ configFile: false, root, logLevel: 'warn', plugins: [react()], build: { ssr: 'src/server.tsx', outDir: tmp, emptyOutDir: true, copyPublicDir: false, minify: false, rollupOptions: { output: { entryFileNames: 'server.mjs' } } } })
       // ads.ts decides once, when it loads, which page this is. So each one gets its own copy.
       const load = async (ad?: string): Promise<Server> => { (globalThis as { ADS_PAGE?: string }).ADS_PAGE = ad; return import(`${pathToFileURL(path.join(tmp, 'server.mjs')).href}?${Date.now()}-${ad ?? 'home'}`) }
-      const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), f.endsWith('.html') ? locked(s) : s) }
+      const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), f.endsWith('.html') ? locked(slim(s)) : s) }
       const must = (html: string, a: string, b: string) => { if (!html.includes(a)) throw new Error(`prerender: "${a}" is missing in the page`); return html.replace(a, () => b) }
       // The one font every page needs starts loading with the page, not after the style sheet: the one for phones or the other, as in archivo.css.
       const font = (name: string, media: string) => {
@@ -94,9 +134,9 @@ export const prerender = (): Plugin => {
       write('index.html', home)
       // One page per ad campaign, so the right headline is there before anything else. vercel.json picks it by utm_campaign.
       // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too. What stands there instead must not be the name of a class in use.
-      const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'left-out'))
+      const ads = early(read('pages/build.html')), unnamed = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'left-out'))
       for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website', 'film']) {
-        const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp(), ad === 'film')}`)
+        const html = unnamed(slim(must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp(), ad === 'film')}`)))
         // The photo that loads first on the other pages isn't on these two.
         write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' || ad === 'film' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
       }
@@ -113,7 +153,7 @@ export const prerender = (): Plugin => {
       write('404.html', fill(page, s, s.NOT_FOUND))
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
       const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out')
-      for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--calls-->', s.callsNote))
+      for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), slim(must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--calls-->', s.callsNote)))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
       fs.rmSync(tmp, { recursive: true, force: true })

@@ -5,6 +5,7 @@ import App from './App';
 import { PROJECTS } from './site/projects';
 import { NOT_FOUND, PAGES, type Page } from './pages/list';
 import Frame from './pages/Frame';
+import OneInbox from './site/OneInbox';
 import Reach from './site/Ways';
 import { INSTAGRAM, QUICK, TEL, WHATSAPP } from './shared/contact';
 import { homeGraph, pageGraph } from './pages/schema';
@@ -16,7 +17,7 @@ export const ORIGIN = 'https://www.gerz.dev';
 export const HOME_CHANGED = '2026-12-17';
 
 /** The living page, for the home page and the one ads lead to. The browser takes it over (main.tsx). */
-export const drawApp = () => renderToString(<StrictMode><App /></StrictMode>);
+export const drawApp = () => renderToString(<StrictMode><App Inbox={OneInbox} /></StrictMode>);
 /** The made-up salon at /examples/salon. */
 export const drawSalon = () => renderToString(<StrictMode><Salon /></StrictMode>);
 /** A page for reading. It needs no JavaScript at all. */

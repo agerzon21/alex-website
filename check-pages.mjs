@@ -1,9 +1,11 @@
 /**
  * Reads the finished site in dist the way a search engine does, and stops the build when something is broken.
  * Runs at the end of `npm run build`, or alone with `npm run check:pages [folder]`. It needs no packages and no internet.
+ * `node check-pages.mjs dist weigh` writes down what the pages for ads weigh now (weights.json). From then on that counts as agreed.
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { brotliCompressSync, constants } from 'node:zlib'
 
 const DIST = path.resolve(process.argv[2] ?? 'dist'), ORIGIN = 'https://www.gerz.dev'
 const problems = [], bad = (page, what) => problems.push(`${page}: ${what}`)
@@ -237,6 +239,39 @@ for (const to of UNDER_ADS) {
   const old = fs.existsSync(file('kept.json')) ? JSON.parse(read('kept.json')) : {};
   for (const f of fs.readdirSync(file('assets')).filter((f) => /^(main|page)-.*\.js$/.test(f) && !old[f])) { const js = read(`assets/${f}`); check(f.replace(/-.*/, '.js'), js); if (/first call is free|free call/i.test(js)) bad(f, 'should say consultation') }
   for (const at of ['/', '/booking']) if (!/made-up salon/i.test(plain(page(routes.get(at)).body.split('class="ib"')[1] ?? ''))) bad(at, "doesn't say beside the inbox that the salon is made up")
+}
+
+// What a phone loads for the pages ads lead to. Each kind may grow by a tenth over what was agreed (weights.json), so a release can't make them slow without anybody noticing.
+// Only files the page itself names count, so those of earlier releases in the same folder (kept.json) change nothing. What a script fetches later isn't seen here.
+{
+  const AGREED = new URL('./weights.json', import.meta.url), agreed = fs.existsSync(AGREED) ? JSON.parse(fs.readFileSync(AGREED, 'utf8')) : {}, now = {}, kb = (n) => `${Math.round(n / 1024)} KB`, all = (o) => Object.values(o).reduce((a, n) => a + n, 0)
+  const KINDS = { page: 'the page itself, with its styles', scripts: 'its scripts', letters: 'its letters', first: 'the pictures it loads at once', later: 'the pictures further down' }
+  // Text travels compressed, about like this on the live site.
+  const packed = (x) => brotliCompressSync(x, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }).length, weight = (f) => { const b = fs.readFileSync(file(f)); return /\.(js|svg)$/.test(f) ? packed(b) : b.length }
+  const named = (f) => path.basename(f).replace(/-[\w-]{8}(?=\.(js|css|woff2)$)/, ''), small = (set) => set.split(',').map((x) => x.trim().split(/\s+/)).sort((a, b) => parseFloat(a[1]) - parseFloat(b[1]))[0][0]
+  const weigh = (f) => {
+    const p = page(f), html = p.html.replace(/<style>[\s\S]*?<\/style>/g, ''), w = { page: { [f]: packed(html), 'the styles in it': packed((p.html.match(/<style>[\s\S]*?<\/style>/g) ?? []).join('')) }, scripts: {}, letters: {}, first: {}, later: {} }, add = (kind, src) => { const x = src?.replace(/^\//, ''); if (x && !/^(data|https?):/.test(x) && has(x)) w[kind][named(x)] = weight(x) }
+    for (const s of tags(html, 'script')) add('scripts', s.src)
+    for (const l of p.link) { if (l.rel === 'modulepreload') add('scripts', l.href); if (l.as === 'font' && !/min-width/.test(l.media ?? '')) add('letters', l.href) }
+    // A phone takes the picture made for it, or the smallest there is.
+    const phone = html.replace(/<picture>\s*<source([^>]*)>\s*<img([^>]*)>/g, (all, s, i) => /max-width/.test(s) ? `<img${i.replace(/\s(src|srcset)="[^"]*"/gi, '')} src="${s.match(/srcset="([^"\s]+)/i)?.[1]}">` : all)
+    for (const i of tags(phone, 'img')) { const set = i['data-srcset'] ?? i.srcset; add(i.loading === 'lazy' || i['data-src'] ? 'later' : 'first', set ? small(set) : i['data-src'] ?? i.src) }
+    for (const x of Object.keys(w.first)) delete w.later[x]
+    return w
+  }
+  for (const [at, f] of [['/', 'index.html'], ...[...ads].map((f) => [`/build (${f.replace(/^pages\/build-?|\.html$/g, '') || 'general'})`, f]), ...[...new Set(UNDER_ADS.map((to) => to.split('#')[0]))].filter((at) => at !== '/build' && routes.has(at)).map((at) => [at, routes.get(at)])]) {
+    now[at] = weigh(f)
+    if (process.argv[3] === 'weigh') continue
+    if (!agreed[at]) { bad(at, 'has no agreed weight. Write it down with: node check-pages.mjs dist weigh'); continue }
+    for (const [kind, what] of Object.entries(KINDS)) {
+      const was = agreed[at][kind], is = now[at][kind], more = all(is) - all(was)
+      // Below 3 KB nobody notices.
+      if (more <= Math.max(3072, all(was) / 10)) continue
+      const grew = Object.entries(is).filter(([x, n]) => n > (was[x] ?? 0) * 1.02).sort(([x, n], [y, m]) => m - (was[y] ?? 0) - n + (was[x] ?? 0)).slice(0, 4).map(([x, n]) => was[x] ? `${x} grew from ${kb(was[x])} to ${kb(n)}` : `${x} is new with ${kb(n)}`)
+      bad(at, `got too heavy for phones: ${what} went from ${kb(all(was))} to ${kb(all(is))}. ${grew.join(', ')}. Make it lighter, or agree to it with: node check-pages.mjs dist weigh`)
+    }
+  }
+  if (process.argv[3] === 'weigh') fs.writeFileSync(AGREED, `{\n${Object.entries(now).map(([at, w]) => `  ${JSON.stringify(at)}: {\n${Object.entries(w).map(([k, o]) => `    ${JSON.stringify(k)}: ${JSON.stringify(o)}`).join(',\n')}\n  }`).join(',\n')}\n}\n`)
 }
 
 if (problems.length) { console.error(`\ncheck-pages: ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}\n${problems.map((x) => `  - ${x}`).join('\n')}\n`); process.exit(1) }

@@ -1,4 +1,4 @@
-import { Fragment, memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
+import { Fragment, memo, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FC } from 'react';
 import { isPhone, whileScrolling } from './site/loop';
 import { PROJECTS, type ProjectId } from './site/projects';
 import Stage from './site/Stage';
@@ -11,14 +11,15 @@ import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
-import InboxPart from './site/OneInbox';
 import { AD, OPENING } from './site/ads';
 import Book from './site/Book';
 import { Card, Quickly } from './site/Ways';
 import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
-const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart), Inbox = part(InboxPart);
+const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart);
+/** Waits for its script as it was drawn. It has to be a part of its own: if the page drew it again before the script is there, React would take it away until then. */
+const Later = memo(({ C }: { C: ComponentType }) => <Suspense><C /></Suspense>);
 
 /** Before the first paint in the browser; nothing while the site is built. */
 const useFirst = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -51,7 +52,8 @@ function Header() {
   );
 }
 
-export default function App() {
+/** `Inbox` is OneInbox.tsx. Its script comes separately (main.tsx). */
+export default function App({ Inbox }: { Inbox: ComponentType }) {
   // The page arrives already drawn with everything closed, so a link to a project opens it right after.
   const [open, setOpenState] = useState<ProjectId | null>(null);
   // From here on the forms send by themselves.
@@ -107,7 +109,7 @@ export default function App() {
       <main>
         <Stage open={open} setOpen={setOpen} from={from} onLook={look} onStart={start} />
         {/* Ads lead to people who want an offer: prices and how it works come first there. */}
-        {OPENING ? <>{prices}<How />{about}</> : <><Inbox />{about}<Proof open={setOpen} />{prices}</>}
+        {OPENING ? <>{prices}<How />{about}</> : <><Later C={Inbox} />{about}<Proof open={setOpen} />{prices}</>}
         <Idea pack={pack} setPack={setPack} />
       </main>
       <Foot open={setOpen} />

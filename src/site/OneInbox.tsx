@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
 import { live } from './inbox';
 
 const v = (o: Record<string, string | number>) => o as CSSProperties;
@@ -20,7 +20,7 @@ const Check = () => <Icon><path d="m4 10.500 4 4L16 6" /></Icon>;
  * Alex's main message, shown: messages from three places glide into one inbox, the assistant writes the answer, the owner sends it. Here the visitor can be the owner.
  * The markup is the finished picture, for everybody without JavaScript and for the reading pages, which are plain HTML. inbox.ts brings it to life, there and here.
  */
-export default function Inbox() {
+function Inbox() {
   const root = useRef<HTMLElement>(null);
   useEffect(() => live(root.current!), []);
   return (
@@ -42,3 +42,4 @@ export default function Inbox() {
     </div></section>
   );
 }
+export default memo(Inbox);
