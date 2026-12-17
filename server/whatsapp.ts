@@ -137,10 +137,10 @@ async function chat(theirs: string, phone: string, name: string, username: strin
   await q(`INSERT INTO contacts (thread_id, ours, theirs, phone, username) VALUES ($1,$2,$3,$4,$5)`, [t.id, ours(), theirs, phone || null, username || null]);
   return (await find())!;
 }
-/** They have a new phone number, and with it a new ID at Meta. The chat stays the same. */
+/** They have a new phone number, and with it a new ID at Meta. The chat stays the same. If they hide the new number, the old one goes too: it may belong to somebody else soon, and the ID is enough. */
 async function moved(s: Row, theirs: string): Promise<null> {
   const was = str(s.previous_user_id, 128) || theirs, phone = digits(s.wa_id), now = str(s.user_id, 128) || phone;
-  if (was && now && was !== now) await q(`UPDATE contacts SET theirs = $3, phone = COALESCE(NULLIF($4, ''), phone) WHERE ours = $1 AND theirs = $2 AND NOT EXISTS (SELECT 1 FROM contacts WHERE ours = $1 AND theirs = $3)`, [ours(), was, now, phone]);
+  if (was && now && was !== now) await q(`UPDATE contacts SET theirs = $3, phone = NULLIF($4, '') WHERE ours = $1 AND theirs = $2 AND NOT EXISTS (SELECT 1 FROM contacts WHERE ours = $1 AND theirs = $3)`, [ours(), was, now, phone]);
   return null;
 }
 /** States arrive in any order and more than once. They only ever go on: "sent" never replaces "failed", and nothing replaces "read". Our own number in it finds a message whose answer from Meta got lost. */
