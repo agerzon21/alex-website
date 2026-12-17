@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS events (
   id bigserial PRIMARY KEY, person_id bigint REFERENCES people ON DELETE CASCADE, project_id bigint REFERENCES projects ON DELETE CASCADE, kind text NOT NULL DEFAULT 'call' CHECK (kind IN ('call','due','launch','other')), title text NOT NULL,
   starts_at timestamptz NOT NULL, ends_at timestamptz, all_day boolean NOT NULL DEFAULT false, link text, note text NOT NULL DEFAULT '', visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS events_start ON events (starts_at);
+ALTER TABLE events ADD COLUMN IF NOT EXISTS outcome text;
 CREATE TABLE IF NOT EXISTS payments (
   id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, label text NOT NULL, amount int NOT NULL CHECK (amount >= 0), due_on date, paid_on date, method text, monthly boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS payments_project ON payments (project_id);

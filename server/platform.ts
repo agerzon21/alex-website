@@ -39,7 +39,7 @@ const SILENT = `(SELECT h.id::int AS person_id, h.name, w.at, w.thread::int, w.t
 async function matters(ids: number[] | null): Promise<Matter[]> {
   const rows = await q(`SELECT x.* FROM (
       SELECT t.person_id::int, t.id::int, CASE WHEN t.channel = 'site' THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(m.body, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' ELSE 'failed' END AS kind
-        FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (t.unread OR m.status IN ('failed','bounced') OR (m.direction = 'in' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = t.person_id AND status <> 'draft' AND sent_at > m.created_at))) -- A proposal is an answer too.
+        FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (m.status IN ('failed','bounced') OR ((t.unread OR (m.direction = 'in' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = t.person_id AND status <> 'draft' AND sent_at > m.created_at))) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = t.person_id AND kind = 'call' AND outcome IN ('proposal','again','done') AND starts_at > m.created_at))) -- A proposal is an answer too, and so is a call.
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, r.created_at, NULL, NULL, CASE WHEN r.status = 'ready' THEN 'preview' WHEN r.level = 'flagged' THEN 'flagged' ELSE 'request' END
         FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.status = 'new' OR (r.status = 'ready' AND r.approved_at IS NULL)
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, n.created_at, NULL, NULL, 'note'
@@ -56,7 +56,12 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
       UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
         WHERE p.phase = 'live' AND p.live_on BETWEEN (now() - interval '45 days')::date AND (now() - interval '10 days')::date AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND paid_on IS NULL) AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.body ~* '\\mreview')
       UNION ALL ${CARE_MATTERS}
-      UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
+      UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.outcome IS NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
+      -- The last call with somebody, until Alex says how it went, writes to them or begins a proposal. 'write': the email about it isn't sent yet. A call that was only noted down later asks nothing.
+      UNION ALL SELECT h.id::int, e.id::int, COALESCE(h.name, h.email), e.starts_at, NULL, e.outcome, 'called' FROM people h
+        JOIN LATERAL (SELECT id, starts_at, created_at, outcome FROM events WHERE person_id = h.id AND kind = 'call' AND NOT all_day AND (starts_at <= now() - interval '30 minutes' OR outcome IS NOT NULL) ORDER BY starts_at DESC, id DESC LIMIT 1) e ON true
+        WHERE h.stage <> 'lost' AND COALESCE(e.outcome, 'write') = 'write' AND e.created_at < e.starts_at + interval '1 hour' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND created_at > e.starts_at)
+          AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > e.starts_at)
       UNION ALL SELECT o.person_id::int, o.id::int, o.title, CASE WHEN o.status = 'sent' THEN GREATEST(o.sent_at, w.at) ELSE o.answered_at END, o.valid_until::text, NULL, o.status
         FROM proposals o LEFT JOIN LATERAL (SELECT max(m.created_at) AS at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = o.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL}) w ON true
         WHERE o.status IN ('draft','sent') OR (o.status = 'declined' AND COALESCE(w.at, o.sent_at) < o.answered_at AND NOT EXISTS (SELECT 1 FROM proposals n WHERE n.person_id = o.person_id AND n.id > o.id AND n.status <> 'declined'))
@@ -124,8 +129,9 @@ async function today() {
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
   ]);
-  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now);
-  return { waiting: all.filter((t) => t.waiting).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: [...nextPer(open, now).values()].map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
+  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open, now);
+  // Somebody Alex is about to call has one line, with what they wrote in it.
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: [...per.values()].map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {
@@ -235,7 +241,7 @@ const ITEMS: Record<string, { noun: string; select: string; must: string[]; rule
   steps: { noun: 'step', select: `SELECT ${STEP} FROM steps s WHERE s.id = $1`, must: ['title'], rules: { title: need(200, 'Say what has to happen.'), detail: text(4000), who: oneOf('me', 'client'), due_on: day, done_at: done, sort: order, visible: flag } },
   deliverables: { noun: 'deliverable', select: `SELECT ${DELIVERABLE} FROM deliverables d WHERE d.id = $1`, must: ['title'], rules: { title: need(200, 'Give it a title.'), note: text(8000), kind: oneOf('link', 'file', 'guide'), url: web, file_id: (v) => (v == null ? null : idOf(String(v)) || no('That file is gone.')), status: oneOf('draft', 'ready', 'accepted', 'changes') } },
   payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag } },
-  events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag } },
+  events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible, e.outcome FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag, outcome: (v) => (v == null ? null : oneOf('write', 'proposal', 'again', 'no', 'done')(v)) } },
 };
 async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   const { noun, select, must, rules } = ITEMS[kind], old = id ? (await one(select, [id])) ?? gone(noun) : null;
@@ -246,6 +252,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     else { if ('project_id' in b) set.project_id = null; if ('person_id' in b) { set.person_id = b.person_id == null ? null : (await person(idOf(String(b.person_id)))).id; if (old?.project_id && set.person_id !== old.person_id) set.project_id = null; } }
     const start = set.starts_at ?? old?.starts_at, end = 'ends_at' in set ? set.ends_at : old?.ends_at;
     if (end && +new Date(end) < +new Date(start)) no('The end is before the start.');
+    if (set.starts_at && +new Date(set.starts_at) > Date.now() && !('outcome' in set)) set.outcome = null; // Moved to a later day: that call is still to come.
   } else if (!old) set.project_id = (await project(idOf(String(b.project_id ?? '')))).id;
   if (kind === 'steps' && !old && !('sort' in set)) set.sort = (await one(`SELECT COALESCE(max(sort), 0) + 1 AS n FROM steps WHERE project_id = $1`, [set.project_id]))!.n;
   if (kind === 'deliverables') {

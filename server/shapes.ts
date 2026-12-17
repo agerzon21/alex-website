@@ -25,7 +25,7 @@ const start = (c: string) => `(${c}::timestamp AT TIME ZONE '${TZ}')`;
 /** The calendar: its own events, and the dates that live in projects, steps, proposals and payments. Those are changed where they live, hence `from`. */
 export async function calendar(from: string, to: string, only: { person?: number; project?: number } = {}): Promise<Row[]> {
   const mine = `($3::bigint IS NULL OR x.person_id = $3::bigint) AND ($4::bigint IS NULL OR x.project_id = $4::bigint)`;
-  const rows = await q(`SELECT x.*, COALESCE(h.name, h.email) AS person FROM (
+  const rows = await q(`SELECT x.*, COALESCE(h.name, h.email) AS person, (SELECT c.outcome FROM events c WHERE c.id = x.id AND x."from" IS NULL) AS outcome FROM (
       SELECT e.id::int, e.person_id::int, e.project_id::int, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible, NULL AS "from" FROM events e
       UNION ALL SELECT p.id::int, p.person_id::int, p.id::int, 'launch', p.name || ' is due', ${start('p.due_on')}, NULL, true, NULL, '', true, 'project' FROM projects p WHERE p.due_on IS NOT NULL AND p.phase NOT IN ('live','paused','ended')
       UNION ALL SELECT p.id::int, p.person_id::int, p.id::int, 'launch', p.name || ' went live', ${start('p.live_on')}, NULL, true, NULL, '', true, 'project' FROM projects p WHERE p.live_on IS NOT NULL AND p.phase <> 'ended'

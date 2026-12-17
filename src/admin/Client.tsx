@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
+import { callOf } from '../shared/call';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf } from './api';
+import { AfterSheet, CallSheet } from './Call';
 import { called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
@@ -14,11 +16,12 @@ import { Lead, RequestRow } from './Requests';
 import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
 import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Trouble } from './ui';
-import { go, linkTo, VERB } from './where';
+import { go, step } from './where';
 
 const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 
-export default function Client({ id, proposal }: { id: number; proposal: number | null }) {
+/** `call`: the sheet that is open over the page, and the event it is about. */
+export default function Client({ id, proposal, call, agent }: { id: number; proposal: number | null; call: string[]; agent: boolean }) {
   const { data: d, fail, again } = useData<PersonPage>(`admin/people/${id}`);
   if (!d) {
     if (fail) return <Trouble text={fail} again={again} />;
@@ -26,17 +29,17 @@ export default function Client({ id, proposal }: { id: number; proposal: number 
     return <Loading><a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a><header className="head"><h1>{known ? called(known) : ' '}</h1></header><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   }
   const open = proposal && d.proposals.find((p) => p.id === proposal);
-  return open ? <Editor key={open.id} p={open} page={d} /> : <Page d={d} />;
+  return open ? <Editor key={open.id} p={open} page={d} /> : <Page d={d} call={call} agent={agent} />;
 }
 
 /** What the questions are about. Until there is a project, Alex can say; this device remembers. */
-function useKind(d: PersonPage): [Kind, (k: Kind) => void] {
+function useKind(d: PersonPage): [Kind, (k: Kind) => void, Kind | null] {
   const key = `gerz.kind.${d.person.id}`, [k, set] = useState(() => { try { return localStorage.getItem(key) as Kind | null; } catch { return null; } });
-  return [k ?? d.projects[0]?.kind ?? 'business', (v) => { set(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } }];
+  return [k ?? d.projects[0]?.kind ?? 'business', (v) => { set(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } }, k];
 }
 
-function Page({ d }: { d: PersonPage }) {
-  const p = d.person, [kind, setKind] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
+function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolean }) {
+  const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
   const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = need.filter((q) => q.must);
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
@@ -55,7 +58,7 @@ function Page({ d }: { d: PersonPage }) {
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
-  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : n.draft ? 'See the draft' : VERB[n.where], to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : linkTo(n.where, n.id) } : n?.what.startsWith('They said no') ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
+  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : step(n).text, to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : step(n).to } : n?.what.startsWith('They said no') ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
   // Alex wrote last, so there is nothing to ask twice.
   const quiet = !n && lead && !draft && !!thread?.mine, sent = !n && p.stage === 'quoted' ? d.proposals.find((x) => x.status === 'sent') : undefined;
   const what = sent ? `Waiting for ${first(p)} to answer the proposal` : quiet ? `Waiting for ${first(p)} to answer` : n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
@@ -69,7 +72,7 @@ function Page({ d }: { d: PersonPage }) {
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}<a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button></p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
-      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}</Lead>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!n?.go && p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}</Lead>
       <div className="three">
         <div className="col">
           {d.projects.length > 0 && projects}{d.projects.length > 0 && proposals}
@@ -95,6 +98,8 @@ function Page({ d }: { d: PersonPage }) {
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
       </div>
+      {call[0] === 'call' && <CallSheet key="call" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} />}
+      {call[0] === 'after' && <AfterSheet key="after" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} agent={agent} />}
       {shut && <Shut d={d} close={() => setShut(false)} />}
       {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>

@@ -35,14 +35,14 @@ const ALL: Start[] = [
 ];
 const SEO_ITEMS = [{ text: 'Your Google profile, cleaned up', detail: 'Categories, services, hours, pictures and texts.' }, { text: 'Up to five pages rewritten', detail: 'So that people understand right away what you offer.' }, { text: 'A report before and after', detail: 'What changed, in plain words.' }];
 
-type Known = Pick<PersonPage, 'person' | 'facts' | 'projects' | 'threads'>;
+export type Known = Pick<PersonPage, 'person' | 'facts' | 'projects' | 'threads'>;
 const fact = (d: Pick<PersonPage, 'facts'>, key: string) => d.facts.find((f) => f.key === key && f.value.trim());
 const yes = (d: Known, key: string) => { const v = fact(d, key)?.value; return !!v && !/^(no|none|not|nothing)\b/i.test(v); };
 const heard = (d: Known) => [d.person.note, ...d.facts.map((f) => f.value), ...d.threads.flatMap((t) => [t.subject, t.said ?? t.last])].join('\n');
 const NO = /\b(no|not|never|without|none|neither)\b|n['’]t\b/i, HERE = /\b(at the|in person|on site|cash)\b/i;
 /** Whether they want it, going by the sentences that mention it. Null: nobody has said. */
 const wants = (text: string, what: RegExp, not: (s: string) => boolean): boolean | null => { const l = text.split(/[.!?;,\n]+/).filter((s) => what.test(s)); return l.length ? l.some((s) => !not(s)) : null; };
-const words = (d?: Known) => (d ? heard(d).replace(/^Package: .*$/gm, '') : '');
+export const words = (d?: Known) => (d ? heard(d).replace(/^Package: .*$/gm, '') : '');
 /** How many pages they named, as a number or one by one. */
 const pagesOf = (d?: Known) => { const v = d && fact(d, 'pages')?.value; return !v ? 0 : Math.min(40, Number(v.match(/\b(\d{1,2}) pages\b/i)?.[1]) || v.split(/[,;\n]|\band\b/).filter((x) => x.trim()).length); };
 /** The extra parts of a package that they want, going by what they wrote. */
@@ -82,6 +82,8 @@ export function starts(d: Known, picked?: Kind | null): { best: Start; why: stri
   return { best, why, rest: ALL.filter((x) => x !== best && (x.key !== 'brain' && x.key !== 'runs' || x.key === middle)) };
 }
 
+/** What nobody has answered. What they already wrote is not asked again: an idea of some length says what it is for, and the form asks when. */
+export const unanswered = (d: Known, kind: Kind) => { const idea = d.threads.map((t) => t.said ?? '').join('\n'), told = (k: string) => (idea.length > 60 && (k === 'goal' || k === 'audience')) || (k === 'deadline' && /^When: /m.test(idea)); return QUOTE.filter((q) => q.for.includes(kind) && !told(q.key) && !fact(d, q.key)); };
 type Draft = Pick<Proposal, 'title' | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'weeks'>;
 const hi = (name: string | null) => { const n = name?.trim().split(/\s+/)[0]; return n ? `Hi ${n},` : 'Hi,'; };
 const low = (s: string) => (/^[A-Z][a-z]+\b/.test(s) && !/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Google|Apple|Instagram|I)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
@@ -120,9 +122,8 @@ export function letters(d: PersonPage, mails: Mail[], picked?: Kind | null): Let
   const p = d.person, real = mails.filter((m) => !m.robot), last = real.at(-1), out = real.filter((m) => m.direction === 'out'), wrote = out.at(-1)?.created_at ?? '', lead = p.stage === 'new' || p.stage === 'talking', silent = last?.direction === 'out', hello = hi(p.name);
   const offer = d.proposals.find((o) => o.status === 'sent'), running = d.projects.filter((x) => x.phase !== 'ended' && x.phase !== 'paused'), live = running.find((x) => x.phase === 'live'), building = running.find((x) => x.phase !== 'live'), kind = kindOf(d, picked);
   const said = (re: RegExp) => out.some((m) => re.test(m.body ?? '')), later = (t: string | null) => !!t && (!wrote || +new Date(t) > +new Date(wrote));
-  // What they already wrote is not asked again: an idea of some length says what it is for, and the form asks when. What decides the price comes first.
-  const idea = d.threads.map((t) => t.said ?? '').join('\n'), told = (k: string) => (idea.length > 60 && (k === 'goal' || k === 'audience')) || (k === 'deadline' && /^When: /m.test(idea)) || (k === 'budget' && /how much|price|cost/i.test(idea));
-  const missing = QUOTE.filter((q) => q.for.includes(kind) && !told(q.key) && !d.facts.some((f) => f.key === q.key && f.value.trim())), key = kind === 'business' ? ['booking', 'payments', 'content', 'now'] : kind === 'app' ? ['platforms', 'accounts', 'payments', 'now'] : ['pages', 'content', 'examples'];
+  // What decides the price comes first. Whoever asks for the price isn't asked for a budget.
+  const idea = d.threads.map((t) => t.said ?? '').join('\n'), missing = unanswered(d, kind).filter((q) => q.key !== 'budget' || !/how much|price|cost/i.test(idea)), key = kind === 'business' ? ['booking', 'payments', 'content', 'now'] : kind === 'app' ? ['platforms', 'accounts', 'payments', 'now'] : ['pages', 'content', 'examples'];
   const ask = [...key.flatMap((k) => missing.filter((q) => q.key === k)), ...missing.filter((q) => q.must && !key.includes(q.key)), ...missing.filter((q) => !q.must && !key.includes(q.key))].slice(0, 4);
   const pack = [PACKAGES[0], PACKAGES[2], RUNS, PACKAGES[1]].find((x) => x.name === starts(d, picked).best.name), from = lead && pack && /how much|price|cost/i.test(idea) && !said(/\bstarts? at \$/i) ? `You asked what it costs. Something like this starts at ${dollars(pack.from)}, once. ` : '';
   const paid = d.payments.filter((x) => x.paid_on && !x.monthly), first = paid.length === 1 ? paid[0] : undefined, show = building?.preview_url ?? '';

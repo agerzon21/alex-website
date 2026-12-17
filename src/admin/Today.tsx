@@ -9,15 +9,15 @@ import { addDays, due, local, longDay, since, today, until } from './time';
 import { Block, Bones, Loading, Trouble } from './ui';
 import { Alarm, Checked } from './Watch';
 import { offer } from './desk';
-import { linkTo, VERB } from './where';
+import { linkTo, step, VERB } from './where';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
 export function Todo({ n, main = false }: { n: Row; main?: boolean }) {
   // An email: who wrote, the beginning of it, and until when the promised answer is due.
   if (n.by && n.person) { const t = until(n.by); return <li className={`todo${main ? ' first' : ''}`}><div><b>{n.person}</b><p className="words">{n.what.replace(/^(Answer(:| them\.)|Read and answer|Answer) /, '').replace(/\.? They have waited \d+ days$/, '')}</p><p><span className={t.late ? 'late' : t.soon ? 'soon' : ''}>{t.late ? `Answer is ${t.text}` : `Answer ${t.text}`}</span></p></div><a className={main ? 'go' : 'btn'} href={linkTo(n.where, n.id)} aria-label={`${VERB[n.where]}: ${n.person}`}>{VERB[n.where]}</a></li>; }
-  const d = n.due && n.where !== 'event' ? due(n.due) : null;
-  return <li className={`todo${main ? ' first' : ''}`}><div><b>{n.what}</b>{(n.person || d) && <p>{n.person && !n.what.includes(n.person) && <span>{n.person}</span>}{d && <span className={d.late ? 'late' : d.soon ? 'soon' : ''}>{d.late ? d.text : `${n.where === 'proposal' ? 'Runs out' : 'Due'} ${d.text}`}</span>}</p>}</div><a className={main ? 'go' : 'btn'} href={linkTo(n.where, n.id)} onClick={() => n.draft && offer(n.id, n.draft)} aria-label={`${n.draft ? 'See the draft' : VERB[n.where]}: ${n.what}`}>{n.draft ? 'See the draft' : VERB[n.where]}</a></li>;
+  const s = step(n), d = n.due && n.where !== 'event' ? due(n.due) : null;
+  return <li className={`todo${main ? ' first' : ''}`}><div><b>{n.what}</b>{(n.person || d) && <p>{n.person && !n.what.includes(n.person) && <span>{n.person}</span>}{d && <span className={d.late ? 'late' : d.soon ? 'soon' : ''}>{d.late ? d.text : `${n.where === 'proposal' ? 'Runs out' : 'Due'} ${d.text}`}</span>}</p>}</div><a className={main ? 'go' : 'btn'} href={s.to} onClick={() => n.draft && offer(n.id, n.draft)} aria-label={`${s.text}: ${n.what}`}>{s.text}</a></li>;
 }
 /** The server sends the first 90 characters of an email. This ends them at a word. */
 const whole = (t: string) => { const said = t.match(/^(.{1,120}? wrote: )(.{88,})$/); return said && !/[.!?]$/.test(said[2]) ? `${said[1]}${said[2].replace(/\s+\S*$/, '')}…` : t; };

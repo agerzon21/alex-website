@@ -12,7 +12,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
+  kind: 'unread' | 'unanswered' | 'failed' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -31,7 +31,10 @@ export interface Thing extends Next { person_id: number; rank: number; waiting: 
  */
 export function things(list: Matter[], now = new Date()): Thing[] {
   const today = dayOf(now), soon = dayOf(+now + 7 * DAY), out: (Thing & { since: string })[] = [];
+  // A call answers what they wrote before it. What they write after it comes first.
+  const talked = new Map(list.filter((m) => m.kind === 'called').map((m) => [m.person_id, +new Date(m.at!)]));
   for (const m of list) {
+    if ((m.kind === 'unread' || m.kind === 'unanswered') && m.at && +new Date(m.at) < (talked.get(m.person_id) ?? 0)) continue;
     const late = !!m.due && m.due < today, close = !!m.due && m.due <= soon, age = m.at ? Math.floor((+now - +new Date(m.at)) / DAY) : 0, t = `"${m.title}"`;
     const add = (rank: number, what: string, where: Next['where'], urgent = false, waiting = false, due: string | null = m.due) => out.push({ person_id: m.person_id, what, where, id: m.id, due, urgent, rank, waiting, since: due ?? (m.at ? dayOf(m.at) : today), ...(m.at && (m.kind === 'unread' || m.kind === 'unanswered') ? { by: new Date(+new Date(m.at) + DAY).toISOString() } : {}) });
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
@@ -49,10 +52,14 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'call' && m.at) {
       const day = dayOf(m.at), left = +new Date(m.at) - +now;
       if (left < -30 * 60_000 || day > soon) continue;
-      if (left <= 60 * 60_000) add(0, `Call at ${clock(m.at)}: ${m.title}`, 'event', true, false, day);
-      else if (day === today) add(7, `Call today at ${clock(m.at)}: ${m.title}`, 'event', true, false, day);
-      else add(12, `Call on ${named(m.at)} at ${clock(m.at)}: ${m.title}`, 'event', false, false, day);
+      const title = (when: string) => (/^call with /i.test(m.title) ? `${m.title} ${when}` : `Call ${when}: ${m.title}`), wrote = list.find((x) => x.kind === 'unread' && x.person_id === m.person_id && x.words)?.words;
+      if (left <= 60 * 60_000) add(0, `${title(`at ${clock(m.at)}`)}${wrote ? `. They wrote: "${start(point(wrote))}"` : ''}`, 'event', true, false, day);
+      else if (day === today) add(7, title(`today at ${clock(m.at)}`), 'event', true, false, day);
+      else add(12, title(`on ${named(m.at)} at ${clock(m.at)}`), 'event', false, false, day);
+      out.at(-1)!.go = { text: 'Open the call', to: `#client/${m.person_id}/call/${m.id}` };
     }
+    // Here the title is their name, and the words say what Alex decided.
+    else if (m.kind === 'called') { const who = m.title.trim().split(/\s+/)[0]; add(4.5, m.words === 'write' ? `Finish and send your email to ${who}` : `How did the call with ${who} go?`, 'event', true, false, null); out.at(-1)!.go = { text: m.words === 'write' ? 'Open' : 'Answer', to: `#client/${m.person_id}/after/${m.id}` }; }
     else if (m.kind === 'sent') { if (late) add(9, `The proposal ${t} has run out. Renew it or close it`, 'proposal'); else if (age >= 5) add(9, `Ask about the proposal ${t}. No answer for ${age} days`, 'proposal'); }
     else if (m.kind === 'declined') { if (age <= 30) { add(10, `They said no to ${t}. Ask what would make it a yes`, 'person', false, false, null); out.at(-1)!.id = m.person_id; } }
     else if (m.kind === 'draft') add(11, `Finish and send the proposal ${t}`, 'proposal');
@@ -73,7 +80,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);
 }
 /** Only what the interface needs. */
-export const bare = ({ what, where, id, due, urgent, by, draft }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}), ...(draft ? { draft } : {}) });
+export const bare = ({ what, where, id, due, urgent, by, draft, go }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}), ...(draft ? { draft } : {}), ...(go ? { go } : {}) });
 /** The single next thing per person, most urgent person first. */
 export function nextPer(list: Matter[], now = new Date()): Map<number, Thing> {
   const m = new Map<number, Thing>();

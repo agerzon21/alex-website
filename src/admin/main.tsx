@@ -76,7 +76,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
       <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
       <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
-        {w.page === 'client' && w.id && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
+        {w.page === 'client' && w.id && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
         {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
       </Suspense></div>

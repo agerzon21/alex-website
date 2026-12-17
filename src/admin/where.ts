@@ -22,6 +22,8 @@ export function useWhere() {
 }
 export const go = (hash: string) => { location.hash = hash; };
 export const linkTo = (where: Next['where'], id: number) => ({ thread: `#${id}`, person: `#client/${id}`, project: `#project/${id}`, proposal: `#proposal/${id}`, request: `#requests/${id}`, event: `#calendar/event/${id}` })[where];
+/** The button of a next thing. */
+export const step = (n: Next) => n.go ?? { text: n.draft ? 'See the draft' : VERB[n.where], to: linkTo(n.where, n.id) };
 export const VERB: Record<Next['where'], string> = { thread: 'Reply', person: 'Open', project: 'Open', proposal: 'Open', request: 'Review', event: 'See it' };
 /** Dates that come from a project or a payment are changed there. */
 export const eventHome = (e: CalEvent) => (e.from === 'proposal' ? `#proposal/${e.id}` : e.project_id ? `#project/${e.project_id}` : e.person_id ? `#client/${e.person_id}` : '#calendar');

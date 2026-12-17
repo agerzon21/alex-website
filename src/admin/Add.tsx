@@ -125,12 +125,15 @@ function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
     const b = { kind: f.kind, title: f.title.trim() || auto || 'Something', person_id: f.person_id || null, project_id: f.project_id || null, all_day: f.all, starts_at: moment(f.day, f.all ? 0 : f.min), ends_at: f.all ? (f.last && f.last > f.day ? moment(f.last, 0) : null) : moment(f.day, Math.max(f.end, f.min + 15)), link: f.link.trim() || null, note: f.note, visible: f.person_id || f.all ? f.visible : false };
-    if (ev ? await change('events', ev, b, 'Saved') : await create('events', b, `${b.title} is on the calendar`)) return close();
+    const r = ev ? await change('events', ev, b, 'Saved') : await create<{ id: number }>('events', b);
+    if (r && 'id' in r && !ev) note(`${b.title} is on the calendar`, b.kind === 'call' && b.person_id ? { go: { text: 'Open the call', to: `#client/${b.person_id}/call/${r.id}` } } : {});
+    if (r) return close();
     setBusy(false);
   };
   return (
     <Sheet title={ev ? 'Change the event' : 'New event'} close={close}><form onSubmit={save} className="form">
       <Field label="What" wide group><Seg label="What" value={f.kind} items={EVENT_KINDS} set={(k) => setF({ ...f, kind: k, all: ev ? f.all : k === 'due' || k === 'launch' })} className="full" /></Field>
+      {f.kind === 'call' && f.person_id > 0 && <a className="btn wide" href={`#client/${f.person_id}/call${ev ? `/${ev.id}` : ''}`} onClick={close}><Icon n="phone" s={18} />{ev ? 'Open the call' : 'Call now instead'}</a>}
       <Field label="With whom" group wide={!theirs.length}><Select label="With whom" value={String(f.person_id)} items={[{ v: '0', label: 'Nobody' }, ...peopleItems(people)]} find="Find a client" set={(v) => { const p = projects.filter((x) => x.person_id === Number(v)); setF({ ...f, person_id: Number(v), project_id: p.length === 1 ? p[0].id : 0, visible: Number(v) > 0 }); }} /></Field>
       {theirs.length > 0 && <Field label="Project" group><Select label="Project" value={String(f.project_id)} items={[{ v: '0', label: 'No project' }, ...theirs.map((p) => ({ v: String(p.id), label: p.name }))]} set={(v) => setF({ ...f, project_id: Number(v) })} /></Field>}
       <Field label="Title" wide><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={auto || 'What is it?'} required={!auto} autoComplete="off" {...(auto ? {} : { 'data-first': true })} /></Field>
