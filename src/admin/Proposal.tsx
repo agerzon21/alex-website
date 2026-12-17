@@ -9,7 +9,7 @@ import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
-import { changedTo, Choose, typed } from './Newer';
+import { changedTo, Choose, fromHere, maybe, typed } from './Newer';
 import { create, note, oops, patch, refresh, useData } from './store';
 import { addDays, longDay, since, shortDay, today } from './time';
 import { Area, Block, DateField, Dollars, Field, Icon, PHONE, Seg, Switch, useMedia } from './ui';
@@ -43,7 +43,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const deal = useData<{ agreement: object | null }>('admin/agreement').data, extras = FIELDS.some(([k]) => parts[k].trim());
   const waiting = useRef<Partial<Form>>(left?.form ?? {}), timer = useRef<ReturnType<typeof setTimeout>>(), v = locked ? pick(p) : f;
   // What the server has, as far as this page knows. Fields that Alex is typing in keep the value they began with, so the server notices when somebody else changed them.
-  const base = useRef<Proposal>({ ...p, ...left?.was }), flying = useRef<Promise<boolean> | null>(null), [clash, setClash] = useState<Clash | null>(null), stuck = useRef<Clash | null>(null); stuck.current = clash;
+  const base = useRef<Proposal>({ ...p, ...left?.was }), flying = useRef<Promise<boolean> | null>(null), [clash, setClash] = useState<Clash | null>(null), stuck = useRef<Clash | null>(null), sent = useRef<Partial<Form> | null>(null); stuck.current = clash;
   const aside = useCallback(() => { const k = Object.keys(waiting.current); typed.set(key, k.length ? { form: waiting.current, was: only(base.current, [...k, 'status']) } : null); }, [key]);
   /** The newest from the server. What was changed elsewhere shows here too, unless Alex is typing there. `mine` was just saved from here. */
   const took = useCallback((r: Proposal, mine: object = {}) => {
@@ -55,9 +55,9 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
     clearTimeout(timer.current); if (stuck.current) { aside(); return false; }
     const b = { ...waiting.current }; waiting.current = {}; if ('title' in b && !b.title?.trim()) delete b.title; if (!Object.keys(b).length) return true; setSt('Saving');
     try {
-      const r = await api<Proposal>(`admin/proposals/${p.id}`, leaving ? b : { ...b, was: only(base.current, [...Object.keys(b), 'status']) }); took(r, b); aside(); setSt('Saved');
+      const r = await api<Proposal>(`admin/proposals/${p.id}`, leaving ? b : { ...b, was: only(base.current, [...Object.keys(b), 'status']) }); sent.current = null; took(r, b); aside(); setSt('Saved');
       patch((d, path) => (path === `admin/people/${p.person_id}` ? { ...d, proposals: d.proposals.map((x: Proposal) => (x.id === p.id ? { ...x, ...r } : x)) } : d)); return true;
-    } catch (e) { const c = (e as ApiError).clash; waiting.current = { ...b, ...waiting.current }; aside(); setSt('Not saved'); if (c) { stuck.current = c; setClash(c); setCheck(false); refresh(); } else oops(e); return false; }
+    } catch (e) { const c = (e as ApiError).clash, mine = !!c && fromHere(c, sent.current); waiting.current = { ...b, ...waiting.current }; if (mine) { base.current = { ...base.current, ...c.now }; sent.current = null; return run(leaving); } if (maybe(e)) sent.current = { ...sent.current, ...b }; aside(); setSt('Not saved'); if (c) { stuck.current = c; setClash(c); setCheck(false); refresh(); } else oops(e); return false; }
   }, [p.id, p.person_id, aside, took]);
   /** One after the other: the second one has to know what the first one changed. */
   const save = useCallback((): Promise<boolean> => { const next = (flying.current ?? Promise.resolve(true)).then(() => run()); flying.current = next; next.finally(() => { if (flying.current === next) flying.current = null; }); return next; }, [run]);
@@ -101,7 +101,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   // Nothing here stops Alex. It is what a tired eye misses.
   const { best, why } = starts(page, pickedKind(who.id)), pack = [...PACKAGES, RUNS].find((x) => f.items.some((i) => i.text.trim() === x.name)) ?? (/asked/.test(why) ? best.pack : undefined), least = pack?.from ?? SEO_ONCE;
   const liveOn = page.projects.find((x) => x.id === p.project_id)?.live_on, slips = [!runs(f, liveOn) && !isSeo(f) && !liveOn && !f.after.trim() && 'It names no costs after launch. If there are any, write them down first.', !p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`].filter(Boolean) as string[];
-  const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, { was: only(base.current, [...FORM, 'status']) }); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { const c = (e as ApiError).clash; if (c) { took({ ...base.current, ...c.now } as Proposal); setCheck(false); refresh(); note(`Not sent. In another tab or on another device you changed ${changedTo(c)}. It shows here now, so read it once more.`, { bad: true }); } else oops(e); } } setBusy(false); };
+  const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, { was: only(base.current, [...FORM, 'status']) }); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { const c = (e as ApiError).clash; if (c) { took({ ...base.current, ...c.now } as Proposal); setCheck(false); refresh(); note(c.now.status === 'sent' ? 'It is already marked as sent. Read it here before you send it again.' : `Not sent. In another tab or on another device you changed ${changedTo(c)}. It shows here now, so read it once more.`, { bad: true }); } else oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
   const again = async (form: Form = pick(p), said = 'A new draft with the same text') => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...form, valid_until: addDays(today(), 21) }, said); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); return x; };
   const answered = clash?.now.status === 'accepted', moved = !!clash && clash.fields.includes('status');

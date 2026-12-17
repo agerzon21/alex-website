@@ -259,6 +259,8 @@ const ITEMS: Record<string, { noun: string; select: string; must: string[]; rule
   payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag } },
   events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible, e.outcome FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag, outcome: (v) => (v == null ? null : oneOf('write', 'proposal', 'again', 'no', 'done')(v)) } },
 };
+/** One of them as its form shows it: a payment's form has a switch for the tax. */
+const shown = async (kind: string, id: number): Promise<Row> => { const r = (await one(ITEMS[kind].select, [id])) ?? gone(ITEMS[kind].noun); return kind === 'payments' ? { ...r, taxed: r.tax > 0 } : r; };
 async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   const { noun, select, must, rules } = ITEMS[kind], old = id ? (await one(select, [id])) ?? gone(noun) : null;
   const set: Row = pick(old ? b : { ...Object.fromEntries(must.map((k) => [k, undefined])), ...b }, rules);
@@ -498,7 +500,7 @@ async function removePerson(id: number, b: Row) {
   });
 }
 async function write(a: string, id: number, c: string | undefined, b: Row): Promise<unknown> {
-  if (id && !c && b.was && a !== 'proposals') keepBoth(b, a === 'people' ? await person(id) : a === 'projects' ? await project(id) : Object.hasOwn(ITEMS, a) ? (await one(ITEMS[a].select, [id])) ?? gone(ITEMS[a].noun) : {});
+  if (id && !c && b.was && a !== 'proposals') keepBoth(b, a === 'people' ? await person(id) : a === 'projects' ? await project(id) : Object.hasOwn(ITEMS, a) ? await shown(a, id) : {});
   if (a === 'people') {
     if (!id) return newPerson(b);
     if (!c) return savePerson(id, b);

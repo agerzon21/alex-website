@@ -4,7 +4,7 @@ import { openAdd } from './Add';
 import { Agenda, byDay, hours, inOrder, key, lastDay, openEvent, startMin, tone } from './Dates';
 import type { Talk } from '../shared/talk';
 import { api, type ApiError, type Clash } from './api';
-import { Newer } from './Newer';
+import { Newer, told } from './Newer';
 import { change, note, oops, refresh, useData } from './store';
 import { addDays, addMonths, between, clock, dayOf, local, longDay, moment, monthName, shortDay, today, weekday } from './time';
 import { Block, Bones, Icon, PHONE, Pop, Seg, Sheet, TimeField, Trouble, useDrag, useMedia, usePop } from './ui';
@@ -115,7 +115,7 @@ function Hours() {
   if (!h) return <p className="talkline" />;
   const some = (l: number[], all: string) => { const on = l.filter((d) => h.days[d]); return on.length === l.length ? all : on.map((d) => DAYS[d].slice(0, 3)).join(', '); };
   const parts = ([[WEEK, 'weekdays', h.week], [ENDS, 'weekends', h.weekend]] as const).flatMap(([l, all, t]) => { const days = some([...l], all); return days ? [`${days} ${span([...t])}`] : []; });
-  const save = async () => { setBusy(true); try { await api('admin/talk', { ...f!, was }); note('Saved. Emails suggest these times from now on'); setF(null); refresh(); } catch (e) { const c = (e as ApiError).clash; if (c) { setClash(c); setWas(c.now as Talk['hours']); } else oops(e); } setBusy(false); };
+  const save = async () => { setBusy(true); try { await api('admin/talk', { ...f!, was }); note('Saved. Emails suggest these times from now on'); setF(null); refresh(); } catch (e) { const c = (e as ApiError).clash; if (c) { setClash(c); setWas({ ...was!, ...told(c) }); } else oops(e); } setBusy(false); };
   const line = (l: number[], k: 'week' | 'weekend', name: string) => f && <fieldset className="f wide talkdays"><legend>{name}</legend><div>{l.map((d) => <button key={d} type="button" aria-pressed={f.days[d]} aria-label={DAYS[d]} onClick={() => setF({ ...f, days: f.days.map((x, i) => (i === d ? !x : x)) })}>{DAYS[d].slice(0, 3)}</button>)}</div>
     <div className="times"><div><TimeField label={`${name}, from`} value={f[k][0]} set={(m) => setF({ ...f, [k]: [m, Math.max(f[k][1], Math.min(1439, m + 30))] })} /><TimeField label={`${name}, until`} value={f[k][1]} from={f[k][0]} set={(m) => setF({ ...f, [k]: [f[k][0], m] })} /></div></div></fieldset>;
   return <><p className="talkline">{parts.length ? <>You can talk {parts.join(', ')}.</> : 'No times for calls. Emails ask them for theirs.'} <button className="txt" onClick={() => { setF(h); setWas(h); setClash(null); }}>Change</button></p>

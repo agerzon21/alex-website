@@ -10,7 +10,7 @@ import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
-import { Choose, typed } from './Newer';
+import { Choose, fromHere, typed } from './Newer';
 import Editor, { pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Same } from './Same';
@@ -139,13 +139,14 @@ function Remove({ d, close }: { d: PersonPage; close: () => void }) {
 export function Private({ kind, thing, field, hint }: { kind: 'people' | 'projects'; thing: { id: number }; field: 'note' | 'private_note'; hint: string }) {
   const text = String((thing as any)[field] ?? ''), key = `${kind}.${thing.id}`, [left] = useState(() => typed.get<{ v: string; was: string }>(key)), [v, setV] = useState(left?.v ?? text), [st, setSt] = useState(''), [clash, setClash] = useState<Clash | null>(null);
   // `was` is the note this one began with. What couldn't be saved stays on this device.
-  const dirty = useRef(!!left), busy = useRef(false), was = useRef(left?.was ?? text), now = useRef({ v, thing, clash }); now.current = { v, thing, clash };
+  const dirty = useRef(!!left), sent = useRef<Record<string, string> | null>(null), busy = useRef(false), was = useRef(left?.was ?? text), now = useRef({ v, thing, clash }); now.current = { v, thing, clash };
   useEffect(() => { if (!dirty.current) { was.current = text; setV(text); } }, [text]);
   const put = async () => {
     const { v, thing, clash } = now.current; if (!dirty.current || busy.current) return; if (clash) return typed.set(key, { v, was: was.current });
     busy.current = true; setSt('Saving'); let other: Clash | null = null; const r = await change(kind, { ...thing, [field]: was.current }, { [field]: v }, undefined, (c) => { other = c; }); busy.current = false; setSt(r ? 'Saved' : '');
-    if (!r) { typed.set(key, { v: now.current.v, was: was.current }); now.current.clash = other; setClash(other); return; }
-    was.current = r[field] ?? v; typed.set(key, null); if (now.current.v === v) dirty.current = false; else put(); // Alex typed on meanwhile.
+    if (other && fromHere(other, sent.current)) { was.current = sent.current![field]; sent.current = null; put(); return; } // Saved before, only the answer got lost.
+    if (!r) { if (!other) sent.current = { [field]: v }; typed.set(key, { v: now.current.v, was: was.current }); now.current.clash = other; setClash(other); return; }
+    sent.current = null; was.current = r[field] ?? v; typed.set(key, null); if (now.current.v === v) dirty.current = false; else put(); // Alex typed on meanwhile.
   };
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(put, 1200); return () => clearTimeout(t); }, [v]); // eslint-disable-line
   useEffect(() => () => { put(); }, []); // eslint-disable-line

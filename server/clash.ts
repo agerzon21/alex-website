@@ -1,3 +1,4 @@
+import { same } from '../src/shared/same.js';
 import { one, q, tx, type Row } from './db.js';
 import { Fail } from './util.js';
 
@@ -8,9 +9,6 @@ import { Fail } from './util.js';
  */
 export interface Clash { now: Row; fields: string[] }
 const clash = (now: Row, fields: string[], was: Row = now) => new Fail(409, 'This was changed somewhere else meanwhile. Nothing was saved.', { now: Object.fromEntries(Object.keys(was).map((k) => [k, now[k] ?? null])), fields } satisfies Clash);
-/** Empty is empty, spaces at the ends don't count, and neither does the order inside an object. */
-const flat = (v: unknown) => JSON.stringify(v ?? '', (_, x) => (typeof x === 'string' ? x.trim() : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
-const same = (a: unknown, b: unknown) => flat(a) === flat(b);
 const known = (was: unknown, now: Row) => (was && typeof was === 'object' ? Object.keys(was).filter((k) => Object.hasOwn(now, k)) : []);
 
 /** Takes out of `b` what Alex didn't touch and somebody else changed. Throws where both did. */
