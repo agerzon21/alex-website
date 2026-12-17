@@ -16,6 +16,8 @@ export function reach() {
     // Older browsers have no popover: there the button leads to the ways beside the form.
     if (t?.closest?.('.quickly') && !card()?.hidePopover) return document.querySelector('.reach')?.scrollIntoView({ block: 'center' });
     if (shown() && t?.closest?.('a[href*="#start"]')) card()!.hidePopover!();
+    // The browsers inside Instagram and Facebook have no tabs, and a link that asks for a new one may do nothing there. So it opens in place, and Back leads here again.
+    if (/Instagram|FBA[NV]/.test(navigator.userAgent)) t?.closest?.('a[target=_blank]')?.removeAttribute('target');
   }, true);
   // Safari before 18.3 leaves the card open when a finger taps beside it.
   addEventListener('pointerdown', (e) => { const t = e.target as Element | null; if (shown() && !t?.closest?.('#reach-card,.quickly')) card()!.hidePopover!(); }, true);
