@@ -34,7 +34,7 @@
   var early = window.early = { later: later, slots: {}, stop: function () { alive = true; removeEventListener('submit', hold, true); }, done: function () { clearTimeout(late); if (note) note.remove(); note = null; } };
   // The page's script stopped before the page came to life: nothing will send this form any more, so they hear it at once.
   var alive = false, dead = false;
-  addEventListener('error', function (e) { if (alive || !/\/assets\//.test(e.filename || '')) return; dead = true; if (!navigator.webdriver && navigator.sendBeacon) navigator.sendBeacon('/api/trouble', 'script'); for (var slot in early.slots) tooLong(d.querySelector('form[data-slot="' + slot + '"]')); });
+  addEventListener('error', function (e) { if (alive || !/\/assets\//.test(e.filename || '')) return; dead = true; for (var slot in early.slots) tooLong(d.querySelector('form[data-slot="' + slot + '"]')); });
   function tooLong(form) {
     var idea = form && form.querySelector('[data-field=idea]');
     clearTimeout(late);

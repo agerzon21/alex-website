@@ -3,7 +3,7 @@ import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { connected } from './instagram.js';
 import { report, stillWaiting } from './letters.js';
-import { MISSED, sendEmail, tellAlex } from './mail.js';
+import { sendEmail, tellAlex } from './mail.js';
 import { backOn, open as openNow } from './platform.js';
 import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
@@ -15,18 +15,15 @@ import type { Found, Seen } from './watch-checks.js';
  * Looks after the site by itself: once a day through Vercel (vercel.json, GET /api/watch), whenever Alex asks for it, and at once when an error repeats.
  * What is wrong is written down in watch_problems, shown on top of the admin's first page, and sent to Alex: each problem at most once a day, and once more when it works again.
  * The sites of clients with care are looked at too (care.ts): of each problem there, Alex hears once, and once when it is over.
- * Every hour, `hourly` looks only at what a visitor's idea needs on its way to Alex.
  * Nothing wrong: no email. Anybody may call /api/watch. It answers the same every time, and more than one call an hour does nothing.
  */
-type Name = Exclude<keyof typeof checks, 'SITE' | 'used' | 'recall' | 'STOPPED'>;
-const NAMES: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'lost', 'incoming', 'assistant', 'instagram', 'budget', 'requests', 'payments', 'site', 'hourly', 'care', 'errors'];
-/** What an idea needs on its way from an ad to Alex. */
-const QUICK: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'site', 'errors'];
+type Name = Exclude<keyof typeof checks, 'SITE' | 'used' | 'recall'>;
+const NAMES: Name[] = ['database', 'form', 'email', 'limit', 'lost', 'incoming', 'assistant', 'instagram', 'budget', 'requests', 'payments', 'site', 'care', 'errors'];
 /** What isn't set up is neither looked at nor shown. */
 const names = () => NAMES.filter((n) => n !== 'instagram' || connected());
-/** These cost a little, so they rest for so many hours, unless Alex asks or they fail. */
-const DEAR: Partial<Record<Name, number>> = { email: 5.5, assistant: 20 };
-const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', notice: 'Emails reach you again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.version': 'Every ad leads to its own page again.', 'site.certificate': 'The certificate is good again.', 'errors.page': "The page didn't stop in anybody's browser for a day.", 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
+/** These cost a little, so they run once a day, when Alex asks, and for as long as they fail. */
+const DEAR: Name[] = ['email', 'assistant'];
+const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.certificate': 'The certificate is good again.', 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
 /** Only the real site writes to Alex. A preview or this Mac shows problems in the admin and stays quiet. */
 const real = () => (!!process.env.VERCEL && process.env.VERCEL_ENV !== 'preview') || !!process.env.WATCH_SITE;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), soon = <T>(work: Promise<T>, ms: number): Promise<T> => Promise.race([work, wait(ms).then(() => { throw new Error('no answer'); })]);
@@ -76,31 +73,29 @@ async function conclude(seen: Partial<Record<Name, Seen>>) {
   if (!(await tellAlex(m, undefined, 'always'))) await q(`UPDATE watch_problems SET open = true WHERE key = ANY($1)`, [back.map((p) => p.key)]);
 }
 
-interface State { at: string; /** When all of them were last looked at, not only those of every hour. */ whole?: string; checks: { name: string; said: string }[]; dear?: Partial<Record<string, string>>; used?: typeof checks.used }
+interface State { at: string; checks: { name: string; said: string }[]; dear?: Partial<Record<string, string>>; used?: typeof checks.used }
 const state = async () => (await one(`SELECT value FROM settings WHERE key = 'watch'`))?.value as State | undefined;
-async function run(asked: boolean, only?: Name[]) {
-  // Neon may be asleep, and one bad moment is no outage. It writes, because a full database still answers questions.
-  for (let i = 0; ; i++) { try { await soon(q(`INSERT INTO settings VALUES ('pulse', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`), 8000); break; } catch (e) { if (i) { console.error('watch: no database:', (e as Error).message); return outage(); } await wait(4000); } }
+async function run(asked: boolean) {
+  // Neon may be asleep, and one bad moment is no outage.
+  for (let i = 0; ; i++) { try { await soon(q('SELECT 1'), 8000); break; } catch (e) { if (i) { console.error('watch: no database:', (e as Error).message); return outage(); } await wait(4000); } }
   await light();
-  const list = names().filter((n) => !only || only.includes(n)), missed = +((await one(`SELECT reset_at - interval '2 days' AS at FROM throttle WHERE key = $1 AND reset_at > now()`, [MISSED]))?.at ?? 0);
   const before = await state(), open = (await q(`SELECT split_part(key, '.', 1) AS name FROM watch_problems WHERE open`)).map((r) => r.name), dear = { ...before?.dear }, seen: Partial<Record<Name, Seen>> = {}, said: Record<string, string> = {};
   checks.recall(before?.used ?? null);
   const look = async (name: Name) => {
-    if (DEAR[name] && !asked && !open.includes(name) && !(name === 'email' && missed > +new Date(dear.email ?? 0)) && Date.now() - +new Date(dear[name] ?? 0) < DEAR[name]! * 3_600_000) return;
-    try { const s = await checks[name](); seen[name] = s; said[name] = s.said; if (DEAR[name]) dear[name] = new Date().toISOString(); }
+    if (DEAR.includes(name) && !asked && !open.includes(name) && Date.now() - +new Date(dear[name] ?? 0) < 20 * 3_600_000) return;
+    try { const s = await checks[name](); seen[name] = s; said[name] = s.said; if (DEAR.includes(name)) dear[name] = new Date().toISOString(); }
     catch (e) { console.error(`watch, ${name}:`, e); said[name] = "Couldn't be checked"; await count(describe(e, `watch/${name}`), 3).catch(() => {}); }
   };
-  await Promise.all(list.filter((n) => n !== 'limit' && n !== 'errors').map(look));
+  await Promise.all(names().filter((n) => n !== 'limit' && n !== 'errors').map(look));
   await look('limit'); await look('errors');
-  const at = new Date().toISOString(), now: State = { at, whole: only ? before?.whole ?? before?.at : at, dear, used: checks.used, checks: names().map((name) => ({ name, said: said[name] ?? before?.checks.find((c) => c.name === name)?.said ?? '' })) };
+  const now: State = { at: new Date().toISOString(), dear, used: checks.used, checks: names().map((name) => ({ name, said: said[name] ?? before?.checks.find((c) => c.name === name)?.said ?? '' })) };
   await q(`INSERT INTO settings VALUES ('watch', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(now)]);
   await conclude(seen);
-  if (only) return;
   await q(`DELETE FROM watch_errors WHERE day < current_date - 30`);
   await tidy();
   await unfinished().catch((e) => console.error('watch, unfinished steps:', e.message));
   // A day without a check: the database was away at that hour, or Vercel skipped it. Either way Alex hears that it is over.
-  if (before && real() && Date.now() - +new Date(before.whole ?? before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.whole ?? before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
+  if (before && real() && Date.now() - +new Date(before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
 }
 
 /* ---------- Answers that wait ---------- */
@@ -116,13 +111,13 @@ export async function waiting(daily = false, now = new Date()): Promise<void> {
   const told: string[] = [];
   try {
     if (await backOn()) return;
-    const missed = !!(await one(`SELECT 1 FROM throttle WHERE key = $1 AND reset_at > now()`, [MISSED])), first = missed ? 0 : daily ? 0.5 : 4; // After a notice that didn't go out, everybody is named at once.
     const list = (await openNow(now)).filter((t) => t.by).map((t) => ({ ...t, since: +new Date(t.by!) - 24 * HOUR })), known = new Map((await q(`SELECT t.id::int, COALESCE(NULLIF(p.name, ''), p.email, p.phone) AS name, p.phone, p.mail_bad IS NOT NULL AND t.channel NOT IN ('whatsapp','instagram') AS bad FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = ANY($1)
       AND (t.channel <> 'email' OR EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.id AND m.direction = 'out' AND m.status <> 'failed'))`, [list.map((t) => t.id)])).map((r) => [r.id, r]));
-    const late = list.flatMap((t) => { const p = known.get(t.id), step = [first, 20, 44].filter((h) => +now - t.since >= h * HOUR).length; return p && step ? [{ ...t, step, name: String(p.name ?? ''), phone: String(p.phone ?? ''), bad: p.bad === true }] : []; });
+    const late = list.flatMap((t) => { const p = known.get(t.id), step = [daily ? 0.5 : 4, 20, 44].filter((h) => +now - t.since >= h * HOUR).length; return p && step ? [{ ...t, step, name: String(p.name ?? ''), phone: String(p.phone ?? ''), bad: p.bad === true }] : []; });
     let news = false;
     for (const t of late) { const key = `waits:${t.id}:${t.since}:${t.step}`; if ((await tally(key, 5 * 86_400)) === 1) { news = true; told.push(key); } }
-    if (!news || (await tellAlex(stillWaiting(late, now), undefined, 'always'))) { if (missed) await q(`DELETE FROM throttle WHERE key = $1`, [MISSED]); return; }
+    if (!news) return;
+    if (await tellAlex(stillWaiting(late, now), undefined, 'always')) return;
   } catch (e) { console.error('watch, waiting:', (e as Error).message); }
   if (told.length) await q(`DELETE FROM throttle WHERE key = ANY($1)`, [told]).catch(() => {}); // It didn't go out, so the next look tries again.
 }
@@ -144,52 +139,28 @@ export async function noticed(e: unknown, path: string) {
   }
   await outage();
 }
-/** POST /api/trouble: a visitor's browser says that sending an idea failed, or with the word "script", that the page's script stopped. Counts once a day per visitor and takes nothing else from them; two visitors are enough. One is enough to look whether everything works. */
+/** POST /api/trouble: a visitor's browser says that sending an idea failed. Counts once a day per visitor and takes nothing else from them; two visitors are enough. */
 export async function trouble(req: Request) {
-  const from = who(req), script = (await req.text()).slice(0, 20) === 'script';
-  await later((async () => {
-    try { if ((await soon(tally(`trouble:${script ? 'script:' : ''}${from}`, 86_400), 6000)) === 1 && (await count(script ? checks.STOPPED : "browser: a visitor's browser couldn't send an idea", 2))) await conclude({ errors: await checks.errors() }); } catch (e) { await noticed(e, 'trouble'); }
-    await hourly();
-  })(), 8000);
+  const from = who(req);
+  await later((async () => { try { if ((await soon(tally(`trouble:${from}`, 86_400), 6000)) === 1 && (await count("browser: a visitor's browser couldn't send an idea", 2))) await conclude({ errors: await checks.errors() }); } catch (e) { await noticed(e, 'trouble'); } })(), 8000);
   return json({ ok: true });
 }
 
 /* ---------- Asking for it ---------- */
-let last = 0, lastQuick = 0;
-/** One look an hour, whoever asks, and one right after each release, which is when things break. */
-const turn = (what: string) => soon(tally(`${what}${process.env.VERCEL_DEPLOYMENT_ID ? `:${process.env.VERCEL_DEPLOYMENT_ID.slice(-16)}` : ''}`, 3300), 8000).catch(() => 0);
-/** Called by Google's script every hour, by visitors (`quiet`: only now and then, so that it costs them nothing), and when a browser had trouble. Costs no email but one to Resend's test address every six hours. */
-export async function hourly(quiet = false) {
-  if (!real() || (quiet && Date.now() - lastQuick < 600_000)) return;
-  if (quiet) lastQuick = Date.now();
-  const n = await turn('watch:quick');
-  if (n > 1 || (!n && Date.now() - last < 600_000)) return;
-  last = lastQuick = Date.now(); await run(false, QUICK).catch((e) => noticed(e, 'watch'));
-}
-/** What Google's script should write to Alex, because our own emails don't reach them: everything that is broken, at most once a day each, and how many ideas wait. Also ideas that nobody opened for eight hours, as when the notice is in spam. Numbers only, no names. */
-export async function byGoogle(now = new Date()): Promise<Pick<Found, 'title' | 'means' | 'todo'>[]> {
-  if (!real()) return [];
-  const open = await q(`SELECT key, title, means, todo FROM watch_problems WHERE open AND bad AND key NOT LIKE 'care.%' ORDER BY key NOT IN ('email', 'notice'), since`), mute = open.some((p) => p.key === 'email' || p.key === 'notice'), tell: Pick<Found, 'title' | 'means' | 'todo'>[] = [];
-  if (mute) for (const { key, ...p } of open) if ((await tally(`google:${key}`, 79_200)) === 1) tell.push(p as Found);
-  const hour = Number(now.toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }));
-  if (!mute && (hour < 8 || hour >= 22)) return tell;
-  let n = 0; for (const t of await q(`SELECT id FROM threads WHERE channel = 'site' AND folder = 'inbox' AND unread AND last_at BETWEEN now() - interval '3 days' AND now() - $1 * interval '1 hour'`, [mute ? 0 : 8])) if ((await tally(`google:idea:${t.id}`, 5 * 86_400)) === 1) n++;
-  if (n) tell.push({ title: n === 1 ? 'A new idea is waiting in the admin' : `${n} new ideas are waiting in the admin`, means: mute ? 'You got no notice about it, because our own emails don\'t reach you right now.' : 'Nobody has opened it for eight hours. If you saw no notice, it may be in your spam.', todo: `Open www.gerz.dev/admin and answer.${mute ? '' : ' If the notice was in spam, mark it as not spam and add site@gerz.dev to your contacts.'}` });
-  return tell;
-}
+let last = 0;
 /** GET /api/watch, for Vercel's daily call and for anybody else. Says nothing about what it finds, or whether it looked. */
 export async function watch() {
   await later((async () => {
-    const n = await turn('watch');
+    const n = await soon(tally('watch', 3300), 8000).catch(() => 0);
     if (n > 1 || (!n && Date.now() - last < 600_000)) return; // Without a database, this server remembers by itself.
-    last = Date.now(); await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
+    last = Date.now(); await run(false); await waiting(true);
   })(), 50_000);
   return json({ ok: true });
 }
 /** GET admin/watch: how things stand. POST: look again now. */
 export async function watching(post: boolean) {
   if (post) { await allow('watch:asked', 12, 3600); await run(true); if (dark) throw new Fail(503, DARK.title); }
-  const s = await state(), missed = !!s && Date.now() - +new Date(s.whole ?? s.at) > 25.5 * 3_600_000;
+  const s = await state(), missed = !!s && Date.now() - +new Date(s.at) > 25.5 * 3_600_000;
   // Vercel doesn't repeat a daily call that got lost.
   if (missed && real() && (await tally('watch', 3300)) === 1) await later(run(false));
   return { at: s?.at ?? null, missed, checks: s?.checks ?? [], problems: await q(`SELECT key, bad, title, means, todo, since, told_at IS NOT NULL AND told_at >= since AS told FROM watch_problems WHERE open ORDER BY bad DESC, since`), mails: real() };

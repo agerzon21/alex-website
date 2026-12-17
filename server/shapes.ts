@@ -89,11 +89,9 @@ const RUNS = /\.(app|dmg|m?pkg|exe|msi|bat|cmd|scr|hta|jar|apk|command|tool|term
 export const program = (name: string, start: Buffer | null) => RUNS.test(name) || (!!start && /^(4d5a|7f454c46|2321|feedfac[ef]|c[ef]faedfe|cafebabe)/.test(start.subarray(0, 4).toString('hex')));
 /** What kind of picture it really is. */
 const kind = (d: Buffer) => { const s = d.subarray(0, 12).toString('latin1'); return s.startsWith('\xff\xd8\xff') ? 'image/jpeg' : s.startsWith('\x89PNG') ? 'image/png' : s.startsWith('GIF8') ? 'image/gif' : s.startsWith('RIFF') && s.endsWith('WEBP') ? 'image/webp' : null; };
-/** Without signs that turn the direction of writing: with them, "page.html" can look like a photo. */
-export const honest = (name: string) => name.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
-/** One file, or one piece of it, as the browser sends it. `first`: the beginning of the file is in it, so it can be looked at. */
+/** One file, or one piece of it, as the browser sends it. Signs that turn the direction of writing go out of its name: with them, page.html can look like a photo. `first`: the beginning of the file is in it, so it can be looked at. */
 export function given(b: Row, first = true): { name: string; type: string; data: Buffer } {
-  const name = honest(str(b.name, 200)).replace(/[\u0000-\u001f\u007f/\\]/g, '_') || 'file', said = /^[\w.+-]+\/[\w.+-]+$/.test(str(b.type, 100)) ? str(b.type, 100) : 'application/octet-stream';
+  const name = str(b.name, 200).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f/\\]/g, '_') || 'file', said = /^[\w.+-]+\/[\w.+-]+$/.test(str(b.type, 100)) ? str(b.type, 100) : 'application/octet-stream';
   const data = Buffer.from(typeof b.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '', 'base64');
   if (!data.length) no('That file is empty.');
   if (data.length > MAX_FILE) throw new Fail(413, 'That file is larger than 3 MB.');

@@ -1,12 +1,10 @@
 import { live } from '../site/inbox';
 import { reach } from '../site/reach';
-import { shine } from '../site/shine';
 import { saw, startTracking } from '../site/track';
 
 // The page is complete without this, the inbox on /booking too. It counts the visit, the same way as the home page does, and takes the topic along to the form.
 startTracking();
 reach();
-shine();
 const { project, start } = document.querySelector<HTMLElement>('.page')?.dataset ?? {};
 if (project) saw(project);
 const inbox = document.querySelector<HTMLElement>('.ib');

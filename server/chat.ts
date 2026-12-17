@@ -3,7 +3,6 @@ import { CHATS, type Chat } from '../src/shared/chats.js';
 import { one, q, tx, type Row } from './db.js';
 import { chatLetter } from './letters.js';
 import { spare, tellAlex, wasAnswered } from './mail.js';
-import { honest } from './shapes.js';
 import { Fail, parsed, same, sha, str, tally } from './util.js';
 
 /**
@@ -92,7 +91,7 @@ async function put(c: Channel, thread: number, w: Word, from: string, out = fals
   const row = await one(`INSERT INTO messages (thread_id, direction, from_name, subject, body, headers, message_id, in_reply_to, created_at, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (message_id) DO NOTHING RETURNING id`,
     [thread, out ? 'out' : 'in', from, CHATS[c.key], w.body, JSON.stringify({ ...(w.note ? { note: w.note } : {}), ...(out ? { app: true } : {}), ...(w.files?.length ? { media: w.files.map((f) => f.media) } : {}) }), `${c.mark}:${w.id}`, w.answers ? `${c.mark}:${w.answers}` : null, w.sent, out ? 'sent' : 'received']);
   if (!row) throw new Twice();
-  for (const f of w.files ?? []) await q(`INSERT INTO attachments (message_id, name, type, size) VALUES ($1,$2,$3,0)`, [row.id, honest(f.name), f.type]); // The files themselves come in a moment, see `files`.
+  for (const f of w.files ?? []) await q(`INSERT INTO attachments (message_id, name, type, size) VALUES ($1,$2,$3,0)`, [row.id, f.name, f.type]); // The files themselves come in a moment, see `files`.
 }
 const once = (e: unknown) => { if (e instanceof Twice) return null; throw e; };
 /** Keeps one message, once. Gives what Alex should hear about, or null. */

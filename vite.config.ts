@@ -5,7 +5,7 @@ import path from 'path'
 import { prerender } from './prerender'
 
 /** The finish of the main button once more under a name that stays: the page for paying by link comes from the server, which doesn't know the names of our files. */
-const gold = (): Plugin => ({ name: 'gold', generateBundle() { this.emitFile({ type: 'asset', fileName: 'gold.css', source: (readFileSync('src/site/gold.css', 'utf8') + readFileSync('src/site/glow.css', 'utf8')).replace(/\/\*[\s\S]*?\*\/\s*/g, '') }) } })
+const gold = (): Plugin => ({ name: 'gold', generateBundle() { this.emitFile({ type: 'asset', fileName: 'gold.css', source: readFileSync('src/site/gold.css', 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '') }) } })
 
 /** Runs the same API as production, inside the dev server. */
 const api = (): Plugin => ({

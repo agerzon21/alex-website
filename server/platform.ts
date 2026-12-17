@@ -17,7 +17,6 @@ import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { likely, loose, merge, apart } from './same.js';
-import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
 
@@ -105,7 +104,7 @@ export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM
 const project = async (id: number) => (await one(`SELECT ${PROJECT} FROM projects p WHERE p.id = $1`, [id])) ?? gone('project');
 const YEARS = [new Date(Date.UTC(2000, 0)).toISOString(), new Date(Date.UTC(2100, 0)).toISOString()] as const;
 
-export async function personPage(id: number) {
+async function personPage(id: number) {
   const p = await person(id);
   const [f, projects, proposals, asked, events, payments, threads, visit, portal, lost] = await Promise.all([
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
@@ -485,7 +484,6 @@ async function removePerson(id: number, b: Row) {
     const p = (await one(`SELECT id::int, email, name, visit_id FROM people WHERE id = $1 FOR UPDATE`, [id])) ?? gone('person');
     if (str(b.sure, 254).toLowerCase() !== (p.email ?? str(p.name, 254).toLowerCase())) throw new Fail(400, p.email ? 'That is not their address.' : 'That is not their name.');
     if (await one(`SELECT 1 FROM plans s JOIN projects j ON j.id = s.project_id WHERE j.person_id = $1 AND s.status NOT IN ('canceled','incomplete','incomplete_expired')`, [id])) throw new Fail(409, 'Their monthly payment is still running. Stop it first, then delete them.');
-    await unname(id);
     await q(`DELETE FROM people WHERE id = $1`, [id]);
     if (p.visit_id && !(await one(`SELECT 1 FROM people WHERE visit_id = $1`, [p.visit_id]))) { await q(`DELETE FROM visit_pages WHERE visit_id = $1`, [p.visit_id]); await q(`DELETE FROM visits WHERE id = $1`, [p.visit_id]); }
     return { ok: true };

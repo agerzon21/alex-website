@@ -2,7 +2,6 @@ import type { CareInfo } from '../src/shared/platform.js';
 import { monthly } from '../src/shared/parts.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, tx, type Row } from './db.js';
-import { WHOLE, walk } from './html.js';
 import { first, tame } from './letters.js';
 import { dayOf, named, TZ } from './next.js';
 import { day, no, TODAY } from './shapes.js';
@@ -44,7 +43,7 @@ export function judge(r: Page | Shut, known: boolean, line: boolean | null): Loo
   const h = (k: string) => String(r.headers[k] ?? ''), s = r.status;
   if (s === 429 || /challenge|deny/.test(h('cf-mitigated') + h('x-vercel-mitigated')) || (s === 403 && !known)) return look('unsure', String(s), [CANT]);
   if (s < 200 || s >= 300) return look('bad', String(s));
-  const words = walk(r.body, (tag) => (/^(script|style|noscript)$/.test(tag) ? WHOLE : ' ')).replace(/\s+/g, ' ').trim(), zipped = !!h('content-encoding') && h('content-encoding') !== 'identity';
+  const words = r.body.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), zipped = !!h('content-encoding') && h('content-encoding') !== 'identity';
   if (!zipped && !words && !/<(script|img|iframe|svg|canvas|video|meta)\b/i.test(r.body)) return look('bad', 'empty');
   const note = r.plain ? ['On the way to the page, it passes an address without https.'] : [];
   // A page that is put together in the browser, or wasn't read to its end, can't be judged.

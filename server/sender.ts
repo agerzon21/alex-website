@@ -1,10 +1,7 @@
-import { domainToASCII } from 'node:url';
-
 type Headers = Record<string, unknown>;
 /** Every value of a header, however its name is spelled. */
 export const values = (h: Headers, name: string) => Object.entries(h).filter(([k]) => k.toLowerCase() === name).flatMap(([, v]) => (Array.isArray(v) ? v : [v])).filter((v) => v != null).slice(0, 20).map((v) => String(v).slice(0, 4000));
-/** The domain in an address, with letters such as é in the spelling of the internet (xn--). Nothing is ever dropped from the middle: "cliéent.com" without its é would be somebody else's. */
-const domain = (s: string) => { const d = domainToASCII(s.slice(s.lastIndexOf('@') + 1).replace(/^[<\s]+|[>,.\s]+$/g, '')); return /^[a-z0-9.-]+$/.test(d) ? d : ''; };
+const domain = (s: string) => s.slice(s.lastIndexOf('@') + 1).toLowerCase().replace(/[^a-z0-9.-]/g, '');
 /** The same domain, or one inside the other: bounces.example.com speaks for example.com. */
 const kin = (a: string, b: string) => !!a && !!b && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
 /**
