@@ -87,6 +87,10 @@
 @media(max-width:350px){.is-open .details{margin-inline:12px}.stats:has(>:nth-child(4)){gap:6px}.actions>*{padding-inline:6px}}
 /* Sideways the subject keeps the left half, the card scrolls in the right one. */
 @media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .strip.on .world{position:sticky;top:0;margin-bottom:-100svh;margin-bottom:-100dvh}.is-open.stage::after{left:calc(50vw + 12px);right:18px;background:linear-gradient(var(--card,#fff) 66%,transparent)}.stage:has([data-id=spysocial].on){--card:#fefaea}.stage:has([data-id=vero].on){--card:#fffdf9}.stage:has([data-id=whathelped].on){--card:#f4fafa}.stage:has([data-id=duotrackr].on){--card:#12171d}.is-open .details{margin-inline:calc(50vw + 8px) 14px;margin-bottom:calc(56px + var(--keep,0px))}.spy-sky .spy-rays{--rays:170vw!important;left:25vw;top:50%}.spy-sky{background-image:repeating-conic-gradient(at 25vw 50%,#3a64a6 0 9deg,#2b4c82 9deg 18deg)}.is-open .strip.on .spy-agents{display:none}}
+/* Sideways on a low phone the facts and the nicotine line need the height that is there, so the button moves down, and goes where there is no room for both. */
+@media(max-height:400px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .inhaled .sheet{top:70px}.is-open [data-id=wellinhaled] .scene-btn{bottom:10px}}
+@media(max-height:345px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .inhaled .sheet{top:64px}.is-open .inhaled .sheet section:first-of-type .h4{display:none}}
+@media(max-height:312px) and (min-width:480px) and (min-aspect-ratio:13/10),(max-height:400px) and (min-width:480px) and (max-width:680px) and (min-aspect-ratio:13/10){.is-open [data-id=wellinhaled] .scene-btn{display:none}}
 
 /* Very large screens: everything that had stopped growing at 1920 px goes on, half as fast as the window. --big is one pixel there. */
 :root{--big:1px}
