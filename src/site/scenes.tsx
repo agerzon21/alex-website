@@ -167,12 +167,13 @@ const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }
   return (
     <div className="inhaled">
       <Vapes />
+      {/* Part of the picture, not of this page: its titles are no headings, or search engines read them as what gerz.dev is about. */}
       {!mini && <div className="sheet" aria-hidden={!active}>
-        <div className="sheet-top"><h2>What's really in a vape?</h2><p>Many boxes say "flavors" and stop there. Well Inhaled looks for the rest, and says so when a maker won't tell.</p></div>
-        <h3><small>For example</small>TiMi Shisha 150K, Magic Love</h3>
-        <section><h4>What's in it</h4><ul>{INSIDE.map(([n, l, c]) => <li key={n} style={{ '--k': c } as CSSProperties}><span>{n}</span><b>{l}</b></li>)}</ul><p>From a partial list on the box. The label is the site's level of concern.</p></section>
-        <section className="rated"><h4>How it rates</h4><p className="big"><img src="/worlds/heart.svg" alt="" />8.2</p>{[['Alex', 8.6], ['Vero', 7.9]].map(([n, v]) => <div key={n} className="rate"><span>{n}</span><i><b style={{ width: `${+v * 10}%` }} /></i><em>{v}</em></div>)}<p>Out of 10, by two people who used it.</p></section>
-        <section className="costs"><h4>What it really costs</h4><p className="big">$35.99</p><div className="sum"><i style={{ flexGrow: 19.99 }}>$19.99</i><i style={{ flexGrow: 16 }}>$16.00</i></div><p>The price tag, plus shipping and fees. Best total found, December 15, 2026.</p></section>
+        <div className="sheet-top"><div className="h2">What's really in a vape?</div><p>Many boxes say "flavors" and stop there. Well Inhaled looks for the rest, and says so when a maker won't tell.</p></div>
+        <div className="h3"><small>For example</small>TiMi Shisha 150K, Magic Love</div>
+        <section><div className="h4">What's in it</div><ul>{INSIDE.map(([n, l, c]) => <li key={n} style={{ '--k': c } as CSSProperties}><span>{n}</span><b>{l}</b></li>)}</ul><p>From a partial list on the box. The label is the site's level of concern.</p></section>
+        <section className="rated"><div className="h4">How it rates</div><p className="big"><img src="/worlds/heart.svg" alt="" />8.2</p>{[['Alex', 8.6], ['Vero', 7.9]].map(([n, v]) => <div key={n} className="rate"><span>{n}</span><i><b style={{ width: `${+v * 10}%` }} /></i><em>{v}</em></div>)}<p>Out of 10, by two people who used it.</p></section>
+        <section className="costs"><div className="h4">What it really costs</div><p className="big">$35.99</p><div className="sum"><i style={{ flexGrow: 19.99 }}>$19.99</i><i style={{ flexGrow: 16 }}>$16.00</i></div><p>The price tag, plus shipping and fees. Best total found, December 15, 2026.</p></section>
         <div className="lab"><svg viewBox="0 0 64 80" aria-hidden><path className="glass-in" d="M14 58h36l6 9a6 6 0 0 1-5 9H13a6 6 0 0 1-5-9z" /><path d="M24 5h16M27 5v26L8 66a7 7 0 0 0 6 10h36a7 7 0 0 0 6-10L37 31V5" /><circle cx="27" cy="62" r="3" /><circle cx="37" cy="68" r="2.500" /><circle cx="34" cy="55" r="2" /></svg><p><b>Next: the lab</b>The plan is to have vapes tested, publish what's inside, and make it part of the rating.</p><span>Planned</span></div>
         <p className="warning">Contains nicotine. Nicotine is addictive.</p>
       </div>}

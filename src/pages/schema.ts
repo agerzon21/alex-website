@@ -19,7 +19,7 @@ const SERVICES: Record<string, object> = {
   '/seo': { ...service('/seo', 'Search help for small businesses', 'Search engine optimization', SEO_ONCE, 'A cleanup of your Google profile and up to five pages, once. Optional help each month.'), offers: [{ '@type': 'Offer', name: 'Get found, once', url: `${O}/seo`, price: SEO_ONCE, priceCurrency: 'USD' }, { '@type': 'Offer', name: 'Optional monthly help', url: `${O}/seo`, priceSpecification: { '@type': 'UnitPriceSpecification', price: 150, priceCurrency: 'USD', unitCode: 'MON' } }] },
 };
 export const homeGraph = (changed: string) => [
-  { '@type': 'WebSite', '@id': `${O}/#site`, name: 'Alex Gerzon', alternateName: ['gerz.dev'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },
+  { '@type': 'WebSite', '@id': `${O}/#site`, name: 'gerz.dev', alternateName: ['Alex Gerzon'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },
   { '@type': 'WebPage', '@id': `${O}/#page`, url: `${O}/`, isPartOf: { '@id': `${O}/#site` }, about: STUDIO, image: `${O}/share-home.jpg`, dateModified: changed, inLanguage: 'en' },
   alex, studio, SERVICES['/prices'], SERVICES['/booking'], SERVICES['/apps'],
 ];
