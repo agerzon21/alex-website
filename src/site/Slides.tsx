@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FC, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FC, type ReactNode } from 'react';
 import { reducedMotion } from './loop';
 import { screen } from './pic';
 
@@ -66,10 +66,10 @@ export const ROUND = 110;
 const SEATS = [['cyan', 'Do you go there often?'], ['lilac', 'Only with family.'], ['lime', 'Hmm. Suspicious.'], ['orange', 'Wait, go where?']];
 const ROUNDS = [{ picks: [3, 3, 3, 1], out: 3, spy: 3 }, { picks: [1, 2, 1, 1], out: 1, spy: 0 }];
 const Table: FC = () => {
-  const [t, setT] = useState(reducedMotion() ? 99 : 0);
-  useEffect(() => { if (reducedMotion()) return; const id = setInterval(() => setT((n) => n + 1), 100); return () => clearInterval(id); }, []);
+  const [t, setT] = useState(reducedMotion() ? 99 : 0), root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (reducedMotion()) return; const id = setInterval(() => { if (!root.current?.closest('.rest')) setT((n) => n + 1); }, 100); return () => clearInterval(id); }, []);
   const r = ROUNDS[Math.floor(t / ROUND) % 2], s = t % ROUND / 10, left = Math.min(5, Math.max(0, 5 - Math.floor(s - 0.6))), stage = s < 5.8 ? 'talk' : s < 8 ? 'vote' : 'end', won = r.out === r.spy;
-  return <div className={`s s-table at-${stage}`}><div className="lamp" />{SEATS.map(([a, text], i) => <div key={a} className={`seat${stage === 'end' && i === r.out ? ' out' : ''}${stage === 'end' && i === r.spy ? ' spy-was' : ''}`} style={v({ '--i': i })}>
+  return <div ref={root} className={`s s-table at-${stage}`}><div className="lamp" />{SEATS.map(([a, text], i) => <div key={a} className={`seat${stage === 'end' && i === r.out ? ' out' : ''}${stage === 'end' && i === r.spy ? ' spy-was' : ''}`} style={v({ '--i': i })}>
     <img className={stage === 'end' && i === r.spy ? 'gone' : ''} src={`/worlds/agent-${a}.svg`} alt="" />{stage === 'end' && i === r.spy && <img className="sp flip" src="/worlds/agent-spy.svg" alt="" />}
     {stage === 'talk' && s > 0.7 + i * 1.05 && <span className="say">{text}</span>}
     {stage === 'vote' && <span className="vote"><i style={{ backgroundImage: `url(/worlds/agent-${SEATS[r.picks[i]][0]}.svg)` }} /></span>}

@@ -16,14 +16,16 @@ function Frame({ p, now, live }: { p: Package; now: number; live: boolean }) {
   return <div className={`frame${live ? '' : ' paused'}`} aria-hidden>{live && Before && <div className="under" key={`u${pair.turn}`}><Before /></div>}{live && <div className="over" key={pair.turn}><Now /></div>}</div>;
 }
 function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: () => void; open: () => void }) {
-  const [now, setNow] = useState(0), [held, setHeld] = useState(false), root = useRef<HTMLElement>(null);
+  const [now, setNow] = useState(0), [held, setHeld] = useState(false), [near, setNear] = useState(false), root = useRef<HTMLElement>(null);
+  // On a phone the packages stand below each other, so two of the three are out of sight. Those hold still and go on where they were.
+  useEffect(() => { const io = new IntersectionObserver((es) => setNear(es[es.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => {
-    if (!live || held || reducedMotion()) return;
+    if (!live || !near || held || reducedMotion()) return;
     const t = setInterval(() => setNow((n) => (n + 1) % p.features.length), stay(p.features[now].slide));
     return () => clearInterval(t);
-  }, [live, held, p, now]);
+  }, [live, near, held, p, now]);
   return (
-    <article ref={root} data-p={p.example} onClick={choose}
+    <article ref={root} data-p={p.example} className={near ? undefined : 'rest'} onClick={choose}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}
       onPointerMove={(e) => { if (e.pointerType === 'touch') return; const r = root.current!.getBoundingClientRect(), s = root.current!.style; s.setProperty('--mx', `${((e.clientX - r.left) / r.width - 0.5) * 2}`); s.setProperty('--my', `${((e.clientY - r.top) / r.height - 0.5) * 2}`); }}
       onPointerLeave={() => { if (!root.current) return; setHeld(false); root.current.style.setProperty('--mx', '0'); root.current.style.setProperty('--my', '0'); }}>
