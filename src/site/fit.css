@@ -207,6 +207,7 @@
 @media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:374px){.foot-row nav{column-gap:15px}}
 @media(max-width:350px){.nav .cta{min-height:44px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.mock-wrap .mock{font-size:15px}.mock-screen{padding-inline:.7em}.mock-bar{margin-inline:-.7em}.todo{gap:.42em;padding-inline:.42em}.asking:has(.peek) h2{padding-right:0}}
+/* With larger text, "Appointments" goes a little into the edge of its button instead of breaking in the middle. */@media(max-width:374px){.kinds b{margin-right:-10px}}
 /* On small laptops the row of projects in About is as wide as its column. */
 @media(min-width:901px) and (max-width:1240px){.picker{max-width:100%;gap:5px}.picker button{flex:1 1 44px;min-width:0}}
 /* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
