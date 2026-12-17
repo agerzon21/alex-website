@@ -50,13 +50,13 @@ async function keepId(message: number, delivery: string) {
   for (const pause of [0, 2000, 6000, 12_000, 20_000]) {
     await new Promise((ok) => setTimeout(ok, pause));
     const id = await realId(delivery);
-    if (id) { await q(`UPDATE messages SET message_id = $2 WHERE id = $1 AND message_id IS NULL`, [message, id]); return; }
+    if (id) { await ownId(message, id); return; }
   }
 }
 /** The net below that: an answer came in that points at an email we don't know, so look up the IDs still missing. */
 async function findIds() {
   const rows = await q(`SELECT id, delivery_id FROM messages WHERE direction = 'out' AND message_id IS NULL AND delivery_id IS NOT NULL AND status <> 'failed' AND created_at > now() - interval '30 days' ORDER BY created_at DESC LIMIT 20`);
-  for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(async (m) => { const id = await realId(m.delivery_id); if (id) await q(`UPDATE messages SET message_id = $2 WHERE id = $1 AND message_id IS NULL`, [m.id, id]); }));
+  for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(async (m) => { const id = await realId(m.delivery_id); if (id) await ownId(m.id, id); }));
   return rows.length > 0;
 }
 /**
@@ -87,6 +87,8 @@ export async function confirmationStatus(id: string) {
   const now = /^(sent|late)$/.test(m.status) ? await fate(m.delivery_id) : m.status;
   return { status: /^(delivered|complained)$/.test(now) ? 'delivered' : /^(sent|late)$/.test(now) ? 'sending' : 'failed' };
 }
+/** Keeps the real Message-ID of an email we sent. Whoever got it can send us one under the same ID first; then ours stays without, or every later look for missing IDs would fail, and with it the email that asked for it. */
+const ownId = (message: unknown, id: string) => q(`UPDATE messages SET message_id = $2 WHERE id = $1 AND message_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE message_id = $2)`, [message, id]);
 const cleanId = (v: unknown) => { v = Array.isArray(v) ? v[0] : v; if (String(v ?? '').length > 1000) return null; const m = String(v ?? '').match(/<[^<>\s]+>/); return m ? m[0] : typeof v === 'string' && /^\S+@\S+$/.test(v.trim()) ? `<${v.trim()}>` : null; };
 
 /** Sent by a program: an answering machine, a bounce, a newsletter. */
@@ -100,8 +102,8 @@ export async function sendReply(threadId: number, text: string, seen?: number) {
   try {
     const id = await sendEmail({ to: t.email, subject, text: mail.text, html, key: `gerz-${m.id}`, headers: refs.length ? { 'In-Reply-To': refs.at(-1)!, References: refs.slice(-12).join(' ') } : undefined });
     const known = await realId(id);
-    await q(`UPDATE messages SET status = 'sent', delivery_id = $2, message_id = $3 WHERE id = $1`, [m.id, id, known]);
-    if (!known) await later(keepId(Number(m.id), id));
+    await q(`UPDATE messages SET status = 'sent', delivery_id = $2 WHERE id = $1`, [m.id, id]);
+    if (known) await ownId(m.id, known); else await later(keepId(Number(m.id), id));
   } catch (e) {
     await q(`UPDATE messages SET status = 'failed', error = $2 WHERE id = $1`, [m.id, (e as Error).message]);
     throw e;
