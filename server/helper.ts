@@ -3,7 +3,7 @@ import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js
 import { type Proposal, QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
 import { plusTax, sums } from '../src/shared/tax.js';
-import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE } from './agent.js';
+import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE, writer } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, present, REMEMBER, remembered, saveMemory, settle, type Wish, WISHES } from './memory.js';
 import { month } from './money.js';
@@ -48,13 +48,13 @@ async function record(h: Row): Promise<string> {
     q(`SELECT title, status, one_time, monthly, deposit, tax, weeks, valid_until::text, sent_at, answered_at, items FROM proposals WHERE person_id = $1 ORDER BY id DESC LIMIT 8`, [id]),
     q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text, y.monthly, p.name AS project FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.due_on NULLS LAST, y.id LIMIT 60`, [id]),
     q(`SELECT f.name, f."by", f.created_at FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 ORDER BY f.id DESC LIMIT 30`, [id]),
-    q(`SELECT m.direction, m.body, m.headers->>'note' AS note, m.warning, m.created_at, t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.status <> 'failed' AND NOT m.headers ? 'robot' ORDER BY m.created_at DESC LIMIT 60`, [id]),
+    q(`SELECT m.direction, m.body, m.headers->>'note' AS note, m.headers, m.from_email, m.warning, m.created_at, t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND m.status <> 'failed' AND NOT m.headers ? 'robot' ORDER BY m.created_at DESC LIMIT 60`, [id]),
     h.visit_id ? one(`SELECT source, campaign, device, seconds, projects FROM visits WHERE id = $1`, [h.visit_id]) : undefined,
     calendar(new Date(Date.now() - 60 * DAY).toISOString(), new Date(Date.now() + 200 * DAY).toISOString(), { person: id }),
   ]);
   // The newest emails matter most. Older ones drop out when there are too many, which also keeps every question affordable.
   let room = 40_000; const told: string[] = [];
-  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${m.direction === 'out' ? 'Alex' : m.warning ? 'NOT VERIFIED, perhaps not from the client' : 'the client'}${m.channel === 'portal' ? ', in the portal' : chatName(m.channel) ? `, on ${chatName(m.channel)}` : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
+  for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${writer(m, 'Alex', 'the client', 'NOT VERIFIED, perhaps not from the client')}${m.channel === 'portal' ? ', in the portal' : chatName(m.channel) ? `, on ${chatName(m.channel)}` : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
   return `# Who
 ${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${h.email ? sure(h.email, 254) : 'No email address yet'}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
 ${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${visit.source === 'An ad' ? 'an ad' : sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}; ${visit.seconds} seconds on the site${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}
