@@ -410,7 +410,7 @@ export const tryLead = () => tx(async () => {
  */
 async function corrected(o: Parameters<typeof lead>[0], was: { key: string; email: string }, key: string) {
   if (was.email === o.email) return null;
-  const m = await one(`SELECT m.id, m.body, t.id AS thread, h.id AS person, h.note = '' AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id) AS bare FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
+  const m = await one(`SELECT m.id, m.body, t.id AS thread, h.id AS person, h.note = '' AND h.one_time = 0 AND h.monthly = 0 AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id UNION ALL SELECT 1 FROM facts WHERE person_id = h.id UNION ALL SELECT 1 FROM client_memory WHERE person_id = h.id UNION ALL SELECT 1 FROM talks WHERE person_id = h.id) AS bare FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
     WHERE m.headers->>'key' = $1 AND m.from_email = $2 AND h.email = $2 AND m.direction = 'in' AND m.warning IS NULL AND m.created_at > now() - interval '2 days' AND t.folder <> 'junk' AND h.mail_bad = 'bounced' AND NOT h.by_hand AND h.invited_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM threads WHERE person_id = h.id AND id <> t.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) FOR UPDATE OF h`, [sha(`${was.email}:${was.key}`).slice(0, 40), was.email]);
   if (!m) return null;
