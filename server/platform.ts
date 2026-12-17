@@ -9,7 +9,8 @@ import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
 import { later } from './later.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
-import { MailFail, sendEmail, tellClient } from './mail.js';
+import { MailFail, tellClient } from './mail.js';
+import { again, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
@@ -22,6 +23,8 @@ const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], ST
 const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
 /** Written by a person. Our automatic confirmation, bounces and answering machines don't count as contact. */
 const REAL = `NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true'`;
+/** A closed email address says nothing about WhatsApp or Instagram: whoever was last written to there can still be reached. */
+const CHATTED = (thread: string) => `EXISTS (SELECT 1 FROM threads WHERE id = ${thread} AND channel IN ('whatsapp','instagram'))`;
 /** The newest real message of a conversation, or our remark when somebody only asked for a price. */
 const LAST = `(SELECT COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') AS body, m.direction, m.status, m.created_at FROM messages m WHERE m.thread_id = t.id AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
 const ACTIVE = `('planning','design','building','review')`;
@@ -34,7 +37,7 @@ const SILENT = `(SELECT h.id::int AS person_id, h.name, w.at, w.thread::int, w.t
       FROM (SELECT m.id, m.thread_id, m.created_at, m.direction, lag(m.created_at) OVER (PARTITION BY m.direction ORDER BY m.created_at, m.id) AS before, max(m.created_at) FILTER (WHERE m.direction = 'in') OVER () AS heard
         FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND t.folder <> 'junk' AND m.status NOT IN ('failed','bounced') AND ${REAL}) o
       WHERE o.direction = 'out' AND (o.heard IS NULL OR o.created_at > o.heard)) w ON w.at IS NOT NULL
-    WHERE h.stage IN ('new','talking') AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at BETWEEN w.at AND now()))`;
+    WHERE h.stage IN ('new','talking') AND (h.mail_bad IS NULL OR ${CHATTED('w.thread')}) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at BETWEEN w.at AND now()))`;
 
 /* ---------- Reading ---------- */
 /** Everything open for these people, or for everybody. What it means is decided in next.ts. */
@@ -59,6 +62,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
       UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
         WHERE p.phase = 'live' AND p.live_on BETWEEN (now() - interval '45 days')::date AND (now() - interval '10 days')::date AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND paid_on IS NULL) AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.body ~* '\\mreview')
+      UNION ALL SELECT h.id::int, h.id::int, '', h.mail_bad_at, NULL, NULL, CASE h.mail_bad WHEN 'complained' THEN 'spam' ELSE 'address' END FROM people h WHERE h.mail_bad_at > now() - interval '14 days' AND h.stage <> 'lost' AND ${SEEN('h')} -- Two weeks on Today, for good on their page.
       UNION ALL ${CARE_MATTERS}
       UNION ALL SELECT e.person_id::int, e.id::int, e.title, e.starts_at, NULL, NULL, 'call' FROM events e WHERE e.kind = 'call' AND NOT e.all_day AND e.person_id IS NOT NULL AND e.outcome IS NULL AND e.starts_at > now() - interval '1 hour' AND e.starts_at < now() + interval '9 days'
       -- The last call with somebody, until Alex says how it went, writes to them or begins a proposal. 'write': the email about it isn't sent yet. A call that was only noted down later asks nothing.
@@ -74,7 +78,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
             (SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.status <> 'failed' AND ${REAL}),
             (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now()), (SELECT max(sent_at) FROM proposals WHERE person_id = h.id),
             (SELECT max(n.created_at) FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND n.visible)) AS at) c ON true
-        WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND ${SEEN('h')} AND NOT EXISTS (SELECT 1 FROM ${SILENT} z WHERE z.person_id = h.id)
+        WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND (h.mail_bad IS DISTINCT FROM 'complained' OR ${CHATTED('c.thread')}) AND ${SEEN('h')} AND NOT EXISTS (SELECT 1 FROM ${SILENT} z WHERE z.person_id = h.id)
       UNION ALL SELECT z.person_id, z.thread, COALESCE(z.name, ''), z.at, NULL, NULL, CASE z.times WHEN 1 THEN 'silent' ELSE 'reminded' END FROM ${SILENT} z WHERE z.times < 3 AND NOT z.call
     ) x WHERE $1::bigint[] IS NULL OR x.person_id = ANY($1::bigint[])`, [ids]);
   return rows as Matter[];
@@ -83,7 +87,7 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
@@ -99,13 +103,13 @@ const YEARS = [new Date(Date.UTC(2000, 0)).toISOString(), new Date(Date.UTC(2100
 
 async function personPage(id: number) {
   const p = await person(id);
-  const [f, projects, proposals, asked, events, payments, threads, visit, portal] = await Promise.all([
+  const [f, projects, proposals, asked, events, payments, threads, visit, portal, lost] = await Promise.all([
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]),
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
-    one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]),
+    one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, cards: cards(), tax: await taxOn(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), ...(p.email ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);
@@ -164,7 +168,7 @@ async function savePerson(id: number, b: Row) {
       if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, `Somebody else already has this address.${old.email ? '' : ' If they are the same person, choose them under "Do you know them?".'}`);
       // Whoever reads the old mailbox must not stay signed in.
       await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
-      set.email = email;
+      Object.assign(set, { email, mail_bad: null, mail_bad_at: null });
     }
   }
   if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
@@ -337,7 +341,7 @@ async function sendProposal(id: number) {
   const sent = await one(`UPDATE proposals SET status = 'sent', tax = $3::jsonb, sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at, tax && JSON.stringify(tax)]);
   if (!sent) throw new Fail(409, 'You sent this a moment ago.');
   let emailed = true;
-  try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, { ...o, later: !!runs(o as any, await liveOn(o)) } as any), to: h.email }); }
+  try { await sendTo({ ...proposalLetter(h.name ?? '', h.email, { ...o, later: !!runs(o as any, await liveOn(o)) } as any), to: h.email }); }
   catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5, tax = $7::jsonb WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at, o.tax && JSON.stringify(o.tax)]); throw e; } }
   // The proposal answers what they wrote before it was begun, opened or not. What came later stays unread.
   await q(`UPDATE threads t SET unread = false WHERE t.person_id = $1 AND t.unread AND t.folder <> 'junk' AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = t.id AND direction = 'in' AND created_at >= (SELECT created_at FROM proposals WHERE id = $2))`, [h.id, id]);
@@ -421,7 +425,7 @@ async function invite(id: number) {
   if (!h.email) no(NO_EMAIL);
   if (before && !ended && Date.now() - +new Date(before) < 60_000) throw new Fail(409, 'You sent this a moment ago.');
   await q(`UPDATE people SET invited_at = now(), access_ended_at = NULL WHERE id = $1`, [id]);
-  try { await sendEmail({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
+  try { await sendTo({ ...invitation(h.name ?? '', h.email), to: h.email }); } catch (e) { if (silent(e)) return { ok: true, emailed: false }; await q(`UPDATE people SET invited_at = $2, access_ended_at = $3 WHERE id = $1`, [id, before, ended]); throw e; }
   return { ok: true, emailed: true };
 }
 /** Signs a client out everywhere. New codes stop too, until Alex invites them again (MAY in door.ts). */
@@ -487,6 +491,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (!c) return savePerson(id, b);
     if (c === 'facts') return saveFact(id, b);
     if (c === 'remove') return removePerson(id, b);
+    if (c === 'mail-again') return again(id, b.by_hand === true);
     if (c === 'invite') return invite(id);
     if (c === 'end-access') return endAccess(id);
     if (c === 'merge') return merge(id, b);

@@ -231,7 +231,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
   await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
-  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs }, cards(), named(inDays(7)), await onlyOpen(r.project_id))), 4000);
+  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs }, cards(), named(inDays(7)), await onlyOpen(r.project_id)), true), 4000);
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }
 }

@@ -7,6 +7,7 @@ import { careRoute } from './care.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
+import { landing } from './landing.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, newer, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
@@ -78,6 +79,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());
+  if (a === 'landing' && !id) return json(await landing(post, body));
   if (a === 'google') return json(await google(post ? body : null));
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));

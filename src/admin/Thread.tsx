@@ -13,6 +13,7 @@ import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
 import { note, oops, refresh, useData } from './store';
 import { PHONE, useMedia } from './ui';
+import { Shut } from './Unreached';
 import { campaign } from './journey';
 import { go } from './where';
 
@@ -60,6 +61,8 @@ function fate(m: Any, channel: string): [string, boolean] {
   if (m.status === 'delivered') return ['Delivered', false];
   if (m.status === 'bounced') return ["Didn't arrive", true];
   if (m.status === 'failed') return ['Not sent', true];
+  if (m.status === 'complained') return ['Marked as spam', true];
+  if (m.status === 'late') return ['Delayed', false];
   if (m.status === 'sending') return age(m.created_at) > 2 ? ['May not have been sent', true] : ['Sending', false];
   if (channel === 'instagram') return ['Sent', false]; // Instagram only says when something was read.
   return [age(m.created_at) > 4 * 1440 ? 'Sent, delivery unknown' : 'Sent, not delivered yet', false];
@@ -183,7 +186,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
-  const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
+  const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
   const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && !!p.email && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
@@ -203,7 +206,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
   const question = () => { const q = ask.trim(); setAsk(''); if (q) askHelper(q); else setDesk({ open: true }); };
-  const review = () => { if (!full || busy || !sending) return; shown.current = Date.now(); setFail(''); setCheck(true); };
+  const review = () => { if (!full || busy || !sending || closed) return; shown.current = Date.now(); setFail(''); setCheck(true); };
   const send = async () => {
     if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
     setBusy('send'); setFail('');
@@ -218,7 +221,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const submit = (e: FormEvent) => { e.preventDefault(); if (busy || !ready.agent) return; if (isTalk(ask)) question(); else if (ask.trim() || !text.trim()) write(ask.trim(), !!ask.trim()); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); review(); } };
   // The address can be corrected from here, and then this page has to know.
-  const address = useData<PersonPage>(!chat && (lostNow || other) ? `admin/people/${person}` : null).data?.person.email;
+  const address = useData<PersonPage>(!chat && (lostNow || other || closed) ? `admin/people/${person}` : null).data?.person.email;
   useEffect(() => { if (address && address !== p.email) reload(); }, [address]); // eslint-disable-line
   const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
   const pickPhoto = async (f?: File) => { if (f) try { setFail(''); setPhoto(await photoOf(f)); } catch (e) { setFail((e as Error).message); } };
@@ -227,7 +230,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
     <div className="ib-reply">
       {learned.length > 0 && !beside && <div className="ib-learned">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
-      {lost && !chat && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
+      {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
+      {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.name && <span>{p.email}</span>}</p>{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
@@ -253,7 +257,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
         <div className="ib-bar">{beside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
-          {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending}>Send</button>
+          {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>
             : <button className={waiting && !ask.trim() ? 'ib-next' : 'ib-go'} disabled={off} onClick={() => write(ask.trim(), !!ask.trim())}>{busy === 'write' ? 'Writing…' : ask.trim() ? 'Write it' : waiting ? 'Write a follow-up' : 'Write a draft'}</button>}</div>
       </>}
       {(!ready.agent || !sending) && <p className="ib-soft">{!sending && (chat ? `${chatName(t.channel)} isn't connected. ` : 'Sending needs the Resend key. ')}{!ready.agent && 'The assistant needs the OpenAI key.'}</p>}
@@ -307,7 +311,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
               ? <details key={m.id} className="ib-robot"><summary><span>Confirmation, sent automatically</span>{mark}</summary><p className="ib-plain">{m.body}</p></details>
               : <Fragment key={m.id}>{phone && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}`}>
                 <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}<time>{when(m.created_at)}</time>{mark}</p>
-                {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && <p className="ib-warn">{m.error}</p>}
+                {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
                 {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : <Plain text={m.body} whole={m.whole} />}{m.note && !(t.chat && t.files.some((f: Any) => f.message_id === m.id)) && <p className="ib-soft">{m.note}</p>}
                 {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved && !m.warning && /^image\/(jpeg|png|gif|webp)$/i.test(f.type) ? <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" /></a> : f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!t.chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}

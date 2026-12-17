@@ -15,6 +15,7 @@ import { PhaseLine } from './Project';
 import { Same } from './Same';
 import { chatName } from '../shared/chats';
 import { ClientTax } from './Tax';
+import { Unreached } from './Unreached';
 import { Lead, RequestRow } from './Requests';
 import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
@@ -77,6 +78,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}{p.email && <a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>}{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button>{!p.email && <button className="addmail" onClick={() => openAdd({ what: 'client', person: p })}><Icon n="mail" s={17} />Add their email</button>}</p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
       <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}</Lead>
+      <Unreached d={d} />
       <div className="three">
         <div className="col">
           <Same d={d} />

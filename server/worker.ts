@@ -4,7 +4,8 @@ import { personOf } from './assistant.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { alert, liveLetter } from './letters.js';
-import { MailFail, sendEmail, tellAlex } from './mail.js';
+import { MailFail, tellAlex } from './mail.js';
+import { sendTo } from './reach.js';
 import { Fail, json, same, str } from './util.js';
 
 /**
@@ -211,7 +212,7 @@ async function tellClients() {
   for (const w of await q(`SELECT w.id::int, w.request_id::int, w.project_id::int, w.ended_at, r.title, r.status FROM worker_runs w JOIN requests r ON r.id = w.request_id WHERE w.tell = 'due' ORDER BY w.id LIMIT 5`)) {
     const h = await personOf(w.project_id), done = (tell: string | null) => one(`UPDATE worker_runs SET tell = $2 WHERE id = $1 AND tell = 'due' RETURNING id`, [w.id, tell]);
     if (!h || w.status !== 'live') { await done(null); continue; } // taken back before the email went out
-    try { if (!h.email) throw new MailFail('They have no email address.', 0, true); await sendEmail({ ...liveLetter(h.name, w.title, w.request_id), to: h.email, key: `gerz-live-${w.id}` }); await done('sent'); }
+    try { if (!h.email) throw new MailFail('They have no email address.', 0, true); await sendTo({ ...liveLetter(h.name, w.title, w.request_id), to: h.email, key: `gerz-live-${w.id}`, auto: true }); await done('sent'); }
     catch (e) {
       console.error('email about a live change not sent:', (e as Error).message);
       if (((e instanceof MailFail && e.refused) || Date.now() - +new Date(w.ended_at) > 20 * 3_600_000) && (await done('failed'))) {

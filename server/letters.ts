@@ -96,8 +96,12 @@ export function confirmation(name: string, idea: string, back = ''): Letter {
 }
 /** Said under emails that a mail program could answer by itself. */
 const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversation together and sends from alex@gerz.dev.';
-/** Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what. */
+/**
+ * Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what.
+ * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. So links stay in the admin.
+ */
 export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; url: string }): Letter {
+  o = { ...o, name: tame(o.name, 100), idea: tame(o.idea, 6000), said: tame(o.said ?? '') };
   const contact = `${o.name ? `${o.name}\n` : ''}${o.email}${o.phone ? `\n${o.phone}` : ''}`;
   return {
     subject: `New idea from ${line(o.name || o.email, 60)}${o.said?.trim() ? `: ${line(o.said)}` : ''}`,
@@ -107,6 +111,7 @@ export function notice(o: { name: string; email: string; phone: string; idea: st
 }
 /** Tells Alex that somebody they are in touch with wrote an email, with the way to the right conversation. */
 export function wroteBack(o: { name: string; email: string; text: string; files: number; warning: string | null; url: string }): Letter {
+  if (o.warning) o = { ...o, name: tame(o.name, 100), text: tame(o.text, 3000) }; // As in `notice`: anybody can write to Alex.
   const who = line(o.name || o.email, 60), files = o.files ? `${o.files} ${o.files === 1 ? 'file' : 'files'}` : '', said = cut(o.text.trim(), 3000);
   return {
     subject: `${who} wrote back: ${said ? line(said) : files || '(no text)'}`,
@@ -210,6 +215,11 @@ export function alert(o: { subject: string; title: string; name: string; email: 
     html: page({ label: 'Client portal', body: h1(o.title) + p(`<b>${esc(o.name)}</b>${o.email && `<br>${esc(o.email)}`}`) + (o.text ? box(lines(o.text)) : '') + button(o.answer ? 'Answer in the admin' : 'Open the admin', o.url), foot }),
     text: `${o.title}\n\n${o.name}\n${o.email && `${o.email}\n`}${o.text ? `\n${o.text}\n` : ''}\n${o.answer ? 'Answer in the admin' : 'Open the admin'}: ${o.url}${foot && `\n\n${foot}`}`,
   };
+}
+/** The very same email with a first line that says it is a test (landing.ts). The subject stays, because it helps to decide where an email lands. */
+export function asTest(m: Letter, at: string): Letter {
+  const say = `This is a test from your admin, ${new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' })}. Nothing in it is real.`;
+  return { subject: m.subject, html: m.html.replace('<h1 class="h"', () => `${p(`<b>${esc(say)}</b>`)}<h1 class="h"`), text: `${say}\n\n${m.text}` };
 }
 /** The last notice of the day, when there were very many. */
 export function moreWaiting(who: string): Letter {
