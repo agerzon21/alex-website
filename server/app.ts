@@ -8,6 +8,7 @@ import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
+import { allSamples, samples, suggested } from './samples.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
@@ -128,7 +129,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
-    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, CASE WHEN m.html IS NULL AND m.direction = 'in' AND btrim(replace(m.headers->>'text', E'\\r', ''), E' \\n') <> btrim(replace(m.body, E'\\r', ''), E' \\n') THEN m.headers->>'text' END AS whole, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, NULLIF(concat_ws(' ', m.headers->>'note', CASE WHEN m.headers->>'light' = 'true' THEN $2 END), '') AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
+    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, CASE WHEN m.html IS NULL AND m.direction = 'in' AND btrim(replace(m.headers->>'text', E'\\r', ''), E' \\n') <> btrim(replace(m.body, E'\\r', ''), E' \\n') THEN m.headers->>'text' END AS whole, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, NULLIF(concat_ws(' ', m.headers->>'note', CASE WHEN m.headers->>'light' = 'true' THEN $2 END), '') AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at, (SELECT s.id::int FROM samples s WHERE s.message_id = m.id) AS sample,
       (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n, LOST]);
     const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL ORDER BY a.id`, [n])).map((f) => ({ ...f, sound: !!CHANNEL[t.channel] && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
     // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
@@ -137,7 +138,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
     await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
     const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
-    return json({ ...t, ...chat, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
+    const suggest = await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
+    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {
@@ -164,12 +166,13 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'knowledge') {
     if (!id && !post) {
       const s = (await one(`SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, avg(kept) FILTER (WHERE status = 'sent')::real AS kept, (SELECT avg(kept) FROM (SELECT kept FROM drafts WHERE status = 'sent' ORDER BY id DESC LIMIT 10) x)::real AS lately FROM drafts`))!;
-      return json({ site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
+      return json({ samples: await allSamples(), site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
         theirs: await q(`SELECT m.id::int, m.text, h.id::int AS person, COALESCE(NULLIF(h.name, ''), h.email) AS name FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.status = 'proposed' ORDER BY m.id DESC LIMIT 50`) });
     }
     if (!id && post) { const text = str(body.text, 500), kind = ['fact', 'rule', 'style'].includes(body.kind) ? body.kind : 'fact'; if (!text) throw new Fail(400, 'Write something first.'); return json(await one(`INSERT INTO knowledge (kind, text) VALUES ($1,$2) RETURNING *`, [kind, text])); }
     if (post) { if (['active', 'off'].includes(body.status)) await q(`UPDATE knowledge SET status = $2 WHERE id = $1`, [n, body.status]); if (str(body.text, 500)) await q(`UPDATE knowledge SET text = $2 WHERE id = $1`, [n, str(body.text, 500)]); return json({ ok: true }); }
   }
+  if (a === 'samples' && post) return json(await samples(id ?? '', b, body));
   if (a === 'helper') return json(await helper(id ?? '', post, body, url));
   throw new Fail(404, 'Not found.');
 }

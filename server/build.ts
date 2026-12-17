@@ -42,7 +42,7 @@ const ODD = new RegExp([
   String.raw`\b(curl|wget|iwr)\s+(-\S+\s+)*["']?https?:`, String.raw`\|\s*(ba|z)?sh\b`, String.raw`\brm\s+-\w*[rf]`, String.raw`\bsudo\s+\w`, String.raw`\b(npx|pip3? install|brew install|npm (i|install|exec)|yarn add|pnpm add)\s+[\w@(.-]`, String.raw`\b(bash|sh|zsh|node|python3?|osascript) -(c|e)\b`, String.raw`\bbase64 (-d|--decode)\b`,
   String.raw`(~|/Users/\w+|\$HOME)/\.?\w`, String.raw`(^|[\s/"'(])\.(env|ssh|aws|npmrc|netrc|zshrc|claude)\b`, String.raw`\bid_(rsa|ed25519)\b`, String.raw`\b(CLAUDE|AGENTS)\.md\b`, String.raw`[<(]/?(script|system|instructions?)\b[^\n]{0,80}>`, String.raw`\bjavascript:`,
 ].join('|'), 'imu');
-const odd = (v: unknown) => ODD.test(String(v ?? '').replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, '').normalize('NFKC'));
+export const odd = (v: unknown) => ODD.test(String(v ?? '').replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, '').normalize('NFKC'));
 
 /** 'Thursday, December 18', with the year when it isn't this one. */
 const nice = (d: unknown) => { if (!d) return ''; const k = typeof d === 'string' && d.length === 10 ? d : dayOf(d as string); return `${dayName(k)}${k.slice(0, 4) === dayOf().slice(0, 4) ? '' : `, ${k.slice(0, 4)}`}`; };
