@@ -243,7 +243,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`} {...(open && { role: 'dialog', 'aria-modal': true, 'aria-label': PROJECTS[at].name })}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
-        {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
+        {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : from && <p>{`You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.`}</p>}
         {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{TEL && <div className="direct" role="group" aria-label="Or call or text"><Ways only={['call', 'text']} /></div>}{AD === 'Booking-sites' && <Try />}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}

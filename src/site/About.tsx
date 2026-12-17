@@ -141,7 +141,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
           <Phone id={id} box={phone} />
           <i className="hand" ref={hand} aria-hidden><svg viewBox="0 0 24 24"><path d="M8 13.500v-9a1.800 1.800 0 0 1 3.600 0v6a1.700 1.700 0 0 1 3.400.3 1.700 1.700 0 0 1 3.300.6 1.500 1.500 0 0 1 2.700 1.100v3a6.500 6.500 0 0 1-6.500 6.500H13a6 6 0 0 1-4.500-2l-4.200-4.400a1.700 1.700 0 0 1 2.500-2.300z" /></svg></i>
         </div>
-        {PROJECTS.length > 1 && <div className="picker" role="group" aria-label="Choose a project">{PROJECTS.map((p) => <button key={p.id} aria-pressed={p.id === id} aria-label={p.name} title={p.name} onClick={() => setId(p.id)}><img src={`/worlds/${ICONS[p.id]}.svg`} alt="" /></button>)}</div>}
+        {PROJECTS.length > 1 && <div className="picker" role="group" aria-label="Choose a project"><span className="picker-say" aria-hidden><span className="say-touch">Tap one</span><span className="say-mouse">Click one</span></span>{PROJECTS.map((p) => <button key={p.id} aria-pressed={p.id === id} aria-label={p.name} title={p.name} onClick={() => setId(p.id)}><img src={`/worlds/${ICONS[p.id]}.svg`} alt="" /></button>)}</div>}
       </div>
     </section>
   );
