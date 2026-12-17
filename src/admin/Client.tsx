@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
 import { callOf, missing, needed } from '../shared/call';
-import { kindOf } from '../shared/kit';
+import { kindOf, letters } from '../shared/kit';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf } from './api';
 import { AfterSheet, CallSheet } from './Call';
@@ -10,7 +10,7 @@ import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
-import Editor, { state } from './Proposal';
+import Editor, { pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { ClientTax } from './Tax';
 import { Lead, RequestRow } from './Requests';
@@ -59,7 +59,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
-  const act = !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : step(n).text, to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : step(n).to } : n?.what.startsWith('They said no') ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
+  const act: { text: string; to?: string; run?: () => void } | null = n?.go && (n.where === 'proposal' || n.go.to.endsWith('/no')) ? n.go : !here ? { text: n.where === 'proposal' ? 'Open the proposal' : n.where === 'project' ? 'Open the project' : step(n).text, to: n.where === 'proposal' ? `#client/${p.id}/proposal/${n.id}` : step(n).to } : !lead ? null : n && !thread ? { text: `Write to ${first(p)}`, run: () => writeTo(p) } : draft ? { text: 'Finish the proposal', to: `#client/${p.id}/proposal/${draft.id}` } : must.length ? { text: busy === 'ask' ? 'Writing…' : 'Write my questions', run: askIt } : { text: busy === 'draft' ? 'Writing…' : 'Draft a proposal', run: draftIt };
   // Alex wrote last, so there is nothing to ask twice.
   const quiet = !n && lead && !draft && !!thread?.mine, sent = !n && p.stage === 'quoted' ? d.proposals.find((x) => x.status === 'sent') : undefined;
   const what = sent ? `Waiting for ${first(p)} to answer the proposal` : quiet ? `Waiting for ${first(p)} to answer` : n?.what ?? (!lead ? 'Nothing to do right now' : draft ? 'Finish the proposal and send it' : must.length ? `Find out ${must.length === 1 ? 'one more thing' : `${must.length} more things`} before you name a price` : 'You know enough to make a proposal');
@@ -67,13 +67,13 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   const settled = d.projects.length > 0 || d.proposals.some((x) => x.status === 'sent' || x.status === 'accepted');
   const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + whole(x), 0);
   const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
-  const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{x.one_time ? money(x.one_time) : worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
+  const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{x.one_time ? money(x.one_time) : worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{settled ? 'None yet.' : must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
   return (
     <main className="pg">
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}<a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{p.phone}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button></p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
-      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!n?.go && p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}</Lead>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}</Lead>
       <div className="three">
         <div className="col">
           {d.projects.length > 0 && projects}{d.projects.length > 0 && proposals}
@@ -175,6 +175,18 @@ export function Payments({ list, edit, cards }: { list: Payment[]; edit?: (p: Pa
   return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : x.tax ? 'taxed' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(whole(x))}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
 }
 
+/** On the way from a next thing to their conversation, with the ready text that fits (see `letters` in kit.ts). It takes its own place in the history, so Back leads to where Alex was. */
+export function WriteHome({ id, what }: { id: number; what?: string }) {
+  const [fail, setFail] = useState(''), open = useCallback(async () => {
+    setFail('');
+    try {
+      const [d, t] = await Promise.all([api<PersonPage>(`admin/people/${id}`), api<{ id: number }>(`admin/people/${id}/thread`, {})]), text = what && letters(d, [], pickedKind(id)).find((x) => x.key === what)?.text;
+      if (text) offer(Number(t.id), text); location.replace(`#${t.id}`);
+    } catch (e) { setFail((e as Error).message); }
+  }, [id, what]);
+  useEffect(() => { open(); }, [open]);
+  return fail ? <Trouble text={fail} again={open} /> : <Loading><Bones n={3} h={90} /></Loading>;
+}
 /** A proposal's own address: finds whose it is. */
 export function ProposalHome({ id }: { id: number }) {
   const { data, fail, again } = useData<Proposal>(`admin/proposals/${id}`);

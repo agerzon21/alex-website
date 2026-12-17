@@ -17,7 +17,7 @@ import Today from './Today';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
 import { go, read, useWhere, waits, type Page } from './where';
 
-const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome));
+const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome)), WriteHome = split(() => import('./Client').then((m) => m.WriteHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
 const Money = split(() => import('./Money').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant));
 const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, visitors: Visitors, assistant: Assistant };
@@ -78,7 +78,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
       <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
       <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
-        {w.page === 'client' && w.id && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
+        {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
         {w.page === 'money' && <Money />}{w.page === 'visitors' && <Visitors />}{w.page === 'assistant' && <Assistant signOut={signOut} />}
       </Suspense></div>

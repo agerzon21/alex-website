@@ -37,6 +37,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     if ((m.kind === 'unread' || m.kind === 'unanswered') && m.at && +new Date(m.at) < (talked.get(m.person_id) ?? 0)) continue;
     const late = !!m.due && m.due < today, close = !!m.due && m.due <= soon, age = m.at ? Math.floor((+now - +new Date(m.at)) / DAY) : 0, t = `"${m.title}"`;
     const add = (rank: number, what: string, where: Next['where'], urgent = false, waiting = false, due: string | null = m.due) => out.push({ person_id: m.person_id, what, where, id: m.id, due, urgent, rank, waiting, since: due ?? (m.at ? dayOf(m.at) : today), ...(m.at && (m.kind === 'unread' || m.kind === 'unanswered') ? { by: new Date(+new Date(m.at) + DAY).toISOString() } : {}) });
+    /** Straight into their conversation, with a ready text (its key in `letters`, kit.ts) or an empty reply. */
+    const write = (what = '') => { out.at(-1)!.go = { text: what ? 'See the draft' : 'Write', to: `#client/${m.person_id}/write${what && `/${what}`}` }; };
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
     if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true);
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
@@ -60,11 +62,11 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     }
     // Here the title is their name, and the words say what Alex decided.
     else if (m.kind === 'called') { const who = m.title.trim().split(/\s+/)[0]; add(4.5, m.words === 'write' ? `Finish and send your email to ${who}` : `How did the call with ${who} go?`, 'event', true, false, null); out.at(-1)!.go = { text: m.words === 'write' ? 'Open' : 'Answer', to: `#client/${m.person_id}/after/${m.id}` }; }
-    else if (m.kind === 'sent') { if (late) add(9, `The proposal ${t} has run out. Renew it or close it`, 'proposal'); else if (age >= 5) add(9, `Ask about the proposal ${t}. No answer for ${age} days`, 'proposal'); }
-    else if (m.kind === 'declined') { if (age <= 30) { add(10, `They said no to ${t}. Ask what would make it a yes`, 'person', false, false, null); out.at(-1)!.id = m.person_id; } }
+    else if (m.kind === 'sent') { if (late) add(9, `The proposal ${t} has run out. Renew it or close it`, 'proposal'); else if (age >= 5) { add(9, `Ask about the proposal ${t}. No answer for ${age} days`, 'proposal'); write(m.words === 'again' ? '' : 'quiet'); } }
+    else if (m.kind === 'declined') { if (age <= 30) { add(10, `They said no to ${t}. Ask what would make it a yes`, 'person', false, false, null); out.at(-1)!.id = m.person_id; write('no'); } }
     else if (m.kind === 'draft') add(11, `Finish and send the proposal ${t}`, 'proposal');
-    else if (m.kind === 'hello') add(11, 'Say hello. Nothing has been sent yet', 'person');
-    else if (m.kind === 'quiet' || m.kind === 'quiet_thread') { if (age >= 14) add(11, `Write to them. No contact for ${age} days`, m.kind === 'quiet' ? 'person' : 'thread'); }
+    else if (m.kind === 'hello') { add(11, 'Say hello. Nothing has been sent yet', 'person'); write(); }
+    else if (m.kind === 'quiet' || m.kind === 'quiet_thread') { if (age >= 14) { add(11, `Write to them. No contact for ${age} days`, m.kind === 'quiet' ? 'person' : 'thread'); if (m.kind === 'quiet') write(); } }
     // Somebody new who got an answer and went quiet: asked once more after 4 days, a last time 10 days later. That line goes by itself after two weeks. Here the title is their name.
     else if (m.kind === 'silent' || m.kind === 'reminded') {
       const again = m.kind === 'reminded', who = m.title.trim().split(/\s+/)[0];
