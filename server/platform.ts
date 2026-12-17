@@ -1,18 +1,20 @@
+import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { offerTax, whole } from '../src/shared/tax.js';
-import { assistant, gather, personOf } from './assistant.js';
+import { assistant, gather, look, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
 import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
+import { later } from './later.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
 import { bare, dayOf, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { Fail, isEmail, json, str } from './util.js';
-import { publishing } from './worker.js';
+import { autoStart, publishing } from './worker.js';
 
 const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
 const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
@@ -100,7 +102,7 @@ async function today() {
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests FROM people h`),
     q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
         SELECT m.created_at AS "when", CASE WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
-        UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client'
+        UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client' AND r.message_id IS NULL -- Their message is there already.
         UNION ALL SELECT n.created_at, 'added a note to: ' || r.title, 'request', r.id::int, p.person_id FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE n.who = 'client'
         UNION ALL SELECT o.answered_at, CASE o.status WHEN 'accepted' THEN 'accepted the proposal: ' ELSE 'said no to the proposal: ' END || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.status IN ('accepted','declined') AND o.answered_at IS NOT NULL
         UNION ALL SELECT o.seen_at, 'opened the proposal: ' || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.seen_at IS NOT NULL AND o.status = 'sent'
@@ -323,6 +325,34 @@ export async function goLive(id: number): Promise<boolean> {
   const h = (await personOf(Number(r.project_id)))!;
   return tellClient(h.email, liveLetter(h.name, r.title, id));
 }
+/**
+ * A change that came in an email, or on the phone, written down by Alex. It belongs to the client like one from their page (`ask` in portal.ts), so it is judged, shown and answered the same way.
+ * Like there, nobody gets an email about it now: the client hears from Alex with the first note, or once it is live.
+ */
+async function newRequest(b: Row) {
+  const p = await project(idOf(String(b.project_id ?? ''))), body = str(b.body, 8001), title = str(b.title, 160).replace(/\s+/g, ' ') || titleOf(body), from = b.message_id == null ? 0 : idOf(String(b.message_id)) || gone('message');
+  if (!body) no('Write down what should change.');
+  if (body.length > 8000) no('That is too long. Keep only what should change.');
+  const { id, again } = await tx(async () => {
+    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`portal:${p.person_id}`]); // A double press waits here, and then finds the first one.
+    if (from && !(await one(`SELECT m.id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.id = $1 AND t.person_id = $2 AND m.direction = 'in' FOR KEY SHARE OF m`, [from, p.person_id]))) gone('message');
+    const was = from ? await one(`SELECT id::int, title = $2 AND starts_with(body, $3) AS same FROM requests WHERE message_id = $1`, [from, title, body])
+      : await one(`SELECT id::int, true AS same FROM requests WHERE project_id = $1 AND title = $2 AND body = $3 AND message_id IS NULL AND done_at IS NULL AND created_at > now() - interval '10 minutes' LIMIT 1`, [p.id, title, body]);
+    if (was && !was.same) throw new Fail(409, 'This message already is a request.');
+    if (was) return { id: was.id as number, again: true };
+    // The pictures become files of the project, where the client's page finds them by name. Phones call every picture the same.
+    const names: string[] = [], taken = new Set((await q(`SELECT name FROM project_files WHERE project_id = $1`, [p.id])).map((f) => f.name));
+    for (const f of from && Array.isArray(b.pictures) ? await q(`SELECT id, name FROM attachments WHERE message_id = $1 AND id = ANY($2::bigint[]) AND ${PICTURE} ORDER BY id`, [from, b.pictures.map((x) => idOf(String(x)))]) : []) {
+      const plain = f.name.replace(/[\u0000-\u001f\u007f/\\|]/g, '_').trim() || 'picture'; let name = plain;
+      for (let n = 2; taken.has(name); n++) name = plain.replace(/(\.\w+)?$/, ` (${n})$1`);
+      taken.add(name); names.push(name);
+      await q(`INSERT INTO project_files (project_id, name, type, size, "by", data) SELECT $1, $2, type, size, 'client', data FROM attachments WHERE id = $3`, [p.id, name, f.id]);
+    }
+    return { id: await insert('requests', { project_id: p.id, title, body: withPictures(body, names), by: 'client', message_id: from || null }), again: false };
+  });
+  if (!again) await later(look(id).then(() => autoStart(id)), 20_000);
+  return request(id);
+}
 async function saveRequest(id: number, b: Row) {
   const old = await request(id), set: Row = pick(b, { title: need(200, 'Give the request a title.'), level: (v) => (v == null ? null : oneOf('simple', 'alex', 'flagged')(v)), status: oneOf(...STATUSES) }), status = set.status;
   if (status === 'live') { const emailed = old.status === 'live' ? null : await goLive(id); delete set.status; await update('requests', id, set); return { ...(await request(id)), ...(emailed === null ? {} : { emailed }) }; }
@@ -430,6 +460,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }
+  if (a === 'requests' && !id) return newRequest(b);
   if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') { await publishing(id, b.commit, () => approve(id, b)); return request(id); } }
   if (Object.hasOwn(ITEMS, a)) {
     if (!c) return saveItem(a, id, b);

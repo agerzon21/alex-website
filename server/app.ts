@@ -12,7 +12,7 @@ import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
-import { idOf, MAX_BODY } from './shapes.js';
+import { idOf, MAX_BODY, PICTURE } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -89,11 +89,15 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
-    const messages = await q(`SELECT id, direction, from_name, from_email, subject, body, html IS NOT NULL AS rich, status, error, warning, headers ? 'robot' AS robot, headers->>'note' AS note, created_at FROM messages WHERE thread_id = $1 ORDER BY created_at`, [n]);
+    const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.created_at,
+      (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at`, [n]);
     const files = await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL`, [n]);
+    // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
+    const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);
+    const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
     await q(`UPDATE threads SET unread = false WHERE id = $1`, [n]);
-    return json({ ...t, messages, files, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
+    return json({ ...t, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {

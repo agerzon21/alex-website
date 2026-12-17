@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE INDEX IF NOT EXISTS requests_project ON requests (project_id);
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS commit text;
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS approved_commit text;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS message_id bigint REFERENCES messages ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS requests_message ON requests (message_id);
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'requests_new_preview') THEN
     CREATE OR REPLACE FUNCTION requests_new_preview() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.commit IS DISTINCT FROM OLD.commit OR NEW.preview_url IS DISTINCT FROM OLD.preview_url THEN NEW.approved_at := NULL; NEW.approved_commit := NULL; END IF; RETURN NEW; END';

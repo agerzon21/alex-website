@@ -17,7 +17,7 @@ export const PAYMENT = `y.id::int, y.project_id::int, y.label, y.amount, y.tax_c
 /** What payment `y` comes to with its tax, as text. */
 export const SUM = `CASE WHEN y.tax_cents % 100 = 0 THEN to_char(y.amount + y.tax_cents / 100, 'FM$999,999,999') ELSE to_char(y.amount + y.tax_cents / 100.0, 'FM$999,999,990.00') END`;
 /** Needs projects p and people h beside requests r. */
-export const REQUEST = `r.id::int, r.project_id::int, p.name AS project, COALESCE(h.name, h.email) AS person, r.title, r.body, r."by", r.status, r.level, r.reason, r.plan, r.changes, r.preview_url, r.commit, r.approved_at, r.created_at, r.updated_at, r.done_at`;
+export const REQUEST = `r.id::int, r.project_id::int, p.name AS project, COALESCE(h.name, h.email) AS person, r.title, r.body, r."by", r.status, r.level, r.reason, r.plan, r.changes, r.preview_url, r.commit, r.approved_at, r.created_at, r.updated_at, r.done_at, (SELECT m.thread_id::int FROM messages m WHERE m.id = r.message_id) AS thread`;
 export const requests = (where: string, params: unknown[], limit = 300) => q(`SELECT ${REQUEST} FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE ${where} ORDER BY (r.status IN ('new','working','ready')) DESC, r.created_at DESC LIMIT ${limit}`, params);
 
 export const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;
@@ -78,6 +78,8 @@ export async function insert(table: string, set: Row): Promise<number> {
 }
 
 /* ---------- Files ---------- */
+/** A picture that came with an email and was kept. */
+export const PICTURE = `data IS NOT NULL AND type ~* '^image/' AND type !~* 'svg'`;
 export const MAX_FILE = 3_000_000, MAX_BODY = 4_300_000;
 export async function saveFile(project: number, b: Row, by: 'me' | 'client'): Promise<Row> {
   const name = str(b.name, 200).replace(/[\u0000-\u001f\u007f/\\]/g, '_') || 'file', type = /^[\w.+-]+\/[\w.+-]+$/.test(str(b.type, 100)) ? str(b.type, 100) : 'application/octet-stream';

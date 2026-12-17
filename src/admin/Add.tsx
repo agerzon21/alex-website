@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { CalEvent, Kind, Person, Project } from '../shared/platform';
+import { titleOf } from '../shared/change';
+import type { CalEvent, Kind, Person, Project, Request } from '../shared/platform';
 import { api } from './api';
-import { change, create, oops, remove, useData } from './store';
+import { change, create, note, oops, refresh, remove, useData } from './store';
 import { dayOf, local, moment, today } from './time';
-import { Area, DateField, Dollars, Field, Icon, Seg, Select, Sheet, Switch, TimeField } from './ui';
+import { Area, DateField, Dollars, Field, Icon, Seg, Select, Sheet, Switch, Tick, TimeField } from './ui';
 import { go } from './where';
 
 export const KINDS: [Kind, string][] = [['website', 'Website'], ['business', 'Business site'], ['app', 'App'], ['other', 'Other']];
 export const EVENT_KINDS: [CalEvent['kind'], string][] = [['call', 'Call'], ['due', 'Deadline'], ['launch', 'Launch'], ['other', 'Other']];
-export type Asked = { what: 'client'; person?: Person } | { what: 'project'; project?: Project; person_id?: number } | { what: 'event'; event?: CalEvent; person_id?: number; project_id?: number; day?: string; min?: number; end?: number; kind?: CalEvent['kind'] };
+/** An email or a message that becomes a request. `pictures` came with it; those `inside` the text can also be a logo in a signature. */
+export interface Wish { id: number; text: string; who: string; /** Why this may not be from the client. */ doubt: string; projects: Pick<Project, 'id' | 'name' | 'phase'>[]; pictures: { id: number; name: string; size: number; inside: boolean }[]; done: () => void }
+export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?: Person } | { what: 'project'; project?: Project; person_id?: number } | { what: 'event'; event?: CalEvent; person_id?: number; project_id?: number; day?: string; min?: number; end?: number; kind?: CalEvent['kind'] };
 let show: (a: Asked | null) => void = () => {};
 /** Opens the form for something new, or for something that exists, from anywhere. */
 export const openAdd = (a: Asked) => show(a);
@@ -22,7 +25,7 @@ export function Adding() {
   useEffect(() => { show = set; return () => { show = () => {}; }; }, []);
   if (!asked) return null;
   const close = () => set(null);
-  return asked.what === 'client' ? <ClientForm {...asked} close={close} /> : asked.what === 'project' ? <ProjectForm {...asked} close={close} /> : <EventForm {...asked} close={close} />;
+  return asked.what === 'request' ? <RequestForm {...asked} close={close} /> : asked.what === 'client' ? <ClientForm {...asked} close={close} /> : asked.what === 'project' ? <ProjectForm {...asked} close={close} /> : <EventForm {...asked} close={close} />;
 }
 function Foot({ left, save, busy, close }: { left?: ReactNode; save: string; busy: boolean; close: () => void }) {
   return <footer>{left}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{save}</button></footer>;
@@ -80,6 +83,33 @@ function ProjectForm({ project, person_id, close }: { project?: Project; person_
         <Field label="Went live" group><DateField label="Went live" value={f.live_on} set={(live_on) => setF({ ...f, live_on })} none="Not yet" /></Field></>}
       <div className="f wide"><Switch on={f.care} set={(care) => setF({ ...f, care })}>They chose the care plan</Switch></div>
       <Foot save={project ? 'Save' : 'Add project'} busy={busy} close={close} />
+    </form></Sheet>
+  );
+}
+
+/** A change somebody asked for in an email or on the phone, written down as a request. */
+const inView = (p: HTMLElement | null) => p?.scrollIntoView({ block: 'center' });
+function RequestForm({ wish, close }: { wish?: Wish; close: () => void }) {
+  const all = useData<{ projects: (Project & { person: string })[] }>(wish ? null : 'admin/projects').data?.projects, projects = wish?.projects ?? all ?? [], going = projects.filter((p) => p.phase !== 'ended');
+  const [f, setF] = useState(() => ({ project_id: wish && going.length === 1 ? going[0].id : wish?.projects.length === 1 ? wish.projects[0].id : 0, body: wish?.text ?? '', title: '' })), [pics, setPics] = useState(() => (wish?.pictures ?? []).filter((x) => !x.inside || x.size > 30_000).map((x) => x.id));
+  const [busy, setBusy] = useState(false), [fail, setFail] = useState(''), who = wish?.who ?? all?.find((p) => p.id === f.project_id)?.person.split(' ')[0] ?? 'The client';
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); if (busy) return; if (!f.project_id) return setFail('Choose the project.'); if (!f.body.trim()) return setFail('Write down what should change.'); setBusy(true); setFail('');
+    try {
+      const r = await api<Request>('admin/requests', { ...f, ...(wish ? { message_id: wish.id, pictures: pics } : {}) });
+      close(); refresh(); if (wish) { wish.done(); note('It is a request now', { go: { text: 'Open it', to: `#requests/${r.id}` } }); } else go(`requests/${r.id}`);
+    } catch (x) { setFail((x as Error).message); setBusy(false); wish?.done(); }
+  };
+  return (
+    <Sheet title={wish ? 'Make it a request' : 'New request'} close={close}><form onSubmit={save} className="form">
+      {wish?.doubt && <p className="warn wide">{wish.doubt}</p>}
+      {(!wish || projects.length > 1) && <Field label="Project" wide group><Select label="Project" value={String(f.project_id)} items={projects.map((p) => ({ v: String(p.id), label: p.name, hint: 'person' in p ? String(p.person) : undefined }))} find={wish ? undefined : 'Find a project'} none="Choose a project" set={(v) => { setF({ ...f, project_id: Number(v) }); setFail(''); }} /></Field>}
+      <Field label="What should change" wide><Area value={f.body} onChange={(e) => { setF({ ...f, body: e.target.value }); setFail(''); }} min={4} data-first /></Field>
+      <Field label="In a few words" hint="Its title, also in emails." wide><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={f.body.trim() ? titleOf(f.body) : ''} maxLength={160} autoComplete="off" /></Field>
+      {wish && wish.pictures.length > 0 && <div className="f wide pics" role="group" aria-label="Pictures that come along"><span>Pictures that come along</span>{wish.pictures.map((x) => <div key={x.id}><Tick on={pics.includes(x.id)} set={(on) => setPics(on ? [...pics, x.id] : pics.filter((y) => y !== x.id))} label={x.name} /><span>{x.name}</span></div>)}</div>}
+      <p className="soft wide">{who} sees this on their page, as what they asked for. No email goes out now.</p>
+      {fail && <p className="warn wide" role="alert" ref={inView}>{fail}</p>}
+      <Foot save={busy ? 'Saving…' : wish ? 'Make it a request' : 'Add request'} busy={busy} close={close} />
     </form></Sheet>
   );
 }

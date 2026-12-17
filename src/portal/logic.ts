@@ -58,16 +58,7 @@ export const STATUS: Record<PortalRequest['status'], { name: string; step: numbe
 export const TRACK = (['new', 'working', 'ready', 'live'] as const).map((k) => STATUS[k].name);
 export const isOpen = (r: PortalRequest) => ['new', 'working', 'ready'].includes(r.status);
 
-/** A picture sent with a change is saved in the project's files; the request names it on its last line. */
-const PIC = '\n\nPictures: ';
-export const withPictures = (body: string, names: string[]) => (names.length ? `${body}${PIC}${names.join(' | ')}` : body);
-export const splitPictures = (body: string): [string, string[]] => { const i = body.lastIndexOf(PIC.trimStart()); return i < 0 ? [body, []] : [body.slice(0, i).trimEnd(), body.slice(i + PIC.trimStart().length).split(' | ').map((s) => s.trim()).filter(Boolean)]; };
-/** The first sentence without "Hi Alex, please", short enough for a list. */
-export const titleOf = (body: string) => {
-  const all = body.trim(), bare = all.replace(/^(hi|hello|hey|dear|good (morning|afternoon|evening))( there| alex)?\s*([,.!:]|\n)\s*/i, '').replace(/^please,?\s+/i, '') || all;
-  const line = bare.split('\n')[0], s = (line.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line).trim(), t = s[0].toUpperCase() + s.slice(1);
-  return t.length <= 80 ? t.replace(/([^.])\.$/, '$1') : `${t.slice(0, 77).replace(/\s+\S*$/, '')}...`;
-};
+export { splitPictures, titleOf, withPictures } from '../shared/change';
 
 /** What Alex wrote since this device last looked. */
 export const newMessages = (home: PortalHome) => { const seen = Number(recall('seen')) || 0; return home.messages.filter((m) => m.from === 'alex' && m.id > seen).length; };

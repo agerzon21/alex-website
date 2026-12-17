@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProjectPage, Proposal, Request, RequestNote } from '../shared/platform';
+import { openAdd } from './Add';
 import { api, ApiError } from './api';
 import { useAbout } from './desk';
 import { Work } from './Work';
@@ -13,6 +14,7 @@ export function Lead({ text, urgent = false, due, children }: { text: ReactNode;
   const d = due ? dueText(due) : null;
   return <section className={`next${urgent ? ' urgent' : ''}`} aria-label="Next step"><div><span>Next</span><p>{text}{d && <em className={d.late ? 'late' : ''}> {d.late ? d.text : `due ${d.text}`}</em>}</p></div>{children}</section>;
 }
+const AddRequest = () => <button className="btn" onClick={() => openAdd({ what: 'request' })}><Icon n="plus" s={18} />New request</button>;
 const open = (r: Request) => ['new', 'working', 'ready'].includes(r.status);
 const STATUS = (r: Request): [string, string] => {
   if (r.status === 'ready' && r.approved_at) return ['Publishing', 'green']; if (r.status === 'ready') return ['Ready for your check', 'amber']; if (r.status === 'working') return ['Being worked on', 'blue']; if (r.status === 'live') return ['Published', 'green'];
@@ -28,13 +30,13 @@ export default function Requests({ open: id }: { open: number | null }) {
   const { data, fail, again } = useData<{ requests: Request[] }>('admin/requests', 30_000), [old, setOld] = useState(false), phone = useMedia(PHONE), last = useRef<number | null>(null);
   if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><h1>Requests</h1></header><Bones n={4} h={70} /></Loading>;
   const l = [...data.requests].sort((a, b) => b.created_at.localeCompare(a.created_at)), mine = l.filter(waits).sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready')), going = l.filter((r) => open(r) && !waits(r)), done = l.filter((r) => !open(r));
-  if (!l.length) return <main className="pg"><header className="head"><h1>Requests</h1></header><Nothing title="No requests yet">When a client asks for a change in their portal, the assistant reads it, says how risky it is and prepares a preview. Nothing goes live before you approve it here.</Nothing></main>;
+  if (!l.length) return <main className="pg"><header className="head"><h1>Requests</h1><AddRequest /></header><Nothing title="No requests yet">When a client asks for a change in their portal, the assistant reads it, says how risky it is and prepares a preview. Nothing goes live before you approve it here. A change from an email or a call you can add yourself.</Nothing></main>;
   // What is open stays open, also when approving it moves it to another group.
   const at = id ?? l.find((r) => r.id === last.current)?.id ?? mine[0]?.id ?? going[0]?.id ?? done[0]?.id, group = (t: string, g: Request[]) => g.length > 0 && <section><h2>{t}<span>{g.length}</span></h2><ul className="rowlist">{g.map((r) => <RequestRow key={r.id} r={r} now={r.id === at && !(phone && !id)} />)}</ul></section>;
   last.current = at;
   return (
     <main className={`pg wide split${id ? ' picked' : ''}`}>
-      <div className="splitlist"><header className="head"><div><h1>Requests</h1><p className="lead">{mine.length ? `${mine.length} ${mine.length === 1 ? 'is' : 'are'} waiting for you.` : 'Nothing is waiting for you.'}</p></div></header>
+      <div className="splitlist"><header className="head"><div><h1>Requests</h1><p className="lead">{mine.length ? `${mine.length} ${mine.length === 1 ? 'is' : 'are'} waiting for you.` : 'Nothing is waiting for you.'}</p></div><AddRequest /></header>
         {group('Waiting for you', mine)}{group('In the works', going)}{done.length > 0 && (old || !mine.length && !going.length || done.some((r) => r.id === id) ? group('Done', done) : <button className="txt" onClick={() => setOld(true)}>Show {done.length} finished</button>)}</div>
       <One key={at} id={at} shown={!(phone && !id)} />
     </main>
@@ -102,7 +104,7 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
       <Work r={r} />
       {quick && <div className="going" role="status"><p><b>Approved.</b> It goes live next, and then {name} gets an email.</p><button className="btn small" disabled={busy} onClick={live1}>It is live already</button></div>}
       <div className="onebody"><div className="oneparts">
-        <section><S>What {r.by === 'client' ? name : 'you'} asked for</S><p className="pre asked">{r.body || r.title}</p></section>
+        <section><S>What {r.by === 'client' ? name : 'you'} asked for</S><p className="pre asked">{r.body || r.title}</p>{r.thread && <a className="txt" href={`#${r.thread}`}>See their message</a>}</section>
         <section className={bad ? 'careful' : ''}><S>{verdict}</S>{r.reason && <p>{r.reason}</p>}{r.plan && !changed && <p><b>The plan:</b> {r.plan}</p>}
           </section>
         {(changed || (r.status === 'ready' && r.preview_url)) && <section className="did"><S>What was changed</S>

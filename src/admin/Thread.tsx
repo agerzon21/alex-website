@@ -3,7 +3,7 @@ import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
 import { letters } from '../shared/kit';
 import type { PersonPage } from '../shared/platform';
-import { openAdd } from './Add';
+import { first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember } from './Helper';
@@ -80,12 +80,16 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
   );
 }
 
+/** Whether a message can still become a request: from them, with a project it can belong to, and not one already. */
+const canAsk = (t: Any, m: Any) => m?.direction === 'in' && t.projects?.length > 0 && t.folder !== 'junk' && !m.request;
+
 /** One sentence on what they want, and what is still open. Written once per email they send. */
-function Brief({ t, on }: { t: Any; on: boolean }) {
+function Brief({ t, on, asks }: { t: Any; on: boolean; /** Which message clearly asks for a change. */ asks: (id: string) => void }) {
   const last = [...t.messages].reverse().find((m: Any) => m.direction === 'in'), id = last ? String(last.id) : '';
   const [b, setB] = useState<Any>(t.brief), [fail, setFail] = useState(false), asked = useRef('');
   const get = useCallback(() => { setFail(false); api(`admin/threads/${t.id}/brief`, {}).then(setB, () => setFail(true)); }, [t.id]);
   useEffect(() => { if (!on || !id || t.folder === 'junk' || b?.for === id || asked.current === id) return; asked.current = id; get(); }, [on, id, b, t.folder, get]);
+  useEffect(() => asks(b?.change === true ? String(b.for) : ''), [b, asks]);
   if (!b?.summary && (!on || !id || t.folder === 'junk')) return null;
   return (
     <div className="ib-brief" aria-live="polite">
@@ -191,7 +195,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
 }
 
 export default function Thread({ id, back, changed, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
-  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false);
+  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState('');
   const last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
   const show = useCallback(() => { if (pinned.current && last.current?.matches('.ib-mail ~ .ib-mail')) last.current.scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
@@ -212,7 +216,9 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
   }, [t, load]);
   const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, (e) => setFail(e.message)); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
-  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
+  const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
+    doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} asks={setAsks} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   return (
     <section className="ib-thread">
       <header><button className="ib-link ib-back" onClick={back}>Back</button><h2><span>{t.person.name || t.person.email}</span><em>{subject}</em></h2>
@@ -230,6 +236,7 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && <p className="ib-warn">{m.error}</p>}
                 {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : m.body && <p className="ib-plain">{m.body}</p>}{m.note && <p className="ib-soft">{m.note}</p>}
                 {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>too large to keep here, see Gmail</span></span>)}
+                {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}
               </article>; })}
           </div>
           {!wide && brief}
