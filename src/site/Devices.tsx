@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FEATURES, type Feature } from './features';
 import { reducedMotion } from './loop';
 import { Status } from './Phone';
-import { screen } from './pic';
+import { onDevice, screen } from './pic';
 import type { ProjectId } from './projects';
 
 
 /** A recording over its own first frame, so a browser that won't play it still shows a picture. */
-function Film({ name, now, play }: { name: string; now: boolean; play: boolean }) {
+function Film({ name, now, play, sizes }: { name: string; now: boolean; play: boolean; sizes?: string }) {
   const v = useRef<HTMLVideoElement>(null), [on, setOn] = useState(false), still = !play || reducedMotion();
   useEffect(() => {
     const el = v.current;
@@ -17,7 +17,7 @@ function Film({ name, now, play }: { name: string; now: boolean; play: boolean }
     el.play().then(() => setOn(true), () => setOn(false));
   }, [now, still, name]);
   return <>
-    <img {...screen(`${name}-${still ? 'e' : 'p'}`)} alt="" />
+    <img {...screen(`${name}-${still ? 'e' : 'p'}`, sizes)} alt="" />
     {!still && <video ref={v} className={on ? 'on' : ''} src={`/play/${name}.mp4`} muted playsInline preload={now ? 'auto' : 'none'} tabIndex={-1} aria-hidden />}
   </>;
 }
@@ -46,26 +46,26 @@ function Then({ a, b, now }: { a: string; b: string; now: boolean }) {
 }
 
 /** What one screen shows. The kinds are explained in features.ts. */
-function Shot({ shot, now, play, wait = 900 }: { shot: string; now: boolean; play: boolean; wait?: number }) {
+function Shot({ shot, now, play, sizes, wait = 900 }: { shot: string; now: boolean; play: boolean; sizes?: string; wait?: number }) {
   const [kind, rest] = shot.includes(':') ? [shot.slice(0, shot.indexOf(':')), shot.slice(shot.indexOf(':') + 1)] : ['', shot];
-  if (kind === 'film') return <Film name={rest} now={now} play={play} />;
+  if (kind === 'film') return <Film name={rest} now={now} play={play} sizes={sizes} />;
   if (kind === 'flip') { const [table, card] = rest.split(':'); return <Flip table={table} card={card} now={now} wait={wait} />; }
   if (kind === 'then') { const [a, b] = rest.split(','); return <Then a={a} b={b} now={now} />; }
-  if (kind === 'roll') return <><div className="roll"><img className={now ? 'go' : ''} {...screen(rest)} alt="" /></div><img className="roll-bar" src="/play/w-bar.webp" alt="" /></>;
-  return <img {...screen(shot)} alt="" />;
+  if (kind === 'roll') return <><div className="roll"><img className={now ? 'go' : ''} {...screen(rest, sizes)} alt="" /></div><img className="roll-bar" src="/play/w-bar.webp" alt="" /></>;
+  return <img {...screen(shot, sizes)} alt="" />;
 }
 
 type Kind = 'ios' | 'droid' | 'web';
 const Bars = ({ c }: { c: string }) => <svg className="droid-bar" viewBox="0 0 412 40" aria-hidden><text x={24} y={26} fontSize={15} fontWeight={600} fontFamily="system-ui,sans-serif" fill={c}>9:41</text><path d="M338 28l14-14v14zM360 18c5-5 13-5 18 0l-9 10z" fill={c} /><rect x={384} y={13} width={9} height={15} rx={2} fill={c} /></svg>;
 
 /** One device with its frame. `shots` are stacked; only the one that is `now` shows. */
-export function Device({ kind, shots, light, host, wait, films = true }: { /** Recordings are only fetched for somebody who is looking at the project. */ films?: boolean; kind: Kind; shots: { key: number; shot: string; state: 'now' | 'was' | 'next' }[]; light: boolean; host: string; wait?: number }) {
+export function Device({ kind, shots, light, host, wait, films = true }: { /** Recordings are only fetched for somebody who is looking at the project. */ films?: boolean; kind: Kind; shots: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string }[]; light: boolean; host: string; wait?: number }) {
   const ink = light ? '#1d1a17' : '#fff';
   return (
     <div className={`dev ${kind}`}>
       {kind === 'web' ? <div className="web-bar"><i /><i /><i /><span>{host}</span></div> : <><i className="dk k1" /><i className="dk k2" /></>}
       <div className="dev-glass">
-        {shots.map((s) => <div key={s.key} className={`shot ${s.state}${s.shot === 'film:draw' || s.shot === 'film:caught' ? ' low' : ''}`}><Shot shot={s.shot} now={s.state === 'now'} play={films} wait={wait} /></div>)}
+        {shots.map((s) => <div key={s.key} className={`shot ${s.state}${s.shot === 'film:draw' || s.shot === 'film:caught' ? ' low' : ''}`}><Shot shot={s.shot} now={s.state === 'now'} play={films} sizes={s.sizes} wait={wait} /></div>)}
         {kind === 'ios' && <><svg className="ios-bar" viewBox="0 0 402 60" aria-hidden><Status c={ink} /></svg><i className="pill" /></>}
         {kind === 'droid' && <><Bars c={ink} /><i className="dot" /></>}
       </div>
@@ -73,6 +73,8 @@ export function Device({ kind, shots, light, host, wait, films = true }: { /** R
   );
 }
 
+/** How wide the pictures are shown where a window and an iPhone stand together: on small screens the window makes room and the iPhone is small. */
+const TOGETHER: Partial<Record<Kind, string>> = { web: onDevice('min(84vw, 552px)', 1600), ios: onDevice('120px', 700) };
 const HOST: Partial<Record<ProjectId, string>> = { spysocial: 'spysocial.app', vero: 'vero.photography' };
 /** Vero's pages are white, so the clock on its phones is dark. */
 export const isLight = (id: ProjectId) => id === 'vero';
@@ -96,13 +98,13 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
     return () => clearTimeout(t);
   }, [at, running, held, go, list.length, f.s]);
   const stack = (k: Kind) => {
-    const out: { key: number; shot: string; state: 'now' | 'was' | 'next' }[] = [], next = (at + 1) % list.length;
+    const out: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string }[] = [], next = (at + 1) % list.length;
     // A device that has nothing to show keeps its last picture while it leaves.
     const last = f[k] ? prev : prev !== null && list[prev][k] ? prev : null;
     if (last !== null && last !== at && list[last][k]) out.push({ key: last, shot: list[last][k]!, state: f[k] ? 'was' : 'now' });
     if (f[k]) out.push({ key: at, shot: f[k]!, state: 'now' });
     if (ahead && next !== last && next !== at && list[next][k]) out.push({ key: next, shot: list[next][k]!, state: 'next' });
-    return out.sort((a, b) => a.key - b.key);
+    return out.map((s) => ({ ...s, sizes: list[s.key].web && list[s.key].ios ? TOGETHER[k] : undefined })).sort((a, b) => a.key - b.key);
   };
   return (
     <div className={`play${words ? ' worded' : ''}`} data-mode={f.web ? 'web' : 'duo'} data-ios={f.ios ? '' : undefined}>

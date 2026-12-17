@@ -1,7 +1,11 @@
 /** How wide each kind of picture in /play is. */
 const wide = (file: string) => /^w-site/.test(file) ? 1200 : /^w-safety/.test(file) ? 1440 : /^vw-/.test(file) ? 1600 : /^(sign|vcam)-/.test(file) ? 1280 : /^(card|caught|draw)-/.test(file) ? 640 : 700;
-/** A screen from /play, at two sizes: `<file>-480` (phones and cards) or `<file>-960` (browser windows) lies next to the big one, for small screens. `sizes` says how wide it is shown; without it, on the devices. */
+/** Its smaller copies, for phones and cards: `<file>-<width>` lies next to the big one. */
+const copies = (file: string, big: number) => /^vw-/.test(file) ? [960, 1120] : /^card-/.test(file) ? [480, 560] : [big > 1000 ? 960 : 480];
+/** How wide a picture is shown on the devices. On small screens they have their own width. */
+export const onDevice = (small: string, big: number) => `(max-width: 900px) ${small}, (max-height: 500px) ${small}, ${big}px`;
+/** A screen from /play in all its sizes. `sizes` says how wide it is shown; without it, on the devices. */
 export const screen = (file: string, sizes?: string) => {
-  const big = wide(file), small = big > 1000 ? 960 : 480, box = big > 1000 ? 'min(92vw, 604px)' : '201px';
-  return { src: `/play/${file}.webp`, srcSet: `/play/${file}-${small}.webp ${small}w, /play/${file}.webp ${big}w`, sizes: sizes ?? `(max-width: 900px) ${box}, (max-height: 500px) ${box}, ${big}px` };
+  const big = wide(file), all = [...copies(file, big).map((w) => `/play/${file}-${w}.webp ${w}w`), `/play/${file}.webp ${big}w`];
+  return { src: `/play/${file}.webp`, srcSet: all.join(', '), sizes: sizes ?? onDevice(big > 1000 ? 'min(92vw, 604px)' : /^card-/.test(file) ? '186px' : '201px', big) };
 };

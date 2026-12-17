@@ -8,7 +8,7 @@ export const Go = ({ to = '/#start', children = 'Tell me your idea' }: { to?: st
 export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} rel="noopener">{children}</a>;
 
 interface Shot { src: string; alt: string; /** On the first screen, so it loads right away. */ first?: boolean }
-/** The screens in /play come in two sizes. */
+/** The screens in /play come in several sizes. */
 const pic = (src: string, sizes: string) => src.startsWith('/play/') ? screen(src.slice(6, -5), sizes) : { src };
 const load = (first?: boolean) => first ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const };
 /** A phone. Pictures whose name starts with a- or va- come from an iPhone and leave room for its camera, b- from an Android phone. */
