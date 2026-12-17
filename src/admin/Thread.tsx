@@ -232,10 +232,10 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
     try {
       const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
       offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); refresh();
-      // It takes the assistant a moment to see what Alex changed. Nobody waits for that.
-      if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).then((x) => { if (x.learned.length) { setLearned(x.learned); refresh(); } }, () => {});
       clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
+      // It takes the assistant a moment to see what Alex changed. Nobody waits for that. Asked once the sent email stands there, because the page moves to that one first.
+      if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).then((x) => { if (x.learned.length) { setLearned(x.learned); refresh(); } }, () => {});
     } catch (e) { setFail((e as Error).message); await reload(); }
     setCheck(false); setBusy('');
   };
