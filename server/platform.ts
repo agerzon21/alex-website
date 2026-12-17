@@ -330,6 +330,8 @@ async function sendProposal(id: number) {
   let emailed = true;
   try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, o as any), to: h.email }); }
   catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5, tax = $7::jsonb WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at, o.tax && JSON.stringify(o.tax)]); throw e; } }
+  // The proposal answers what they wrote before it was begun, opened or not. What came later stays unread.
+  await q(`UPDATE threads t SET unread = false WHERE t.person_id = $1 AND t.unread AND t.folder <> 'junk' AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = t.id AND direction = 'in' AND created_at >= (SELECT created_at FROM proposals WHERE id = $2))`, [h.id, id]);
   await q(`UPDATE people SET stage = 'quoted' WHERE id = $1 AND stage IN ('new','talking','lost')`, [h.id]);
   if (!h.projects) await q(`UPDATE people SET one_time = $2 WHERE id = $1`, [h.id, o.one_time]);
   return { ...(await proposal(id)), emailed };
