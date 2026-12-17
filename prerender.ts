@@ -101,7 +101,8 @@ export const prerender = (): Plugin => {
         .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`))
 
       const page = early(read('pages/page.html'))
-      for (const p of s.PAGES) write(`${p.path.slice(1)}/index.html`, fill(page, s, p))
+      // Ads also lead to the pages about prices and services, so the name Google doesn't let ads lead to isn't in their styles either.
+      for (const p of s.PAGES) { const html = fill(page, s, p); write(`${p.path.slice(1)}/index.html`, p.path.startsWith('/work/') ? html : html.replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/well-inhaled/g, 'left-out'))) }
       write('404.html', fill(page, s, s.NOT_FOUND))
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
       const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out')

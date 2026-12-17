@@ -174,6 +174,19 @@ for (const f of ads) {
   for (const a of tags(p.body, 'a')) if (a.href?.startsWith('/') && !MAY.includes(a.href.split(/[?#]/)[0])) bad(name, `leads to ${a.href}, where those names appear`)
 }
 
+// The links under the ads, as they stand in Google Ads (December 17, 2026). A place that goes away here has to be changed there first, or Google stops the ad.
+const UNDER_ADS = ['/build#start', '/build#how', '/build#spysocial', '/examples/salon', '/booking', '/prices', '/photographers', '/yours', '/apps', '/seo', '/leave-wix', '/designer-gone']
+for (const to of UNDER_ADS) {
+  const [at, place] = to.split('#'), f = routes.get(at)
+  if (!f) { bad(to, 'is linked from the ads, but is gone'); continue }
+  for (const x of at === '/build' ? ads : [f]) {
+    const hit = page(x).html.match(NEVER)
+    if (place && !page(x).ids.includes(place) && !page(x).html.includes(`data-id="${place}"`)) bad(x, `has no place called ${place}, where a link under the ads leads`)
+    if (hit) bad(at, `is linked from the ads and mentions "${hit[0]}"`)
+    if (at !== '/build') for (const a of tags(page(x).body, 'a')) if (NEVER.test(a.href ?? '')) bad(at, `is linked from the ads and leads to ${a.href}`)
+  }
+}
+
 // The example salon must never pass for a real one, and ads may lead to it.
 {
   const at = '/examples/salon', f = routes.get(at)
