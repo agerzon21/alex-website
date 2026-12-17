@@ -115,7 +115,7 @@ dialog{border:0;padding:0;color:inherit}dialog::backdrop{background:rgba(11,14,2
 @media(max-width:360px){.block .reqrow{flex-direction:column;align-items:flex-start;gap:5px}.seg.full button{font-size:14px}.phases button{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Fingers on a bigger screen */
-@media(pointer:coarse){.btn.small,.ico,.seg button,.numbers a,.reach a,.rowtext,.pcard footer button,.quick button,.backlink,.need>.txt,.addstep+.txt,.block>header>.txt{min-height:44px}.ico{min-width:44px}.numbers a,.block>header>.txt{align-content:center}.backlink{line-height:44px}}
+@media(pointer:coarse){.note>:is(button:not(.ico),a),.btn.small,.ico,.seg button,.numbers a,.reach a,.rowtext,.pcard footer button,.quick button,.backlink,.need>.txt,.addstep+.txt,.block>header>.txt{min-height:44px}.ico{min-width:44px}.numbers a,.block>header>.txt{align-content:center}.backlink{line-height:44px}}
 
 /* Sideways on a phone: keep clear of the camera and the round corners. */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}

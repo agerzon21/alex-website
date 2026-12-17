@@ -148,7 +148,7 @@ export const STAGE_DOT: Record<string, string> = { new: 'blue', talking: 'violet
 
 export function Notes() {
   const notes = useNotes();
-  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={(e) => e.pointerType === 'mouse' && keep(n.id, true)} onPointerLeave={() => keep(n.id, false)} onFocus={() => keep(n.id, true)} onBlur={() => keep(n.id, false)}><span>{n.text}</span>{n.undo && <button onClick={() => { drop(n.id); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
+  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={() => keep(n.id, true)} onPointerLeave={() => keep(n.id, false)} onFocus={() => keep(n.id, true)} onBlur={() => keep(n.id, false)}><span>{n.text}</span>{n.undo && <button onClick={() => { drop(n.id, true); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
 }
 
 /** Drag with a mouse or a pen. Fingers scroll, and have a button for the same thing. Drop targets carry data-drop. */

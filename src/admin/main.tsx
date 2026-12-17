@@ -12,7 +12,7 @@ import { useDesk } from './desk';
 import Helper, { HelperButton } from './Helper';
 import Palette from './Palette';
 import { split } from './split';
-import { forget, oops, patch, undoLast, useData } from './store';
+import { forget, oops, patch, settled, undoLast, useData } from './store';
 import Today from './Today';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
 import { go, read, useWhere, waits, type Page } from './where';
@@ -100,7 +100,7 @@ function App() {
   useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
   if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
   if (me === null) return <SignIn done={check} />;
-  return <Desk me={me} signOut={() => api('admin/sign-out', {}).then(gone, oops)} />;
+  return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(gone, oops)} />;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 addEventListener('touchstart', () => {}, { passive: true });

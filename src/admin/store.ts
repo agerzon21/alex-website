@@ -43,17 +43,21 @@ const swap = (v: any, hit: (o: any) => any): any => {
 const MARK: Record<string, string> = { people: 'stage', projects: 'phase', steps: 'sort', deliverables: 'answer', payments: 'amount', events: 'starts_at', proposals: 'credit_line', requests: 'level' };
 const is = (kind: string, id: number) => (o: any) => Number(o.id) === id && MARK[kind] in o && !(kind === 'events' && o.from) && !(kind === 'people' && 'subject' in o);
 
-/* Notes at the bottom of the screen, most with Undo. */
-export interface Note { id: number; text: string; bad?: boolean; undo?: () => void; go?: { text: string; to: string } }
+/* Notes at the bottom of the screen, most with Undo. They stay as on the client's page: 20 seconds, longer under a finger or with the focus, but not for ever. */
+const WAIT = 20_000, HELD = 120_000;
+export interface Note { id: number; text: string; bad?: boolean; undo?: () => void; go?: { text: string; to: string }; /** Sends what could still be taken back. It runs once, when the note goes for any reason but Undo. */ save?: () => Promise<unknown> }
 let notes: Note[] = [], count = 0;
-const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const timers = new Map<number, ReturnType<typeof setTimeout>>(), holds = new Map<number, number>();
 export const useNotes = () => useSyncExternalStore(listen, () => notes);
-export const drop = (id: number) => { clearTimeout(timers.get(id)); timers.delete(id); notes = notes.filter((n) => n.id !== id); tell(); };
-export const keep = (id: number, on: boolean) => { clearTimeout(timers.get(id)); if (!on) timers.set(id, setTimeout(() => drop(id), 4000)); };
-export function note(text: string, o: Omit<Note, 'id' | 'text'> = {}, ms = o.bad ? 10_000 : 7000) {
-  const n = { id: ++count, text, ...o }; notes = [...notes.slice(-1), n]; timers.set(n.id, setTimeout(() => drop(n.id), ms)); tell(); return n.id;
+const start = (n: Note) => { clearTimeout(timers.get(n.id)); timers.set(n.id, setTimeout(() => drop(n.id), holds.get(n.id) ? HELD : n.undo ? WAIT : n.bad ? 10_000 : 7000)); };
+export const drop = (id: number, undone = false) => { const n = notes.find((x) => x.id === id); if (!n) return; clearTimeout(timers.get(id)); timers.delete(id); holds.delete(id); notes = notes.filter((x) => x !== n); tell(); return undone ? undefined : n.save?.(); };
+export const keep = (id: number, on: boolean) => { const n = notes.find((x) => x.id === id); if (!n) return; holds.set(id, Math.max(0, (holds.get(id) ?? 0) + (on ? 1 : -1))); start(n); };
+export function note(text: string, o: Omit<Note, 'id' | 'text'> = {}) {
+  const n = { id: ++count, text, ...o }; notes.slice(0, -1).forEach((x) => drop(x.id)); notes = [...notes, n]; start(n); tell(); return n.id;
 }
-export const undoLast = () => { const n = notes.filter((x) => x.undo).at(-1); if (!n) return false; drop(n.id); n.undo!(); return true; };
+/** Sends everything that waits for the end of its Undo. Before anything that tells a client what is there now, and when Alex leaves. */
+export const settled = () => Promise.all(notes.filter((n) => n.save).map((n) => drop(n.id)));
+export const undoLast = () => { const n = notes.filter((x) => x.undo).at(-1); if (!n) return false; drop(n.id, true); n.undo!(); return true; };
 export const oops = (e: unknown) => note((e as Error).message, { bad: true });
 
 /** Writes fields into one thing wherever it is shown. Without a connection this is also the only way back. */
@@ -67,18 +71,17 @@ export async function change<T extends { id: number }>(kind: string, thing: T, f
 /** What the server says when a client could not be reached. */
 export const mailed = (r: any, who: string) => { if (r?.emailed === false) note(`Saved, but the email to ${who} didn't go out. Tell them another way.`, { bad: true }); };
 
-/** Changes that email a client wait a few seconds, so Undo really undoes them. */
-const held = new Map<string, { kind: string; id: number; fields: object; go: () => void }>();
+/** Changes that email a client wait until their Undo is gone, so Undo really undoes them. */
+const held = new Map<string, { kind: string; id: number; fields: object; note: number }>();
 const withHeld = (d: any): any => { let out = d; for (const h of held.values()) out = swap(out, (o) => (is(h.kind, h.id)(o) ? { ...o, ...h.fields } : o)); return out; };
 export function hold<T extends { id: number }>(kind: string, thing: T, fields: Partial<T>, said: string, who: string) {
-  const key = `${kind}/${thing.id}`, before = Object.fromEntries(Object.keys(fields).map((k) => [k, (thing as any)[k]])); let timer: ReturnType<typeof setTimeout>;
-  const go = () => { clearTimeout(timer); if (!held.has(key)) return; api(`admin/${key}`, fields).then((r) => { held.delete(key); mailed(r, who); refresh(); }, (e) => { held.delete(key); put(kind, thing.id, before); oops(e); refresh(); }); };
-  held.set(key, { kind, id: thing.id, fields, go }); patch((d) => withHeld(d)); timer = setTimeout(go, 7000);
-  note(said, { undo: () => { clearTimeout(timer); held.delete(key); put(kind, thing.id, before); refresh(); } }, 6900);
+  const key = `${kind}/${thing.id}`, before = Object.fromEntries(Object.keys(fields).map((k) => [k, (thing as any)[k]])), mine = { kind, id: thing.id, fields, note: 0 }, end = () => { if (held.get(key) === mine) held.delete(key); };
+  held.set(key, mine); patch((d) => withHeld(d));
+  mine.note = note(said, { save: () => api(`admin/${key}`, fields).then((r) => { end(); mailed(r, who); refresh(); }, (e) => { end(); put(kind, thing.id, before); oops(e); refresh(); }), undo: () => { end(); put(kind, thing.id, before); refresh(); } });
 }
 
 /** Removed things disappear at once, but only leave for good when the time for Undo is over. */
-const leaving = new Map<string, { kind: string; id: number; go: () => void }>();
+const leaving = new Map<string, { kind: string; id: number }>();
 const without = (d: any): any => {
   if (!leaving.size) return d;
   const gone = [...leaving.values()], lost = (o: any) => o && typeof o === 'object' && gone.some((g) => is(g.kind, g.id)(o));
@@ -87,16 +90,16 @@ const without = (d: any): any => {
 };
 const settle = (d: any) => withHeld(without(d));
 export function remove(kind: string, id: number, said: string) {
-  const key = `${kind}/${id}`; let timer: ReturnType<typeof setTimeout>;
-  const go = () => { clearTimeout(timer); if (!leaving.has(key)) return; api(`admin/${key}/remove`, {}).then(() => { leaving.delete(key); }, (e) => { leaving.delete(key); oops(e); refresh(); }); };
-  leaving.set(key, { kind, id, go }); patch((d) => without(d)); timer = setTimeout(go, 7000);
-  note(said, { undo: () => { clearTimeout(timer); leaving.delete(key); refresh(); } }, 6900);
+  const key = `${kind}/${id}`, shown = held.get(key);
+  if (shown) { held.delete(key); drop(shown.note, true); } // Nobody gets an email about something that is gone.
+  leaving.set(key, { kind, id }); patch((d) => without(d));
+  note(said, { save: () => api(`admin/${key}/remove`, {}).then(() => { leaving.delete(key); refresh(); }, (e) => { leaving.delete(key); oops(e); refresh(); }), undo: () => { leaving.delete(key); refresh(); } });
 }
 /** The same patience for things that have their own way of ending. */
-export function later(said: string, go: () => void, undo: () => void) { const t = setTimeout(go, 7000), end = () => { clearTimeout(t); removeEventListener('pagehide', now); }, now = () => { end(); go(); }; addEventListener('pagehide', now); setTimeout(() => removeEventListener('pagehide', now), 7100); note(said, { undo: () => { end(); undo(); } }, 6900); }
-// Back online, or back on this page: what is on the screen is checked again.
-addEventListener('online', refresh); document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-addEventListener('pagehide', () => { leaving.forEach((l) => l.go()); held.forEach((h) => h.go()); });
+export const later = (said: string, save: () => Promise<unknown>, undo: () => void) => note(said, { save, undo });
+// Back online, or back on this page: what is on the screen is checked again. Leaving it, also for another app, sends what waits: a phone may never come back.
+addEventListener('online', refresh); document.addEventListener('visibilitychange', () => { if (document.hidden) settled(); else refresh(); });
+addEventListener('pagehide', () => { settled(); });
 
 /** Creates something, then shows the fresh state. Returns what the server answered, or null when it said no. */
 export async function create<T = any>(kind: string, body: Record<string, unknown>, said?: string, go?: Note['go']): Promise<T | null> {

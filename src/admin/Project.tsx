@@ -9,7 +9,7 @@ import { Payments, Private } from './Client';
 import { Care, useCareNext } from './Care';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
-import { change, create, hold, mailed, note, oops, refresh, remove, useData } from './store';
+import { change, create, hold, mailed, note, oops, refresh, remove, settled, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
 import { Area, Block, Bones, DateField, Dollars, Field, Icon, Loading, Menu, Seg, Select, Sheet, Switch, Tick, Trouble } from './ui';
 import { waits } from './where';
@@ -127,7 +127,7 @@ function LaunchForm({ d, name, close }: { d: ProjectPage; name: string; close: (
   const p = d.project, [url, setUrl] = useState(p.url ?? ''), [tell, setTell] = useState(true), [busy, setBusy] = useState(false), owed = d.payments.filter((x) => !x.paid_on && !x.monthly && !x.due_on);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); const u = url.trim();
-    try { const r = await api(`admin/projects/${p.id}`, { phase: 'live', tell, ...(u ? { url: /^https?:/i.test(u) ? u : `https://${u}` } : {}) }); if (r?.emailed === false) mailed(r, name); else note(tell ? `${p.name} is live, and ${name} got an email` : `${p.name} is live`); refresh(); close(); } catch (x) { oops(x); setBusy(false); }
+    try { await settled(); const r = await api(`admin/projects/${p.id}`, { phase: 'live', tell, ...(u ? { url: /^https?:/i.test(u) ? u : `https://${u}` } : {}) }); if (r?.emailed === false) mailed(r, name); else note(tell ? `${p.name} is live, and ${name} got an email` : `${p.name} is live`); refresh(); close(); } catch (x) { oops(x); setBusy(false); }
   };
   return <Sheet title="Put it live" close={close}><form className="form" onSubmit={save}>
     <Field label="Its address" wide><input value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" placeholder="theirsite.com" required={p.kind !== 'app' && p.kind !== 'other'} autoComplete="off" data-first /></Field>

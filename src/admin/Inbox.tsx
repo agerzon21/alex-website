@@ -21,7 +21,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
   const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
   /** After an answer: who has waited longest, one tap away. */
-  const told = useRef(0); useEffect(() => drop(told.current), [open]); // It would cover Send in the next one.
+  const told = useRef(0); useEffect(() => { drop(told.current); }, [open]); // It would cover Send in the next one.
   const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${one(w.name || w.email).split(' ')[0]}`, to: `#${w.id}` } } : {}); };
   // Fills whatever room the admin's frame leaves. On a phone it also needs to know how much its top and bottom bars cover.
   const root = useRef<HTMLDivElement>(null), [wide, setWide] = useState(false);
