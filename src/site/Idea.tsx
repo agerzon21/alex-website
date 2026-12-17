@@ -55,7 +55,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   /** One of the six: writes a first sentence. What somebody has written themselves stays, and it only says what kind of thing that is. */
   const choose = (k: (typeof KINDS)[number]) => {
     const mine = !!theirs(own, wrote) && !example(own);
-    setHeld(null); setPicked(mine && (picked ?? stay) !== k.key ? k.key : null);
+    setHint(''); setHeld(null); setPicked(mine && (picked ?? stay) !== k.key ? k.key : null);
     if (!mine) { setWrote(null); setIdea((was) => `${was.match(OPENING)?.[0] ?? ''}${k.idea}`); }
   };
   const root = useRef<HTMLElement>(null), cv = useRef<HTMLCanvasElement>(null), phone = useRef<HTMLDivElement>(null);
