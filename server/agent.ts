@@ -32,14 +32,15 @@ export const agentReady = () => !!key();
 /** Asks for JSON in an exact shape. Nothing is stored at OpenAI. */
 export async function ask<T>(name: string, system: string, content: string, schema: Record<string, unknown>, effort: 'low' | 'medium'): Promise<T> {
   if (!agentReady()) throw new Fail(503, "The assistant isn't connected yet: the OpenAI key is missing.");
-  const client = new OpenAI({ apiKey: key(), timeout: 50_000, maxRetries: 0 });
+  const client = new OpenAI({ apiKey: key(), timeout: 50_000, maxRetries: 0 }), from = Date.now();
   try {
     const body = { model: MODEL, instructions: system, input: content, reasoning: { effort }, max_output_tokens: 8000, store: false, text: { format: { type: 'json_schema' as const, name, strict: true, schema } } };
     // A busy server gets one more try. A timeout doesn't: it may already be billed, and there is no time left for another.
     const r = await client.responses.create(body).catch(async (e) => {
-      if (!(e instanceof OpenAI.APIError) || spent(e) || !(e.status === 429 || (e.status ?? 0) >= 500)) throw e;
+      const left = 49_000 - (Date.now() - from); // Vercel stops everything after 60 seconds, and then nobody reads why.
+      if (!(e instanceof OpenAI.APIError) || spent(e) || !(e.status === 429 || (e.status ?? 0) >= 500) || left < 8000) throw e;
       await new Promise((ok) => setTimeout(ok, 1000));
-      return client.responses.create(body, { timeout: 20_000 });
+      return client.responses.create(body, { timeout: Math.min(20_000, left) });
     });
     await q(`INSERT INTO ai_use (what, cents) VALUES ('assistant', $1)`, [centsOf(r.usage)]).catch(() => {});
     if (r.status === 'incomplete') throw new Fail(502, r.incomplete_details?.reason === 'content_filter' ? 'The assistant declined to write this one.' : 'The assistant ran out of room. Try again.');
