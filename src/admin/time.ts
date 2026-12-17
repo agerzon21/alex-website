@@ -36,6 +36,11 @@ export function due(day: string): { text: string; late: boolean; soon: boolean }
   const n = between(today(), day);
   return { late: n < 0, soon: n >= 0 && n < 3, text: n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? '1 day late' : n < 0 ? `${-n} days late` : n < 14 ? `in ${n} days` : shortDay(day) };
 }
+/** The end of the promised 24 hours: "by 7:35 pm today", "3 h late". */
+export function until(iso: string): { text: string; late: boolean; soon: boolean } {
+  const h = (+new Date(iso) - Date.now()) / 36e5, l = local(iso), n = between(today(), l.day);
+  return { late: h < 0, soon: h >= 0 && h < 4, text: h >= 0 ? `by ${clock(l.min)} ${n === 0 ? 'today' : 'tomorrow'}` : h > -1 ? 'late' : h > -48 ? `${Math.floor(-h)} h late` : `${Math.floor(-h / 24)} days late` };
+}
 /** How long ago, in words that fit after a name. */
 export function since(iso: string) {
   const s = (Date.now() - +new Date(iso)) / 1000;

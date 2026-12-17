@@ -86,13 +86,24 @@ export function confirmation(name: string, idea: string, back = ''): Letter {
     text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nWant to add something? Just reply to this email.\n\nAlex Gerzon\ngerz.dev\n\nYou get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
   };
 }
-/** Tells Alex about a new idea. */
-export function notice(o: { name: string; email: string; phone: string; idea: string; url: string }): Letter {
+/** Said under emails that a mail program could answer by itself. */
+const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversation together and sends from alex@gerz.dev.';
+/** Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what. */
+export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; url: string }): Letter {
   const contact = `${o.name ? `${o.name}\n` : ''}${o.email}${o.phone ? `\n${o.phone}` : ''}`;
   return {
-    subject: `New idea from ${cut((o.name || o.email).replace(/[\r\n]+/g, ' '), 60)}`,
-    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + button('Answer in the admin', o.url), foot: 'They already got a confirmation and expect an answer within 24 hours. Replying to this email also reaches them, but the admin keeps the conversation together.' }),
-    text: `${contact}\n\n${o.idea}\n\nAnswer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours.`,
+    subject: `New idea from ${line(o.name || o.email, 60)}${o.said?.trim() ? `: ${line(o.said)}` : ''}`,
+    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
+    text: `${contact}\n\n${o.idea}\n\nAnswer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+  };
+}
+/** Tells Alex that somebody they are in touch with wrote an email, with the way to the right conversation. */
+export function wroteBack(o: { name: string; email: string; text: string; files: number; warning: string | null; url: string }): Letter {
+  const who = line(o.name || o.email, 60), files = o.files ? `${o.files} ${o.files === 1 ? 'file' : 'files'}` : '', said = cut(o.text.trim(), 3000);
+  return {
+    subject: `${who} wrote back: ${said ? line(said) : files || '(no text)'}`,
+    html: page({ label: 'New email', body: h1(`${who} wrote back.`) + p(esc(o.email)) + (o.warning ? p(esc(o.warning)) : '') + (said ? box(lines(said)) : '') + (files ? p(`With ${files}.`) : '') + button('Answer in the admin', o.url), foot: ADMIN }),
+    text: `${who}\n${o.email}\n${o.warning ? `\n${o.warning}\n` : ''}${said ? `\n${said}\n` : ''}${files ? `\nWith ${files}.\n` : ''}\nAnswer in the admin: ${o.url}\n\n${ADMIN}`,
   };
 }
 const digits = (code: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box h" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;text-indent:8px;color:#10131c">${code}</td></tr></table>`;

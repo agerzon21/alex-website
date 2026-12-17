@@ -32,7 +32,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   const today = dayOf(now), soon = dayOf(+now + 7 * DAY), out: (Thing & { since: string })[] = [];
   for (const m of list) {
     const late = !!m.due && m.due < today, close = !!m.due && m.due <= soon, age = m.at ? Math.floor((+now - +new Date(m.at)) / DAY) : 0, t = `"${m.title}"`;
-    const add = (rank: number, what: string, where: Next['where'], urgent = false, waiting = false, due: string | null = m.due) => out.push({ person_id: m.person_id, what, where, id: m.id, due, urgent, rank, waiting, since: due ?? (m.at ? dayOf(m.at) : today) });
+    const add = (rank: number, what: string, where: Next['where'], urgent = false, waiting = false, due: string | null = m.due) => out.push({ person_id: m.person_id, what, where, id: m.id, due, urgent, rank, waiting, since: due ?? (m.at ? dayOf(m.at) : today), ...(m.at && (m.kind === 'unread' || m.kind === 'unanswered') ? { by: new Date(+new Date(m.at) + DAY).toISOString() } : {}) });
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
     if (m.kind === 'unread' || m.kind === 'unanswered') add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true);
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
@@ -67,7 +67,7 @@ export function things(list: Matter[], now = new Date()): Thing[] {
   return out.sort((a, b) => a.rank - b.rank || a.since.localeCompare(b.since) || a.id - b.id);
 }
 /** Only what the interface needs. */
-export const bare = ({ what, where, id, due, urgent }: Next): Next => ({ what, where, id, due, urgent });
+export const bare = ({ what, where, id, due, urgent, by }: Next): Next => ({ what, where, id, due, urgent, ...(by ? { by } : {}) });
 /** The single next thing per person, most urgent person first. */
 export function nextPer(list: Matter[], now = new Date()): Map<number, Thing> {
   const m = new Map<number, Thing>();

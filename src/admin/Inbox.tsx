@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './inbox.css';
-import { ago, api, STAGES } from './api';
-import { peek } from './store';
+import { ago, api, STAGES, subjectOf } from './api';
+import { drop, note, peek } from './store';
 import Thread from './Thread';
 import { Bones } from './ui';
 
 type Any = any;
+const one = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** The subject of a new idea is its own beginning, so it isn't shown twice. */
+const twice = (t: Any) => t.direction !== 'out' && /^Your idea: /.test(t.subject ?? '') && one(t.last ?? '').startsWith(one(t.subject.slice(11)));
 const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Junk']] as const;
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
@@ -15,6 +18,9 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), every = setInterval(() => { if (!document.hidden) load(); }, 30_000); return () => { clearTimeout(t); clearInterval(every); }; }, [load, find]);
   useEffect(() => { const on = () => setOpen(Number(location.hash.slice(1)) || null); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
+  /** After an answer: who has waited longest, one tap away. */
+  const told = useRef(0); useEffect(() => drop(told.current), [open]); // It would cover Send in the next one.
+  const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${one(w.name || w.email).split(' ')[0]}`, to: `#${w.id}` } } : {}); };
   // Fills whatever room the admin's frame leaves. On a phone it also needs to know how much its top and bottom bars cover.
   const root = useRef<HTMLDivElement>(null), [wide, setWide] = useState(false);
   useLayoutEffect(() => { const fit = () => { const e = root.current; if (!e) return;
@@ -33,9 +39,9 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
         {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? 'All answered. New emails and ideas from the site land here.' : 'Nothing here.'}</p>}
         <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
-          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time><span className="ib-subject">{t.subject || '(no subject)'}</span><span className={`ib-last${lost ? ' ib-bad' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
+          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{!twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
       </section>
-      {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
+      {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
     </div></div>
   );
 }

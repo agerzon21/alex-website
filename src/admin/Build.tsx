@@ -6,7 +6,7 @@ import { api } from './api';
 import './build.css';
 import { addTalk, Offers } from './Helper';
 import { create, note, useData } from './store';
-import { Area, Block, Bones, Icon, Sheet } from './ui';
+import { Area, Block, Bones, Icon, PHONE, Sheet, useMedia } from './ui';
 
 /** What Alex pasted but didn't send, and the last answer, for each project. They stay while the admin is open. */
 const typed = new Map<number, string>(), last = new Map<number, number>();
@@ -33,7 +33,7 @@ export default function Build({ d, agent }: { d: ProjectPage; agent: boolean }) 
 }
 
 function Brief({ d, agent, close }: { d: ProjectPage; agent: boolean; close: () => void }) {
-  const p = d.project, name = first(d.person), path = `admin/projects/${p.id}/brief`, { data: b, fail, again } = useData<BuildBrief>(path), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false), [looked, setLooked] = useState(false), [command, setCommand] = useState(''), box = useRef<HTMLPreElement>(null);
+  const p = d.project, name = first(d.person), path = `admin/projects/${p.id}/brief`, { data: b, fail, again } = useData<BuildBrief>(path), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false), [looked, setLooked] = useState(false), [command, setCommand] = useState(''), box = useRef<HTMLPreElement>(null), phone = useMedia(PHONE);
   useEffect(() => setCopied(false), [b?.text]);
   // Where copying is blocked, the text is marked instead, so one key does it.
   const copy = () => navigator.clipboard.writeText(b!.text).then(() => setCopied(true), () => { getSelection()?.selectAllChildren(box.current!); note('Copying is blocked in this browser. The text is marked, so copy it yourself', { bad: true }); });
@@ -47,7 +47,7 @@ function Brief({ d, agent, close }: { d: ProjectPage; agent: boolean; close: () 
       {b.held.length > 0 && <div className="doubts" role="alert"><p><b>Read this first. It is left out, because it reads like orders for software:</b></p><ul>{b.held.map((x, i) => <li key={i}><b>{x.where}:</b> {x.text}</li>)}</ul></div>}
       {b.open.length > 0 && <p><b>Not known yet:</b> {b.open.join(', ').toLowerCase()}. They are in it as questions. {agent && b.read && !looked ? <button className="txt" disabled={busy} onClick={look}>{busy ? `Reading what ${name} wrote…` : `Look in ${name}'s messages`}</button> : <a href={`#client/${d.person.id}`}>Ask {called(d.person) === d.person.email ? 'them' : name}</a>}</p>}
       {b.files > 0 && <p><b>{b.files === 1 ? 'One file' : `${b.files} files`} from them or you:</b> save {b.files === 1 ? 'it' : 'them'} into a folder “from-client” in the project.</p>}
-      {!p.repo && (command ? <div className="made" role="status"><p><b>Now paste this in Terminal and press Enter.</b> It makes the project's folder from your starter, with this brief in it.</p><code>{command}</code></div> : <p><b>New project?</b> <button className="txt" onClick={folder}>Make its folder with one command</button></p>)}
+      {!p.repo && (command ? <div className="made" role="status"><p><b>Now paste this in Terminal and press Enter.</b> It makes the project's folder from your starter, with this brief in it.</p><code>{command}</code></div> : phone ? <p><b>New project?</b> Open this page on your Mac. One command there makes its folder.</p> : <p><b>New project?</b> <button className="txt" onClick={folder}>Make its folder with one command</button></p>)}
       <pre ref={box} tabIndex={0} aria-label="The brief">{b.text}</pre></>}
     <footer><button type="button" className="btn" disabled={!b} onClick={() => save()}>Download</button><button type="button" className="go" disabled={!b} onClick={copy} data-first>{copied ? <><Icon n="check" s={18} />Copied</> : 'Copy the brief'}</button></footer>
   </div></Sheet>;

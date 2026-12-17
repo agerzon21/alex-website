@@ -32,7 +32,7 @@ const Chips = ({ value, items, set, label }: { value: string; items: [string, st
 function Path({ d, k }: { d: Stats; k: string }) {
   const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
   const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
-  const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 10 ? lost.indexOf(Math.max(...lost)) : 0;
+  const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 30 ? lost.indexOf(Math.max(...lost)) : 0;
   return <>
     <ol className="vz-path">{steps.map(([l, n, why], i) => <li key={l}>
       {i > 0 && <p className={lost[i] && worst === i ? 'worst' : ''}>{lost[i] ? <><span>{num(lost[i])} {why}</span>{worst === i && <b>Biggest loss</b>}</> : <span>{s.people ? 'Nobody lost here' : ''}</span>}</p>}

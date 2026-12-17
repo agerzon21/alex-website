@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
 import { letters } from '../shared/kit';
@@ -6,10 +6,11 @@ import type { PersonPage } from '../shared/platform';
 import { first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, setDesk, undoKey, useDesk } from './desk';
-import { addTalk, Remember } from './Helper';
+import { addTalk, Remember, writeProposal } from './Helper';
 import { pickedKind } from './Proposal';
 import { note, oops, refresh, useData } from './store';
-import { useMedia } from './ui';
+import { PHONE, useMedia } from './ui';
+import { go } from './where';
 
 type Any = any;
 const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -97,6 +98,16 @@ function Brief({ t, on, asks }: { t: Any; on: boolean; /** Which message clearly
         : <><p>{b.summary}</p>{b.missing.length > 0 && <p className="ib-soft"><b>Still to find out:</b> {b.missing.join(', ')}</p>}</>}
     </div>
   );
+}
+
+/** What usually comes next with somebody who isn't a client yet, right beside what they wrote. */
+function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the letter is far below, so it can start from here. */ write?: () => void }) {
+  const id = Number(t.person.id), { data } = useData<PersonPage>(`admin/people/${id}`), [busy, setBusy] = useState(false), words = useDesk().reply?.text.trim(), mine = t.messages.filter((m: Any) => !m.robot).at(-1)?.direction === 'out';
+  const lead = ['new', 'talking', 'quoted'].includes(t.person.stage), offer = data?.proposals.find((x) => x.status === 'draft') ?? data?.proposals.find((x) => x.status === 'sent');
+  if (t.folder === 'junk' || (!lead && !write)) return null;
+  const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
+  return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => openAdd({ what: 'event', person_id: id, kind: 'call' })}>Plan a call</button>}</div>;
 }
 
 const CHANGES: [string, string][] = [
@@ -194,10 +205,10 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   );
 }
 
-export default function Thread({ id, back, changed, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
+export default function Thread({ id, back, changed, sent, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
   const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState('');
-  const last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
-  const show = useCallback(() => { if (pinned.current && last.current?.matches('.ib-mail ~ .ib-mail')) last.current.scrollIntoView({ block: 'start' }); }, []);
+  const phone = useMedia(PHONE), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
+  const show = useCallback(() => { if (pinned.current && last.current?.matches('.ib-mail ~ .ib-mail')) (top.current ?? last.current).scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
     const n = String(x.messages.filter((m: Any) => m.direction === 'in').at(-1)?.id ?? '');
     if (newest.current !== null && n !== newest.current) setNews(true);
@@ -218,7 +229,8 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
-  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <Brief t={t} on={ready.agent} asks={setAsks} />, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
+  const write = () => { pinned.current = false; document.querySelector('.ib-reply')?.scrollIntoView({ block: 'start' }); const r = getDesk().reply; if (ready.agent && r && !r.text.trim() && !r.busy) r.write(''); };
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Moves t={t} agent={ready.agent} write={phone ? write : undefined} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   return (
     <section className="ib-thread">
       <header><button className="ib-link ib-back" onClick={back}>Back</button><h2><span>{t.person.name || t.person.email}</span><em>{subject}</em></h2>
@@ -227,22 +239,22 @@ export default function Thread({ id, back, changed, ready, stamp, wide }: { id: 
       <div className="ib-work">
         <div className="ib-talk">
           {!wide && person}
-          <div className="ib-mails" tabIndex={0} role="region" aria-label={`Messages with ${t.person.name || t.person.email}`}>
-            <p className="ib-title">{subject}</p>
+          <div className="ib-mails" tabIndex={phone ? undefined : 0} role="region" aria-label={`Messages with ${t.person.name || t.person.email}`}>
+            {t.channel !== 'site' && <p className="ib-title">{subject}</p>}
             {t.messages.map((m: Any) => { const [state, bad] = m.direction === 'out' ? fate(m) : ['', false], mark = state && <span className={`ib-sent${bad ? ' ib-bad' : ''}`} role="status">{state}</span>; return m.robot
               ? <details key={m.id} className="ib-robot"><summary><span>Confirmation, sent automatically</span>{mark}</summary><p className="ib-plain">{m.body}</p></details>
-              : <article key={m.id} ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}`}>
+              : <Fragment key={m.id}>{phone && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}`}>
                 <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email}</b><time>{when(m.created_at)}</time>{mark}</p>
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && <p className="ib-warn">{m.error}</p>}
                 {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : m.body && <p className="ib-plain">{m.body}</p>}{m.note && <p className="ib-soft">{m.note}</p>}
-                {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>too large to keep here, see Gmail</span></span>)}
+                {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved && !m.warning && /^image\/(jpeg|png|gif|webp)$/i.test(f.type) ? <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" /></a> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>too large to keep here, see Gmail</span></span>)}
                 {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}
-              </article>; })}
+              </article></Fragment>; })}
           </div>
-          {!wide && brief}
-          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} sent={async () => { pinned.current = true; await load(); }} />
+          {!wide && !phone && <div className="ib-top">{brief}</div>}
+          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
         </div>
-        {wide && <aside className="ib-side" aria-label="About this client">{brief}{person}</aside>}
+        {wide && <aside className="ib-side" aria-label="About this client"><div className="ib-top">{brief}</div>{person}</aside>}
       </div>
     </section>
   );

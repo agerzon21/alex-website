@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Person, Project, Stage } from '../shared/platform';
-import { money, STAGES } from './api';
+import { money, STAGES, subjectOf } from './api';
 import { called, openAdd } from './Add';
 import { change, useData } from './store';
-import { due, since } from './time';
+import { due, since, until } from './time';
 import { Bones, Icon, Loading, Menu, Nothing, PHONE, STAGE_DOT, Trouble, useDrag, useMedia } from './ui';
 
 const NAME = Object.fromEntries(STAGES) as Record<Stage, string>;
@@ -11,6 +11,7 @@ const AFTER: Partial<Record<Stage, Stage>> = { new: 'talking', talking: 'quoted'
 export const worth = (p: { one_time: number; monthly: number }) => [p.one_time > 0 && money(p.one_time), p.monthly > 0 && `${money(p.monthly)} a month`].filter(Boolean).join(' + ');
 export const moveTo = (p: Person, stage: Stage) => change('people', p, { stage }, stage === 'won' ? `${called(p)} is a client now` : `${called(p)} moved to ${NAME[stage]}`);
 const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const idea = (s?: string) => (!s ? '' : s === 'Your idea' ? 'Asked what it would cost' : subjectOf(s).replace(/^(Re: )+/i, ''));
 const sortKey = (p: Person) => (p.next?.urgent ? '1' : '0') + (p.last_at ?? p.created_at);
 
 export default function Clients() {
@@ -18,14 +19,14 @@ export default function Clients() {
   const phone = useMedia(PHONE), roomy = useMedia('(min-width:1900px)'), [find, setFind] = useState(''), [only, setOnly] = useState<Stage | ''>(''), [lost, setLost] = useState(false);
   const drag = useDrag((id, to) => { const p = data?.people.find((x) => x.id === id); if (p && p.stage !== to) moveTo(p, to as Stage); });
   if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><h1>Clients</h1></header><div className="board">{[3, 2, 2, 3].map((n, i) => <Bones key={i} n={n} h={150} />)}</div></Loading>;
-  const about = (p: Person) => big(projects.filter((x) => x.person_id === p.id).map((x) => x.name).join(', ') || inbox.find((t) => Number(t.id) === Number(p.thread))?.subject?.replace(/^(Your idea: |Re: )+/i, '') || p.note.split('\n')[0]);
+  const about = (p: Person) => big(projects.filter((x) => x.person_id === p.id).map((x) => x.name).join(', ') || idea(inbox.find((t) => Number(t.id) === Number(p.thread))?.subject) || p.note.split('\n')[0]);
   const words = find.toLowerCase().split(/\s+/).filter(Boolean), people = data.people.filter((p) => { const t = `${p.name} ${p.email} ${p.company} ${p.phone} ${p.source} ${about(p)}`.toLowerCase(); return words.every((w) => t.includes(w)); }).sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
   const won = data.people.filter((p) => p.stage === 'won'), month = won.reduce((t, p) => t + p.monthly, 0), open = data.people.filter((p) => p.stage === 'quoted').reduce((t, p) => t + p.one_time, 0);
   const head = <header className="head"><div><h1>Clients</h1>{data.people.length > 0 && <p className="lead">{won.length ? <><b>{money(month)} a month</b> from {won.length} {won.length === 1 ? 'client' : 'clients'}{open > 0 && <>, and {money(open)} waiting for a yes</>}.</> : 'No clients yet. Your monthly income adds up here.'}</p>}</div>
     {data.people.length > 0 && <label className="find"><Icon n="search" s={18} /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" aria-label="Find a client" /></label>}<button className="go" onClick={() => openAdd({ what: 'client' })}><Icon n="plus" s={18} />New client</button></header>;
   if (!data.people.length) return <main className="pg">{head}<Nothing title="Nobody here yet">Ideas from the form on your site and new emails become clients by themselves. If somebody called or told you in person, add them here.</Nothing></main>;
 
-  const step = (p: Person) => p.next && <p className={`nextline${p.next.urgent ? ' urgent' : ''}`}><i aria-hidden /><span>{p.next.what}{p.next.due && p.next.where === 'project' && !p.next.what.startsWith('By ') && <em className={due(p.next.due).late ? 'late' : ''}>, {due(p.next.due).text}</em>}</span></p>;
+  const step = (p: Person) => p.next && <p className={`nextline${p.next.urgent ? ' urgent' : ''}`}><i aria-hidden /><span>{p.next.by ? `Answer ${until(p.next.by).late ? 'is ' : ''}${until(p.next.by).text}` : p.next.what}{p.next.due && p.next.where === 'project' && !p.next.what.startsWith('By ') && <em className={due(p.next.due).late ? 'late' : ''}>, {due(p.next.due).text}</em>}</span></p>;
   if (phone) {
     const groups = STAGES.map(([k]) => k as Stage).filter((k) => !only || k === only).map((k) => [k, people.filter((p) => p.stage === k)] as const).filter(([, l]) => l.length);
     return <main className="pg">{head}

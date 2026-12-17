@@ -2,7 +2,7 @@ import { one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
 import { named } from './next.js';
-import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, tame, type Letter } from './letters.js';
+import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, tame, wroteBack, type Letter } from './letters.js';
 import { values, verified } from './sender.js';
 import { adSource } from './stats.js';
 import { Fail, isEmail, limit, parsed, same, sha, signedBySvix, str, tally } from './util.js';
@@ -213,15 +213,23 @@ export async function receive(m: Incoming) {
   const known = refs.length ? (await answered()) ?? ((await findIds()) ? await answered() : undefined) : undefined;
   const warning = m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", text = m.text || words(toText(m.html)), whole = await fits(m);
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
-  return tx(async () => {
+  const at = await tx(async () => {
     const t = known ?? (await ownThread(await person(m.from, m.fromName, m.sure), m.subject, auto));
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
     const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, proof: m.proof, ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     for (const f of m.files.slice(0, 15)) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, whole && f.data.length <= 4_000_000 ? f.data : null]);
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
-    return Number(t.id);
+    return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
+  if (at && !auto) await later(heard(at, m, fresh(text) || text, warning), 4000);
+  return at?.thread;
+}
+/** Somebody who already got an email from here wrote again. Their email is in Alex's mailbox too, but only this notice leads to the conversation. Strangers are just listed in the inbox. */
+async function heard(at: { thread: number; message: number }, m: Incoming, text: string, warning: string | null) {
+  if ((process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().split(',').some((x) => x.trim() === m.from)) return;
+  const p = await one(`SELECT h.id::int, h.name FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.folder <> 'junk' AND EXISTS (SELECT 1 FROM messages x JOIN threads o ON o.id = x.thread_id WHERE o.person_id = h.id AND x.direction = 'out' AND x.status <> 'failed' AND x.id < $2)`, [at.thread, at.message]);
+  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files: m.files.filter((f) => !f.cid).length, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, 'clients', p.id);
 }
 /**
  * Anybody can send emails, and a full database stops the whole site. So strangers get this many bytes a day for files and layout. After that only their words are kept, and the rest is in Gmail.
@@ -270,7 +278,7 @@ export async function lead(o: { name: string; email: string; said: string; note:
   // Already here. The page only wants to know which email to follow, if it went out.
   if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false };
   const { t, warning } = made;
-  const mail = notice({ name: o.name, email: o.email, phone: o.phone, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email, 'form'),
     confirm(Number(t.id), o).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),

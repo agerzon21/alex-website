@@ -5,7 +5,7 @@ import { openAdd } from './Add';
 import { Agenda } from './Dates';
 import { useData } from './store';
 import Setup from './Setup';
-import { addDays, due, local, longDay, since, today } from './time';
+import { addDays, due, local, longDay, since, today, until } from './time';
 import { Block, Bones, Loading, Trouble } from './ui';
 import { Alarm, Checked } from './Watch';
 import { linkTo, VERB } from './where';
@@ -13,6 +13,8 @@ import { linkTo, VERB } from './where';
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
 export function Todo({ n, main = false }: { n: Row; main?: boolean }) {
+  // An email: who wrote, the beginning of it, and until when the promised answer is due.
+  if (n.by && n.person) { const t = until(n.by); return <li className={`todo${main ? ' first' : ''}`}><div><b>{n.person}</b><p className="words">{n.what.replace(/^(Answer(:| them\.)|Read and answer|Answer) /, '').replace(/\.? They have waited \d+ days$/, '')}</p><p><span className={t.late ? 'late' : t.soon ? 'soon' : ''}>{t.late ? `Answer is ${t.text}` : `Answer ${t.text}`}</span></p></div><a className={main ? 'go' : 'btn'} href={linkTo(n.where, n.id)} aria-label={`${VERB[n.where]}: ${n.person}`}>{VERB[n.where]}</a></li>; }
   const d = n.due && n.where !== 'event' ? due(n.due) : null;
   return <li className={`todo${main ? ' first' : ''}`}><div><b>{n.what}</b>{(n.person || d) && <p>{n.person && !n.what.includes(n.person) && <span>{n.person}</span>}{d && <span className={d.late ? 'late' : d.soon ? 'soon' : ''}>{d.late ? d.text : `${n.where === 'proposal' ? 'Runs out' : 'Due'} ${d.text}`}</span>}</p>}</div><a className={main ? 'go' : 'btn'} href={linkTo(n.where, n.id)} aria-label={`${VERB[n.where]}: ${n.what}`}>{VERB[n.where]}</a></li>;
 }
@@ -25,6 +27,8 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
   // What waits comes as "Name: what to do"; the name gets its own line here.
   const named = (n: Next): Row => { const who = d.next.find((x) => x.person && n.what.startsWith(`${x.person}: `))?.person ?? d.next.find((x) => same(x, n))?.person ?? null, what = who && n.what.startsWith(`${who}: `) ? n.what.slice(who.length + 2) : n.what; return { ...n, person: who, what: what[0].toUpperCase() + what.slice(1) }; };
   const rest = d.next.filter((n) => !d.waiting.some((w) => same(w, n))), now1 = rest.filter((n) => n.urgent), waiting = [...now1.filter((n) => n.where === 'event'), ...d.waiting.map(named), ...now1.filter((n) => n.where !== 'event')], after = rest.filter((n) => !n.urgent), c = d.counts;
+  // Who waits for an answer is on top already.
+  const news = d.news.filter((n) => n.where !== 'thread' || !waiting.some((w) => w.where === 'thread' && w.id === n.id));
   const numbers: [string, string, string][] = ([[c.leads, c.leads === 1 ? 'lead' : 'leads', '#clients'], [c.clients, c.clients === 1 ? 'client' : 'clients', '#clients'], [c.building, 'being built', '#clients'], [c.requests, c.requests === 1 ? 'open request' : 'open requests', '#requests']] as [number, string, string][]).filter(([n]) => n > 0).map(([n, l, to]) => [String(n), l, to]);
   return (
     <main className="pg">
@@ -40,7 +44,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
           <Setup ready={ready} />
         </div>
         <Block title="Coming days" act={<a className="txt" href="#calendar">Calendar</a>}>{d.events.length ? <Agenda events={d.events} from={now} to={addDays(now, 14)} /> : <p className="quiet-line">Nothing planned this week. <button className="txt" onClick={() => openAdd({ what: 'event' })}>Plan a call</button></p>}</Block>
-        <Block title="Lately" className="lately">{d.news.length ? <ul className="news">{d.news.slice(0, all ? 40 : 7).map((n, i) => <li key={i}><a href={linkTo(n.where, n.id)}><span>{whole(n.text)}</span><time>{since(n.when)}</time></a></li>)}</ul> : <p className="quiet-line">What clients do shows up here: new ideas, answers, approvals.</p>}{d.news.length > 7 && <button className="txt" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}</Block>
+        {(news.length > 0 || !d.news.length) && <Block title="Lately" className="lately">{news.length ? <ul className="news">{news.slice(0, all ? 40 : 7).map((n, i) => <li key={i}><a href={linkTo(n.where, n.id)}><span>{whole(n.text)}</span><time>{since(n.when)}</time></a></li>)}</ul> : <p className="quiet-line">What clients do shows up here: new ideas, answers, approvals.</p>}{news.length > 7 && <button className="txt" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}</Block>}
       </div>
       <Checked />
     </main>

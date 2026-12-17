@@ -12,7 +12,7 @@ import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
-import { idOf, MAX_BODY, PICTURE } from './shapes.js';
+import { idOf, MAX_BODY, PICTURE, sendFile } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -114,9 +114,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     return json(await view(m, url.searchParams.get('pictures') === '1' || m.answered > 0));
   }
   if (a === 'files' && n) {
-    const f = await one(`SELECT name, encode(data, 'base64') AS b64 FROM attachments WHERE id = $1 AND data IS NOT NULL`, [n]);
+    const f = await one(`SELECT name, type, encode(data, 'base64') AS b64 FROM attachments WHERE id = $1 AND data IS NOT NULL`, [n]);
     if (!f) throw new Fail(404, 'That file was too large to keep. It is still in your Gmail.');
-    return new Response(Buffer.from(f.b64, 'base64'), { headers: { 'content-type': 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'no-store' } });
+    return sendFile(f);
   }
   if (a === 'knowledge') {
     if (!id && !post) {

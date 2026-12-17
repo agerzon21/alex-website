@@ -3,7 +3,7 @@ import { titleOf } from '../shared/change';
 import type { CalEvent, Kind, Person, Project, Request } from '../shared/platform';
 import { api } from './api';
 import { change, create, note, oops, refresh, remove, useData } from './store';
-import { dayOf, local, moment, today } from './time';
+import { addDays, dayOf, local, moment, today } from './time';
 import { Area, DateField, Dollars, Field, Icon, Seg, Select, Sheet, Switch, Tick, TimeField } from './ui';
 import { go } from './where';
 
@@ -117,7 +117,7 @@ function RequestForm({ wish, close }: { wish?: Wish; close: () => void }) {
 function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind, close }: Extract<Asked, { what: 'event' }> & { close: () => void }) {
   const people = usePeople(), projects = useData<{ projects: Project[] }>('admin/projects').data?.projects ?? [], [busy, setBusy] = useState(false);
   const [f, setF] = useState(() => {
-    const s = ev ? local(ev.starts_at.length === 10 ? moment(ev.starts_at, 600) : ev.starts_at) : { day: day ?? today(), min: min ?? nextHour(day) }, e = ev?.ends_at ? local(ev.ends_at) : null;
+    const s = ev ? local(ev.starts_at.length === 10 ? moment(ev.starts_at, 600) : ev.starts_at) : { day: day ?? addDays(today(), local(Date.now()).min >= 1200 ? 1 : 0), min: min ?? nextHour(day) }, e = ev?.ends_at ? local(ev.ends_at) : null;
     return { kind: ev?.kind ?? kind ?? 'call' as CalEvent['kind'], title: ev?.title ?? '', person_id: ev?.person_id ?? person_id ?? 0, project_id: ev?.project_id ?? project_id ?? 0, day: ev ? dayOf(ev.starts_at) : s.day, min: ev?.all_day ? 600 : s.min, end: ev?.all_day || (e && e.day !== s.day) ? s.min + 30 : e?.min ?? till ?? s.min + 30, last: ev?.all_day && ev.ends_at ? dayOf(ev.ends_at) : null as string | null, all: ev?.all_day ?? false, link: ev?.link ?? '', note: ev?.note ?? '', visible: ev ? ev.visible : !!person_id };
   });
   const who = people.find((p) => p.id === f.person_id), theirs = projects.filter((p) => p.person_id === f.person_id), own = theirs.find((p) => p.id === f.project_id);
