@@ -15,6 +15,7 @@ import { remember } from './site/send'
 import { closeKeyboard } from './site/keyboard'
 import { reach } from './site/reach'
 import { shine } from './site/shine'
+import { pull } from './site/pull'
 
 // Only the home page has the inbox, below the first screen, so its script comes after this one and never on the pages for ads. Until then, or if it can't be loaded, the inbox stands there as drawn.
 const Inbox = lazy(() => import('./site/OneInbox').catch(() => new Promise<never>(() => {})))
@@ -26,5 +27,6 @@ else { remember(); createRoot(root).render(app) }
 closeKeyboard()
 reach()
 shine()
+pull()
 import('./site/fonts.css')
 if (!AD) import('./site/stories.css')
