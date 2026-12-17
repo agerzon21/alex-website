@@ -138,7 +138,7 @@ export const prerender = (): Plugin => {
       for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website', 'film']) {
         const html = unnamed(slim(must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp(), ad === 'film')}`)))
         // The photo that loads first on the other pages isn't on these two.
-        write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' || ad === 'film' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '') : html)
+        write(ad === 'any' ? 'pages/build.html' : `pages/build-${ad.toLowerCase()}.html`, ad === 'App-ideas' || ad === 'film' ? html.replace(/\s*<link rel="preload" as="image"[^>]*>/, '').replace(/(<meta name="theme-color" content=)"#0b0e17"/, ad === 'film' ? '$1"#f8f7f2"' : '$&') : html)
       }
 
       // The example has its own letters and colors. They travel inside the page as well.

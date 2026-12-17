@@ -40,8 +40,12 @@ function Header() {
     LINKS.forEach(([id]) => { const part = document.getElementById(id); if (part) io.observe(part); });
     return () => { stop(); io.disconnect(); };
   }, []);
-  // What a phone shows when it is pulled past the top goes along with the paper there; everywhere else it is dark.
-  useEffect(() => { document.documentElement.classList.toggle('on-paper-top', AD === 'film' && !past); }, [past]);
+  // What a phone shows around the page (the strip with the clock, and above the top when it is pulled) goes along with the paper there; everywhere else it is dark.
+  useEffect(() => {
+    if (AD !== 'film') return;
+    document.documentElement.classList.toggle('on-paper-top', !past);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', past ? '#0b0e17' : '#f8f7f2');
+  }, [past]);
   return (
     <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
