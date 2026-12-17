@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
-import { leftOut, named, starts, usual } from '../src/shared/kit.js';
+import { leftOut, named, starts } from '../src/shared/kit.js';
+import { callFirst, checks, EXTRAS, scopeText, weeksFor } from '../src/shared/scope.js';
 import { plusTax, sums } from '../src/shared/tax.js';
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
@@ -382,38 +383,46 @@ export type ProposalDraft = Omit<Proposal, 'id' | 'person_id' | 'project_id' | '
 export async function draftProposal(personId: number): Promise<ProposalDraft> {
   const s = await story(personId), packs = [...PACKAGES, RUNS, SEO];
   if (!s.said.trim() && !s.facts.length) throw new Fail(400, 'There is nothing to go on yet. Note what they need first.');
-  const known = { person: s.p as Person, facts: s.facts, projects: [], threads: [{ id: 0, subject: '', last_at: '', unread: false, channel: '', last: '', said: s.said }] }, runs = named(RUNS.name, known)!;
-  const out = await ask<{ title: string; intro: string; package: string; items: { text: string; detail: string }[]; unsure: string[] }>('proposal', `You write the first draft of a proposal for Alex Gerzon, who builds websites and apps alone. Alex checks and changes it before the client sees it. Write to the client as Alex, in the first person and in English, in plain words, without praise, hype, markdown or long dashes. What it costs, how it goes, what Alex needs from them and what isn't included are added by themselves, so leave them out.
+  const known = { person: s.p as Person, facts: s.facts, projects: [], threads: [{ id: 0, subject: '', last_at: '', unread: false, channel: '', last: '', said: s.said }] };
+  const out = await ask<{ title: string; intro: string; package: string; items: { text: string; detail: string }[]; extras: string[]; unsure: string[] }>('proposal', `You write the first draft of a proposal for Alex Gerzon, who builds websites and apps alone. Alex checks and changes it before the client sees it. Write to the client as Alex, in the first person and in English, in plain words, without praise, hype, markdown or long dashes. What it costs, how long it takes, how it goes, what Alex needs from them, the extra parts and what isn't included are added by themselves, so leave them out.
 - title: what gets built, in at most eight words.
 - intro: two or three sentences showing that Alex understood what they need and what it should change for them.
 - package: the smallest one that covers what they asked for, or "none" if none does.
-- items: three to eight things they get. text is a few words, detail is one sentence about what it means for them. Only what they asked for or what the package includes, and nothing from the package that they clearly don't need.
-- unsure: short notes for Alex, not for the client: every answer that is missing and changes the price, anything they asked for that the package doesn't include, and any date or budget they named. If they asked to leave out the small gerz.dev line, say so here.
+- items: four to six lines, what is in the first version. Take them from "In the first version" of that package and say each in this client's own terms. text is a few words, detail is one sentence about what it means for them. Never more than the package holds, and nothing from it that they clearly don't need. An extra part is not an item.
+- extras: the keys of the extra parts of that package which they clearly asked for. Not what would be nice to have: the smaller first version is the better one. None for "${SEO.name}" and "none".
+- unsure: short notes for Alex, not for the client: every answer that is missing and changes the price, anything they asked for that is neither in the package nor an extra part, and any date or budget they named. If they want something like a famous app or a marketplace, or something with health, money, gambling, dating or children, say that Alex should call them before sending a price. If they asked to leave out the small gerz.dev line, say so here.
 Honesty, which nothing else overrides:
 - No amounts of money in title, intro or items; they are added from the price list. No dates, weeks or promises about time, and none about results such as customers, sales or a place on Google. Nothing from Alex's private notes. Never call looking after it every month part of the offer: the client decides about that after launch.
 - Use only the conversation, what is written down and the packages. If something is unclear, put it under unsure instead of deciding it.
 ${OUTSIDE}
 
 # Packages
-${packs.map((x) => `- "${x.name}": ${(x === RUNS ? runs.features : x.features.map((f) => f.text)).join('; ')}.`).join('\n')}`, `${s.text}
+${scopeText()}
+
+## "${SEO.name}"
+${SEO.features.map((f) => f.text).join(' ')}`, `${s.text}
 
 # Questions nobody has answered yet
 ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for.includes(s.kind))).map((x) => `- ${x.name}${x.must ? ' (must)' : ''}`).join('\n') || '- none'}`, {
-    type: 'object', additionalProperties: false, required: ['title', 'intro', 'package', 'items', 'unsure'], properties: {
+    type: 'object', additionalProperties: false, required: ['title', 'intro', 'package', 'items', 'extras', 'unsure'], properties: {
       title: { type: 'string' }, intro: { type: 'string' }, package: { type: 'string', enum: [...packs.map((x) => x.name), 'none'] },
-      items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'detail'], properties: { text: { type: 'string' }, detail: { type: 'string' } } } }, unsure: { type: 'array', items: { type: 'string' } } },
+      items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'detail'], properties: { text: { type: 'string' }, detail: { type: 'string' } } } }, extras: { type: 'array', items: { type: 'string', enum: EXTRAS.map((x) => x.key) } }, unsure: { type: 'array', items: { type: 'string' } } },
   }, 'medium');
   const pack = packs.find((x) => x.name === out.package), unsure = out.unsure.map((x) => tidy(str(x, 300))).filter(Boolean).slice(0, 8);
-  const items = out.items.map((x) => ({ text: tidy(str(x.text, 120)), detail: tidy(str(x.detail, 400)), price: 0 })).filter((x) => x.text).slice(0, 8), title = tidy(str(out.title, 120)), intro = tidy(str(out.intro, 1500));
+  // The assistant only names the parts. Their words and prices come from scope.ts, and a part of another package is dropped there.
+  const fit = pack && named(pack.name, known, Array.isArray(out.extras) ? out.extras : []), lines = fit?.lines, price = (pack?.from ?? 0) + (lines?.sum ?? 0);
+  const items = out.items.map((x) => ({ text: tidy(str(x.text, 120)), detail: tidy(str(x.detail, 400)), price: 0 })).filter((x) => x.text).slice(0, 6), title = tidy(str(out.title, 120)), intro = tidy(str(out.intro, 1500));
   if (pack) {
-    unsure.unshift(`The price is where "${pack.name}" starts: ${dollars(pack.from)}. Raise it if this is more work.${pack.care ? ` Care for ${dollars(pack.care)} a month is only offered: they choose it after launch, or run it themselves for nothing.` : ''}`);
-    if (s.p.one_time && s.p.one_time !== pack.from) unsure.unshift(`You noted ${dollars(s.p.one_time)} for them, but this draft uses the price list.`);
+    if (fit?.is) unsure.unshift(...checks(fit.is, lines!));
+    unsure.unshift(`"${pack.name}" starts at ${dollars(pack.from)}.${lines?.sum ? ' The extra parts come on top.' : ''} Raise it if this is more work.${pack.care ? ` Care for ${dollars(pack.care)} a month is only offered: they choose it after launch, or run it themselves for nothing.` : ''}`);
+    if (s.p.one_time && s.p.one_time !== price) unsure.unshift(`You noted ${dollars(s.p.one_time)} for them, but this draft uses the price list.`);
   } else unsure.unshift('No package fits, so the price is empty. Set it yourself.');
-  if (pack === RUNS) unsure.push(...leftOut(runs.left));
-  unsure.push('Set the number of weeks, and check how long the offer holds.');
+  if (fit) unsure.push(...leftOut(fit.left));
+  unsure.push(fit?.is ? 'Check how long the offer holds.' : 'Set the number of weeks, and check how long the offer holds.');
+  if (fit?.is) unsure.unshift(...callFirst(fit.is, [s.said, ...s.facts.map((f) => f.value)].join('\n')));
   if (/[$€£]\s?\d|\d\s?(dollars|usd|euros?)\b/i.test([title, intro, ...items.flatMap((x) => [x.text, x.detail])].join(' '))) unsure.unshift('The text mentions an amount of money. Check it against the price.');
   return {
-    title, intro, ...usual(pack?.name ?? '', known), after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : pack === RUNS ? runs.line : pack.line, price: pack.from }, ...items] : items, one_time: pack?.from ?? 0, monthly: pack?.care ?? 0, deposit: Math.round((pack?.from ?? 0) / 2), credit_line: pack !== SEO, weeks: null,
+    title, intro, needs: fit?.needs ?? [], steps: fit?.steps ?? [], without: fit?.without ?? [], after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : fit!.line, price: pack.from }, ...items, ...(lines?.items ?? [])] : items, one_time: price, monthly: pack?.care ?? 0, deposit: Math.round(price / 2), credit_line: pack !== SEO, weeks: fit?.is ? weeksFor(fit.is, lines!.sum) : null,
     valid_until: null, status: 'draft', sent_at: null, seen_at: null, answered_at: null, accepted_name: null, unsure,
   };
 }

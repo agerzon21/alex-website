@@ -1,28 +1,30 @@
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE, type Package } from '../site/pricing.js';
 import { letterOf, monthly, type Letter as Parts } from './parts.js';
+import { callFirst, checks, extrasOf, linesOf, notIn, packOf, SCOPE, weeksFor, type Pack } from './scope.js';
 import { QUOTE, type Kind, type PersonPage, type Project, type Proposal } from './platform.js';
 import { careBy, careCents, plusTax, sums, whole } from './tax.js';
 
 /**
  * Ready-made beginnings: proposals for what gerz.dev sells, and short messages for the moments that come back with every client.
- * Nothing here promises more than pricing.ts and the site do: no dates, no durations, no places in Google. Alex reads and changes every text before it goes out.
+ * Nothing here promises more than pricing.ts and scope.ts hold: no dates, no places in Google. The weeks are a suggestion for Alex. Alex reads and changes every text before it goes out.
  */
 
 /* ---------- Proposals ---------- */
 type Key = 'website' | 'brain' | 'runs' | 'app' | 'seo' | 'blank';
 export interface Start { key: Key; name: string; line: string; price: number; pack?: Package; title: string; without: string[]; needs: string[]; steps: string[] }
-const CONTENT = 'Your texts, photos and logo. Whatever you have is a good start.', DOMAIN = 'Access to your web address, if you already have one.', DECIDES = 'One person who answers my questions and decides.', EXTRA = 'Anything that is not listed here. I can add it, and you see the price first.';
+const CONTENT = 'Your texts, photos and logo. Whatever you have is a good start.', DOMAIN = 'Access to your web address, if you already have one.', DECIDES = 'One person who answers my questions and decides.', EXTRA = 'Anything that is not listed here. I can add it, and you see the price first.', ROUNDS = 'A third round of changes to the design. Two are in the price.';
 const HALF = 'You say yes, and half of the price gets us started.', DESIGN = 'I show you the design, and you tell me what to change.', LIVE = 'It goes live when you say so. Then the other half is due.', steps = [HALF, DESIGN, 'I build it, and you try everything on your own phone.', LIVE];
+const TEXTS = 'Writing all texts from scratch, or taking new photos. I work with what you send me.', MOVING = 'Moving old bookings and clients over. I can add it, and you see the price first.';
 const WHEN_PAID = 'Your prices, and when people pay.', CONTRACTS = 'Writing your contracts. You bring the text, and I put it on the screen.';
 const of = (pack: Package) => ({ pack, name: pack.name, line: pack.line, price: pack.from });
 // The server guesses the kind of project from the words of a proposal (app, book, order, pay, shop), so the simple website and SEO avoid those.
 const ALL: Start[] = [
   { key: 'website', ...of(PACKAGES[0]), title: 'a new website', steps, needs: [CONTENT, DOMAIN, DECIDES],
-    without: ['Writing all texts from scratch, or taking new photos. I work with what you send me.', 'Reservations, a store or a sign-in. I can add them, and you see the price first.', 'Your web address and hosting. Those companies bill you directly. If I look after the site, hosting is included.'] },
+    without: [TEXTS, 'Reservations, a store or a sign-in. I can add them, and you see the price first.', 'Your web address and hosting. Those companies bill you directly. If I look after the site, hosting is included.'] },
   { key: 'brain', ...of(PACKAGES[1]), title: 'a website that searches, compares and explains', steps, needs: ['Your data, in whatever form you have it: a list, a spreadsheet or your current site.', CONTENT, DOMAIN, DECIDES],
     without: ['Collecting the data or typing it in. I work with what you send me.', 'What other companies charge, for example for hosting, maps or card payments. They bill you directly, and I tell you before you need them.', EXTRA] },
   { key: 'runs', ...of(RUNS), title: 'a website that runs your business', steps, needs: ['Your rules: what people can book, when, and what happens when they cancel.', WHEN_PAID, CONTENT, DOMAIN, DECIDES],
-    without: [CONTRACTS, 'Moving old bookings and clients over. I can add it, and you see the price first.', 'What other companies charge, for example for hosting or card payments. They bill you directly, and I tell you before you need them.'] },
+    without: [CONTRACTS, MOVING, 'What other companies charge, for example for hosting or card payments. They bill you directly, and I tell you before you need them.'] },
   { key: 'app', ...of(PACKAGES[2]), title: 'an app and everything around it', steps: [HALF, DESIGN, 'I build it, and you try everything on your own phone.', 'I send it to Apple and Google, and they check it.', LIVE], needs: ['Accounts at Apple and Google in your name. I help you open them.', 'A few people who try it before everybody else.', CONTENT, DECIDES],
     without: ['What Apple and Google charge for those accounts. They bill you directly.', 'What other companies charge, for example for servers, maps or text messages. I tell you before you need them.', 'Ads, and finding your first users.', EXTRA] },
   { key: 'seo', name: 'SEO, once', line: 'Your Google profile and your most important pages, put in order.', price: SEO_ONCE, title: 'Google profile and clearer pages',
@@ -40,24 +42,30 @@ const heard = (d: Known) => [d.person.note, ...d.facts.map((f) => f.value), ...d
 const NO = /\b(no|not|never|without|none|neither)\b|n['’]t\b/i, HERE = /\b(at the|in person|on site|cash)\b/i;
 /** Whether they want it, going by the sentences that mention it. Null: nobody has said. */
 const wants = (text: string, what: RegExp, not: (s: string) => boolean): boolean | null => { const l = text.split(/[.!?;,\n]+/).filter((s) => what.test(s)); return l.length ? l.some((s) => !not(s)) : null; };
+const words = (d?: Known) => (d ? heard(d).replace(/^Package: .*$/gm, '') : '');
+/** How many pages they named, as a number or one by one. */
+const pagesOf = (d?: Known) => { const v = d && fact(d, 'pages')?.value; return !v ? 0 : Math.min(40, Number(v.match(/\b(\d{1,2}) pages\b/i)?.[1]) || v.split(/[,;\n]|\band\b/).filter((x) => x.trim()).length); };
+/** The extra parts of a package that they want, going by what they wrote. */
+const extrasFor = (pack: Pack, d?: Known) => { const t = words(d); return extrasOf(pack).filter((x) => (x.heard && wants(t, x.heard, (s) => NO.test(s))) || (d && ((x.key === 'accounts' && yes(d, 'accounts')) || (x.key === 'booking' && yes(d, 'booking'))))).map((x) => x.key); };
 /**
- * The booking package can do contracts and online payments, but not everybody wants them. They are promised only to somebody who does.
- * `left`: what nobody has mentioned, so it is left out and Alex can ask.
+ * A beginning, cut to what is known about somebody: the first version from scope.ts, and the extra parts they want. `keys`: the parts the assistant found, instead of looking for words.
+ * The booking package can do contracts and online payments, but not everybody wants them. They are promised only to somebody who does. `left`: what nobody has mentioned, so it is left out and Alex can ask.
  */
-export function suited(s: Start, d?: Known): Start & { features: string[]; left: string[] } {
-  const all = { ...s, features: s.pack?.features.map((f) => f.text) ?? [], left: [] as string[] };
+export function suited(s: Start, d?: Known, keys?: string[]) {
+  const is = packOf(s.name), want = is ? keys ?? extrasFor(is, d) : [], lines = is && linesOf(is, want, pagesOf(d)), off = (x: string) => !(x === TEXTS && want.includes('texts')) && !(x === MOVING && want.includes('import'));
+  const all = { ...s, is, first: is ? SCOPE[is].first : [], lines, left: [] as string[], without: is ? [...notIn(is, want), ...s.without.filter(off), ROUNDS] : s.without };
   if (s.key !== 'runs') return all;
-  const text = d ? heard(d).replace(/^Package: .*$/gm, '') : '', told = d && fact(d, 'payments')?.value, signs = wants(text, /\b(contracts?|waivers?)\b/i, (x) => NO.test(x));
+  const text = words(d), told = d && fact(d, 'payments')?.value, spoke = wants(text, /\b(contracts?|waivers?)\b/i, (x) => NO.test(x)), signs = keys ? keys.includes('contracts') || (spoke === null ? null : false) : spoke;
   const pays = told ? !!wants(told, /\b(yes|online|in advance|up ?front|deposits?|every month|monthly|subscriptions?|once|when (they|people) book)\b/i, (x) => NO.test(x) || (HERE.test(x) && !/online/i.test(x))) : wants(text, /\b(pay(ing)? (online|in advance|when they book)|online payments?|take payments?|deposits?)\b/i, (x) => NO.test(x));
   const more = [signs && 'contracts', pays && 'payments'].filter(Boolean);
   return { ...all, line: more.length === 2 ? s.line : `Bookings and ${more[0] ?? 'clients'}, in one place.`, left: [signs === null && 'contracts', pays === null && 'paying online'].filter(Boolean) as string[],
-    features: s.pack!.features.filter((f) => signs || f.slide !== 'sign').map((f) => (f.slide === 'pay' && !pays ? 'Clients book online' : f.text)),
-    needs: s.needs.map((x) => (x === WHEN_PAID && !pays ? 'Your prices.' : x)), without: s.without.filter((x) => signs || x !== CONTRACTS).map((x) => (pays ? x : x.replace(' or card payments', ''))) };
+    first: all.first.map((x, i) => (i || !pays ? x : { text: 'Clients book and pay online', detail: `${x.detail} They pay a deposit by card, to your own Stripe account.` })),
+    needs: s.needs.map((x) => (x === WHEN_PAID && !pays ? 'Your prices.' : x)), without: all.without.filter((x) => signs || x !== CONTRACTS).map((x) => (pays ? x : x.replace(' or card payments', ''))) };
 }
 export const leftOut = (left: string[]) => (left.length ? [`Not mentioned, so left out: ${left.join(' and ')}. Ask if they want it.`] : []);
-export const named = (pack: string, d?: Known) => { const s = ALL.find((x) => x.name === pack); return s && suited(s, d); };
+export const named = (pack: string, d?: Known, keys?: string[]) => { const s = ALL.find((x) => x.name === pack); return s && suited(s, d, keys); };
 /** For the assistant's draft: what usually goes with a package. */
-export const usual = (pack: string, d?: Known): Pick<Parts, 'needs' | 'steps' | 'without'> => { const s = named(pack, d); return { needs: [...(s?.needs ?? [])], steps: [...(s?.steps ?? [])], without: [...(s?.without ?? [])] }; };
+export const usual = (pack: string, d?: Known, keys?: string[]): Pick<Parts, 'needs' | 'steps' | 'without'> => { const s = named(pack, d, keys); return { needs: [...(s?.needs ?? [])], steps: [...(s?.steps ?? [])], without: [...(s?.without ?? [])] }; };
 /** Which beginning fits what is known. `picked` is what Alex chose on the client's page. */
 export function fits(d: Known, picked?: Kind | null): { key: Key; /** Why it comes first; empty when nothing points to it. */ why: string } {
   const s = heard(d), named = ALL.find((x) => x.pack && s.includes(`Package: ${x.pack.name}\n`)) ?? ALL.find((x) => x.pack && x.key !== 'website' && s.includes(`Package: ${x.pack.name}`)), kind = picked ?? d.projects[0]?.kind;
@@ -85,14 +93,14 @@ export function begin(start: Start, d: Known): { form: Draft & Parts; check: str
   const p = d.person, who = p.company, goal = fact(d, 'goal'), g = goal && goal.by !== 'me' && goal.value.length <= 220 && !/^(they|he|she|wants?|the client)\b/i.test(goal.value) ? low(goal.value.trim().replace(/[.!\s]+$/, '')) : '';
   const opening = `${hi(p.name)}\n\n${s.key === 'blank' ? '' : g ? `You told me what matters to you: ${g}. This is what I would ${s.key === 'seo' ? 'do' : 'build'} for it.` : s.key === 'seo' ? 'This is what I would do so that people understand right away what you offer.' : 'Thank you for telling me about your project. This is what I would build for you.'}`.trimEnd();
   const title = (s.title ? (who ? `${who}: ${s.title}` : s.title[0].toUpperCase() + s.title.slice(1)) : `A proposal for ${who || p.name || p.email}`).slice(0, 160);
-  // A price Alex already noted for them counts, unless it is below where the package starts.
-  const noted = !p.projects && s.pack && p.one_time >= s.price ? p.one_time : 0, price = noted || s.price, pages = fact(d, 'pages'), listed = pages && pages.by !== 'me' && pages.value.length <= 200 ? pages.value : '';
-  const items = !price ? [{ text: '', detail: '', price: 0 }] : [{ text: s.name, detail: s.line, price }, ...(s.pack ? s.features.map((text) => ({ text, detail: text === 'A page for each thing you offer' ? listed : '', price: 0 })) : SEO_ITEMS.map((x) => ({ ...x, price: 0 })))];
+  // A price Alex already noted for them counts for everything, unless it is below where the package starts. Otherwise the extra parts come on top.
+  const noted = !p.projects && s.pack && p.one_time > s.price ? p.one_time : 0, price = noted || s.price + (s.lines?.sum ?? 0), pages = fact(d, 'pages'), listed = pages && pages.by !== 'me' && pages.value.length <= 200 ? pages.value : '';
+  const items = !price ? [{ text: '', detail: '', price: 0 }] : [{ text: s.name, detail: s.line, price: noted || s.price }, ...(s.is ? [...s.first.map((x) => ({ ...x, detail: s.key === 'website' && x === s.first[0] && listed || x.detail, price: 0 })), ...s.lines!.items.map((x) => (noted ? { ...x, price: 0 } : x))] : SEO_ITEMS.map((x) => ({ ...x, price: 0 })))];
   const open = s.pack ? QUOTE.filter((q) => q.must && q.for.includes(s.key === 'app' ? 'app' : s.key === 'website' ? 'website' : 'business') && !fact(d, q.key)).map((q) => q.name.toLowerCase()) : [];
   const said = (key: string, what: string) => { const f = fact(d, key); return f ? [`${what}: ${f.value}`] : []; };
-  const check = s.key === 'blank' ? [] : [noted > s.price ? `The price is the ${dollars(noted)} you noted for them. The package starts at ${dollars(s.price)}.` : s.pack ? `${dollars(price)} is where this package starts. Raise it if this is more work, and remove what they don't need.` : 'Only for a website that exists already.',
-    ...(p.one_time && !p.projects && s.pack && p.one_time < s.price ? [`You noted ${dollars(p.one_time)} for them, which is less.`] : []), ...said('budget', 'Their budget'), ...said('deadline', 'Their date'), ...(open.length ? [`Still unknown: ${open.join(', ')}.`] : []), ...leftOut(s.left)];
-  return { form: { title, items, one_time: price, monthly: s.pack?.care ?? 0, deposit: Math.round(price / 2), credit_line: s.key !== 'seo', weeks: null,
+  const check = s.key === 'blank' ? [] : [...(s.is ? callFirst(s.is, words(d)) : []), noted ? `The price is the ${dollars(noted)} you noted for them.${s.lines!.sum ? ` From the list it would be ${dollars(s.price + s.lines!.sum)}.` : ` The package starts at ${dollars(s.price)}.`}` : s.pack ? `${dollars(s.price)} is where this package starts.${s.lines!.sum ? ' The extra parts come on top.' : ''} Remove what they don't need.` : 'Only for a website that exists already.', ...(s.is ? checks(s.is, s.lines!) : []),
+    ...(p.one_time && !p.projects && s.pack && p.one_time < price && !noted ? [`You noted ${dollars(p.one_time)} for them, which is less.`] : []), ...said('budget', 'Their budget'), ...said('deadline', 'Their date'), ...(open.length ? [`Still unknown: ${open.join(', ')}.`] : []), ...leftOut(s.left)];
+  return { form: { title, items, one_time: price, monthly: s.pack?.care ?? 0, deposit: Math.round(price / 2), credit_line: s.key !== 'seo', weeks: s.is ? weeksFor(s.is, s.lines!.sum) : null,
     intro: opening, without: [...s.without], needs: s.needs.filter((x) => !(x === DOMAIN && /^(no|none)\b/i.test(fact(d, 'domain')?.value ?? ''))), steps: [...s.steps], after: '' }, check };
 }
 

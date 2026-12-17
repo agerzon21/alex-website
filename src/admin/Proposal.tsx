@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, points, type Letter } from '../shared/parts';
 import type { Kind, PersonPage, Proposal } from '../shared/platform';
+import { DECIDED, extrasOf, isSuggested, keysIn, notIn, packOf, weeksFor, type Extra } from '../shared/scope';
 import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
@@ -25,6 +26,9 @@ const FIELDS: [Exclude<keyof Letter, 'intro'>, string, string][] = [['needs', 'W
 type Texts = Record<(typeof FIELDS)[number][0], string>;
 const texts = (l: Letter): Texts => ({ needs: l.needs.join('\n'), steps: l.steps.join('\n'), without: l.without.join('\n'), after: l.after });
 
+/** The package a proposal is made from, and what its extra parts come to. */
+const packIn = (l: Proposal['items']) => l.map((i) => packOf(i.text.trim())).find(Boolean), extra = (l: Proposal['items']) => l.reduce((t, i) => t + (packOf(i.text.trim()) ? 0 : i.price), 0);
+
 /** Writing on the left, what the client will see on the right. Every change saves itself. A part shows its details once they are filled in or the part is being changed. */
 export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const who = page.person, name = first(who), locked = p.status !== 'draft', [f, setF] = useState(() => ({ ...pick(p), items: p.items.length || locked ? p.items : [{ text: '', detail: '', price: 0 }] })), [doubts, setDoubts] = useState(unsure.get(p.id) ?? []), [st, setSt] = useState(''), [check, setCheck] = useState(false), [busy, setBusy] = useState(false), [side, setSide] = useState<'write' | 'look'>('write'), narrow = useMedia('(max-width:1050px)');
@@ -37,7 +41,20 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   }, [p.id, p.person_id]);
   useEffect(() => { const leave = () => { save(); }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); save(); }; }, [save]);
   const put = (b: Partial<Form>) => { setF((o) => ({ ...o, ...b })); waiting.current = { ...waiting.current, ...b }; setSt(''); setCheck(false); clearTimeout(timer.current); timer.current = setTimeout(save, 700); };
-  const items = (l: Proposal['items']) => { const before = f.items.reduce((t, i) => t + i.price, 0), sum = l.reduce((t, i) => t + i.price, 0), half = f.deposit === Math.round(f.one_time / 2); put({ items: l, ...(sum === before ? {} : { one_time: sum, ...(half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {}) }) }); };
+  // What is on the page right now, also for an undo that is pressed later.
+  const now = useRef({ f, parts }); now.current = { f, parts };
+  const items = (l: Proposal['items']) => {
+    const { f, parts } = now.current, add = (x: Proposal['items']) => x.reduce((t, i) => t + i.price, 0), sum = add(l), half = f.deposit === Math.round(f.one_time / 2), b: Partial<Form> = { items: l };
+    if (sum !== add(f.items)) Object.assign(b, { one_time: sum }, half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {});
+    // An extra part that comes or goes also changes the weeks and what isn't included, as long as both are still as they were suggested.
+    const is = packIn(l) ?? packIn(f.items);
+    if (is && keysIn(l).join() !== keysIn(f.items).join()) {
+      if (f.weeks === weeksFor(is, extra(f.items))) b.weeks = weeksFor(is, extra(l));
+      const was = notIn(is, keysIn(f.items))[0], to = notIn(is, keysIn(l))[0] ?? '', list = points(parts.without);
+      if (was && list.includes(was)) { b.without = list.map((x) => (x === was ? to : x)).filter(Boolean); setParts({ ...parts, without: b.without.join('\n') }); }
+    }
+    put(b);
+  };
   const total = (one_time: number) => put({ one_time, deposit: f.deposit === Math.round(f.one_time / 2) ? Math.round(one_time / 2) : Math.min(f.deposit, one_time) });
   const item = (i: number, b: Partial<Proposal['items'][number]>) => items(f.items.map((x, k) => (k === i ? { ...x, ...b } : x)));
   // All of them go together, so an older proposal gets its fields at the first change.
@@ -49,10 +66,10 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   };
   const addExtras = () => { if (!extras) { const b = texts(begin(starts(page, pickedKind(who.id)).best, page).form); part({ without: b.without, needs: b.needs, steps: b.steps }); } setMore(true); };
   const halves = /\bhalf\b/i.test(parts.steps) && f.deposit !== Math.round(f.one_time / 2);
-  const miss = [!f.title.trim() && 'a title', !f.items.some((i) => i.text.trim()) && 'at least one thing they get', f.one_time === 0 && 'a price'].filter(Boolean) as string[];
+  const is = packIn(f.items), miss = [!f.title.trim() && 'a title', !f.items.some((i) => i.text.trim()) && 'at least one thing they get', f.one_time === 0 && 'a price'].filter(Boolean) as string[];
   // Nothing here stops Alex. It is what a tired eye misses.
   const { best, why } = starts(page, pickedKind(who.id)), pack = [...PACKAGES, RUNS].find((x) => f.items.some((i) => i.text.trim() === x.name)) ?? (/asked/.test(why) ? best.pack : undefined), least = pack?.from ?? SEO_ONCE;
-  const slips = [!p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.'].filter(Boolean) as string[];
+  const slips = [!p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`].filter(Boolean) as string[];
   const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, {}); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
   const again = async () => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...pick(p), valid_until: addDays(today(), 21) }, 'A new draft with the same text'); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); };
@@ -77,13 +94,13 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
               <input value={x.text} style={phone ? { flex: '1 1 calc(100% - 52px)' } : undefined} onFocus={() => !open && setOpened([...opened, i])} onChange={(e) => item(i, { text: e.target.value })} placeholder="Part" aria-label={`Part ${i + 1}`} />
               {(!phone || open || x.price > 0) && <div style={phone ? { order: 2 } : undefined}><Dollars label={`Price of part ${i + 1}`} value={x.price} set={(price) => item(i, { price })} /></div>}
               <button type="button" className="ico" aria-label={`Remove part ${i + 1}`} onClick={() => { const before = f.items; setOpened([]); items(before.filter((_, k) => k !== i)); note('Part removed', { undo: () => items(before) }); }}><Icon n="x" s={18} /></button></div>
-              {(open || x.detail || !x.text) && <Area value={x.detail} min={1} onChange={(e) => item(i, { detail: e.target.value })} placeholder="What it means for them" aria-label={`Details of part ${i + 1}`} />}</li>; })}</ul><button type="button" className="txt" onClick={() => items([...f.items, { text: '', detail: '', price: 0 }])}>Add a part</button></div>
+              {(open || x.detail || !x.text) && <Area value={x.detail} min={1} onChange={(e) => item(i, { detail: e.target.value })} placeholder="What it means for them" aria-label={`Details of part ${i + 1}`} />}{isSuggested(x) && <small className="soft">Suggested price</small>}</li>; })}</ul><button type="button" className="txt" onClick={() => items([...f.items, { text: '', detail: '', price: 0 }])}>Add a part</button>{is && <Extras list={extrasOf(is).filter((x) => !keysIn(f.items).includes(x.key))} free={(x) => !!x.one?.includes(is) && !extrasOf(is).some((y) => y.one?.includes(is) && keysIn(f.items).includes(y.key))} add={(x, price) => items([...f.items.filter((i) => i.text.trim() || i.detail.trim() || i.price), { text: x.key === 'pages' ? '1 more page' : x.name, detail: x.detail, price }])} />}</div>
             {more ? FIELDS.map(([k, label, hint]) => <Field key={k} label={label} hint={hint} wide><Area value={parts[k]} min={1} onChange={(e) => part({ [k]: e.target.value })} /></Field>)
               : <div className="f wide"><button type="button" className="txt" onClick={addExtras}>{extras ? 'Change' : 'Add'} what you need, the steps and what isn't included</button></div>}
             <Field label="Total, once" hint="The parts add up here." group><Dollars label="Total, once" value={f.one_time} set={total} /></Field>
             <Field label="Care, a month" hint="Their choice, after launch." group><Dollars label="Care, a month" value={f.monthly} set={(monthly) => put({ monthly })} /></Field>
             <Field label="To start" hint={halves ? 'The steps still say half.' : f.one_time ? `${Math.round((f.deposit / f.one_time) * 100)}% of ${money(f.one_time)}` : undefined} group><Dollars label="To start" value={f.deposit} set={(deposit) => put({ deposit: Math.min(deposit, f.one_time) })} /></Field>
-            <Field label="Weeks of work"><input inputMode="numeric" value={f.weeks ?? ''} placeholder="Not said" onChange={(e) => put({ weeks: Math.min(104, Number(e.target.value.replace(/\D/g, ''))) || null })} /></Field>
+            <Field label="Weeks of work" hint={is && !DECIDED && f.weeks === weeksFor(is, extra(f.items)) ? 'Suggested.' : undefined}><input inputMode="numeric" value={f.weeks ?? ''} placeholder="Not said" onChange={(e) => put({ weeks: Math.min(104, Number(e.target.value.replace(/\D/g, ''))) || null })} /></Field>
             <Field label="Good until" group><DateField label="Good until" value={f.valid_until} set={(valid_until) => put({ valid_until })} /></Field>
             <div className="f wide"><Switch on={f.credit_line} set={(on) => put({ credit_line: on, monthly: Math.max(0, f.monthly + (on ? -NO_CREDIT : NO_CREDIT)) })}>{!f.credit_line && f.monthly < NO_CREDIT ? 'No gerz.dev line in their footer, at no cost.' : <>The small gerz.dev line stays in their footer. Turn this off only if they asked: it's {money(NO_CREDIT)} more a month.</>}</Switch></div>
             <div className="f wide"><button type="button" className="txt" onClick={() => { setChoosing(true); scrollTo(0, 0); }}>Start over</button></div>
@@ -92,6 +109,12 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
         </div></>}
     </main>
   );
+}
+/** What else this package could have, with its price and what to know before offering it. */
+function Extras({ list, free, add }: { list: Extra[]; free: (x: Extra) => boolean; add: (x: Extra, price: number) => void }) {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" className="txt" aria-expanded={open} style={{ marginLeft: 20 }} onClick={() => setOpen(!open)}>{open ? 'Hide extra parts' : 'Extra parts'}</button>
+    {open && <>{!DECIDED && <p className="soft" style={{ margin: '8px 0 2px' }}>These prices are suggested. You haven't decided them yet.</p>}<ul className="rowlist">{list.map((x) => <li key={x.key}><div><button type="button" className="rowtext" onClick={() => add(x, free(x) ? 0 : x.price)}><span><b>{x.name}</b><small>{x.trap}</small></span><em>{free(x) ? 'In the price' : money(x.price)}</em></button></div></li>)}</ul></>}</>;
 }
 /** Where a new proposal begins: the one that fits what is known, then the others. One tap fills in everything. */
 function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => void; keep?: () => void }) {

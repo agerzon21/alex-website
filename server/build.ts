@@ -77,6 +77,8 @@ export async function brief(id: number): Promise<BuildBrief> {
   const yes = offers.filter((o) => o.status === 'accepted') as unknown as Proposal[], waiting = offers.filter((o) => o.status === 'sent'), no = offers.filter((o) => o.status === 'declined');
   const packs = [...PACKAGES, RUNS], slug = p.name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-$/, '') || `project-${p.id}`, text = mails.filter((m) => m.direction === 'in').map((m) => m.body).join('\n'), sold = packs.find((x) => yes.some((o) => [o.title, ...o.items.map((i) => i.text)].includes(x.name)));
   const guess = starts({ person: { note: '' } as Person, facts: facts as Fact[], projects: [p], threads: [{ subject: '', last: '', said: text }] as unknown as PersonPage['threads'] }, p.kind === 'other' ? null : p.kind).best.pack, pack = sold ?? guess;
+  // Which starter kit the folder is made from (scripts/start.sh reads the line about it). What they accepted counts first, then the kind of the project.
+  const app = sold ? yes.some((o) => [o.title, ...o.items.map((i) => i.text)].includes(PACKAGES[2].name)) : p.kind === 'app';
   const line10 = yes.map((o) => (o.credit_line ? 'on' : monthly(o, NO_CREDIT).line ? 'off' : 'none')), credit = !yes.length ? 'The small gerz.dev line at the bottom: not agreed yet. Ask Alex before you add it or leave it out.'
     : line10.includes('off') ? 'The client asked to leave out the gerz.dev line. Do not put one on the site.' : line10.includes('on') ? `At the bottom of every page stands a small, quiet line "Made by gerz.dev". It was agreed. It links to https://www.gerz.dev/?from=${slug} with rel="nofollow noopener".` : 'No gerz.dev line was agreed for this one. Do not add it.';
   const open = [...QUOTE.filter((x) => x.key !== 'budget' && x.for.includes(p.kind) && !facts.some((f) => f.key === x.key)).sort((a, b) => Number(b.must) - Number(a.must)), ...(p.kind === 'website' || p.kind === 'business' ? [{ name: 'Contact details', ask: 'Which phone number, email address, street address and opening hours should people see?', must: false }] : [])].map(({ name, ask: a, must }) => ({ name, ask: a, must }));
@@ -106,6 +108,7 @@ export async function brief(id: number): Promise<BuildBrief> {
       'If two things disagree: what Alex says now counts first, then "What is agreed", then the rest. Ask when it matters.',
     ])),
     part('The project', points([
+      `Starter kit: ${app ? 'app' : 'website'}`,
       `Kind: ${{ website: 'a website', business: 'a website that people also use for business, such as booking, ordering or paying', app: 'an app', other: 'something else, see below' }[p.kind]}. Phase: ${phase.toLowerCase()}.`,
       ...(p.repo ? [`The code: ${flat(p.repo, 300)}`] : []), ...links.map(([l, u]) => `${l}: ${flat(u, 300)}`),
     ]), p.summary.trim() && `What it is, from the offer:\n${say('What it is', p.summary, 2000)}`, `The client:\n${say("The client's name", [h!.name, h!.company].filter(Boolean).join(', ') || 'The name is not known.', 160)}`, ...fact('decides'),
@@ -113,7 +116,7 @@ export async function brief(id: number): Promise<BuildBrief> {
     part('What is agreed',
       !yes.length && '**No offer was accepted yet.** Build nothing beyond a first design until Alex says so, and treat every wish below as a wish.',
       ...yes.map((o) => { const l = letterOf(o); return [`**Accepted on ${nice(o.answered_at)}: "${line('The offer', o.title, 160)}"**${o.weeks ? `, planned for ${o.weeks} weeks` : ''}`, list('Included:', o.items.map((i) => `${line('The offer', i.text, 200)}${i.detail ? `: ${line('The offer', i.detail, 600)}` : ''}`)), list('Not included. Never build it in passing, also if they ask for it below. Tell Alex, who names a price first:', l.without.map((x) => line('The offer', x))) || 'The offer doesn\'t say what is not included. Whatever isn\'t in the list above was not agreed, so ask Alex before you build it.', list('What the client gives:', l.needs.map((x) => line('The offer', x))), l.after.trim() && `After launch: ${line('The offer', l.after, 1000)}`].filter(Boolean).join('\n\n'); }),
-      pack && `${sold ? `The package is "${pack.name}" (${pack.line.replace(/\.$/, '')}). What gerz.dev promises with it` : `No package is named. The nearest one is "${pack.name}" (${pack.line.replace(/\.$/, '')}). It is only a guide, not agreed. What gerz.dev promises with it`}:\n${points(pack.features.map((f) => f.text))}${yes.length ? '\n\nWhere the accepted offer says something else, the offer counts.' : ''}`,
+      pack && `${sold ? `The package is "${pack.name}" (${pack.line.replace(/\.$/, '')}). What gerz.dev promises with it` : `No package is named. The nearest one is "${pack.name}" (${pack.line.replace(/\.$/, '')}). It is only a guide, not agreed. What gerz.dev promises with it`}:\n${points(pack.features.map((f) => f.text))}${yes.length ? '\n\nOnly what stands under "Included" was agreed. Anything else from this list needs a yes and a price from Alex first.' : ''}`,
       list('Sent, but not answered yet, so not agreed:', waiting.map((o) => `"${line('An offer', o.title, 160)}"`)), list('The client said no to:', no.map((o) => `"${line('An offer', o.title, 160)}"`)),
       reqs('Changes the client asked for that are open:', asks.filter((r) => ['new', 'working', 'ready'].includes(r.status))), reqs('Alex said no to these:', asks.filter((r) => r.status === 'declined')), reqs('Done already:', asks.filter((r) => r.status === 'live').slice(0, 8)),
       risky.length > 0 && `${risky.length === 1 ? 'One request is' : `${risky.length} requests are`} left out here, because the assistant marked ${risky.length === 1 ? 'it' : 'them'} as risky. Alex decides about ${risky.length === 1 ? 'it' : 'them'}.`),
@@ -138,14 +141,14 @@ export async function brief(id: number): Promise<BuildBrief> {
       'Other projects run on this Mac. Use your own port, and stop a program only by the exact number of a process you started.', credit,
     ])),
     part('First steps', [
-      p.repo ? 'Open the code named above. Read its notes, start it, and look at what is there. Go on from there, and don\'t start over.' : 'There is no code of ours yet. If this folder has a CLAUDE.md about building one client\'s website, it was copied from Alex\'s starter kit: read it first and keep to it. If not, ask Alex where the project should live, and whether it starts from that kit. The repository is new, private and for this project only.',
+      p.repo ? 'Open the code named above. Read its notes, start it, and look at what is there. Go on from there, and don\'t start over.' : `There is no code of ours yet. If this folder has a CLAUDE.md about building one client's ${app ? 'app' : 'website'}, it was copied from Alex's starter kit: read it first and keep to it. If not, ask Alex where the project should live, and whether it starts from that kit. The repository is new, private and for this project only.`,
       'Tell Alex in at most ten lines what you understood: for whom it is, what they should be able to do, what is included, what isn\'t. Add your questions.',
       ...(p.phase === 'planning' || p.phase === 'design' || !yes.length ? ['Then make the first screen, on a phone, with real words. Show it to Alex before you build the rest.'] : [mine ? `Then go on with the next step of ours: ${line('A step', mine.title, 200)}` : 'Then suggest the next step, and wait for a yes.']),
       'Work in small parts. After each one, show Alex what it looks like and what you tested.',
       'When a part is finished, end with a short result that Alex can paste under "What\'s new?" in the admin: what is new for the client, the link where they can see it, which of the steps above are finished, what you need from them, and what is worth remembering. Plain words, no passwords or keys.',
     ].map((x, i) => `${i + 1}. ${x}`).join('\n')),
   ].filter(Boolean).join('\n\n');
-  return { text: `${body}\n`, name: `${slug}-brief.md`, held, open: open.filter((x) => x.must).map((x) => x.name), files: stuff.length, read: !!text.trim() };
+  return { text: `${body}\n`, name: `${slug}-brief.md`, app, held, open: open.filter((x) => x.must).map((x) => x.name), files: stuff.length, read: !!text.trim() };
 }
 
 /* ---------- And back: what's new ---------- */

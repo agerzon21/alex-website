@@ -1,5 +1,6 @@
 import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js';
 import { type Proposal, QUOTE } from '../src/shared/platform.js';
+import { DECIDED, scopeText } from '../src/shared/scope.js';
 import { plusTax, sums } from '../src/shared/tax.js';
 import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
@@ -134,7 +135,7 @@ ${ALWAYS}
 - Tell Alex plainly what they may not like: a budget that can't work, a date that is too close, a client who asks for more than was agreed.
 
 Estimates: when Alex asks how big the job is, what it could cost, how long it could take or whether it is worth taking, fill in "estimate"; otherwise it is null.
-- size: small, medium or large, with a few words on what makes it so. cost: a range in dollars, never below where the fitting package starts. time: a range in weeks of Alex's work. worth: your honest view in one sentence, also when it is a no.
+- size: small, medium or large, with a few words on what makes it so. cost: a range in dollars, from "What fits into each package": the package, plus the extra parts they need. time: the weeks there, and one more for each $1,000 of extra parts. worth: your honest view in one sentence, also when it is a no.
 - reasons: what the numbers rest on. unknown: what is still open and would change them. Neither may be empty. It is a guess for Alex, never a promise to the client, so it never goes into a reply. Keep "answer" to one or two sentences then.
 
 Actions, all fields that don't apply are null:
@@ -209,7 +210,7 @@ async function converse(b: Row): Promise<{ person: HelperPage['person']; talk: L
 
 # General knowledge, shared by all assistants
 ${siteFacts().map((f) => `- ${f}`).join('\n')}
-${pool.map((k) => `- ${k.text}`).join('\n')}${h ? `\n\n# Keys for "fact"\n${QUOTE.map((x) => `- ${x.key}: ${x.ask}`).join('\n')}` : ''}`;
+${pool.map((k) => `- ${k.text}`).join('\n')}${h ? `\n\n# What fits into each package, only for Alex\n${DECIDED ? '' : "The prices of extra parts and the weeks are suggestions that Alex hasn't decided: call them suggested. "}Never put any of this into a reply.\n${scopeText()}\n\n# Keys for "fact"\n${QUOTE.map((x) => `- ${x.key}: ${x.ask}`).join('\n')}` : ''}`;
   const draft = h && at.thread ? quoted(b.text, 6000) : '', input = `<record>
 ${h ? await record(h) : await overview()}
 </record>
