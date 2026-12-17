@@ -43,6 +43,7 @@
 }
 /* Windows up to 720 px high: the logo makes room for the details, which begin with the same name. */
 @media(min-width:901px) and (min-height:501px) and (max-height:720px){.stage .panel-on .mark{opacity:0}}@media(min-width:901px) and (min-height:501px) and (max-height:940px),(min-width:901px) and (max-width:1200px) and (min-height:501px) and (max-height:1100px){.stage .panel-on:is(.spy-mark,.vero-mark),.stage .panel-on :is(.spy-mark,.vero-mark){opacity:0}}
+/* In a low window the card reaches up to the shade behind the two buttons, which would lie on it like dust. */@media(min-width:901px) and (max-height:790px){.is-open .strips::before{-webkit-mask:linear-gradient(90deg,transparent calc(var(--gut) + var(--pw)),#000 calc(var(--gut) + var(--pw) + 160px));mask:linear-gradient(90deg,transparent calc(var(--gut) + var(--pw)),#000 calc(var(--gut) + var(--pw) + 160px))}}
 @media(min-width:901px) and (min-height:501px) and (max-height:790px){.stage .panel-on :is(.inhaled-mark,.nepto-mark){opacity:0}.stage .panel-on .lineup{top:76px}.stage .sheet{top:72px!important}}
 @media(min-width:901px) and (min-height:501px) and (max-height:680px){.paper,[data-p] .paper{padding-block:12px 14px!important}.stats,.tabs,.bodies,.actions{margin-top:8px!important}.actions>*{min-height:40px}.does li{padding:3px 0}.note{margin-top:3px!important}}
 
@@ -86,8 +87,8 @@
  .close{z-index:10;background:var(--ink);color:#fff;--edge:0 0 0 1.5px rgba(255,255,255,.5);box-shadow:var(--edge)}
  /* It gets blurrier the higher it is, and the color sets in so gently that no edge shows. */
  .veil{--up:calc(116px + env(safe-area-inset-top));position:absolute;z-index:8;inset:0 0 auto;height:var(--up);pointer-events:none}.veil::before,.veil::after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .3s}
- .veil::before{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
- .veil::after{background:var(--sky);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask:var(--soft);mask:var(--soft);--soft:linear-gradient(#000,rgba(0,0,0,.93) 20%,rgba(0,0,0,.72) 40%,rgba(0,0,0,.46) 57%,rgba(0,0,0,.22) 73%,rgba(0,0,0,.07) 88%,transparent)}
+ .veil::before{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-mask:linear-gradient(#000 60%,transparent) no-repeat;mask:linear-gradient(#000 60%,transparent) no-repeat}
+ .veil::after{background:var(--sky);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask:var(--soft) no-repeat;mask:var(--soft) no-repeat;--soft:linear-gradient(#000,rgba(0,0,0,.93) 20%,rgba(0,0,0,.72) 40%,rgba(0,0,0,.46) 57%,rgba(0,0,0,.22) 73%,rgba(0,0,0,.07) 88%,transparent)}
  .is-open[data-under]>.veil::before,.is-open[data-under]>.veil::after{opacity:1}
 }
 @media(max-width:380px){.actions{grid-template-columns:minmax(0,1fr)}}
@@ -124,8 +125,8 @@
  .intro p{font-size:calc(19*var(--big))}
  .side{font-size:calc(15*var(--big))}
  .hit span{font-size:calc(18*var(--big));height:calc(48*var(--big))}
- .close{font-size:calc(18*var(--big));height:calc(48*var(--big))}
- .scene-btn{font-size:calc(18*var(--big));height:calc(50*var(--big))}
+ .close{font-size:calc(18*var(--big));height:calc(44*var(--big))}
+ .scene-btn{font-size:calc(18*var(--big));height:calc(48*var(--big))}
  .paper h2{font-size:calc(42*var(--big))}
  .paper .lead{font-size:calc(20*var(--big))}
  .stats dt{font-size:calc(14*var(--big))}
@@ -186,6 +187,7 @@
  .pack .line{font-size:calc(19*var(--big))}
  .pack ul{font-size:calc(17*var(--big))}
  .pick{font-size:calc(19*var(--big));min-height:calc(62*var(--big))}
+ :is(.pick,.send button) .tip{width:calc(46*var(--big));height:calc(46*var(--big))}
  .seen{font-size:calc(15*var(--big))}
  .after{font-size:calc(18*var(--big))}
  .after h3{font-size:calc(28*var(--big))}
@@ -195,7 +197,7 @@
  .kinds b{font-size:calc(17*var(--big))}
  .kinds span{font-size:calc(14*var(--big))}
  .send :is(input,select){font-size:calc(19*var(--big));height:calc(60*var(--big))}
- .send button{font-size:calc(19*var(--big));height:calc(60*var(--big))}
+ .send button{font-size:calc(19*var(--big));height:calc(62*var(--big))}
  .mock{font-size:calc(17.5*var(--big))}
  .small{font-size:calc(16*var(--big))}
  .links h2{font-size:calc(16*var(--big))}

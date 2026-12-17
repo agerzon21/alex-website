@@ -36,4 +36,4 @@ export const toText = (html: string) => {
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 };
 /** Without anything that acts or loads by itself. The frame it is shown in allows neither; this is the second lock. */
-export const still = (html: string) => walk(html, (name, _, raw) => (name === 'script' ? WHOLE : /^(iframe|frame|object|embed|base|meta|link|form|portal)$/.test(name) ? '' : raw.replace(/[\s/]on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' ')));
+export const still = (html: string) => walk(html, (name, _, raw) => (name === 'script' ? WHOLE : /^(iframe|frame|object|embed|base|meta|link|form|portal)$/.test(name) ? '' : raw.replace(/(?:[\s/]|(?<=["']))on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' ')));

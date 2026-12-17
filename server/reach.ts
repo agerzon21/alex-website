@@ -18,7 +18,7 @@ const AFTER: Record<Fate, Fate[]> = { sent: [], late: ['sent'], delivered: ['sen
 /** Writes down what Resend says about one email. `soft`: the mailbox was only full or busy, so the address stays good. */
 export async function became(delivery: string, state: Fate, soft = false, messageId: string | null = null) {
   const from = [...AFTER[state], ...(state === 'sent' ? [] : ['sending'])];
-  if (messageId) await q(`UPDATE messages SET message_id = $2 WHERE delivery_id = $1 AND message_id IS NULL`, [delivery, messageId]);
+  if (messageId) await q(`UPDATE messages SET message_id = $2 WHERE delivery_id = $1 AND message_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE message_id = $2)`, [delivery, messageId]);
   if (state === 'sent') return;
   const hit = (await one(`UPDATE messages SET status = $2, error = $3 WHERE delivery_id = $1 AND status = ANY($4) RETURNING to_email AS email`, [delivery, state, soft && state === 'bounced' ? 'Their mailbox was full or busy. Try again tomorrow.' : SAID[state] ?? null, from]))
     ?? (await one(`UPDATE letters_sent SET state = $2 WHERE delivery_id = $1 AND state = ANY($3) RETURNING email`, [delivery, state, from]));

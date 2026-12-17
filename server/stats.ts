@@ -1,4 +1,4 @@
-import { one, q } from './db.js';
+import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|wget|monitor|scan|google-|googleother|mediapartners|inspectiontool/i;
@@ -39,7 +39,7 @@ export async function track(req: Request) {
   const visitor = ID.test(b.visitor ?? '') ? b.visitor : null, list = (v: unknown, ok: (s: string) => boolean) => (Array.isArray(v) ? [...new Set(v.map(String))].filter(ok).slice(0, 12) : []);
   const seen = list(b.seen, (s) => SECTIONS.includes(s)), projects = list(b.projects, (s) => /^[a-z]{3,20}$/.test(s)), last = SECTIONS.includes(b.last) ? b.last : null, seconds = whole(b.seconds, 7200), landing = pathOf(b.landing);
   // A page that was opened before the last release sends no `page`.
-  const p = b.page && typeof b.page === 'object' ? b.page : null, n = p ? Math.max(1, whole(p.n, 60)) : 0, path = p ? pathOf(p.path) : null, steps = (Array.isArray(p?.steps) ? p.steps : []).slice(0, 41).filter((s: unknown): s is [string, number] => Array.isArray(s) && (SECTIONS.includes(String(s[0])) || STEP.test(String(s[0])))).map(([w, s]: [string, number]) => [w, whole(s, 7200)]);
+  const p = b.page && typeof b.page === 'object' ? b.page : null, n = p ? Math.max(1, whole(p.n, 60)) : 0, path = p ? pathOf(p.path) : null, steps = (Array.isArray(p?.steps) ? p.steps : []).slice(0, 41).filter((s: unknown): s is [string, number] => Array.isArray(s) && (SECTIONS.includes(String(s[0])) || STEP.test(String(s[0])))).map(([w, s]: [string, number]) => [String(w), whole(s, 7200)]);
   const page = [n, path, whole(p?.seconds, 7200), whole(p?.depth, 100), JSON.stringify(steps)], PAGE = (from: string, at: number) => `INSERT INTO visit_pages (visit_id, n, path, seconds, depth, steps) SELECT id, $${at}::int, $${at + 1}::text, $${at + 2}::int, $${at + 3}::int, $${at + 4}::jsonb FROM ${from} WHERE $${at}::int > 0
     ON CONFLICT (visit_id, n) DO UPDATE SET steps = CASE WHEN EXCLUDED.seconds >= visit_pages.seconds THEN EXCLUDED.steps ELSE visit_pages.steps END, seconds = GREATEST(visit_pages.seconds, EXCLUDED.seconds), depth = GREATEST(visit_pages.depth, EXCLUDED.depth)`;
   const click = ['gclid', 'fbclid'].includes(b.click) ? b.click : '', medium = str(b.medium, 40) || null, campaign = str(b.campaign, 80) || null;
@@ -51,6 +51,7 @@ export async function track(req: Request) {
     WHERE id = $1 AND device IS NOT NULL RETURNING id), p AS (${PAGE('v', 8)}) SELECT id FROM v`, [b.visit, seconds, seen, projects, !!b.form, visitor, last, ...page, !!b.gone, ad, source, campaign, medium, str(b.term, 80) || null]);
   if (known) return done;
 
+  if ((await full()).percent >= NO_ROOM) return done; // The last room is for ideas and messages.
   await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
     click AS (SELECT COALESCE(ad_from, campaign, '') AS camp, COALESCE(ad_source, source) AS source FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1),
@@ -104,7 +105,7 @@ export async function report(days: number) {
 }
 
 const JOURNEY = `v.id, v.started_at, v.last_at, v.came_back, v.landing, v.source, v.campaign, v.term, COALESCE(v.clicked, v.ad) AS ad, COALESCE(v.ad_from, CASE WHEN v.ad THEN COALESCE(v.campaign, '') END) AS ad_from, ${ranOn('v')} AS ad_source, v.device, v.system, v.country, v.seconds, v.device IS NULL AS blind, v.seen, v.projects, v.last_section, v.form_started, v.lead, (${HERE('v')}) AS here,
-  (SELECT jsonb_agg(jsonb_build_object('path', g.path, 'seconds', g.seconds, 'depth', g.depth, 'steps', g.steps) ORDER BY g.n) FROM visit_pages g WHERE g.visit_id = v.id) AS pages,
+  (SELECT jsonb_agg(jsonb_build_object('path', g.path, 'seconds', g.seconds, 'depth', g.depth, 'steps', (SELECT COALESCE(jsonb_agg(e ORDER BY i), '[]') FROM jsonb_array_elements(g.steps) WITH ORDINALITY x(e, i) WHERE jsonb_typeof(e->0) = 'string')) ORDER BY g.n) FROM visit_pages g WHERE g.visit_id = v.id) AS pages,
   (SELECT count(*)::int FROM visits o WHERE o.visitor_id = v.visitor_id AND o.started_at < v.started_at) AS earlier, (SELECT min(o.started_at) FROM visits o WHERE o.visitor_id = v.visitor_id) AS first_at,
   (SELECT jsonb_build_object('id', h.id, 'name', COALESCE(h.name, h.email)) FROM people h WHERE h.visit_id = v.id LIMIT 1) AS person`;
 /** Single visits, the newest first, each with its whole way through the site. */

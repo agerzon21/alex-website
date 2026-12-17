@@ -1,13 +1,13 @@
 import { connect as tls } from 'node:tls';
 import { ask, agentReady } from './agent.js';
 import { lookAfter } from './care.js';
-import { full, NO_ROOM, one, q, tx } from './db.js';
+import { full, NO_ROOM, one, q } from './db.js';
 import { Silent } from './chat.js';
 import { keepAlive } from './instagram.js';
-import { checkComplaints, checkDeliveries, part, room } from './mail.js';
+import { checkComplaints, checkDeliveries, lastNotice, part, room, tryLead } from './mail.js';
 import { SCHEMA } from './schema.js';
 import { cards, cardState } from './stripe.js';
-import { Fail, str, tally } from './util.js';
+import { checkMark, Fail, str, tally } from './util.js';
 import { sweep, workerOn } from './worker.js';
 import { SILENT_AFTER } from '../src/shared/worker.js';
 
@@ -34,15 +34,16 @@ export const database: Check = async () => {
     ...(percent >= 80 ? [{ key: 'database.room', bad: false, sig: String(Math.floor(percent / 5)), title: `The database is ${percent}% full`, means: `Nothing is wrong yet. From ${NO_ROOM}% on, no files are taken any more, neither from clients nor with emails. When it is full, no new idea can be saved.`, todo: 'Download everything in the admin, then move Neon to its paid plan. It costs about $0.35 per GB a month, and a little for computing.' }] : []),
   ] };
 };
-class Back extends Error {}
-/** Writes an idea the way the form does, and takes it back before anybody can see it. */
+/** Sends a marked idea through the real address, the way a visitor's browser does. The server writes it down as it would any other and takes it back at once (tryLead), so it is never an idea, never an email and never counted. Off the real site, and where an older release answers, the same without the way there. */
 export const form: Check = async () => {
-  const email = 'check@gerz.dev', saved = await tx(async () => {
-    const p = await one(`INSERT INTO people (email, name) VALUES ($1, 'Check') ON CONFLICT (email) DO UPDATE SET name = people.name RETURNING id`, [email]), t = await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Check', 'site') RETURNING id`, [p!.id]);
-    await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers) VALUES ($1, 'in', 'Check', $2, 'From your website', 'Check', '{"key":"check"}')`, [t!.id, email]);
-    throw new Back();
-  }).catch((e) => { if (e instanceof Back) return ''; return String(e.code ?? e.name); });
-  return saved === '' ? fine('An idea can be saved') : { said: 'An idea could not be saved', found: [{ key: 'form', bad: true, title: 'Ideas from the form can\'t be saved', means: 'Visitors who press Send get an error and are asked to write an email instead. Some will just leave.', todo: `Pause the ads, then give this to Claude Code: saving an idea fails with ${saved}.` }] };
+  const go = async () => {
+    const r = await fetch(`${SITE()}/api/lead`, { method: 'POST', signal: AbortSignal.timeout(12_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Check', email: 'check@gerz.dev', idea: 'Check', took: 0, check: checkMark() }) }).catch(() => null), b: any = await r?.json().catch(() => null); // Without the mark, `took: 0` passes for a robot, and nothing is kept either.
+    return !r ? 'no answer from /api/lead' : !r.ok || !b?.ok ? `${r.status} from /api/lead` : typeof b.check === 'string' ? b.check : null;
+  };
+  let wrong = online() ? await go() : null;
+  if (wrong) { await pause(4000); wrong = await go(); }
+  wrong ??= await tryLead();
+  return !wrong ? fine('An idea can be sent and saved') : { said: 'An idea could not be saved', found: [{ key: 'form', bad: true, title: 'Ideas from the form can\'t be saved', means: 'Visitors who press Send get an error and are asked to write an email instead. Some will just leave.', todo: `Pause the ads, then give this to Claude Code: saving an idea fails with ${wrong}.` }] };
 };
 
 const utc = (ago = 0) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
@@ -62,6 +63,17 @@ export const email: Check = async () => {
     if (/quota/i.test(`${b?.name} ${b?.message}`)) return broken('the limit is used up', `${/month/i.test(`${b?.name} ${b?.message}`) ? 'This month\'s' : 'Today\'s'} emails are used up, together with SpySocial's. ${/month/i.test(`${b?.name} ${b?.message}`) ? 'It stays like this until next month' : 'It starts again at midnight UTC, which is 7 PM in New York, 8 PM in summer'}, or at once with Resend's paid plan. Answer new ideas from your Gmail until then.`);
     return broken(r ? `Resend answers ${r.status}` : 'Resend doesn\'t answer', r && r.status < 500 ? `Open resend.com and check the API key and the domain gerz.dev. Resend says: "${str(b?.message, 160) || r.status}"` : 'Look at resend-status.com. If Resend is down, it comes back by itself. Answer new ideas from your Gmail until then.');
   }
+};
+/** Whether the last email to Alex arrived. Spam looks like arrived to everybody but Alex. */
+export const notice: Check = async () => {
+  const f = await lastNotice();
+  if (f !== 'bounced' && f !== 'complained' && f !== 'failed') return fine(!f ? 'No email to you lately' : f === 'delivered' ? 'The last email to you arrived' : 'The last email to you is on its way');
+  return { said: 'Emails to you come back', found: [{ key: 'notice', bad: true, title: 'Emails to you don\'t arrive', means: f === 'complained' ? 'One was marked as spam in your mailbox, and then Resend sends nothing more there. New ideas are in the admin, but you get no notice.' : 'New ideas are in the admin, but you get no notice.', todo: 'Open resend.com, Suppressions, and take your own address off that list. Until then, look in the admin.' }] };
+};
+/** Google's script brings the costs every hour, and with them comes the hourly check. When it stops, nobody would notice. */
+export const hourly: Check = async () => {
+  const at = (await one(`SELECT value #>> '{}' AS at FROM settings WHERE key = 'ads_seen'`))?.at as string | undefined, quiet = at ? (Date.now() - +new Date(at)) / 3_600_000 : 0;
+  return { said: !at ? 'Google\'s script isn\'t connected, so this runs once a day' : quiet < 26 ? 'Google\'s script comes every hour' : `Google's script last came ${many(Math.floor(quiet / 24), 'day')} ago`, found: quiet > 26 ? [{ key: 'hourly', bad: false, sig: at, title: 'Google\'s script no longer comes', means: 'The costs in the admin stand still, and the site is checked once a day instead of every hour.', todo: 'If you stopped it, all is well. If not, open Tools, Bulk actions, Scripts in Google Ads and look at its last runs.' }] : [] };
 };
 /** Confirmations to visitors stop at 40% of the day's emails (UP_TO in mail.ts), so that is where it starts to hurt. */
 export const limit: Check = async () => {
@@ -145,19 +157,24 @@ const certificate = (site: string) => new Promise<number | null>((done) => {
   const u = new URL(site), s = tls({ host: u.hostname, port: Number(u.port) || 443, servername: /^[\d.]+$/.test(u.hostname) ? undefined : u.hostname, rejectUnauthorized: false, timeout: 8000 }, () => { const end = Date.parse(s.getPeerCertificate().valid_to); s.destroy(); done(Number.isFinite(end) ? (end - Date.now()) / 86_400_000 : null); });
   s.on('error', () => done(null)); s.on('timeout', () => { s.destroy(); done(null); });
 });
-const PAGES: [string, string][] = [['/', 'the home page'], ['/build', 'the page for ads'], ['/build?utm_campaign=Booking-sites', 'the page for ads (Booking-sites)'], ['/build?utm_campaign=App-ideas', 'the page for ads (App-ideas)'], ['/build?utm_campaign=New-website', 'the page for ads (New-website)'], ['/pages/build-film.html', 'the page for ads (pictures and film)'], ['/examples/salon', 'the example salon'], ['/login', 'the client login'], ['/admin', 'the admin']];
+/** The word in the third place stands in the finished page (data-page) and says which version it is. Names as in vercel.json. */
+const PAGES: [path: string, name: string, version?: string][] = [['/', 'the home page'], ['/build', 'the page for ads', 'any'], ['/build?utm_campaign=Booking-sites', 'the page for ads (Booking-sites)', 'Booking-sites'], ['/build?utm_campaign=App-ideas', 'the page for ads (App-ideas)', 'App-ideas'], ['/build?utm_campaign=New-website', 'the page for ads (New-website)', 'New-website'], ['/build?utm_campaign=Picture-ads', 'the page for ads (Picture-ads)', 'film'], ['/examples/salon', 'the example salon'], ['/login', 'the client login'], ['/admin', 'the admin']];
 /** Opens the main pages like a visitor, with the script each of them needs: without it the page stays empty although it answers. */
 export const site: Check = async () => {
   if (!online()) return fine('Pages are only checked on the real site');
   const at = SITE(), get = (p: string, method = 'GET') => fetch(new URL(p, at), { method, signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'gerz.dev daily check' } }).catch(() => null), scripts = new Map<string, Promise<boolean>>();
   const loads = (js: string) => scripts.get(js) ?? scripts.set(js, get(js, 'HEAD').then((r) => !!r?.ok && /javascript/.test(r.headers.get('content-type') ?? ''))).get(js)!;
-  const works = async (p: string) => { const r = await get(p), html = r?.ok ? await r.text().catch(() => '') : '', js = [...html.matchAll(/<script[^>]+type="module"[^>]+src="([^"]*(?:assets|src)\/[^"]+)"/g)].map((m) => m[1]); return /id="root"/.test(html) && js.length > 0 && (await Promise.all(js.map(loads))).every(Boolean); };
-  let down = (await Promise.all(PAGES.map(async (p) => ((await works(p[0])) ? null : p)))).filter((p) => p !== null);
-  if (down.length) { await pause(3000); scripts.clear(); down = (await Promise.all(down.map(async (p) => ((await works(p[0])) ? null : p)))).filter((p) => p !== null); }
+  const wrong = new Set<string>(); // Opens, but with the headline of another campaign.
+  const works = async ([p, , version]: (typeof PAGES)[number]) => { const r = await get(p), html = r?.ok ? await r.text().catch(() => '') : '', js = [...html.matchAll(/<script[^>]+type="module"[^>]+src="([^"]*(?:assets|src)\/[^"]+)"/g)].map((m) => m[1]); wrong.delete(p); if (version && r?.ok && !(html.includes(`data-page="${version}"`) && /<h1[^>]*>\s*(<[^>]+>\s*)*[^<\s]/.test(html))) wrong.add(p); return /id="root"/.test(html) && js.length > 0 && (await Promise.all(js.map(loads))).every(Boolean); };
+  // Every hour means many chances for a bad moment, so the second look comes a little later.
+  const look = async (l: typeof PAGES) => (await Promise.all(l.map(async (p) => ((await works(p)) && !wrong.has(p[0]) ? null : p)))).filter((p) => p !== null);
+  let odd = await look(PAGES); if (odd.length) { await pause(6000); scripts.clear(); odd = await look(odd); }
+  const other = odd.filter(([p]) => wrong.has(p)), down = odd.filter(([p]) => !wrong.has(p));
   const real = at === 'https://www.gerz.dev', days = at.startsWith('https:') ? (await Promise.all([at, ...(real ? ['https://gerz.dev'] : [])].map(certificate))).filter((d) => d !== null) : [], least = days.length ? Math.floor(Math.min(...days)) : null;
   const ads = down.some(([p]) => p.startsWith('/build')), home = down.some(([p]) => p === '/');
   return { said: `${PAGES.length - down.length} of ${PAGES.length} pages open${least === null ? '' : `, certificate good for ${many(least, 'day')}`}`, found: [
     ...(down.length ? [{ key: 'site', bad: true, title: down.length === PAGES.length ? 'gerz.dev doesn\'t open' : `${down[0][1][0].toUpperCase()}${down[0][1].slice(1)}${down.length > 1 ? ` and ${many(down.length - 1, 'more page')}` : ''} ${down.length > 1 ? 'don\'t' : 'doesn\'t'} open`, means: ads || home ? 'Visitors see an error or an empty page, also those you pay for.' : 'Visitors notice nothing, but you or your clients can\'t get in.', todo: `${ads || home ? 'Pause the ads. ' : ''}In Vercel, open Deployments and choose Instant Rollback to the last one that worked. These failed: ${down.map(([p]) => p).join(', ')}.` }] : []),
+    ...(other.length ? [{ key: 'site.version', bad: true, title: `${other[0][1][0].toUpperCase()}${other[0][1].slice(1)}${other.length > 1 ? ` and ${many(other.length - 1, 'more page')}` : ''} ${other.length > 1 ? 'show' : 'shows'} the wrong version`, means: 'People who click the ad see a page that doesn\'t answer what they searched for.', todo: `Give this to Claude Code: ${other.map(([p]) => p).join(', ')} answers with the wrong page. In Vercel, Instant Rollback brings back the last release that was right.` }] : []),
     ...(least !== null && least < 7 ? [{ key: 'site.certificate', bad: true, title: least < 0 ? 'The certificate of gerz.dev has run out' : `The certificate of gerz.dev ends in ${many(least, 'day')}`, means: least < 0 ? 'Browsers warn visitors away from the site.' : 'After that, browsers warn visitors away from the site.', todo: 'In Vercel, open Settings, Domains. It normally renews by itself, so something there needs attention. Check that the DNS records at Namecheap are unchanged.' }] : []),
   ] };
 };
@@ -165,12 +182,15 @@ export const site: Check = async () => {
 /** The sites of clients with care. */
 export const care: Check = () => lookAfter(online(), SITE());
 
+/** A visitor's browser said that the script of the page stopped before the page came to life (src/early.js). */
+export const STOPPED = "browser: the page's script stopped";
 /** Where an error counts as repeated: see `noticed` in watch.ts. */
 export const errors: Check = async () => {
   const rows = await q(`SELECT what, sum(count)::int AS n, max(enough) AS enough, bool_or(what LIKE 'lead:%' OR what LIKE 'browser:%') AS form FROM watch_errors WHERE last_at > now() - interval '24 hours' GROUP BY what ORDER BY n DESC`), over = rows.filter((r) => r.n >= r.enough), all = rows.reduce((t, r) => t + r.n, 0);
-  const list = (l: typeof rows) => l.slice(0, 5).map((r) => `${r.what.replace(/^browser: /, '')} (${r.n === 1 ? 'once' : `${r.n} times`})`).join('; '), f = over.filter((r) => r.form), rest = over.filter((r) => !r.form);
+  const list = (l: typeof rows) => l.slice(0, 5).map((r) => `${r.what.replace(/^browser: /, '')} (${r.n === 1 ? 'once' : `${r.n} times`})`).join('; '), f = over.filter((r) => r.form && r.what !== STOPPED), page = over.filter((r) => r.what === STOPPED), rest = over.filter((r) => !r.form);
   return { said: all ? `${many(all, 'error')} in the last day` : 'No errors in the last day', found: [
     ...(f.length ? [{ key: 'errors.form', bad: true, title: 'The idea form fails for visitors', means: 'Somebody pressed Send and it didn\'t go through. Their idea may be lost, unless they tried again or wrote an email.', todo: `Send a test idea at www.gerz.dev first. If it arrives, this was only somebody's bad connection. If it doesn't, pause the ads and give this to Claude Code: ${list(f)}. This note leaves after a day without errors.` }] : []),
+    ...(page.length ? [{ key: 'errors.page', bad: true, title: 'The page stops working in visitors\' browsers', means: `${page[0].n} visitors saw the page, but nothing on it moved. Whoever pressed Send was offered to write an email instead.`, todo: 'Open www.gerz.dev/build on your phone and tap a project. If it opens, these were old browsers. If nothing happens, pause the ads, and in Vercel, under Deployments, choose Instant Rollback. This note leaves after a day without it.' }] : []),
     ...(rest.length ? [{ key: 'errors', bad: true, title: 'Something on the server keeps failing', means: 'Whoever used it read "Something went wrong on our side". It may have been you or a client.', todo: `Give this to Claude Code: ${list(rest)}. This note leaves after a day without errors.` }] : []),
   ] };
 };

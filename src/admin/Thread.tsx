@@ -18,6 +18,7 @@ import { clock, dayOf, local, nameDay } from './time';
 import { PHONE, useMedia } from './ui';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
+import { SampleSheet } from './Samples';
 import { go } from './where';
 
 type Any = any;
@@ -192,9 +193,11 @@ function useLeft(chat: Any): { open: boolean; text: string; soon: boolean } {
   return { open: min >= 0, text: h >= 1 ? `${h} ${h === 1 ? 'hour' : 'hours'} left to answer` : `${Math.max(1, min)} min left to answer`, soon: min < 180 };
 }
 
+/** An email of Alex's that can become an example for the assistant. Chats are too short and loose for that. */
+const canShow = (t: Any, m: Any) => m.direction === 'out' && !t.chat && !/failed|bounced/.test(m.status) && m.body.split(/\s+/).length >= 8;
 /** What a line of the assistant would like to remember. */
 const offers = (l: Line) => l.offers.flatMap((o, n) => (o.type === 'memory' && o.memory ? [{ ...o.memory, line: l.id, n }] : []));
-function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void> }) {
+function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t: Any; ready: Any; /** Opens an email as an example. */ show: (message: number) => void; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void> }) {
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
@@ -202,7 +205,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
-  const box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
+  const [suggest, setSuggest] = useState(0), box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
   const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && !!p.email && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
@@ -252,6 +255,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   return (
     <div className="ib-reply">
       {learned.length > 0 && !beside && <div className="ib-learned" ref={asked} style={{ scrollMargin: 90 }}>{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
+      {t.suggest && suggest !== t.suggest && <div className="ib-learned"><div className="hp-card"><small>Use this as an example?</small><p>You wrote your last answer yourself, and they liked it. The assistant can learn from it how you answer.</p><div className="hp-two"><span className="soft">You see it first, without names</span><span className="hp-yes"><button className="btn small" onClick={() => { setSuggest(t.suggest); api('admin/samples/no', { message: t.suggest }).catch(() => {}); }}>No</button><button className="btn small solid" onClick={() => show(t.suggest)}>Yes, show me</button></span></div></div></div>}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
@@ -291,7 +295,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
 }
 
 export default function Thread({ id, back, changed, sent, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
-  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState('');
+  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState(''), [example, setExample] = useState(0);
   const phone = useMedia(PHONE), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
   const show = useCallback(() => { if (pinned.current && last.current?.matches('.ib-mail ~ .ib-mail')) (top.current ?? last.current).scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
@@ -341,13 +345,15 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
                 {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved && !m.warning && /^image\/(jpeg|png|gif|webp)$/i.test(f.type) ? <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" /></a> : f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!t.chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}
+                {m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
               </article></Fragment>; })}
           </div>
           {!wide && !phone && <div className="ib-top">{brief}</div>}
-          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
+          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} show={setExample} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
         </div>
         {wide && <aside className="ib-side" aria-label="About this client"><div className="ib-top">{brief}</div>{person}</aside>}
       </div>
+      {example > 0 && <SampleSheet message={example} close={() => setExample(0)} done={load} />}
     </section>
   );
 }

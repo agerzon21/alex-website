@@ -13,8 +13,8 @@ export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.repla
 export const isEmail = (s: string) => s.length < 255 && /^[^\s@<>",;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(s);
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Reads JSON, with real text only: no empty characters and no half emoji. JSON can carry both, but the database refuses them. */
-export const parsed = (text: string): any => JSON.parse(text, (_, v) => (typeof v === 'string' ? v.replace(/\u0000/g, '').replace(/[\uD800-\uDFFF]/gu, '\uFFFD') : v));
+/** Reads JSON, with real text only: no empty characters and no half emoji. JSON can carry both, but the database refuses them. And no {"toString":1}, which breaks wherever it is read as text: one such idea set off the alarm that the form fails. */
+export const parsed = (text: string): any => JSON.parse(text, (k, v) => (k === 'toString' || k === 'valueOf' ? undefined : typeof v === 'string' ? v.replace(/\u0000/g, '').replace(/[\uD800-\uDFFF]/gu, '\uFFFD') : v));
 export async function readJson(req: Request, max = 100_000): Promise<Record<string, any>> {
   const text = await req.text();
   if (text.length > max) throw new Fail(413, 'That is too large.');
@@ -22,6 +22,10 @@ export async function readJson(req: Request, max = 100_000): Promise<Record<stri
 }
 /** The caller's address, hashed so it is never stored as such. */
 export const who = (req: Request) => sha(`${process.env.SECRET ?? 'dev'}:${(req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim()}`).slice(0, 24);
+
+/** Marks the test idea that the site sends to itself (watch-checks.ts). It changes every ten minutes, and without SECRET nobody can make one. */
+const mark = (ago: number) => sha(`${process.env.SECRET ?? token()}:check:${Math.floor(Date.now() / 600_000) - ago}`);
+export const checkMark = () => mark(0), isCheck = (v: unknown) => typeof v === 'string' && v.length === 64 && (same(v, mark(0)) || same(v, mark(1)));
 
 /** Counts a call and says how many there were in this window, this one included. */
 export async function tally(key: string, seconds: number): Promise<number> {

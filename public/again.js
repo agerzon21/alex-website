@@ -23,6 +23,7 @@
       if (started() || (window.early && Object.keys(window.early.slots).length)) return;
       if (all.indexOf(false) < 0) { try { sessionStorage.setItem(KEY, Date.now()); words(); } catch (e) { return; } return location.reload(); }
       if (++tries < 15) setTimeout(look, 2000);
+      else if (window.early && navigator.sendBeacon) navigator.sendBeacon('/api/trouble', 'script'); // It stays away, so Alex hears about it.
     });
   }
   if (window.again) look(); else addEventListener('load', function () { setTimeout(look, 3000); });

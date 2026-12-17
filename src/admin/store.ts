@@ -40,7 +40,7 @@ const swap = (v: any, hit: (o: any) => any): any => {
   return v;
 };
 /** What marks each kind of thing, so one change reaches the list, the page and the calendar together. */
-const MARK: Record<string, string> = { people: 'stage', projects: 'phase', steps: 'sort', deliverables: 'answer', payments: 'amount', events: 'starts_at', proposals: 'credit_line', requests: 'level' };
+const MARK: Record<string, string> = { people: 'stage', projects: 'phase', steps: 'sort', deliverables: 'answer', payments: 'amount', events: 'starts_at', proposals: 'credit_line', requests: 'level', samples: 'asked' };
 const is = (kind: string, id: number) => (o: any) => Number(o.id) === id && MARK[kind] in o && !(kind === 'events' && o.from) && !(kind === 'people' && 'subject' in o);
 
 /* Notes at the bottom of the screen, most with Undo. They stay as on the client's page: 20 seconds, longer under a finger or with the focus, but not for ever. */
