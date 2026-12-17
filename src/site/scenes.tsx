@@ -36,7 +36,7 @@ const Card: FC<{ running: boolean }> = ({ running }) => {
   }, [running]);
   // Odd turns show a front, even turns the back; the front changes while it faces away.
   const front = Math.floor(turn / 2) % FRONTS.length;
-  return <div className="spy-card"><span><b className={turn % 2 ? 'up' : ''}><img src="/worlds/card-back.webp" alt="" />{FRONTS.map((f, i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}.webp`} alt="" />)}</b></span></div>;
+  return <div className="spy-card"><span><b className={turn % 2 ? 'up' : ''}><img src="/worlds/card-back-400.webp" alt="" />{FRONTS.map((f, i) => <img key={f} className={`front${i === front ? ' now' : ''}`} src={`/worlds/card-${f}-400.webp`} alt="" />)}</b></span></div>;
 };
 /** Holds the part on show when nobody outside does, as in the window further down the page. */
 const useShow = (show: SceneProps['show'], first: number) => {
