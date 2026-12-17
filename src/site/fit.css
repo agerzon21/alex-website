@@ -96,9 +96,13 @@
 @media(max-height:400px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .log-chart{height:calc(100svh - 234px);height:calc(100dvh - 234px)}}
 @media(max-height:320px) and (min-width:480px) and (min-aspect-ratio:13/10){
  .is-open :is(.helped-mark,.nepto-mark,.grumpy-mark){display:none}
- .stage.is-open .log{top:8px;padding:6px 12px 8px}.is-open .log-tabs{margin-bottom:5px;padding:3px}.is-open .log-tabs button{min-height:34px}.is-open .log-chart{height:calc(100svh - 134px);height:calc(100dvh - 134px)}
+ .stage.is-open .log{top:8px;padding:6px 12px 8px}.is-open .log-tabs{margin-bottom:5px;padding:3px}.is-open .log-tabs button{min-height:34px}.is-open .log-chart{height:calc(100svh - 142px);height:calc(100dvh - 142px)}
  .is-open .lineup{top:10px;bottom:10px;grid-template-columns:repeat(3,minmax(0,126px))}.is-open .lineup img{height:calc((100svh - 32px)/3 - 28px);height:calc((100dvh - 32px)/3 - 28px);aspect-ratio:auto}.is-open .lineup b{white-space:nowrap}.is-open .give{bottom:14px}
 }
+@media(max-height:290px) and (min-width:480px) and (max-width:680px) and (min-aspect-ratio:13/10){.is-open .inhaled-mark{display:none}.is-open .inhaled .sheet{top:14px}.is-open .log-chart{height:calc(100svh - 170px);height:calc(100dvh - 170px)}}
+@media(max-height:400px) and (min-width:480px) and (max-width:700px) and (min-aspect-ratio:13/10){.is-open .log-top .wide{display:none}.is-open .log-top .slim{display:inline}}
+@media(max-height:320px) and (min-width:480px) and (max-width:700px) and (min-aspect-ratio:13/10){.is-open .lineup img{height:calc((100svh - 32px)/3 - 42px);height:calc((100dvh - 32px)/3 - 42px)}.is-open .lineup b{white-space:normal;font-size:11.5px}}
+@media(max-height:400px) and (min-width:480px) and (max-width:600px) and (min-aspect-ratio:13/10){.is-open .stats{display:grid!important;grid-auto-flow:row!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 8px!important}}
 
 /* Very large screens: everything that had stopped growing at 1920 px goes on, half as fast as the window. --big is one pixel there. */
 :root{--big:1px}
@@ -202,7 +206,7 @@
 @media(max-height:500px){html:has(:is(input,textarea):focus){scroll-padding-top:0}html:has(:is(input,textarea):focus) .nav{position:absolute}}
 @media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:374px){.foot-row nav{column-gap:15px}}
-@media(max-width:350px){.nav .cta{min-height:42px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.mock-wrap .mock{font-size:15px}.mock-screen{padding-inline:.7em}.mock-bar{margin-inline:-.7em}.todo{min-height:44px;gap:.42em;padding-inline:.42em}.asking:has(.peek) h2{padding-right:0}}
+@media(max-width:350px){.nav .cta{min-height:42px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.mock-wrap .mock{font-size:15px}.mock-screen{padding-inline:.7em}.mock-bar{margin-inline:-.7em}.todo{gap:.42em;padding-inline:.42em}.asking:has(.peek) h2{padding-right:0}}
 /* On small laptops the row of projects in About is as wide as its column. */
 @media(min-width:901px) and (max-width:1240px){.picker{max-width:100%;gap:5px}.picker button{flex:1 1 44px;min-width:0}}
 /* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
