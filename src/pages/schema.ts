@@ -16,7 +16,7 @@ const SERVICES: Record<string, object> = {
   '/booking': service('/booking', 'A website with booking and payments', 'Web development', RUNS.from, RUNS.line),
   '/photographers': service('/photographers', 'A website for photographers, with contracts, payments and galleries', 'Web development', RUNS.from, RUNS.line),
   '/apps': service('/apps', 'An app for iPhone and Android', 'Mobile app development', PACKAGES[2].from, PACKAGES[2].line),
-  '/seo': { ...service('/seo', 'Search help for small businesses', 'Search engine optimization', SEO_ONCE, 'A cleanup of your Google profile and up to five pages, once. Optional help each month.'), offers: [{ '@type': 'Offer', name: 'Get found, once', url: `${O}/seo`, price: SEO_ONCE, priceCurrency: 'USD' }, { '@type': 'Offer', name: 'Optional monthly help', url: `${O}/seo`, priceSpecification: { '@type': 'UnitPriceSpecification', price: 150, priceCurrency: 'USD', unitCode: 'MON' } }] },
+  '/seo': { ...service('/seo', 'Search help for small businesses', 'Search engine optimization', SEO_ONCE, 'A cleanup of your Google profile and up to five pages, once. Optional help each month.'), offers: [{ '@type': 'Offer', name: 'Get found, once', url: `${O}/seo`, price: SEO_ONCE, priceCurrency: 'USD' }] },
 };
 export const homeGraph = (changed: string) => [
   { '@type': 'WebSite', '@id': `${O}/#site`, name: 'gerz.dev', alternateName: ['Alex Gerzon'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },

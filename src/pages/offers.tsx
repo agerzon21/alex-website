@@ -1,12 +1,12 @@
 import type { Page } from './types';
-import { ADDRESS, APPLE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { dollars, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { VERO } from '../site/numbers';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
 const DAY = '2026-12-16', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
 const items = (l: { text: string }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}>{x.text}</li>)}</ul>;
 /** The same small print as under the prices on the home page. */
-const Small = ({ a }: { a?: typeof SITE }) => <p className="fine">After launch you can run it without me, and then you only pay the companies it runs on. If you would rather not look after it, I can, {a ? `for ${dollars(a.care)}` : `from ${dollars(SITE.care)}`} a month. That is optional, and you can stop any month. Every price includes a small gerz.dev line at the bottom of your site; leaving it out is {dollars(NO_CREDIT)} a month.</p>;
+const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through on the free call.</p>;
 const How = () => <ol className="how"><li><b>Tell me what you need.</b> A sentence is enough. I answer within 24 hours.</li><li><b>We talk.</b> The first call is free. You get one fixed price before I start.</li><li><b>I build it.</b> You pay half to start. You see it grow and tell me what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
 
 export const PHOTOGRAPHERS: Page = {
@@ -62,7 +62,7 @@ export const PHOTOGRAPHERS: Page = {
       <Price from={BOOK} name={RUNS.name}>{items(RUNS.features)}</Price>
       <p>To be fair: Vero's site grew over more than 800 updates. {BOOK} is where yours starts, not the price of everything on this page. You tell me what you need first, and you get one fixed price for that before I begin.</p>
       <p>Only need the public part, with galleries and a form? That is <a href="/prices">a website from {WEB}</a>.</p>
-      <Small a={RUNS} />
+      <Small />
     </Part>
   </>,
   start: 'A website for my photography business',
@@ -72,11 +72,11 @@ export const PHOTOGRAPHERS: Page = {
 export const PRICES: Page = {
   path: '/prices', name: 'Prices', kind: 'offer', color: '#ffb938', on: '#191204', published: DAY, changed: DAY,
   title: `What a small business website costs: from ${WEB}, paid once`,
-  description: `A website from ${WEB}, one with booking and payments from ${BOOK}, an app from ${PHONE_APP}. What you get, what others charge, and what you pay each year after.`,
+  description: `A website from ${WEB}, one with booking and payments from ${BOOK}, an app from ${PHONE_APP}. What you get, what others charge, and what moves the price.`,
   image: '/shots/share-prices-2.jpg', imageAlt: `Three prices: ${WEB}, ${BOOK} and ${PHONE_APP}`,
-  tap: 'What you get for it, what others charge, and what you pay each year after.',
-  teaser: 'What you get, and what it costs each year', h1: `A small business website from ${WEB}, paid once.`,
-  lead: <p>One fixed price before I start, half to begin and half at launch. Here is what is in it, when it isn't enough, and what you will pay other companies each year.</p>,
+  tap: 'What you get for it, what others charge, and what moves the price.',
+  teaser: 'What you get, and what others charge', h1: `A small business website from ${WEB}, paid once.`,
+  lead: <p>One fixed price before I start, half to begin and half at launch. Here is what is in it, when it isn't enough, and what others charge.</p>,
   actions: <Go>Ask for your price</Go>, sideKind: 'prices',
   side: <ul className="tags">{([[SITE.from, 'A website', '#6f7f4e', '#fff', 3], [RUNS.from, 'With booking, payments or search', '#3a3580', '#fff', 4], [APP.from, 'An app and everything around it', '#f39a1d', '#10131c', 5]] as const).map(([n, t, c, on, w]) => <li key={t} style={{ background: c, color: on, flexGrow: w }}><span>from</span><b>{dollars(n)}</b><em>{t}</em></li>)}</ul>,
   body: <>
@@ -111,15 +111,9 @@ export const PRICES: Page = {
       ]} />
       <p>You don't have to know any of this before you write. These are the things I will ask about.</p>
     </Part>
-    <Part h="What you pay others" id="yearly">
-      <p>A website runs on other companies' services, and they charge you directly. Ask every designer for this list.</p>
-      <Table head={['', 'What it costs', 'Who needs it']} rows={[
-        ['Web address (.com)', `About ${dollars(ADDRESS)} a year`, 'Everybody'],
-        ['Hosting', `Depends on the site. As a guide: ${dollars(HOSTING)} a month at Vercel, where my own sites run`, 'Everybody'],
-        ['Card payments', '2.9% and 30 cents per payment at Stripe', 'If people pay on your site'],
-        ['App Store', `${dollars(APPLE)} a year`, 'Only apps'],
-        ['Google Play', `${dollars(GOOGLE)}, once`, 'Only apps'],
-      ]} note={<>Checked in December 2026 at <Out to="https://porkbun.com/tld/com">Porkbun</Out>, <Out to="https://vercel.com/pricing">Vercel</Out>, <Out to="https://stripe.com/pricing">Stripe</Out>, <Out to="https://developer.apple.com/programs/whats-included/">Apple</Out> and <Out to="https://support.google.com/googleplay/android-developer/answer/6112435?hl=en">Google</Out>. Before we start, you get this list for your own project.</>} />
+    <Part h="What comes after" id="yearly">
+      <p>A website runs on other companies' services: a web address and hosting for everybody, card payments if people pay on your site, and the store accounts if you have an app. They charge you directly, and everything is in your name.</p>
+      <p>You get the list for your own project before we start. We go through it on the free call.</p>
     </Part>
     <Part h="How paying works" id="pay"><How /><Small /></Part>
     <Part h="Questions people ask">
@@ -142,9 +136,9 @@ const CHECKS: [string, string, string][] = [
   ['Can another developer take over?', 'Ask what it is built with, and whether others work with that too.', 'Yes. I use common tools such as React, and you have the code.'],
   ['What happens if I stop the monthly plan?', 'Some plans include the website itself. When you stop, it is gone.', 'Your site keeps running. I move it to a hosting account in your name, and from then on you pay that company directly.'],
   ['Is it one price, or does the clock run?', 'Ask what would make it more expensive, and who decides that.', 'One fixed price before I start. It only changes if you change the plan.'],
-  ['What will I pay each year, and to whom?', 'Get the list before you sign: address, hosting, email, card fees.', 'You get the list first. Here is what is usually on it: see the prices page.'],
+  ['What will I pay each year, and to whom?', 'Get the list before you sign: address, hosting, email, card fees.', 'You get the list for your project before we start.'],
   ['Whose account do card payments go to?', 'It should be your own account, so the money never passes through someone else.', 'Yours. I connect it, and the money goes to you.'],
-  ['Is there a line with the designer\'s name on my site?', 'Many put one in the footer. Ask whether it can go, and what that costs.', `Yes, a small gerz.dev line. Leaving it out is ${dollars(NO_CREDIT)} a month.`],
+  ['Is there a line with the designer\'s name on my site?', 'Many put one in the footer. Ask whether it can go, and what that costs.', `Yes, a small gerz.dev line. If you would rather not have it, tell me.`],
 ];
 export const YOURS: Page = {
   path: '/yours', name: 'Who owns your website?', kind: 'offer', color: '#131828', published: DAY, changed: DAY,
@@ -175,7 +169,7 @@ export const YOURS: Page = {
     </Part>
     <Part h="Where this comes from">
       <p>I build websites and apps, so I have an interest here. That is why my own answers are in the list. The rule about copyright is in <Out to="https://www.copyright.gov/title17/92chap2.html#204">section 204 of the US copyright law</Out>. This is practical advice from a developer, not legal advice.</p>
-      <p>Want to know what you would pay? Here are <a href="/prices">my prices, and what you pay others each year</a>.</p>
+      <p>Want to know what you would pay? Here are <a href="/prices">my prices</a>.</p>
     </Part>
   </>,
   start: 'A website that really belongs to me',
@@ -202,7 +196,7 @@ export const BOOKING: Page = {
         ['Square Appointments, Free', '$0', '$0', 'Online payments cost 3.3% and 30 cents. Fees for no-shows need the $49 plan'],
         ['Booksy', '$34.99, and $20 for each extra person', '$1,260 for one person', 'New clients through its Boost cost 30% of the first visit, once, up to $100'],
         ['Vagaro', '$23.99 for six months, then $30', '$1,044 for one calendar', 'Can drop to $0 if you take enough payments through it. Its website is $20 a month more'],
-        ['Your own site', `Hosting, about ${dollars(HOSTING)} as a guide`, `From about ${dollars(RUNS.from + 36 * HOSTING + 3 * ADDRESS)}: ${BOOK} once, ${dollars(36 * HOSTING)} hosting, ${dollars(3 * ADDRESS)} for the address`, 'Online payments cost 2.9% and 30 cents at Stripe'],
+        ['Your own site', 'Only hosting', `From ${BOOK} once, plus hosting and your web address`, 'Online payments cost 2.9% and 30 cents at Stripe'],
       ]} note={<>List prices without tax, December 2026: <Out to="https://squareup.com/us/en/appointments/pricing">Square</Out>, <Out to="https://biz.booksy.com/en-us/pricing">Booksy</Out>, <Out to="https://www.vagaro.com/pro/pricing">Vagaro</Out>, <Out to="https://vercel.com/pricing">Vercel</Out>, <Out to="https://stripe.com/pricing">Stripe</Out>. They change, so look again before you decide.</>} />
       <p>So your own site isn't the cheapest way to take a booking. It pays off through what the apps don't do, or when you pay for three tools that should be one.</p>
     </Part>
@@ -221,7 +215,7 @@ export const BOOKING: Page = {
     <Part h="What I can build for you">
       <Price from={BOOK} name={RUNS.name}><p>{RUNS.line}</p>{items(RUNS.features)}</Price>
       <p>The pictures are from <a href="/photographers">the site I built for Vero Photography</a>. There, couples ask for a date, and she says yes. Yours can work like that, or let people pick a free time themselves. For that kind, <a href="/examples/salon">try the booking of a made-up salon</a>, then see the same day as its owner.</p>
-      <Small a={RUNS} />
+      <Small />
     </Part>
     <Part h="Five questions to decide">
       <ol className="how"><li><b>What do people book?</b> A haircut at ten is easy. A wedding, a renovation or a class with ten seats has rules.</li><li><b>When do they pay?</b> Afterwards, in advance, or a deposit?</li><li><b>What happens when they cancel?</b> This rule decides more about the work than the calendar does.</li><li><b>Where do new clients come from?</b> If the app's marketplace brings them, keep the app. A website of your own doesn't have one.</li><li><b>How many tools do you pay for now?</b> Add them up for a year, then compare.</li></ol>
@@ -255,11 +249,10 @@ export const APPS: Page = {
     <Show k="trio" note="SpySocial: the same room on an iPhone and on Android, and the website that belongs to it."><Phone src="/play/a-lobby.webp" alt="A room in SpySocial on an iPhone" /><Phone src="/play/b-lobby.webp" alt="The same room on an Android phone" /><Phone src="/play/a-shop.webp" alt="The shop on SpySocial's website" /></Show>
     <Part h="What the stores charge" id="fees">
       <Table head={['', 'Apple', 'Google']} rows={[
-        ['Account', `${dollars(APPLE)} a year`, `${dollars(GOOGLE)}, once`],
         ['When you sell digital things in the app', '30%, or 15% in the program for small businesses', 'Google takes a share too'],
         ['When you sell real things or services', 'No share for the store. Your card company takes its fee', 'The same'],
         ['Before it goes live', 'A review of every app', 'A review. Newer personal accounts first need a test with 12 people for 14 days'],
-      ]} note={<>From <Out to="https://developer.apple.com/programs/whats-included/">Apple</Out> and Google (<Out to="https://support.google.com/googleplay/android-developer/answer/6112435?hl=en">fee</Out>, <Out to="https://support.google.com/googleplay/android-developer/answer/14151465?hl=en">test</Out>), December 2026. Rules differ in some countries.</>} />
+      ]} note={<>From <Out to="https://developer.apple.com/programs/whats-included/">Apple</Out> and <Out to="https://support.google.com/googleplay/android-developer/answer/14151465?hl=en">Google</Out>, December 2026. Rules differ in some countries.</>} />
       <p>Both accounts are in your name, so the app is yours in the stores too. I handle the listing and the review.</p>
     </Part>
     <Part h="One person, or an agency?">
@@ -270,7 +263,7 @@ export const APPS: Page = {
     </Part>
     <Part h="After launch">
       <p>Phones change every year, so an app needs a little care to stay in the stores. You can do that yourself, hand the code to another developer, or leave it to me.</p>
-      <Small a={APP} />
+      <Small />
     </Part>
     <Part h="How we get there"><How /></Part>
   </>,
@@ -301,8 +294,7 @@ export const SEO: Page = {
     </Part>
     <Part h="What you can add">
       <aside className="price"><p className="cost"><small>once</small>{dollars(SEO_ONCE)}</p><div><h3>Get found</h3><p>A cleanup for a website you already have, or a head start for a new one.</p>{items([{ text: 'Your Google profile, checked and cleaned up' }, { text: 'Up to five pages rewritten' }, { text: 'A message you can send to ask customers for a review' }, { text: 'A report: before and after' }])}</div></aside>
-      <aside className="price"><p className="cost"><small>a month, optional</small>$150</p><div><h3>Keep going</h3><p>About two hours of work each month. Cancel anytime.</p>{items([{ text: 'One useful page, or one improvement' }, { text: 'One post on your Google profile' }, { text: 'One page that tells you what happened' }])}</div></aside>
-      <p>When there is nothing useful left to do, I'll tell you to stop the monthly part.</p>
+      <p>Want me to keep going after that? We can talk about it when this part is done. And when there is nothing useful left to do, I'll tell you.</p>
     </Part>
     <Part h="What nobody can promise">
       <p>I can't promise you a place on Google, a number of customers, a date, or a mention in ChatGPT. Nobody can. Google says so itself: <Out to="https://developers.google.com/search/docs/fundamentals/do-i-need-seo">"No one can guarantee a #1 ranking on Google."</Out></p>
@@ -340,7 +332,7 @@ export const LEAVE: Page = {
       <Points list={[
         ['It works.', 'People find you, they write or buy, and nothing about the site is in your way.'],
         ['You change it yourself every week,', 'and you like doing that.'],
-        ['You mainly want to save money.', `Squarespace starts at $19 a month, paid yearly, so $684 over three years. A website from me starts at ${WEB}. With hosting at about ${dollars(HOSTING)} a month and the address, that comes to about ${dollars(SITE.from + 36 * HOSTING + 3 * ADDRESS)}.`],
+        ['You mainly want to save money.', `Squarespace starts at $19 a month, paid yearly, so $684 over three years. A website from me starts at ${WEB} once, plus hosting and your web address.`],
       ]} />
       <p><b>Leaving makes sense when</b> the site can't do what you need, when you pay for several tools that should be one, or when you want to own the design and the code too.</p>
     </Part>

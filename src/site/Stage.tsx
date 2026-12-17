@@ -212,7 +212,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`} {...(open && { role: 'dialog', 'aria-modal': true, 'aria-label': PROJECTS[at].name })}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
-        {OPENING ? <div className="offer"><p>{OPENING.offer}</p><small>Monthly care is optional. You can run everything yourself.</small></div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
+        {OPENING ? <div className="offer"><p>{OPENING.offer}</p><small>Half to start, half when it goes live. Then it's yours.</small></div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
         {OPENING && <div className="quick"><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small="I answer within 24 hours. The first call is free." />{AD === 'Booking-sites' && <Try />}</div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
