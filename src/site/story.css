@@ -1,0 +1,45 @@
+/* The Story tab (Story.tsx). Sizes are in its own letters, so it grows with the card. */
+.story>p:first-child{font-size:1.06em;font-weight:650;line-height:1.32;letter-spacing:-.008em;text-wrap:pretty}.story>p+p{margin-top:.5em}
+.parts{margin-top:.85em;line-height:1.28}.parts dt{font-weight:750}.parts dd{margin:0;min-width:0;font-size:.92em;color:var(--mut);overflow-wrap:anywhere}.story .end{margin-top:.85em;font-size:.92em;line-height:1.35;color:var(--mut)}
+
+/* SpySocial: the card of rules that lies in a game's box. */
+[data-p=spysocial] .parts{overflow:hidden;border:2.5px solid #0a0a0a;border-radius:12px;background:#fffdf5}
+[data-p=spysocial] .parts li{display:grid;grid-template-columns:3.9em minmax(0,1fr)}[data-p=spysocial] .parts li+li{border-top:2.5px solid #0a0a0a}
+[data-p=spysocial] .parts li>p{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;padding:.3em .2em;border-right:2.5px solid #0a0a0a;background:#ffcf5a;color:#0a0a0a;font-size:.94em;font-weight:750;line-height:1.1}
+[data-p=spysocial] .parts li>p b{font:900 2em/.95 'Big Shoulders',sans-serif}
+[data-p=spysocial] .parts li:nth-child(2)>p{background:#ff7a75}[data-p=spysocial] .parts li:nth-child(3)>p{background:#86b4ff}[data-p=spysocial] .parts li:nth-child(4)>p{background:#86d3a2}
+[data-p=spysocial] .parts dl{display:grid;gap:.28em;align-content:center;padding:.45em .75em .5em;line-height:1.24}
+
+@media(max-width:374px){[data-p=spysocial] .parts{font-size:.94em}[data-p=spysocial] .parts dl{padding-inline:.6em .3em}}
+
+/* Vero: one wedding along a thin line of gold. */
+[data-p=vero] .story>p:first-child{font:500 1.32em/1.2 var(--ff);letter-spacing:0}
+[data-p=vero] .parts dl>div{position:relative;padding:0 0 .6em 1.5em}[data-p=vero] .parts dl>div:last-child{padding-bottom:0}
+[data-p=vero] .parts dl>div::before{content:'';position:absolute;z-index:1;left:0;top:.36em;width:.62em;height:.62em;border-radius:50%;box-sizing:border-box;border:1.5px solid #b08d57;background:var(--bg)}[data-p=vero] .parts dl>div:last-child::before{background:#b08d57}
+[data-p=vero] .parts dl>div:not(:last-child)::after{content:'';position:absolute;left:calc(.31em - .5px);top:.7em;bottom:-.5em;width:1px;background:#d9c49a}
+[data-p=vero] .parts dt{font:600 1.22em/1.1 var(--ff)}
+
+/* What Helped: the capsules from its scene, filling up as time goes by. */
+[data-p=whathelped] .parts dl{display:grid;gap:.6em}[data-p=whathelped] .parts dl>div{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:.8em;align-items:center}
+[data-p=whathelped] .parts dt{--f:12%;padding:.36em .3em .42em;border-radius:9em;font-size:.94em;text-align:center;background:linear-gradient(90deg,#a9e0dd var(--f),#fff var(--f));box-shadow:inset 0 0 0 1.5px #0a7784}
+[data-p=whathelped] .parts div:nth-child(2) dt{--f:40%}[data-p=whathelped] .parts div:nth-child(3) dt{--f:70%}[data-p=whathelped] .parts div:nth-child(4) dt{--f:100%}
+
+/* Well Inhaled: four questions, each with a puff in the color of a flavor. */
+[data-p=wellinhaled] .parts dl>div{--a:#ff9ebb;--z:#e2447c;position:relative;padding:.5em 0 .55em 2.7em}[data-p=wellinhaled] .parts dl>div+div{border-top:1px solid #dddbf0}[data-p=wellinhaled] .parts dl>div:first-child{padding-top:.1em}[data-p=wellinhaled] .parts dl>div:last-child{padding-bottom:.1em}
+[data-p=wellinhaled] .parts dl>div::before{content:'';position:absolute;left:0;top:calc(50% - .9em);width:1.8em;height:1.8em;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 6%,var(--a) 34%,var(--z) 96%)}
+[data-p=wellinhaled] .parts div:nth-child(2){--a:#ffd98a;--z:#f08a24}[data-p=wellinhaled] .parts div:nth-child(3){--a:#b7e8a0;--z:#3f9f4f}[data-p=wellinhaled] .parts div:nth-child(4){--a:#a9c8ff;--z:#4b56d6}
+[data-p=wellinhaled] .parts dt{color:#3a3580}
+
+/* Beside the projects on a computer: a name and its line share one row, so the whole story fits where the other tabs do. */
+@media(min-width:901px) and (min-height:501px){
+ .parts{margin-top:.7em}.parts dl>div{display:grid;grid-template-columns:5.7em minmax(0,1fr);column-gap:.5em;align-items:baseline}
+ [data-p=spysocial] .parts dl{gap:.14em;padding:.36em .7em .42em}[data-p=spysocial] .parts dd:first-child{grid-column:1/-1}[data-p=spysocial] .parts li>p{flex-direction:row;gap:.3em}[data-p=spysocial] .parts li{grid-template-columns:5em minmax(0,1fr)}[data-p=spysocial] .parts li>p b{font-size:1.5em}
+ [data-p=vero] .parts dl>div{padding-bottom:.5em}[data-p=vero] .parts dl>div::before{top:.45em}
+ [data-p=whathelped] .parts dl{gap:.45em}[data-p=wellinhaled] .parts dl>div{grid-template-columns:8.3em minmax(0,1fr);padding-block:.42em}
+ /* The buttons of the next tab fill the height this one needs. */
+ .feats{min-height:100%;grid-auto-rows:1fr}
+}
+@media(min-width:901px) and (min-height:1021px){.parts{font-size:.94em}[data-p=spysocial] .end{display:none}}
+@media(min-width:901px) and (min-height:501px) and (max-height:1020px){.story>p:first-child{font-size:1em}.parts{margin-top:.6em;font-size:.94em}.story .end{display:none}[data-p=vero] .end{display:block}}
+@media(min-width:901px) and (min-height:501px) and (max-height:780px){[data-p=vero] .end{display:none}[data-p=vero] .parts dl>div{padding-bottom:.2em}[data-p=spysocial] .parts li:nth-child(4){display:none}}
+@media(forced-colors:active){[data-p=whathelped] .parts dt{border:1px solid;background:none}[data-p=wellinhaled] .parts dl>div::before{border:2px solid;background:none}}

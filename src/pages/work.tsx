@@ -4,7 +4,7 @@ import { Facts, Go, Part, Phone, Points, Show, Window } from './parts';
 const DAY = '2026-12-16';
 
 export const SPYSOCIAL: Page = {
-  path: '/work/spysocial', name: 'SpySocial', kind: 'work', color: '#2f5fb3', project: 'spysocial', published: DAY, changed: DAY, about: ['SpySocial', 'https://www.spysocial.app'],
+  path: '/work/spysocial', name: 'SpySocial', kind: 'work', color: '#2f5fb3', project: 'spysocial', published: DAY, changed: '2026-12-17', about: ['SpySocial', 'https://www.spysocial.app'],
   title: 'How one person built SpySocial, a party game app',
   description: 'SpySocial is a party game for iPhone and Android with live rooms, two games and ten languages. What I built, what was hard, and what it does today.',
   image: '/shots/share-spysocial-2.jpg', imageAlt: 'SpySocial on two phones',
@@ -24,8 +24,11 @@ export const SPYSOCIAL: Page = {
       <p>Around the game there is a whole product:</p>
       <Points list={[
         ['Two games.', 'In Spy Talk the secret is a place. In Spy Sketch it is a word, and everybody adds to one shared drawing while the spy fakes along.'],
-        ['Rooms and public tables.', 'Play with friends, or find a table of four or eight. Strangers only see each other as colors.'],
-        ['Reasons to come back.', 'Levels, sealed files with items to collect, and an agent to dress up. The files are earned by playing and never sold, and their odds are shown.'],
+        ['Two modes.', "In Classic, the spies don't know each other. In Spy Mafia they see each other's names and share a secret chat."],
+        ['Three kinds of tables.', 'A private room for 3 to 21 friends, a public table of four or eight, or practice against computer agents. At a public table, strangers only see each other as colors.'],
+        ['Friends and parties.', 'Add a friend with a code. Members can start a party, and everyone in it goes to the same table.'],
+        ['Packs.', 'Themed sets of places and words: some free, some for members, some written by players. A person reads every player\'s pack before others can find it.'],
+        ['Reasons to come back.', 'A hundred levels, achievements and titles, sealed files with items to collect, trades with friends, and an agent to dress up. The files are earned by playing and never sold, and their odds are shown.'],
         ['A membership.', 'It is optional, works on iPhone and Android, and opens the premium packs for the whole room.'],
         ['The part nobody sees.', 'Chat filters, reports that a person reads, and separate tables for teens and adults.'],
         ['Everything around it.', 'A website with news and guides in ten languages, and a shop for shirts and hoodies.'],
