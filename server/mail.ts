@@ -216,7 +216,7 @@ export const fresh = (text: string, subject = '') => {
 
 /**
  * Vercel takes 4.5 MB at once, so an email with a few photos never gets here: ImprovMX tries three times, gives up, and tells nobody. So it sends every email twice, the second time to the same address with "&attachments=false".
- * That copy always fits. Where only it arrives, the words are here, and Alex reads this. When the whole email comes too, earlier or later, it is one message with its files.
+ * That copy fits, unless large pictures stand inside the text. Where only it arrives, the words are here, and Alex reads this. When the whole email comes too, earlier or later, it is one message with its files.
  */
 export const LOST = 'Too large to come here whole. The files or pictures in it are in your Gmail.';
 /** Whether something is missing without them. Without the note about its parts, better one remark too many. */
@@ -260,7 +260,7 @@ async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
 }
 /** Addresses that nobody reads. */
 const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
-export async function receive(m: Incoming) {
+export async function receive(m: Incoming): Promise<number | undefined> {
   if (ROBOTS.test(m.from)) return;
   const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = (m.text || words(toText(m.html))).replace(/\r\n/g, '\n'), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
   // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email.
@@ -289,16 +289,16 @@ export async function receive(m: Incoming) {
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
-  if (!at && !m.light) { const there = await one(`SELECT id FROM messages WHERE message_id = $1`, [id]); if (there) await filled(there.id, m); } // Both copies at the same moment, and the light one was first.
+  if (!at) return receive(m); // Another one under this ID was written down at the same moment. Now it is there, and it shows whether it is the same email.
   const said = fresh(text, m.subject) || text, files = m.files.filter((f) => !f.cid).length;
   if (at && !auto) await later(m.light && hadFiles(m.headers, m.html) ? half(at, m, said, warning) : heard(at, m, said, files, warning), 4000);
   return at?.thread;
 }
 const attach = async (message: unknown, m: Incoming, whole: boolean) => { for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [message, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]); };
-/** The whole email, after its copy without files: the files go where they belong. */
+/** The whole email, after its copy without files: the files go where they belong. ImprovMX may leave pictures inside the text in that copy, so those are replaced, not added. A copy that nobody could verify adds nothing to an email that was verified: whoever got that email too knows its ID and its words. */
 async function filled(message: unknown, m: Incoming) {
   const whole = await fits(m);
-  await tx(async () => { if (await one(`UPDATE messages SET headers = headers - 'light', html = COALESCE($2, html) WHERE id = $1 AND headers ? 'light' RETURNING id`, [message, (whole && m.html) || null])) await attach(message, m, whole); });
+  await tx(async () => { if (await one(`UPDATE messages SET headers = headers - 'light', html = COALESCE($2, html) WHERE id = $1 AND headers ? 'light' AND (warning IS NOT NULL OR $3) RETURNING id`, [message, (whole && m.html) || null, m.sure])) { await q(`DELETE FROM attachments WHERE message_id = $1`, [message]); await attach(message, m, whole); } });
 }
 /** Only the copy without files is here so far. Alex hears about it once it is clear whether the rest comes. */
 async function half(at: { thread: number; message: number }, m: Incoming, text: string, warning: string | null) {
