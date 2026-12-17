@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { EMAIL, QUICK, TEL, TEL_SHOWN, WAYS, type Way } from '../shared/contact';
 
 /** Signs everybody knows from their own phone, in the colors they have there (reach.css). */
@@ -17,12 +18,12 @@ const Copy = ({ what, name }: { what: 'tel' | 'mail'; name: string }) => <button
  * The ways to reach Alex as they look on a phone's home screen. A finger gets a button for each. A mouse gets the number and the address to read and copy instead, because a computer rarely calls or texts.
  * `only` keeps a few of them. `start` is where the form stands.
  */
-export function Ways({ only, start = '/#start' }: { only?: Way[]; start?: string }) {
+export function Ways({ only, start = '/#start', rows = false }: { only?: Way[]; start?: string; /** Lines with large words instead of buttons (Reach). */ rows?: boolean }) {
   const list = WAYS.filter((w) => only?.includes(w.way) ?? w.way !== 'form'), tel = list.some((w) => w.way === 'call'), n = list.length;
-  return <ul className="ways" data-n={n}>
+  return <ul className={rows ? 'ways rows' : 'ways'} data-n={n}>
     {tel && <li className="for-mouse"><Sign of="call" /><span><b>Call or text</b><em>{TEL_SHOWN}</em></span><Copy what="tel" name="the phone number" /></li>}
     {list.map(({ way, name, shown, href }) => <li key={way} className={way === 'call' || way === 'text' ? 'for-finger' : undefined}>
-      <a href={way === 'form' ? start : href} {...(href.startsWith('https') && { target: '_blank', rel: 'noopener' })}><Sign of={way} /><span><b>{name}</b> <em>{way === 'mail' ? <>{shown.split('@')[0]}@<wbr />{shown.split('@')[1]}</> : shown}</em></span></a>{way === 'mail' && <Copy what="mail" name="the email address" />}</li>)}
+      <a href={way === 'form' ? start : href} {...(href.startsWith('https') && { target: '_blank', rel: 'noopener' })}><Sign of={way} /><span><b>{name}</b> <em>{way === 'mail' ? <>{shown.split('@')[0]}@<wbr />{shown.split('@')[1]}</> : shown}</em></span>{rows && <Arrow />}</a>{way === 'mail' && <Copy what="mail" name="the email address" />}</li>)}
   </ul>;
 }
 
@@ -32,8 +33,8 @@ const Note = ({ we }: { we?: boolean }) => <>If nobody picks up, leave a message
 /** Beside a form: every other way. */
 export default function Reach({ we }: { we?: boolean }) {
   return <div className="reach" role="group" aria-label="Other ways to get in touch">
-    <p className="reach-say">{TEL ? <><b>Rather talk? Call or text{we && ' us'}<span><a className="for-finger" href={`tel:${TEL}`}>{TEL_SHOWN}</a>.</span></b> <Note we={we} /></> : <b>Or just write:</b>}</p>
-    <Ways />
+    <p className="reach-say">{TEL ? <><b>Rather talk? Call or text{we && ' us'}<span><a className="for-finger" href={`tel:${TEL}`}>{TEL_SHOWN}</a>.</span></b> <Note we={we} /></> : <b>Or just reach out directly</b>}</p>
+    <Ways rows />
   </div>;
 }
 

@@ -2,7 +2,7 @@ import { hold, holdName } from './hold';
 
 type Step = 'in' | 'write' | 'ready' | 'sent' | 'done';
 /** How long each part takes, in milliseconds. The motion itself is in inbox.css. */
-const LAST: Record<Step, number> = { in: 3000, write: 2900, ready: 1900, sent: 1250, done: 3200 };
+const LAST: Record<Step, number> = { in: 3000, write: 2900, ready: 1900, sent: 1250, done: 9000 };
 
 /**
  * Plays the inbox in OneInbox.tsx: the messages arrive, the assistant writes, "Send" is pressed, until all are answered. Then from the start.
@@ -47,6 +47,7 @@ export function live(root: HTMLElement) {
 
   rows.forEach((r, i) => r.firstElementChild!.addEventListener('click', () => { mine = asked = begun = true; write(i); }, on));
   send.addEventListener('click', () => { if (step !== 'ready') return; mine = asked = begun = true; said.textContent = `Sent to ${names[at]}.`; go('sent'); }, on);
+  one('.ib-again').addEventListener('click', () => { mine = false; asked = begun = true; go(calm.matches ? 'ready' : 'in', 0); if (calm.matches) rows.forEach((r) => r.removeAttribute('data-done')); }, on);
   const here = () => { const now = over || focus; if (now === near) return; near = now; if (step === 'ready' || step === 'done') left = LAST[step]; tick(); };
   for (const k of ['pointerenter', 'pointerleave'] as const) card.addEventListener(k, (e) => { over = k === 'pointerenter' && e.pointerType === 'mouse'; here(); }, on);
   for (const k of ['focusin', 'focusout'] as const) card.addEventListener(k, (e) => { focus = k === 'focusin' && (e.target as Element).matches(':focus-visible'); here(); }, on);

@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { memo, type ReactNode } from 'react';
 import { Status } from './Phone';
 import { PARTS, type AnyKind } from './wish';
@@ -82,7 +83,7 @@ export default memo(function Build({ kind, title, on, toggle, go }: { kind: AnyK
         {(d.low ? LOW : HIGH).map(([x, y, w, h], i) => <g key={i} className="part" transform={`translate(${x} ${y})`} onClick={() => toggle(i)}>{on[i] ? <g className="in">{i < 5 && <rect width={w} height={h} rx={10} fill="#fff" />}{d.parts[i]}</g> : <g className="out"><rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={i < 5 ? 10 : 12} /><path d={`M${w / 2 - 5} ${h / 2}h10M${w / 2} ${h / 2 - 5}v10`} /></g>}</g>)}
       </svg>
       <div className="todos" role="group" aria-label="Pick what you need">{PARTS[kind].parts.map(([label], i) => <button type="button" key={label} className="todo" role="checkbox" aria-checked={on[i]} onClick={() => toggle(i)}><i />{label}</button>)}</div>
-      <button type="button" className="cta" onClick={go}><span>{n ? `${n} of 6 selected` : 'Pick parts, or just write'}</span><svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
+      <button type="button" className="cta" onClick={go}><span>{n ? `${n} of 6 selected` : 'Pick parts, or just write'}</span><Arrow /></button>
     </div></div>
   </>;
 });

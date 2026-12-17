@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { PROJECTS, type ProjectId } from './projects';
+import { Arrow } from './Arrow';
+import { ICONS, PROJECTS, type ProjectId } from './projects';
 import { inQuiet, isPhone, type Pointer } from './loop';
 import { SCENES } from './scenes';
 import { useStopped } from './still';
@@ -30,7 +31,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
         {PROOF.map((p, i) => (
           <div key={p.what} className={`row${i === row ? ' now' : ''}`} style={{ '--c': byId(p.ids[0]).color } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') choose(i); }}>
             <h3><button aria-expanded={i === row} onClick={() => choose(i)}>{p.what}</button></h3>
-            <div className="more"><div><p>{p.text}</p><p className="see">{p.ids.map((x) => <button key={x} tabIndex={i === row ? 0 : -1} className={x === id ? 'now' : ''} onPointerEnter={() => setId(x)} onFocus={() => setId(x)} onClick={() => open(x)} style={{ '--c': byId(x).color, '--on': x === 'spysocial' || x === 'duotrackr' ? '#10131c' : '#fff' } as CSSProperties}>{byId(x).name}</button>)}</p></div></div>
+            <div className="more"><div><p>{p.text}</p><p className="see">{p.ids.map((x) => <button key={x} tabIndex={i === row ? 0 : -1} className={x === id ? 'now' : ''} onPointerEnter={() => setId(x)} onFocus={() => setId(x)} onClick={() => open(x)} style={{ '--c': byId(x).color } as CSSProperties}><img src={`/worlds/${ICONS[x]}.svg`} alt="" loading="lazy" decoding="async" />{byId(x).name}<Arrow /></button>)}</p></div></div>
           </div>
         ))}
       </div>

@@ -1,7 +1,7 @@
 /* The ways to reach Alex (Ways.tsx). --b is one pixel, larger on very large screens (fit.css). --tile is the ground of a button, --edge-c its border. */
 .reach,.reach-card,.direct,.quickly{--b:var(--big,1px);--tile:rgba(11,14,23,.72);--edge-c:rgba(255,255,255,.16)}
 .sign{flex:none;display:grid;place-items:center;width:calc(46*var(--b));height:calc(46*var(--b));border-radius:26%;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 2px 6px rgba(4,6,14,.35)}.sign svg{width:60%;height:60%;fill:#fff}.sign .line{fill:none;stroke:#fff;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}.sign .line path:last-child{stroke-width:2.6}
-.is-call,.is-text{background:linear-gradient(#3fcf63,#14873a)}.is-whatsapp{background:linear-gradient(#27cf66,#0c8a5d)}.is-instagram{background:radial-gradient(circle at 25% 108%,#fdd35c 8%,#fa6a3c 38%,#d62f8a 64%,#6a3fd6 100%)}.is-mail{background:linear-gradient(#4b9bff,#1a56d6)}.is-mail .flap{fill:none;stroke:#2468de;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.is-form{background:linear-gradient(#ffcf6e,#f09a17)}.is-form .line{stroke:#191204}
+.sign.is-call,.sign.is-text{background:linear-gradient(#3fcf63,#14873a)}.sign.is-whatsapp{background:linear-gradient(#27cf66,#0c8a5d)}.sign.is-instagram{background:radial-gradient(circle at 25% 108%,#fdd35c 8%,#fa6a3c 38%,#d62f8a 64%,#6a3fd6 100%)}.sign.is-mail{background:linear-gradient(#4b9bff,#1a56d6)}.sign.is-mail .flap{fill:none;stroke:#2468de;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.sign.is-form{background:linear-gradient(#ffcf6e,#f09a17)}.sign.is-form .line{stroke:#191204}
 
 .reach{container:reach/inline-size;max-width:calc(820*var(--b));margin-top:calc(26*var(--b))}.reach-say{font-size:calc(17*var(--b));line-height:1.45;text-wrap:pretty}.reach-say span{white-space:nowrap}.reach-say a{display:inline-block;margin:-10px 0 -10px .3em;padding:10px 0}
 .idea .reach-say{text-shadow:0 0 2px var(--ink),0 0 4px var(--ink),0 0 12px var(--ink)}
@@ -14,20 +14,20 @@
 /* What calls and texts by itself has a finger. Everything else gets the number to read and copy. */
 .for-mouse{display:none!important}
 @media(hover:hover) and (pointer:fine){
- .for-finger{display:none!important}.ways .for-mouse{display:flex!important}.can-copy .copy{display:block}.can-copy .ways a:has(+.copy){flex:0 1 auto;padding-right:0}.ways a+.copy{margin-right:calc(9*var(--b))}.ways em{user-select:text;-webkit-user-select:text}
+ .for-finger{display:none!important}.ways .for-mouse{display:flex!important}.can-copy .copy{display:block}.can-copy .rows a:has(+.copy) .tip{display:none}.can-copy .ways a:has(+.copy){flex:0 1 auto;padding-right:0}.ways a+.copy{margin-right:calc(9*var(--b))}.ways em{user-select:text;-webkit-user-select:text}
  .ways{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(290*var(--b))),1fr))}
  .ways li:not(.for-mouse):hover{background:var(--tile-on,rgba(40,47,70,.9))}.copy:hover{background:var(--copy-on,rgba(255,185,56,.28))}
 }
 /* For fingers: buttons beside each other, the sign over its name, like on a home screen. Email alone keeps its whole row, with the address. */
 @media not ((hover:hover) and (pointer:fine)){
- .ways[data-n="2"]{grid-template-columns:1fr 1fr}.ways:is([data-n="3"],[data-n="6"]){grid-template-columns:repeat(3,1fr)}.ways[data-n="4"]{grid-template-columns:repeat(4,1fr)}.ways[data-n="5"]{grid-template-columns:repeat(5,1fr)}
- .ways:not([data-n="1"]) a{flex-direction:column;justify-content:center;gap:calc(7*var(--b));padding:calc(12*var(--b)) 2px calc(10*var(--b));text-align:center}.ways:not([data-n="1"]) em{display:none}.ways:not([data-n="1"]) b{font-size:calc(14*var(--b));letter-spacing:-.01em}
- @container (max-width:459px){.ways[data-n="5"]{grid-template-columns:repeat(6,1fr)}.ways[data-n="5"] li{grid-column:span 2}.ways[data-n="5"] li:nth-last-child(-n+2){grid-column:span 3}}
- @container (max-width:300px){.ways[data-n="4"]{grid-template-columns:1fr 1fr}}
- @container (max-width:230px){.ways.ways:not([data-n="1"]){grid-template-columns:1fr 1fr}.ways.ways[data-n="5"] li{grid-column:auto}.ways.ways[data-n="5"] li:last-child,.ways.ways[data-n="3"] li:last-child{grid-column:1/-1}}
+ .ways:not(.rows)[data-n="2"]{grid-template-columns:1fr 1fr}.ways:not(.rows):is([data-n="3"],[data-n="6"]){grid-template-columns:repeat(3,1fr)}.ways:not(.rows)[data-n="4"]{grid-template-columns:repeat(4,1fr)}.ways:not(.rows)[data-n="5"]{grid-template-columns:repeat(5,1fr)}
+ .ways:not(.rows):not([data-n="1"]) a{flex-direction:column;justify-content:center;gap:calc(7*var(--b));padding:calc(12*var(--b)) 2px calc(10*var(--b));text-align:center}.ways:not(.rows):not([data-n="1"]) em{display:none}.ways:not(.rows):not([data-n="1"]) b{font-size:calc(14*var(--b));letter-spacing:-.01em}
+ @container (max-width:459px){.ways:not(.rows)[data-n="5"]{grid-template-columns:repeat(6,1fr)}.ways:not(.rows)[data-n="5"] li{grid-column:span 2}.ways:not(.rows)[data-n="5"] li:nth-last-child(-n+2){grid-column:span 3}}
+ @container (max-width:300px){.ways:not(.rows)[data-n="4"]{grid-template-columns:1fr 1fr}}
+ @container (max-width:230px){.ways:not(.rows).ways:not([data-n="1"]){grid-template-columns:1fr 1fr}.ways:not(.rows).ways[data-n="5"] li{grid-column:auto}.ways:not(.rows).ways[data-n="5"] li:last-child,.ways:not(.rows).ways[data-n="3"] li:last-child{grid-column:1/-1}}
 }
 /* On the yellow end of a reading page */
-.end .reach{--tile:#191204;--tile-on:#33270d}.end .reach-say{font-size:calc(18*var(--b))}
+.end .reach{--on-tile:#191204;--quiet:#513a06;--edge-c:rgba(25,18,4,.3);--copy:#fff;--copy-bg:#191204;--copy-on:#33270d;margin-top:calc(34*var(--b))}.end .reach-say{font-size:calc(24*var(--b));font-stretch:88%;letter-spacing:-.015em;line-height:1.15}
 /* On /support, a plain page with a narrow column */
 main>.reach{--tile:#1a2033}
 
@@ -40,7 +40,7 @@ main>.reach{--tile:#1a2033}
 @media(max-width:900px),(max-height:500px){
  .quickly{margin:0 -3px;padding:0 3px}.quickly span{display:none}.reach-card{right:12px}
 }
-@media(min-width:301px) and (max-width:900px),(min-width:301px) and (max-height:500px){/* The button needs the place of the arrow. */.nav .quickly~.cta{justify-content:center;text-align:center;padding-right:14px!important;padding-left:14px!important}.nav .quickly~.cta svg{display:none}.nav nav:has(.quickly){gap:10px}}
+@media(min-width:301px) and (max-width:900px),(min-width:301px) and (max-height:500px){/* The button needs the place of the arrow. */.nav .quickly~.cta{justify-content:center;text-align:center;padding-right:14px!important;padding-left:14px!important}.nav .quickly~.cta .tip{display:none}.nav nav:has(.quickly){gap:10px}}
 /* One line beside it, from 351 to 429 pixels; narrower screens break it in two. */@media(min-width:351px) and (max-width:429px){.nav .quickly~.cta{padding:0 8px!important;font-size:3.95vw}.nav nav:has(.quickly){gap:8px}}
 /* With very large letters the header has room for one button, and the two under the short form and the ways beside the long one are still there. */@media(max-width:300px){.quickly{display:none}}
 @media(min-width:901px) and (max-width:1060px){.quickly{margin:0 -3px;padding:0 3px}.quickly span{display:none}}
@@ -52,3 +52,11 @@ main>.reach{--tile:#1a2033}
 .direct .ways{margin-top:calc(12*var(--b))}.direct .ways a{flex-direction:row!important;justify-content:center;min-height:calc(54*var(--b));padding:calc(7*var(--b))!important;gap:calc(10*var(--b))!important}.direct .sign{width:calc(38*var(--b));height:calc(38*var(--b))}.direct .ways:not([data-n="1"]) a b{font-size:calc(18*var(--b))}
 .blank .direct{--tile:#eef0f5;--edge-c:#d5d9e2;--on-tile:#10131c;--copy:#1c3fb8;--copy-bg:#dfe5fb;--copy-on:#cdd7fa}
 @media(forced-colors:active){.ways li,.reach-card{border:1px solid CanvasText}.sign{forced-color-adjust:none}}
+
+/* Beside a form: no boxes, only lines with large words. The line takes the seven colors where somebody points or taps. */
+.ways.rows{gap:0 calc(56*var(--b));margin-top:calc(14*var(--b))}.ways.rows li,.ways.rows li:hover{border-radius:0;background:none!important;box-shadow:none}.ways.rows li::before,.ways.rows li::after{content:'';position:absolute;inset:auto 0 0;height:1px;background:var(--edge-c)}.ways.rows li::after{height:3px;background:var(--seven);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s var(--ease)}.ways.rows li:active::after{transform:none}
+.ways.rows a,.ways.rows .for-mouse{gap:calc(18*var(--b));min-height:calc(84*var(--b));padding:calc(14*var(--b)) 0}.ways.rows a:active{transform:none}.ways.rows .sign{width:calc(30*var(--b));height:calc(30*var(--b));border-radius:0;background:none;box-shadow:none}.ways.rows .sign svg{width:100%;height:100%;overflow:visible}.ways.rows .sign svg{fill:currentColor}.ways.rows .sign .line{fill:none;stroke:currentColor;stroke-width:1.7}.ways.rows .sign.is-mail svg{fill:none;stroke:currentColor;stroke-width:1.7}.ways.rows .sign.is-mail .flap{fill:none;stroke:currentColor;stroke-width:1.7}
+.ways.rows b{font-size:calc(15*var(--b));font-weight:500;color:var(--quiet,#c3cbe6)}.ways.rows em{font-size:calc(25*var(--b));font-weight:750;font-stretch:92%;letter-spacing:-.02em;line-height:1.15}.ways.rows .tip{margin-left:auto;width:calc(38*var(--b));height:calc(38*var(--b));border-radius:calc(10*var(--b));background:var(--seven) 0 100%/100% 10% no-repeat #191204}
+.idea>.reach{--edge-c:rgba(255,255,255,.26);position:relative;grid-column:1/-1;justify-self:center;width:calc(100% - 2*var(--gut));max-width:none;margin:calc(-6*var(--b)) var(--gut) calc(56*var(--b));text-align:left}.idea>.reach .reach-say{font-size:calc(28*var(--b));font-weight:750;font-stretch:88%;letter-spacing:-.02em;line-height:1.1}
+@container reach (min-width:1000px){.idea .ways.rows{grid-template-columns:1fr 1fr;margin:0}}@media(min-width:1001px){.idea>.reach{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 calc(64*var(--b));container-type:normal}.idea>.reach .reach-say{max-width:9em}.idea>.reach .ways.rows{margin:0}}
+@media(hover:hover) and (pointer:fine){.ways.rows li:hover::after{transform:none}}

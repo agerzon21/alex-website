@@ -103,30 +103,34 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
     return () => clearInterval(id);
   }, [running, open]);
   useLoop((t) => {
-    const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2;
+    const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), q = pointer.current!, within = (v: number, size: number, most: number) => Math.max(0, Math.min(Math.max(0, most - size), v));
     // Setting a size makes the browser lay the page out again, so only when it changed.
     if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); edge.current = [logo.current!.offsetTop, (mini && root.current!.closest('.strip')?.querySelector<HTMLElement>('.name')?.offsetTop) || H]; }
     // On a phone there is little room: the frame stays below the logo, and in the footer above the name.
-    const least = mini ? 0 : edge.current[0] + sizeOf(logo.current!).h + 6, most = edge.current[1] - f.h, free = p.y * H - f.h / 2, fy = isPhone() && !open && most > least ? Math.max(least, Math.min(most, free)) : free;
+    // Opened, it never leaves the photo, which on a phone ends where the card with the text begins.
+    const end = q.card && q.card[0] < W / 2 ? Math.min(H, q.card[1] + (q.scroll ?? 0)) : H, fx = open ? within(p.x * W - f.w / 2, f.w, W) : p.x * W - f.w / 2;
+    const least = mini ? 0 : edge.current[0] + sizeOf(logo.current!).h + 6, most = edge.current[1] - f.h, free = p.y * H - f.h / 2, fy = open ? within(free, f.h, end) : isPhone() && most > least ? Math.max(least, Math.min(most, free)) : free;
     finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
     sharp.current!.style.transform = `translate3d(${-fx}px,${-fy}px,0)`;
-    // The camera's screen shows what the focus frame sees.
+    // The camera's screen shows what the focus frame sees, and never anything beyond the photo.
     const view = lcd.current, v = view && sizeOf(view);
     if (v?.w) {
-      const z = v.w / f.w, w = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w), x = p.x * W - (W - w) / 2, y = p.y * H;
-      (view!.firstElementChild as HTMLElement).style.cssText = `width:${w}px;height:${H}px;transform:translate3d(${v.w / 2 - x * z}px,${v.h / 2 - y * z}px,0) scale(${z})`;
+      const z = v.w / f.w, w = Math.min(W, sizeOf(root.current!.parentElement!.parentElement!).w), vw = v.w / z, vh = v.h / z, x = within(fx + f.w / 2 - (W - w) / 2 - vw / 2, vw, w), y = within(fy + f.h / 2 - vh / 2, vh, H);
+      (view!.firstElementChild as HTMLElement).style.cssText = `width:${w}px;height:${H}px;transform:translate3d(${-x * z}px,${-y * z}px,0) scale(${z})`;
     }
   }, running);
   const shoot = () => { setShot((s) => s + 1); setN((v) => (v + 1) % ROLL.length); };
   const lcd = useRef<HTMLDivElement>(null);
+  /** The photo on show, and soon the ones before and after it. */
+  const near = (i: number) => i === n || (ahead && (i === (n + 1) % ROLL.length || i === (n + ROLL.length - 1) % ROLL.length));
   const roll = (cls: string, alt: string) => (
-    <div className={`fill ${cls}`}>{ROLL.map((p, i) => (i === n || (ahead && (i === (n + 1) % ROLL.length || i === (n + ROLL.length - 1) % ROLL.length))) && (
+    <div className={`fill ${cls}`}>{ROLL.map((p, i) => near(i) && (
       <img key={p.n} className={i === n ? 'now' : ''} style={{ objectPosition: `${p.x}% 45%` }} src={`/worlds/vero-${p.n}-2880.webp`} srcSet={[1000, 1600, 2880].map((w) => `/worlds/vero-${p.n}-${w}.webp ${w}w`).join(', ')} sizes={mini ? '50vw' : '(max-width: 900px) 70vw, 100vw'} alt={i === n ? alt : ''} />
     ))}</div>
   );
   return (
     <div className={`vero${busy ? ' busy' : ''}`} ref={root} onClick={open && !busy ? shoot : undefined}>
-      {open && isPhone() && <div className="vero-soft" aria-hidden>{ROLL.map((p, i) => <img key={p.n} className={i === n ? 'now' : ''} src={`/worlds/vero-${p.n}-soft.webp`} style={{ objectPosition: `${p.x}% 45%` }} alt="" />)}</div>}
+      {open && isPhone() && <div className="vero-soft" aria-hidden>{ROLL.map((p, i) => near(i) && <img key={p.n} className={i === n ? 'now' : ''} src={`/worlds/vero-${p.n}-blur.webp`} style={{ objectPosition: `${p.x}% 45%` }} alt="" />)}</div>}
       {roll('vero-scene', 'A photo by Vero Photography')}
       <div className="vero-finder" ref={finder} aria-hidden><div className="vero-sharp"><div ref={sharp}>{roll('vero-scene', '')}</div></div><i /><i /><i /><i /><b /></div>
       {shot > 0 && <div key={shot} className="vero-flash" />}

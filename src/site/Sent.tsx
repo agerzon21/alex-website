@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type State = 'sending' | 'delivered' | 'slow' | 'failed' | 'none';
@@ -41,7 +42,7 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
     <div ref={box} className={`sent-note is-${state}`} role="status">
       <svg viewBox="0 0 96 72" aria-hidden><rect x="10" y="14" width="76" height="52" rx="7" /><path className="flap" d="m12 18 36 28 36-28" /><g className="seal"><circle cx="80" cy="18" r="14" /><path d={state === 'failed' ? 'M80 10.500v9M80 24.500v.2' : 'm73.500 18.500 4.500 4.500 8.500-9'} /></g></svg>
       <h2 id={id} ref={head} tabIndex={-1} style={{ outline: 'none' }}>{title}</h2><p key={state}>{text}</p>
-      {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<Arrow /></button>}
     </div>
   );
 }

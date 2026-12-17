@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { inQuiet, isPhone, reducedMotion } from './loop';
 import { ADS, PACKS } from './ads';
@@ -42,7 +43,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
         <p className="cost"><small>from</small>{dollars(p.from)}</p>
         <p className="line">{p.line}</p>
         <ul>{p.features.map((x, i) => <li key={x.slide} className={`${i === now ? 'now' : ''}${held || still ? ' held' : ''}`} style={{ '--i': i, '--stay': `${stay(x.slide)}ms` } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setHeld(true); setNow(i); } }} onPointerLeave={() => setHeld(false)} onClick={(e) => { if (isPhone()) { e.stopPropagation(); setNow(i); } }}>{x.text}</li>)}</ul>
-        <button className="pick" aria-label={`Start with this: ${p.name}`} onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
+        <button className="pick" aria-label={`Start with this: ${p.name}`} onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><Arrow /></button>
         <p className="seen">{PROJECTS.some((x) => x.id === p.example) ? <button onClick={(e) => { e.stopPropagation(); open(); }}>Pictured: <u>{p.seen}</u></button> : `Pictured: ${p.seen}`}{p.note && `. ${p.note}`}</p>
       </div>
     </article>

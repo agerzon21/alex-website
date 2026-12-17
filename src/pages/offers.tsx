@@ -1,3 +1,4 @@
+import { Arrow } from '../site/Arrow';
 import type { Page } from './types';
 import { dollars, PACKAGES, RUNS } from '../site/pricing';
 import { VERO } from '../site/numbers';
@@ -149,7 +150,7 @@ export const YOURS: Page = {
   tap: 'Nine questions to ask before you pay anyone. My own answers are there too.',
   teaser: 'Nine questions before you pay anyone', h1: 'Who owns your website? Check before you pay.',
   lead: <p>You can pay for a website and still not own it. These nine questions tell you where you stand. Ask them to anyone you want to hire, me included.</p>,
-  actions: <a className="cta" href="#list">Go to the list<svg viewBox="0 0 24 24" aria-hidden><path d="M12 4v15M6 13l6 6 6-6" /></svg></a>, sideKind: 'list',
+  actions: <a className="cta" href="#list">Go to the list<Arrow to="down" /></a>, sideKind: 'list',
   side: <div className="own" aria-hidden><p>Yours</p><ul>{['The address', 'The design', 'The code', 'The accounts'].map((x) => <li key={x}>{x}</li>)}</ul></div>,
   body: <>
     <Part h="The short answer">
@@ -403,7 +404,7 @@ export const GONE: Page = {
   tap: 'How to get your domain, files and Google profile back, in the right order. With an email you can send today.',
   teaser: 'Get your domain and your site back', h1: 'Your web designer disappeared. How to get your website back.',
   lead: <p>A website doesn't switch itself off when somebody stops answering. What usually ends it is a bill that nobody pays. So start with your domain, the address people type in, and you may not need a new website at all.</p>,
-  actions: <><a className="cta" href="#steps">Go to the steps<svg viewBox="0 0 24 24" aria-hidden><path d="M12 4v15M6 13l6 6 6-6" /></svg></a><a className="plain" href="#email">The email to send</a></>, sideKind: 'list',
+  actions: <><a className="cta" href="#steps">Go to the steps<Arrow to="down" /></a><a className="plain" href="#email">The email to send</a></>, sideKind: 'list',
   side: <div className="own" aria-hidden><p>Find</p><ul>{['The domain', 'The hosting', 'The files', 'The Google profile'].map((x) => <li key={x}>{x}</li>)}</ul></div>,
   body: <>
     <Part h="What to do today" id="steps">

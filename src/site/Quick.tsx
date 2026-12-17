@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { EMAIL } from '../shared/contact';
 import { ADS, CAMPAIGN } from './ads';
@@ -44,7 +45,7 @@ export default function Quick({ id, slot = 'gerz.quick', example, small, childre
       <input data-field="idea" aria-label="Your idea in a few words, optional" placeholder={example} value={idea} onChange={(e) => setIdea(e.target.value)} readOnly={waiting} maxLength={500} enterKeyHint="next" onKeyDown={onward} />
       <input ref={box} data-field="email" type="email" aria-label="Your email" placeholder="Your email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={waiting} required maxLength={254} enterKeyHint="send" />
       <input data-field="website" className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
-      <button className="cta" type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : state === 'slow' ? 'Try again' : ADS ? <Book /> : 'Ask for my price'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>
+      <button className="cta" type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? 'Sending' : state === 'slow' ? 'Try again' : ADS ? <Book /> : 'Ask for my price'}<Arrow /></button>
       {state === 'slow' ? <small role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</small> : fail ? <small role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</small> : <small>{small}</small>}
     </form>
   );

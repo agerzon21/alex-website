@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { Arrow } from './Arrow';
 import { live } from './inbox';
 
 const v = (o: Record<string, string | number>) => o as CSSProperties;
@@ -20,7 +21,7 @@ const Check = () => <Icon><path d="m4 10.500 4 4L16 6" /></Icon>;
  * Alex's main message, shown: messages from three places glide into one inbox, the assistant writes the answer, the owner sends it. Here the visitor can be the owner.
  * The markup is the finished picture, for everybody without JavaScript and for the reading pages, which are plain HTML. inbox.ts brings it to life, there and here.
  */
-function Inbox() {
+function Inbox({ start = '/#start' }: { /** Where the button at the end leads. */ start?: string }) {
   const root = useRef<HTMLElement>(null);
   useEffect(() => live(root.current!), []);
   return (
@@ -33,8 +34,10 @@ function Inbox() {
           <ul>{MAIL.map((m, i) => <li key={m.name} data-on={i ? undefined : ''} style={v({ '--i': i, '--x': m.at[0], '--y': m.at[1], '--r': m.at[2] })}><button type="button"><i className="ib-face" aria-hidden>{m.name[0]}</i><b>{m.name}</b>{' '}<span className={`ib-from is-${m.from}`}><Icon>{CHANNELS[m.from][1]}</Icon>{CHANNELS[m.from][0]}</span>{' '}<span className="ib-sent"><Check />Sent by you</span>{' '}<span className="ib-what">{m.says}</span></button></li>)}</ul>
           <div className="ib-note">
             <p className="ib-who"><Icon><path d="M4 7h12v9H4zM10 7V3.500M1.500 10v3M18.500 10v3M7.500 10.500v.2M12.500 10.500v.2M8 13.500h4" /></Icon><b>Assistant</b><span className="ib-state"><span>Writing</span><span>Ready for you</span><span>Sent</span></span></p>
-            <div className="ib-text">{MAIL.map((m, i) => <p key={m.name} data-on={i ? undefined : ''} style={v({ '--up': `${[13, 9.5, 6][i]}em` })}>{m.answer.split(' ').map((w, k) => <span key={k} style={v({ '--w': k })}>{w} </span>)}</p>)}<p className="ib-done"><b>All answered.</b> Nothing went out without you.</p></div>
-            <div className="ib-foot"><span>Learned from your answers</span><button type="button" className="ib-send">Send<Icon><path d="M2.500 10 17.500 3l-4.500 14-3.500-5.500zM9.500 11.500 17.500 3" /></Icon><i className="ib-tap" aria-hidden /></button></div>
+            <div className="ib-text">{MAIL.map((m, i) => <p key={m.name} data-on={i ? undefined : ''} style={v({ '--up': `${[13, 9.5, 6][i]}em` })}>{m.answer.split(' ').map((w, k) => <span key={k} style={v({ '--w': k })}>{w} </span>)}</p>)}</div>
+            <div className="ib-foot"><span className="ib-hint"><span>Learned from your answers</span><span>Your turn: press Send</span></span><button type="button" className="ib-send">Send<Icon><path d="M2.500 10 17.500 3l-4.500 14-3.500-5.500zM9.500 11.500 17.500 3" /></Icon><i className="ib-tap" aria-hidden /></button></div>
+            <div className="ib-end"><p><svg viewBox="0 0 40 40" aria-hidden><circle cx="20" cy="20" r="18" /><path d="m12 20.500 5.500 5.500L28.500 15" /></svg><b>All answered.</b> Three places, one inbox. You just pressed Send.</p>
+              <div><a className="cta" href={start}>Get this for your business<Arrow /></a><button type="button" className="ib-again" aria-label="Play it again"><Icon><path d="M4.500 10a5.500 5.500 0 1 0 1.800-4.100M6 2.700v3.500h3.500" /></Icon></button></div></div>
           </div>
         </div>
         <p className="sr" role="status" />

@@ -1,3 +1,4 @@
+import { Arrow } from './Arrow';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type TouchEvent } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
 import { inQuiet, isPhone, PHONE, sizeOf, strips, whileScrolling, type Pointer, type Show } from './loop';
@@ -19,6 +20,9 @@ const Booked = SLIDES.pay;
 const Try = () => { const [q, setQ] = useState(''); useEffect(() => setQ(location.search), []); return <a className="try" href={`/examples/salon${q}`}>Try a booking site<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a>; };
 /** One sentence on each line. iPhones before iOS 16.4 can't look back in a pattern, (?<=...), and stop the whole script over it. */
 const lines = (OPENING?.line ?? HEADLINE).match(/\S.*?([.?!](?= |$)|$)/g)!;
+
+/** On a phone a finger holds something in these worlds: the frame on Vero's photo, the hole in the smoke. It moves only that, and the page stays where it is until the finger is lifted. */
+const HOLDS: ProjectId[] = ['vero', 'wellinhaled'];
 
 interface Props { open: ProjectId | null; setOpen: (id: ProjectId | null) => void; from?: ProjectId; onLook: (id: ProjectId) => void; /** Closes the project and goes to the form. */ onStart: () => void }
 
@@ -165,7 +169,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect();
     Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true });
   };
-  /** On a phone the world fills the screen behind an opened project, and follows the finger also while that same finger scrolls the page. Pointer events would stop there; touch events go on. */
+  /** On a phone the world fills the screen behind an opened project, and follows the finger, in most of them also while that same finger scrolls the page (not in HOLDS). Pointer events would stop there; touch events go on. */
   const finger = (i: number, e: TouchEvent<HTMLElement>) => {
     if (!open || !isPhone()) return;
     const q = pointers.current[i].current, t = e.touches[0];
@@ -182,6 +186,8 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     if (need < keep) strip.style.setProperty('--keep', `${need}px`);
     const top = card.offsetTop - strip.scrollTop, world = strip.querySelector<HTMLElement>('.world')!, sky = world.querySelector('.sky');
     Object.assign(pointers.current[i].current, { scroll: -world.getBoundingClientRect().top, card: [card.offsetLeft, top, card.offsetLeft + card.offsetWidth, top + card.offsetHeight], mid: sky ? [0.5 * world.offsetWidth / sky.clientWidth, 0.48 * world.offsetHeight / sky.clientHeight] : undefined });
+    // Only while the card can be reached to scroll with, and not zoomed in, where one finger moves the view.
+    world.toggleAttribute('data-held', HOLDS.includes(strip.dataset.id as ProjectId) && top < strip.clientHeight - 48 && (window.visualViewport?.scale ?? 1) < 1.01);
     stage.current!.toggleAttribute('data-under', top < (innerWidth > innerHeight ? 0 : 74) && strip.scrollTop > 4);
   }, []);
   useEffect(() => {
@@ -194,6 +200,24 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     const ro = new ResizeObserver(() => under(strip)), q = pointers.current[PROJECTS.findIndex((p) => p.id === open)].current;
     ro.observe(strip); ro.observe(strip.querySelector('.details')!);
     return () => { root.style.background = ''; bar?.setAttribute('content', was); ro.disconnect(); q.scroll = 0; q.card = q.mid = undefined; q.on = false; };
+  }, [open, under]);
+  useEffect(() => {
+    const strip = open && HOLDS.includes(open) && stage.current!.querySelector<HTMLElement>('.strip.on'), world = strip && strip.querySelector<HTMLElement>('.world');
+    if (!world) return;
+    // Decided when the finger comes down. React listens passively and can't stop the scrolling, and touch-action alone isn't enough on every iPhone.
+    let at: { x: number; y: number; t: number; far: boolean; held: boolean } | null = null;
+    const start = (e: globalThis.TouchEvent) => { const t = e.touches[0]; at = e.touches.length === 1 && world.hasAttribute('data-held') ? { x: t.clientX, y: t.clientY, t: e.timeStamp, far: false, held: false } : null; };
+    const drag = (e: globalThis.TouchEvent) => {
+      if (!at || e.touches.length > 1) return;
+      at.far ||= Math.hypot(e.touches[0].clientX - at.x, e.touches[0].clientY - at.y) > 10;
+      if (e.cancelable) { e.preventDefault(); at.held = true; }
+    };
+    // A tap that trembles a little would be lost with the scrolling, so it is passed on.
+    const end = (e: globalThis.TouchEvent) => { const a = at; at = null; if (a?.held && !a.far && e.timeStamp - a.t < 600 && e.cancelable) { e.preventDefault(); e.target!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } };
+    // Android answers a long press on a photo with a menu, which would end the dragging.
+    const menu = (e: Event) => { if (at) e.preventDefault(); }, cancel = () => { at = null; }, zoom = () => under(strip), view = window.visualViewport;
+    world.addEventListener('touchstart', start, { passive: true }); world.addEventListener('touchmove', drag, { passive: false }); world.addEventListener('touchend', end); world.addEventListener('touchcancel', cancel); world.addEventListener('contextmenu', menu); view?.addEventListener('resize', zoom);
+    return () => { world.removeEventListener('touchstart', start); world.removeEventListener('touchmove', drag); world.removeEventListener('touchend', end); world.removeEventListener('touchcancel', cancel); world.removeEventListener('contextmenu', menu); view?.removeEventListener('resize', zoom); world.removeAttribute('data-held'); };
   }, [open, under]);
   useEffect(() => { setTab(0); hold(false); setAsk(null); }, [open, active]);
   // On a phone the card is as tall as its open tab. After a longer one the page keeps its length for a while, so the tabs stay under the finger.
@@ -223,8 +247,9 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
         {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{TEL && <div className="direct" role="group" aria-label="Or call or text"><Ways only={['call', 'text']} /></div>}{AD === 'Booking-sites' && <Try />}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
-      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell me your idea'}<Arrow /></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
+      {open && <i className="veil" aria-hidden />}
       {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}
       <div id="pieces" className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
         {AD === 'Booking-sites' && <a className="booked" href="#pricing" aria-label="A calendar, a card, and a finished booking: Friday at 11, booked and paid. See the prices"><Booked /></a>}
@@ -243,7 +268,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
-              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={ADS ? `See what it does: ${p.name}` : `Open ${p.name}`} onFocus={(e) => { if (!ADS && !isPhone() && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
+              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={ADS ? `See what it does: ${p.name}` : `Open ${p.name}`} onFocus={(e) => { if (!ADS && !isPhone() && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}<Arrow /></span><span className="tap">Open<Arrow /></span></button>}
               {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={next || null} full={!!open} onClose={() => setOpen(null)} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} onStart={onStart} />}
             </article>
           );
