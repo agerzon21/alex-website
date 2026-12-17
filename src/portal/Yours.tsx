@@ -13,8 +13,9 @@ export default function Yours({ at }: { at: number }) {
     <Top title={live ? `Your ${name} is live.` : `Your ${name}`} sub={live ? (p.live_on ? `Since ${near(p.live_on)}. Here is how to change things.` : 'Here is how to change things.') : "What's ready to open, try and keep."} />
     <div className="wide body two">
       <div>
-        {live && <section className="sheet hand" aria-label="How to change things">
+        {live && <section className="sheet hand">
           {url && <a className="address" href={url} target="_blank" rel="noreferrer"><span>{bare(url)}</span><Icon n="out" /></a>}
+          <h2 className="sr">How to change things</h2>
           <ol>
             {admin && <li><h3>Change it yourself</h3><p>Your admin is the place to change things by yourself, whenever you like.</p><a className="calm" href={admin} target="_blank" rel="noreferrer"><Icon n="gear" />Open your admin</a></li>}
             <li><h3>{admin ? 'Or ask me' : 'Ask me'}</h3><p>Tell me in your own words what should be different, and I'll do it.</p><Go href="#changes">Ask for a change</Go></li>

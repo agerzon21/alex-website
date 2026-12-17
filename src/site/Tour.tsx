@@ -29,7 +29,7 @@ export default function Tour({ id, ask, onAt }: { id: ProjectId; ask?: { n: numb
           </article>
         ))}
       </div>
-      <div className="tour-nav"><button onClick={() => go(at - 1)} aria-disabled={at === 0} aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button><span>{at + 1} of {stops.length}</span><button onClick={() => go(at + 1)} aria-disabled={at === stops.length - 1} aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></button></div>
+      <div className="tour-nav"><button onClick={() => go(at - 1)} aria-disabled={at === 0} aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></button><span role="status">{at + 1} of {stops.length}</span><button onClick={() => go(at + 1)} aria-disabled={at === stops.length - 1} aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></button></div>
     </div>
   );
 }

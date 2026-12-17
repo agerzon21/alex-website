@@ -9,7 +9,8 @@ import { Bones, Icon, Loading, Menu, Nothing, PHONE, STAGE_DOT, Trouble, useDrag
 const NAME = Object.fromEntries(STAGES) as Record<Stage, string>;
 const AFTER: Partial<Record<Stage, Stage>> = { new: 'talking', talking: 'quoted', quoted: 'won', lost: 'talking' };
 export const worth = (p: { one_time: number; monthly: number }) => [p.one_time > 0 && money(p.one_time), p.monthly > 0 && `${money(p.monthly)} a month`].filter(Boolean).join(' + ');
-export const moveTo = (p: Person, stage: Stage) => change('people', p, { stage }, stage === 'won' ? `${called(p)} is a client now` : `${called(p)} moved to ${NAME[stage]}`);
+/** The card comes up again under its new stage, with the focus. */
+export const moveTo = (p: Person, stage: Stage) => { setTimeout(() => { if (document.activeElement?.matches('body,[tabindex="-1"]')) document.querySelector<HTMLElement>(`.view a[href="#client/${p.id}"]`)?.focus({ preventScroll: true }); }, 250); return change('people', p, { stage }, stage === 'won' ? `${called(p)} is a client now` : `${called(p)} moved to ${NAME[stage]}`); };
 const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const idea = (s?: string) => (!s ? '' : s === 'Your idea' ? 'Asked what it would cost' : subjectOf(s).replace(/^(Re: )+/i, ''));
 const sortKey = (p: Person) => (p.next?.urgent ? '1' : '0') + (p.last_at ?? p.created_at);
@@ -31,7 +32,7 @@ export default function Clients() {
     const groups = STAGES.map(([k]) => k as Stage).filter((k) => !only || k === only).map((k) => [k, people.filter((p) => p.stage === k)] as const).filter(([, l]) => l.length);
     return <main className="pg">{head}
       <div className="chips" role="group" aria-label="Stage"><button aria-pressed={!only} onClick={() => setOnly('')}>All</button>{STAGES.map(([k, l]) => { const n = people.filter((p) => p.stage === k).length; return <button key={k} aria-pressed={only === k} onClick={() => setOnly(only === k ? '' : k as Stage)}>{l} {n > 0 && <span>{n}</span>}</button>; })}</div>
-      {groups.map(([k, l]) => <section key={k} className="plist"><h2><i className={`dot ${STAGE_DOT[k]}`} />{NAME[k]}<span>{l.length}</span></h2><ul>{l.map((p) => <li key={p.id}><a href={`#client/${p.id}`}><span className="pname"><b>{called(p)}</b>{p.last_at && <time>{since(p.last_at)}</time>}</span>{about(p) && <span className="pabout">{about(p)}</span>}{step(p)}<span className={`pworth${worth(p) ? '' : ' none'}`}>{worth(p) || 'No price yet'}</span></a><Menu className="stagebtn" label={`Stage of ${called(p)}`} items={STAGES.filter(([s]) => s !== p.stage).map(([v, label]) => ({ v, label: `Move to ${label}`, dot: STAGE_DOT[v] }))} choose={(s) => moveTo(p, s as Stage)}>Move</Menu></li>)}</ul></section>)}
+      {groups.map(([k, l]) => <section key={k} className="plist"><h2><i className={`dot ${STAGE_DOT[k]}`} />{NAME[k]}<span>{l.length}</span></h2><ul>{l.map((p) => <li key={p.id}><a href={`#client/${p.id}`}><span className="pname"><b>{called(p)}</b>{p.last_at && <time>{since(p.last_at)}</time>}</span>{about(p) && <span className="pabout">{about(p)}</span>}{step(p)}<span className={`pworth${worth(p) ? '' : ' none'}`}>{worth(p) || 'No price yet'}</span></a><Menu className="stagebtn" label={`Move ${called(p)}`} items={STAGES.filter(([s]) => s !== p.stage).map(([v, label]) => ({ v, label: `Move to ${label}`, dot: STAGE_DOT[v] }))} choose={(s) => moveTo(p, s as Stage)}>Move</Menu></li>)}</ul></section>)}
       {!groups.length && <p className="quiet-line">{find ? 'Nobody matches that.' : 'Nobody in this stage.'}</p>}</main>;
   }
   const showLost = roomy || lost || (!!find && people.some((p) => p.stage === 'lost'));

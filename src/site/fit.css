@@ -81,12 +81,12 @@
  /* The card is as tall as its open tab. */
  .is-open .bodies>div:not(.now){display:none}.is-open .bodies>.now{animation:body .35s var(--ease)}@keyframes body{from{opacity:0;transform:translateX(14px)}}
  /* Close is dark, so it stands out on every card. What scrolls under it fades into the world's color. */
- .close{z-index:10;background:var(--ink);color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}
+ .close{z-index:10;background:var(--ink);color:#fff;--edge:0 0 0 1.5px rgba(255,255,255,.5);box-shadow:var(--edge)}
  .is-open.stage::after{content:'';position:absolute;z-index:8;inset:0 0 auto;height:84px;background:linear-gradient(var(--sky) 66%,transparent);opacity:0;transition:opacity .2s;pointer-events:none}.is-open.stage[data-under]::after{opacity:1}
 }
 @media(max-width:350px){.is-open .details{margin-inline:12px}.stats:has(>:nth-child(4)){gap:6px}.actions>*{padding-inline:6px}}
 /* Sideways the subject keeps the left half, the card scrolls in the right one. */
-@media(max-height:500px) and (min-aspect-ratio:13/10){.is-open .strip.on .world{position:sticky;top:0;margin-bottom:-100svh;margin-bottom:-100dvh}.is-open.stage::after{left:calc(50vw + 12px);right:18px;background:linear-gradient(var(--card,#fff) 66%,transparent)}.stage:has([data-id=spysocial].on){--card:#fefaea}.stage:has([data-id=vero].on){--card:#fffdf9}.stage:has([data-id=whathelped].on){--card:#f4fafa}.stage:has([data-id=duotrackr].on){--card:#12171d}.is-open .details{margin-inline:calc(50vw + 8px) 14px;margin-bottom:calc(56px + var(--keep,0px))}.spy-sky .spy-rays{--rays:170vw!important;left:25vw;top:50%}.spy-sky{background-image:repeating-conic-gradient(at 25vw 50%,#3a64a6 0 9deg,#2b4c82 9deg 18deg)}.is-open .strip.on .spy-agents{display:none}}
+@media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.is-open .strip.on .world{position:sticky;top:0;margin-bottom:-100svh;margin-bottom:-100dvh}.is-open.stage::after{left:calc(50vw + 12px);right:18px;background:linear-gradient(var(--card,#fff) 66%,transparent)}.stage:has([data-id=spysocial].on){--card:#fefaea}.stage:has([data-id=vero].on){--card:#fffdf9}.stage:has([data-id=whathelped].on){--card:#f4fafa}.stage:has([data-id=duotrackr].on){--card:#12171d}.is-open .details{margin-inline:calc(50vw + 8px) 14px;margin-bottom:calc(56px + var(--keep,0px))}.spy-sky .spy-rays{--rays:170vw!important;left:25vw;top:50%}.spy-sky{background-image:repeating-conic-gradient(at 25vw 50%,#3a64a6 0 9deg,#2b4c82 9deg 18deg)}.is-open .strip.on .spy-agents{display:none}}
 
 /* Very large screens: everything that had stopped growing at 1920 px goes on, half as fast as the window. --big is one pixel there. */
 :root{--big:1px}
@@ -188,7 +188,7 @@
 @media(max-width:900px),(max-height:500px){.proof{min-height:0}.nav{height:auto;min-height:64px;gap:8px}.nav nav{min-width:0}.nav .cta{height:auto;min-height:44px;min-width:0;white-space:normal;line-height:1.05;text-align:left}.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}.kinds b,.kinds span{overflow-wrap:anywhere}.send{grid-template-columns:minmax(0,1fr)}.idea,.about{grid-template-columns:minmax(0,1fr)}.stops button{white-space:normal;line-height:1.1}.asking:has(.peek) h2{padding-right:72px}.foot .links a{overflow-wrap:anywhere}.big-name{max-width:100%;overflow-x:clip}}
 /* Typing on a phone held sideways: the keyboard leaves room for one field and nothing else. */
 @media(max-height:500px){html:has(:is(input,textarea):focus){scroll-padding-top:0}html:has(:is(input,textarea):focus) .nav{position:absolute}}
-@media(max-height:500px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:500px) and (min-width:480px) and (min-aspect-ratio:13/10){.idea,.about{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:374px){.foot-row nav{column-gap:15px}}
 @media(max-width:350px){.nav .cta{min-height:42px}.foot-row nav{font-size:15.5px}.kinds b{font-size:15.5px}.asking:has(.peek) h2{padding-right:0}}
 /* On small laptops the row of projects in About is as wide as its column. */

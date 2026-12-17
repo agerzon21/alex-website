@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { saw, startTracking } from '../../site/track';
 import './salon.css';
+import '../../forced.css';
 import App from './App';
 
 // Somebody quick can leave the page for ads before its links know the campaign. The address they came from still does.

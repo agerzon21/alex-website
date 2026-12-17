@@ -24,6 +24,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
   }, [live, held, p, now]);
   return (
     <article ref={root} data-p={p.example} onClick={choose}
+      onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}
       onPointerMove={(e) => { if (e.pointerType === 'touch') return; const r = root.current!.getBoundingClientRect(), s = root.current!.style; s.setProperty('--mx', `${((e.clientX - r.left) / r.width - 0.5) * 2}`); s.setProperty('--my', `${((e.clientY - r.top) / r.height - 0.5) * 2}`); }}
       onPointerLeave={() => { if (!root.current) return; setHeld(false); root.current.style.setProperty('--mx', '0'); root.current.style.setProperty('--my', '0'); }}>
       <Frame p={p} now={now} live={live} />
@@ -32,7 +33,7 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
         <p className="cost"><small>from</small>{dollars(p.from)}</p>
         <p className="line">{p.line}</p>
         <ul>{p.features.map((x, i) => <li key={x.slide} className={`${i === now ? 'now' : ''}${held ? ' held' : ''}`} style={{ '--i': i, '--stay': `${stay(x.slide)}ms` } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setHeld(true); setNow(i); } }} onPointerLeave={() => setHeld(false)} onClick={(e) => { if (isPhone()) { e.stopPropagation(); setNow(i); } }}>{x.text}</li>)}</ul>
-        <button className="pick" onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
+        <button className="pick" aria-label={`Start with this: ${p.name}`} onClick={(e) => { e.stopPropagation(); choose(); }}><span>Start with this</span><svg viewBox="0 0 32 32" aria-hidden><path d="M6 16h19M17 8l8 8-8 8" /></svg></button>
         <p className="seen">{PROJECTS.some((x) => x.id === p.example) ? <button onClick={(e) => { e.stopPropagation(); open(); }}>Pictured: <u>{p.seen}</u></button> : `Pictured: ${p.seen}`}{p.note && `. ${p.note}`}</p>
       </div>
     </article>

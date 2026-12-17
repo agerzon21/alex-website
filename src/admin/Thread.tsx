@@ -219,6 +219,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   // Opens at the start of the newest email and stays there while pictures load, until Alex scrolls.
   const here = !!t, count = t?.messages.length;
   useEffect(() => { if (!here) return; show(); const stop = () => { pinned.current = false; }, w = setTimeout(stop, 3000), on = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const; on.forEach((e) => addEventListener(e, stop, { passive: true })); return () => { clearTimeout(w); on.forEach((e) => removeEventListener(e, stop)); }; }, [here, count, show]);
+  // Opened from another page, the focus stands on "Inbox" until the conversation is there.
+  useEffect(() => { const h = document.querySelector<HTMLElement>('.ib-thread h2'); if (here && h && document.activeElement?.matches('h1')) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [here]);
   // Something new came in, according to the list.
   useEffect(() => { if (t && stamp && stamp !== t.last_at) load(); }, [stamp]); // eslint-disable-line
   // An email that just left: look again until it has arrived.
@@ -227,7 +229,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
     const w = setTimeout(load, age(m.created_at) < 0.5 ? 4000 : 20_000); return () => clearTimeout(w);
   }, [t, load]);
   const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, (e) => setFail(e.message)); };
-  if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><p className={fail ? 'ib-warn' : 'ib-soft'}>{fail || 'Opening…'}</p></header></section>;
+  if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
   const write = () => { pinned.current = false; document.querySelector('.ib-reply')?.scrollIntoView({ block: 'start' }); const r = getDesk().reply; if (ready.agent && r && !r.text.trim() && !r.busy) r.write(''); };

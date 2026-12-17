@@ -22,7 +22,7 @@ export default function Messages() {
   return <>
     <Top title="Messages" sub={`You write to me, Alex. I answer ${soon(home)}, and you get an email when I do.`} />
     <div className="wide body chat">
-      <section className="talk" aria-label="Conversation">
+      <section className="talk" role="log" aria-label="Conversation">
         {!list.length && !going && <div className="say"><Face /><span>Alex</span><div><p>Hi{home.me.name ? ` ${home.me.name.trim().split(/\s+/)[0]}` : ''}. This is the quickest way to reach me. Ask anything, there are no silly questions.</p></div></div>}
         {list.map((m) => { const d = daysTo(m.created_at), label = d === 0 ? 'Today' : up(near(m.created_at)), head = label !== before; before = label;
           return <div key={m.id}>{head && <p className="when">{label}</p>}<div className={`say${m.from === 'me' ? ' mine' : ''}`}>{m.from === 'alex' && <Face />}<span>{m.from === 'me' ? 'You' : 'Alex'}, {clock(m.created_at)}</span><div><Words text={m.text} /></div></div></div>; })}

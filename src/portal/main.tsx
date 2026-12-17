@@ -3,7 +3,11 @@ import ReactDOM from 'react-dom/client';
 import '../site/archivo.css';
 import App from './App';
 import './portal.css';
+import '../forced.css';
+import { keepFocus } from '../shared/focus';
 
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 addEventListener('touchstart', () => {}, { passive: true });
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+const root = document.getElementById('root')!;
+keepFocus(root);
+ReactDOM.createRoot(root).render(<React.StrictMode><App /></React.StrictMode>);

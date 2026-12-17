@@ -21,5 +21,5 @@ export default function Setup({ ready }: { ready: { agent: boolean } }) {
   if (done === list.length) return null;
   return <Block title="To set up, once" className="setup" act={<button className="txt" onClick={() => { hide(); setGone(true); }}>Hide</button>}>
     <p className="soft">{done} of {list.length} done</p>
-    <ul>{[...list].sort((a, b) => Number(a[0]) - Number(b[0])).map(([ok, title, why, to, where]) => <li key={title} className={ok ? 'ok' : ''}>{ok ? <p><i><Icon n="check" s={14} /></i><span><b>{title}</b><em className="hush">Done</em></span></p> : <a href={`#${to}`} aria-label={`${title}. Open ${where}`}><i /><span><b>{title}</b><small>{why}</small></span><Icon n="right" s={18} /></a>}</li>)}</ul></Block>;
+    <ul>{[...list].sort((a, b) => Number(a[0]) - Number(b[0])).map(([ok, title, why, to, where]) => <li key={title} className={ok ? 'ok' : ''}>{ok ? <p><i><Icon n="check" s={14} /></i><span><b>{title}</b><em className="hush">Done</em></span></p> : <a href={`#${to}`} aria-label={`${title} ${why} Open ${where}`}><i /><span><b>{title}</b><small>{why}</small></span><Icon n="right" s={18} /></a>}</li>)}</ul></Block>;
 }

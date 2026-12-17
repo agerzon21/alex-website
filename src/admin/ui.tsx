@@ -42,7 +42,7 @@ export function Pop({ pop, children, label, className = '', right = false }: { p
 
 export interface Item { v: string; label: string; hint?: string; dot?: string; icon?: string; bad?: boolean }
 /** A list to pick from, by mouse, arrows or typing. */
-function Pick({ items, value, choose, find, empty }: { items: Item[]; value?: string; choose: (v: string) => void; find?: string; empty?: string }) {
+function Pick({ label, items, value, choose, find, empty }: { label: string; items: Item[]; value?: string; choose: (v: string) => void; find?: string; empty?: string }) {
   const [q, setQ] = useState(''), box = useRef<HTMLDivElement>(null), typed = useRef({ s: '', t: 0 });
   const list = q ? items.filter((i) => `${i.label} ${i.hint ?? ''}`.toLowerCase().includes(q.toLowerCase())) : items;
   useEffect(() => { const b = box.current!; const f = find && matchMedia('(pointer:fine)').matches ? b.querySelector('input') : b.querySelector<HTMLElement>('[aria-selected=true]') ?? b.querySelector<HTMLElement>('[role=option]'); f?.focus({ preventScroll: true }); const s = b.querySelector<HTMLElement>('[aria-selected=true]'); if (s) { const l = s.parentElement!; l.scrollTop = s.offsetTop - l.clientHeight / 2; } }, [find]);
@@ -56,7 +56,7 @@ function Pick({ items, value, choose, find, empty }: { items: Item[]; value?: st
   return (
     <div ref={box} onKeyDown={keys} className="pick">
       {find && <input className="pickfind" value={q} onChange={(e) => setQ(e.target.value)} placeholder={find} aria-label={find} />}
-      <div role="listbox" className="picklist">{list.map((i) => <button type="button" key={i.v} role="option" aria-selected={i.v === value} className={i.bad ? 'bad' : ''} onClick={() => choose(i.v)}>{i.dot && <i className={`dot ${i.dot}`} />}{i.icon && <Icon n={i.icon} />}<span>{i.label}{i.hint && <small>{i.hint}</small>}</span>{i.v === value && <Icon n="check" s={18} />}</button>)}{list.length === 0 && <p className="soft">{empty ?? 'Nothing matches that.'}</p>}</div>
+      <div role="listbox" aria-label={label} className="picklist">{list.map((i) => <button type="button" key={i.v} role="option" aria-selected={i.v === value} className={i.bad ? 'bad' : ''} onClick={() => choose(i.v)}>{i.dot && <i className={`dot ${i.dot}`} />}{i.icon && <Icon n={i.icon} />}<span>{i.label}{i.hint && <small>{i.hint}</small>}</span>{i.v === value && <Icon n="check" s={18} />}</button>)}{list.length === 0 && <p className="soft">{empty ?? 'Nothing matches that.'}</p>}</div>
     </div>
   );
 }
@@ -64,12 +64,12 @@ export function Select({ value, items, set, label, find, none = 'Choose', classN
   const pop = usePop(), now = items.find((i) => i.v === value);
   return <>
     <button type="button" ref={pop.at} className={`select ${className}`} aria-haspopup="listbox" aria-expanded={pop.open} aria-label={`${label}: ${now?.label ?? none}`} onClick={pop.toggle} onKeyDown={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !pop.open) { e.preventDefault(); pop.toggle(); } }}>{now?.dot && <i className={`dot ${now.dot}`} />}<span className={now ? '' : 'soft'}>{now?.label ?? none}</span><Icon n="down" s={16} /></button>
-    {pop.open && <Pop pop={pop} label={label}><Pick items={items} value={value} find={find} choose={(v) => { pop.close(); if (v !== value) set(v); }} /></Pop>}
+    {pop.open && <Pop pop={pop} label={label}><Pick label={label} items={items} value={value} find={find} choose={(v) => { pop.close(); if (v !== value) set(v); }} /></Pop>}
   </>;
 }
 export function Menu({ items, choose, label, children, className = 'ico', right = true }: { items: Item[]; choose: (v: string) => void; label: string; children: ReactNode; className?: string; right?: boolean }) {
   const pop = usePop();
-  return <><button type="button" ref={pop.at} className={className} aria-label={label} title={label} aria-haspopup="listbox" aria-expanded={pop.open} onClick={pop.toggle}>{children}</button>{pop.open && <Pop pop={pop} label={label} right={right}><Pick items={items} choose={(v) => { pop.close(); choose(v); }} /></Pop>}</>;
+  return <><button type="button" ref={pop.at} className={className} aria-label={label} title={label} aria-haspopup="listbox" aria-expanded={pop.open} onClick={pop.toggle}>{children}</button>{pop.open && <Pop pop={pop} label={label} right={right}><Pick label={label} items={items} choose={(v) => { pop.close(); choose(v); }} /></Pop>}</>;
 }
 export function Seg<T extends string>({ value, items, set, label, className = '' }: { value: T; items: readonly (readonly [T, ReactNode])[]; set: (v: T) => void; label: string; className?: string }) {
   return <div className={`seg ${className}`} role="group" aria-label={label}>{items.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => v !== value && set(v)}>{l}</button>)}</div>;
@@ -148,7 +148,7 @@ export const STAGE_DOT: Record<string, string> = { new: 'blue', talking: 'violet
 
 export function Notes() {
   const notes = useNotes();
-  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={(e) => e.pointerType === 'mouse' && keep(n.id, true)} onPointerLeave={() => keep(n.id, false)}><span>{n.text}</span>{n.undo && <button onClick={() => { drop(n.id); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
+  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={(e) => e.pointerType === 'mouse' && keep(n.id, true)} onPointerLeave={() => keep(n.id, false)} onFocus={() => keep(n.id, true)} onBlur={() => keep(n.id, false)}><span>{n.text}</span>{n.undo && <button onClick={() => { drop(n.id); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
 }
 
 /** Drag with a mouse or a pen. Fingers scroll, and have a button for the same thing. Drop targets carry data-drop. */

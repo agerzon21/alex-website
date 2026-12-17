@@ -21,7 +21,7 @@ function Count({ value }: { value: string }) {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [value, plain]);
-  return <span aria-label={value}>{shown}</span>;
+  return shown === value ? <>{value}</> : <><span aria-hidden>{shown}</span><span className="sr">{value}</span></>;
 }
 
 const TABS = ['Story', 'What it does', 'Built with'] as const;

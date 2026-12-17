@@ -2,6 +2,8 @@ import React, { Suspense, useCallback, useEffect, useState, type FormEvent } fro
 import ReactDOM from 'react-dom/client';
 import '../site/archivo.css';
 import './admin.css';
+import '../forced.css';
+import { keepFocus } from '../shared/focus';
 import type { Request } from '../shared/platform';
 import Logo from '../site/Logo';
 import { api, ApiError } from './api';
@@ -35,9 +37,9 @@ function SignIn({ done }: { done: () => void }) {
   const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setAsked(true); askedFor(email); } catch (x) { setFail((x as Error).message); } setBusy(false); };
   return (
     <main className="signin"><Ribbon /><form onSubmit={send}><h1><Logo /></h1>
-      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
-        : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
-      {fail && <p className="warn" role="alert">{fail}</p>}
+      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
+        : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus aria-invalid={!!fail} aria-describedby="fail" value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
+      {fail && <p className="warn" id="fail" role="alert">{fail}</p>}
       <button className="go" disabled={busy}>{asked ? 'Sign in' : 'Send me a code'}</button>
       {asked && <p className="after">Nothing after a minute? Look in spam, or <button type="button" onClick={() => { askedFor(''); setAsked(false); setCode(''); setFail(''); }}>use another email</button>.</p>}
     </form></main>
@@ -82,7 +84,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
       </Suspense></div>
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
-        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label="More" items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
+        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
       {find && <Palette close={() => setFind(false)} pages={TABS} signOut={signOut} />}
       <Adding /><Notes />
     </div>
@@ -102,4 +104,6 @@ function App() {
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 addEventListener('touchstart', () => {}, { passive: true });
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+const root = document.getElementById('root')!;
+keepFocus(root);
+ReactDOM.createRoot(root).render(<React.StrictMode><App /></React.StrictMode>);

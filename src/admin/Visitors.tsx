@@ -20,7 +20,7 @@ function Say({ d, when }: { d: Stats; when: string }) {
 
 function Now({ d }: { d: Live | undefined }) {
   const l = d?.here ?? [];
-  return <section className="block vz-now" aria-label="Right now"><div className="vz-here"><h2 role="status"><i className={l.length ? 'on' : ''} aria-hidden />{l.length ? `${num(l.length)}${l.length === 20 ? ' or more' : ''} on the site now` : 'Nobody on the site right now'}</h2>
+  return <section className="block vz-now" aria-label="Right now"><div className="vz-here"><h2><i className={l.length ? 'on' : ''} aria-hidden /><span role="status">{l.length ? `${num(l.length)}${l.length === 20 ? ' or more' : ''} on the site now` : 'Nobody on the site right now'}</span></h2>
     {l.length ? <ul>{l.slice(0, 4).map((t) => { const p = t.pages?.at(-1), part = p && p.path !== '/' && p.path !== '/build' ? `the page “${pageName(p.path)}”` : place(p?.steps.filter(([w]) => !/:|^(sent|mail|tel|privacy|page)$/.test(w)).at(-1)?.[0] ?? t.last_section ?? 'stage'); return <li key={t.id}><b>{origin(t)}</b>{gadget(t) && `, ${gadget(t)}`}. Looking at {part}, {span(t.seconds)} so far.</li>; })}{l.length > 4 && <li>And {l.length - 4} more.</li>}</ul>
       : <p>{d?.last ? `The last visit was ${since(d.last)}.` : 'The first visit shows up here within seconds.'}</p>}</div>
     <dl><div><dt>People today</dt><dd>{d ? num(d.people) : '–'}</dd></div><div><dt>Ideas today</dt><dd>{d ? num(d.ideas) : '–'}</dd></div><div><dt>Spent today</dt><dd>{d?.cents != null ? usd(d.cents) : '–'}</dd></div></dl></section>;

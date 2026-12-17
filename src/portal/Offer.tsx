@@ -10,7 +10,7 @@ import { Face, Go, Icon, Top, Words, usePortal } from './ui';
 
 /** The proposal, made to be read like a letter and understood without asking. */
 export default function Offer({ o }: { o: Proposal }) {
-  const { home, reload, say } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState(false);
+  const { home, reload, say } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState<boolean | null>(null);
   // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
@@ -64,7 +64,7 @@ export default function Offer({ o }: { o: Proposal }) {
         <p>By accepting, you agree to:</p><ul className="agree"><li>{o.title}, as described on this page</li><li>{money(t.total)} once{t.tax > 0 && `, with ${money(t.tax)} sales tax`}{o.deposit > 0 && rest > 0 ? `: ${money(t.first)} to start and ${money(t.rest)} when it goes live` : o.deposit > 0 ? ', paid before I start' : ''}</li>{o.monthly > 0 && <li>Nothing monthly. You choose that after launch{line > 0 && `, also the ${money(line)} for leaving out the gerz.dev line`}</li>}{o.credit_line && <li>The small gerz.dev line at the bottom of your site</li>}{deal && <li><a href={`#agreement/${deal.id}`}>Our agreement</a>, version {deal.id} from {day(deal.created_at)}</li>}</ul>
         <form noValidate onSubmit={(e) => { e.preventDefault(); answer('accepted'); }}><label htmlFor="sign">Your full name</label><input id="sign" autoComplete="name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby="sign-e sign-h" /><p className="err" id="sign-e" role="alert">{err}</p><p className="soft" id="sign-h">Typing your name counts as your signature. Nothing is charged now.{o.valid_until && ` This price is good until ${day(o.valid_until)}.`}</p>
           <div className="acts"><Go type="submit" icon="check" busy={busy}>Accept the proposal</Go><a className="calm" href="#messages" onClick={ask}><Icon n="chat" />I have a question</a></div></form>
-        {no ? <div className="sure"><p>Are you sure you want to say no?</p><button className="calm" disabled={busy} onClick={() => answer('declined')}>Yes, say no</button><button className="link" onClick={() => setNo(false)}>Keep it open</button></div> : <button className="link faint" onClick={() => setNo(true)}>No, thank you</button>}
+        {no ? <div className="sure" role="group" aria-label="Are you sure you want to say no?"><p>Are you sure you want to say no?</p><button className="calm" disabled={busy} onClick={() => answer('declined')}>Yes, say no</button><button className="link" autoFocus onClick={() => setNo(false)}>Keep it open</button></div> : <button className="link faint" autoFocus={no === false} onClick={() => setNo(true)}>No, thank you</button>}
       </section>{foot}</div>}
     </article>
   </>;

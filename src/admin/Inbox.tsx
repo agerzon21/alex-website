@@ -17,6 +17,8 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}`).then((r) => { setList(r.threads); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, unread]);
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), every = setInterval(() => { if (!document.hidden) load(); }, 30_000); return () => { clearTimeout(t); clearInterval(every); }; }, [load, find]);
   useEffect(() => { const on = () => setOpen(Number(location.hash.slice(1)) || null); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  // Back in the list, the focus is on the conversation they come from.
+  const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
   const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
   /** After an answer: who has waited longest, one tap away. */
   const told = useRef(0); useEffect(() => drop(told.current), [open]); // It would cover Send in the next one.
@@ -35,10 +37,10 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
       <section className="ib-list" aria-label="Conversations">
         <div className="ib-find"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search names, emails, words" aria-label="Search" />
           <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); }}>{l}</button>)}</div></div>
-        {fail && <p className="ib-warn">{fail}</p>}
+        {fail && <p className="ib-warn" role="alert">{fail}</p>}
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
         {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? 'All answered. New emails and ideas from the site land here.' : 'Nothing here.'}</p>}
-        <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
+        <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
           <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{!twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}</ul>
       </section>
       {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}

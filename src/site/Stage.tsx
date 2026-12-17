@@ -96,7 +96,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   }, [deep, active]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input,textarea') || (e.key !== 'Escape' && (e.target as Element).closest?.('[role=tab],.tour-row'))) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || (!(open && e.key === 'Escape') && (e.target as Element).closest?.('input,textarea')) || (e.key !== 'Escape' && (e.target as Element).closest?.('[role=tab],.tour-row'))) return;
       if (!open && stage.current!.getBoundingClientRect().bottom < innerHeight * 0.4) return;
       if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && (open || !ADS)) { e.preventDefault(); setKeyed(true); step(e.key === 'ArrowRight' ? 1 : -1); }
       if (e.key === 'Escape') { if (open) setOpen(null); else if (active) { still.current = { ...mouse.current }; focus(null); } }
@@ -109,14 +109,14 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     close.current?.focus({ preventScroll: true });
     // The button that opened it comes back with the closing, so it is looked up afterwards.
     // Back to where they were, unless the focus has gone to the form by then: taking it from there would close an iPhone's keyboard again.
-    return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.activeElement?.matches('input, textarea')) document.getElementById(`open-${open}`)?.focus({ preventScroll: true }); })); };
+    return () => { focus(null); requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.activeElement?.matches('input:not([type=range]), textarea')) document.getElementById(`open-${open}`)?.focus({ preventScroll: true }); })); };
   }, [open, focus]);
   useLayoutEffect(() => {
     if (!open) return;
     // The page behind an open project is out of reach, for the Tab key too.
-    const rest = document.querySelectorAll<HTMLElement>('.nav, main > :not(.stage), .foot');
+    const rest = document.querySelectorAll<HTMLElement>('.nav, .intro, main > :not(.stage), .foot');
     // Out of sight as well, or the browser goes on painting what moves down there.
-    const shut = () => { stage.current!.dataset.rest = ''; rest.forEach((e) => { e.inert = true; if (!e.matches('.nav')) e.style.visibility = 'hidden'; }); };
+    const shut = () => { stage.current!.dataset.rest = ''; rest.forEach((e) => { e.inert = true; if (!e.matches('.nav, .intro')) e.style.visibility = 'hidden'; }); };
     // On a phone once the card has arrived: the browser goes through the whole page for this, which a slow one would feel in the movement.
     const late = isPhone() ? window.setTimeout(shut, 900) : shut();
     return () => { clearTimeout(late || undefined); delete stage.current?.dataset.rest; rest.forEach((e) => { e.inert = false; e.style.visibility = ''; }); };
@@ -209,12 +209,16 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   useEffect(() => { stage.current!.removeAttribute('data-under'); }, [open]);
 
   return (
-    <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`}>
+    <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`} {...(open && { role: 'dialog', 'aria-modal': true, 'aria-label': PROJECTS[at].name })}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
         {OPENING ? <div className="offer"><p>{OPENING.offer}</p><small>Monthly care is optional. You can run everything yourself.</small></div> : <p>{from ? `You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.` : "Hey, I'm Alex. I help bring your apps, games and websites to life."}</p>}
         {OPENING && <div className="quick"><noscript><p className="no-js">The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small="I answer within 24 hours. The first call is free." />{AD === 'Booking-sites' && <Try />}</div>}
       </header>
+      {/* Before the strips, so the Tab key goes from Close on into the project. */}
+      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
+      {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
+      {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}
       <div className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
         {AD === 'Booking-sites' && <a className="booked" href="#pricing" aria-label="A calendar, a card, and a finished booking: Friday at 11, booked and paid. See the prices"><Booked /></a>}
         {PROJECTS.map((p, i) => {
@@ -232,15 +236,13 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>
-              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (!ADS && !isPhone() && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
+              {!open && <button data-deep={panel} id={`open-${p.id}`} className="hit" aria-label={ADS ? `See what it does: ${p.name}` : `Open ${p.name}`} onFocus={(e) => { if (!ADS && !isPhone() && e.currentTarget.matches(':focus-visible')) focus(p.id); }} onClick={() => click(p.id)}><span className="wide">{ADS ? 'See what it does' : 'Full screen'}</span><span className="tap">Open</span></button>}
               {panel && <Panel project={p} tab={tab} setTab={turn} part={parts[p.id] ?? 0} held={held} pick={(n) => { gos.current[p.id](n); hold(true); setAsk({ n }); }} next={next || null} full={!!open} onClose={() => setOpen(null)} onNext={() => next && setOpen(next.id)} onFull={() => setOpen(p.id)} onStart={onStart} />}
             </article>
           );
         })}
       </div>
       {deep && !open && !keyed && <p className="keys" aria-hidden><kbd>←</kbd><kbd>→</kbd><span> switch projects</span></p>}
-      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : 'Tell me your idea'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></button>}
-      {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
     </section>
   );
 }
