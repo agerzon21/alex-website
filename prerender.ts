@@ -55,8 +55,9 @@ export const prerender = (): Plugin => {
     },
     async closeBundle() {
       if (!building) return
-      const tmp = path.join(root, 'node_modules/.cache/gerz-pages')
-      await build({ configFile: false, root, logLevel: 'warn', plugins: [react()], build: { ssr: 'src/server.tsx', outDir: tmp, emptyOutDir: true, minify: false, rollupOptions: { output: { entryFileNames: 'server.mjs' } } } })
+      // Each copy of the project has its own place here: worktrees share node_modules, and two builds at once emptied each other's.
+      const tmp = path.join(root, `node_modules/.cache/gerz-pages-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`)
+      await build({ configFile: false, root, logLevel: 'warn', plugins: [react()], build: { ssr: 'src/server.tsx', outDir: tmp, emptyOutDir: true, copyPublicDir: false, minify: false, rollupOptions: { output: { entryFileNames: 'server.mjs' } } } })
       // ads.ts decides once, when it loads, which page this is. So each one gets its own copy.
       const load = async (ad?: string): Promise<Server> => { (globalThis as { ADS_PAGE?: string }).ADS_PAGE = ad; return import(`${pathToFileURL(path.join(tmp, 'server.mjs')).href}?${Date.now()}-${ad ?? 'home'}`) }
       const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), f.endsWith('.html') ? locked(s) : s) }
@@ -107,6 +108,7 @@ export const prerender = (): Plugin => {
       for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), must(read(`${n}/index.html`), '<!--site-->', dress))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
+      fs.rmSync(tmp, { recursive: true, force: true })
       console.log(`prerendered: home, build, 404 and ${s.PAGES.length} pages`)
     },
   }
