@@ -95,11 +95,13 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       (phone && innerHeight <= 500 ? b : f.querySelector('.asking')!).scrollIntoView({ block: phone ? 'start' : 'nearest', behavior: how });
     });
   };
-  /** From the small phone above the field down to the one to play with. The focus goes first, because it also closes the keyboard. */
+  /** From the small phone above the field down to the one to play with. The focus goes first, because it also closes the keyboard. Android counts the way with the keyboard's height in it, so that has to be gone before. */
   const look = () => {
-    const p = phone.current!;
+    const p = phone.current!, v = window.visualViewport;
+    const down = () => { clearTimeout(late); v?.removeEventListener('resize', down); p.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'instant' as ScrollBehavior : 'smooth' }); };
+    const late = window.setTimeout(down, v && innerHeight - v.height * v.scale > 120 ? 600 : 0);
+    v?.addEventListener('resize', down);
     p.parentElement!.focus({ preventScroll: true });
-    p.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'instant' as ScrollBehavior : 'smooth' });
   };
   // The field is as tall as the sentence the phone wrote, and grows when people add to it.
   const measured = useRef<Wrote | null>(null);
