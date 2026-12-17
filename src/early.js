@@ -62,7 +62,7 @@
     var leaving = !!e && (e.type === 'pagehide' || d.hidden);
     if (window.counted || navigator.webdriver || d.prerendering || (e && !leaving)) return;
     if (mine) { if (leaving) tell(mine, true); return; }
-    var q = new URLSearchParams(location.search), get = function (n) { return q.get(n); }, raw = (get('gclid') || get('gbraid') || get('wbraid') || '').slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(get('utm_medium') || ''),
+    var q = new URLSearchParams(location.search), get = function (n) { return q.get(n); }, kind = get('gclid') ? 'gclid' : get('gbraid') ? 'gbraid' : 'wbraid', whole = get(kind) || '', raw = whole.slice(-20).replace(/[^\w-]/g, ''), paid = !!raw || /^(cpc|ppc|paid.*|ads?)$/i.test(get('utm_medium') || ''),
       click = raw || (paid ? 'utm-' + (get('utm_campaign') || '').replace(/[^\w-]/g, '') : ''), quiet = !!navigator.globalPrivacyControl || navigator.doNotTrack === '1', from = null, id = word(), ours;
     if ((nav && nav.type === 'reload') || d.referrer.indexOf(location.origin + '/') === 0) return;
     try {
@@ -76,6 +76,7 @@
     try {
       var text = [id, Date.now(), click, 0, 0].join('|');
       sessionStorage.setItem('gerz.s', text); sessionStorage.setItem('gerz.f', JSON.stringify(facts)); if (!quiet) localStorage.setItem('gerz.s', text);
+      if (!quiet && click) localStorage.setItem('gerz.c', /^[\w-]{20,200}$/.test(whole) ? kind + '|' + whole + '|' + Date.now() : '');
     } catch (x) { if (!leaving) return; }
     mine = id; tell(id, leaving || d.hidden);
   }

@@ -30,3 +30,7 @@
 @container view (max-width:760px){.vz-now{flex-direction:column;align-items:stretch}.vz-now dl{gap:0;padding-top:14px;border-top:1px solid var(--hair)}.vz-now dl div{flex:1 1 0;min-width:0}.vz-now dd{font-size:24px}.vz-chips{margin-inline:-16px;padding-inline:16px}.vz-chips button,.vz-all{min-height:44px}}
 @container view (max-width:350px){.vz-visits b em{display:none}.vz-now dl{justify-content:space-between}.vz-now dl div{flex:none}.vz-now dt{font-size:14px}.vz-path li>div span{font-size:15px}}
 @media(pointer:coarse){.vz-chips button{min-height:44px}}
+
+/* What Google Ads may fetch: address, user name and, once, the password. */
+.vz-told p{max-width:80ch;text-wrap:pretty}.vz-told .actions{margin-top:14px}.vz-told dl{display:grid;gap:8px;max-width:640px;margin:14px 0}.vz-told dl div{display:grid;grid-template-columns:6em minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:6px 6px 6px 14px;border-radius:10px;background:var(--bg)}.vz-told dt{font-size:15px;color:var(--soft)}.vz-told dd{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+@media(max-width:560px){.vz-told dl div{grid-template-columns:minmax(0,1fr) auto}.vz-told dt{grid-column:1}.vz-told dd{grid-column:1}.vz-told dl .ico{grid-area:1/2/3/3}}

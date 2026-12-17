@@ -3,6 +3,7 @@ import { advise, campaigns, scope, spots, usd, type Ad, type Stats, type Tip } f
 import { ago, gadget, lines, origin, pageName, place, PRODUCT, source, span, story, type Trip } from './journey';
 import { useData } from './store';
 import { shortDay, since } from './time';
+import Told from './Told';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import './visitors.css';
 
@@ -106,7 +107,7 @@ export default function Visitors() {
   const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
   const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.length > 1 ? list.map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
   const k = views.some(([v]) => v === pick) ? pick : views[0][0], before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`;
-  if (!d.now.visits && !list.length) return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}<Now d={live} /><Ready live={live} days={days} set={setDays} /></main>;
+  if (!d.now.visits && !list.length) return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}<Now d={live} /><Ready live={live} days={days} set={setDays} /><Told /></main>;
   return (
     <main className="pg vz" aria-busy={!data}>
       {head(<Say d={d} when={when} />)}
@@ -123,6 +124,7 @@ export default function Visitors() {
           <Block title="Where they come from"><Rows none="Nothing yet." list={d.sources.map((s) => [source(s.source), num(s.people), [s.came_back > 0 && `${num(s.came_back)} came back`, s.ideas > 0 && many(s.ideas, 'idea')].filter(Boolean).join(', ') || undefined])} /></Block>
           <Block title="Their devices"><Rows none="None yet." list={d.devices.map((p) => [p.device === '?' ? 'Unknown' : p.device, num(p.people), `${share(p.stayed, p.people)} stayed${p.ideas ? `, ${many(p.ideas, 'idea')}` : ''}`])} /></Block></div>
       </div>
+      <Told />
     </main>
   );
 }

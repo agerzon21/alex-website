@@ -12,7 +12,7 @@ const get = (s: Store, k: string) => { try { return window[s].getItem(k); } catc
 const put = (s: Store, k: string, v: string) => { try { window[s].setItem(k, v); } catch { /* storage is off */ } };
 const id = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('') + Date.now().toString(36);
 
-const VISITOR = 'gerz.v', VISIT = 'gerz.s', FACTS = 'gerz.f', HALF_HOUR = 1_800_000, IDLE = 60_000;
+const VISITOR = 'gerz.v', VISIT = 'gerz.s', FACTS = 'gerz.f', CLICK = 'gerz.c', HALF_HOUR = 1_800_000, IDLE = 60_000;
 /** What the browser remembers of a visit: number, last sign of life, the ad click it came from, seconds, pages. */
 interface Visit { id: string; at: number; click: string; seconds: number; pages: number }
 const recall = (s: Store): Visit | null => { const [id, at, click, seconds, pages] = (get(s, VISIT) ?? '').split('|'); return id ? { id, at: Number(at) || 0, click: click ?? '', seconds: Number(seconds) || 0, pages: Number(pages) || 0 } : null; };
@@ -40,8 +40,14 @@ export const saw = (p: string) => { if (visit && !projects.has(p)) { projects.ad
 export const typing = (e?: { currentTarget: Element }) => { if (visit && !form) { form = true; did(`form:${(e?.currentTarget as HTMLElement | undefined)?.dataset?.slot?.replace('gerz.', '') ?? 'draft'}`); soon(0); } };
 /** Goes along with an idea. If the visit itself couldn't be counted, the server counts it then. */
 export const visitId = () => visit?.id;
-/** Where an ad ran, for the same case. */
-export const came = () => ({ source: facts.source, click: facts.click });
+/** Google's whole number of the last ad click, for 90 days, so Google can hear that it led to an inquiry (server/clicks.ts). It only leaves the browser together with an idea. */
+function adClick() {
+  const [kind, id, at] = (get('localStorage', CLICK) ?? '').split('|');
+  if (id && !quiet && Date.now() - Number(at) < 90 * 86_400_000) return { kind, id, at: Number(at) };
+  try { localStorage.removeItem(CLICK); } catch { /* storage is off */ }
+}
+/** Where an ad ran, for the same case, and its click. */
+export const came = () => ({ source: facts.source, click: facts.click, ad: visit ? adClick() : undefined });
 
 /** Starts a visit, or goes on with the one from the page before. Also when a page comes back: with the Back button, or the next morning in a tab left open (then the old visit is `over`, unless it went on in another tab). */
 function begin(over = false, back = false) {
@@ -51,6 +57,10 @@ function begin(over = false, back = false) {
   back ||= ((performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? 'navigate') !== 'navigate';
   // The same address again is a reload, the Back button or a tab from last week, not another click. Google counted it once as well.
   const click = raw || (paid ? `utm-${(p.get('utm_campaign') ?? '').replace(/[^\w-]/g, '')}` : ''), fresh = !!click && click !== mine?.click && !(back && mine) && !(raw && click === ours?.click);
+  // The last click counts, also one on an ad elsewhere: then the one at Google brought nobody.
+  const kind = ['gclid', 'gbraid', 'wbraid'].find((k) => p.has(k)) ?? '', whole = p.get(kind) ?? '';
+  if (fresh && !quiet) put('localStorage', CLICK, /^[\w-]{20,200}$/.test(whole) ? `${kind}|${whole}|${now}` : '');
+  adClick();
   const alive = (v: Visit | null) => (v && now - v.at < HALF_HOUR ? v : null), old = fresh ? null : alive(over ? null : mine) ?? alive(ours);
   let visitor = quiet ? null : get('localStorage', VISITOR);
   if (!visitor && !quiet) { put('localStorage', VISITOR, id()); visitor = get('localStorage', VISITOR); }
@@ -60,7 +70,7 @@ function begin(over = false, back = false) {
   mute = get('sessionStorage', VISIT) === null ? (visit ? mute : inside || reload) : !old && !mine && !fresh && inside;
   visit = old ? { ...old, click: click || old.click, pages: Math.max(old.pages, ours?.id === old.id ? ours.pages : 0) + 1 } : { id: id(), at: now, click: click || (mine?.click ?? ''), seconds: 0, pages: 1 };
   if (!old || old.id !== mine?.id) { seen.clear(); projects.clear(); form = false; }
-  facts = { visitor, landing: location.pathname, referrer: document.referrer, from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), click: raw ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', paid, again: !!click && !fresh, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
+  facts = { visitor, landing: location.pathname, referrer: document.referrer.split(/[?#]/)[0], from: p.get('from'), source: p.get('utm_source'), medium: p.get('utm_medium'), campaign: p.get('utm_campaign'), term: p.get('utm_term'), click: raw ? 'gclid' : p.has('fbclid') ? 'fbclid' : '', paid, again: !!click && !fresh, width: innerWidth, touch: navigator.maxTouchPoints > 1 };
   // How the visit began goes along on every page of it, so it isn't lost with the first note. A visit from another tab began differently.
   if (old && old.id === mine?.id) try { facts = { ...facts, ...JSON.parse(get('sessionStorage', FACTS) ?? '{}'), visitor }; } catch { /* not ours */ } else put('sessionStorage', FACTS, JSON.stringify(facts));
   page = { n: visit.pages, path: location.pathname, seconds: 0, depth: 0, steps: [] };

@@ -6,7 +6,8 @@ const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternal
 const SECTIONS = ['stage', 'about', 'proof', 'pricing', 'how', 'work', 'start', 'foot'], LIVING = `('/', '/build')`;
 const ID = /^[\w-]{16,40}$/, STEP = /^(page|sent|mail|tel|privacy|tick|phone|form:(quick|card|draft)|p:[a-z]{3,20}|pack:[a-z-]{2,50}|out:[a-z0-9.-]{3,60})$/;
 /** Somebody who writes this many days after the click still counts for the ad. Google can look back as far. */
-const BACK = 90, KEEP_STEPS = 90, KEEP_VISITS = 400;
+export const BACK = 90;
+const KEEP_STEPS = 90, KEEP_VISITS = 400;
 const TZ = `'America/New_York'`, HERE = (v: string) => `${v}.last_at > now() - interval '100 seconds' AND NOT ${v}.gone AND ${v}.device IS NOT NULL`;
 
 const sourceOf = (referrer: string, utm: string, click: string) => {
@@ -60,8 +61,9 @@ export async function track(req: Request) {
   [b.visit, visitor, landing, source, medium, campaign, str(b.term, 80) || null, ad, paid, b.width < 700 ? 'Phone' : b.width < 1100 ? 'Tablet' : 'Computer', systemOf(ua, !!b.touch), str(req.headers.get('x-vercel-ip-country'), 2) || null, seconds, seen, projects, last, !!b.form, ...page, !!b.gone]);
   return done;
 }
-/** Once a day (watch.ts). What somebody did goes after three months, the visit itself after thirteen, unless an idea came from it. The privacy page says so too. */
+/** Once a day (watch.ts). What somebody did and the number of their ad click go after three months, the visit itself after thirteen, unless an idea came from it. The privacy page says so too. */
 export async function tidy() {
+  await q(`DELETE FROM ad_clicks WHERE clicked_at < now() - interval '${BACK} days'`);
   await q(`DELETE FROM visit_pages WHERE at < now() - interval '${KEEP_STEPS} days'`);
   await q(`DELETE FROM visits WHERE started_at < now() - interval '${KEEP_VISITS} days' AND NOT lead`);
   await q(`DELETE FROM visitors v WHERE first_seen < now() - interval '${KEEP_VISITS} days' AND NOT EXISTS (SELECT 1 FROM visits WHERE visitor_id = v.id)`);

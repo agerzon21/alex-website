@@ -9,7 +9,7 @@ import { noticed } from './watch.js';
  * A new table is in here by itself. Left out is what only lets somebody in or runs out: sign-in codes, sessions, devices, counters. So is every table with a column for a hash, token or secret.
  * The answer is streamed, because Vercel allows 4.5 MB otherwise. With many files there are several parts, so that each is through within the 60 seconds of api/index.ts.
  */
-const OUT = ['sign_codes', 'devices', 'sessions', 'portal_sessions', 'throttle', 'watch_errors', 'watch_problems'], SECRET = /(^|_)(hash|token|secret|password|key_hash)(_|$)/, PART = () => Number(process.env.BACKUP_PART) || 60_000_000;
+const OUT = ['sign_codes', 'devices', 'sessions', 'portal_sessions', 'throttle', 'watch_errors', 'watch_problems', 'ad_clicks'], SECRET = /(^|_)(hash|token|secret|password|key_hash)(_|$)/, PART = () => Number(process.env.BACKUP_PART) || 60_000_000;
 /** In the order they were made, so nothing points at something that comes later. */
 async function tables() {
   const cols = await q(`SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY ordinal_position`);
@@ -56,7 +56,7 @@ const README = (n: number, of: number) => `Everything from gerz.dev, ${new Date(
 data.json   clients, messages, proposals, acceptances, projects, payments, settings and the rest. Any text editor opens it; each line is one entry.
 files/      what came with emails and what was uploaded to projects.
 
-Not in here: sign-in codes, sessions, keys. The keys are in Vercel.
+Not in here: sign-in codes, sessions, keys, the numbers of ad clicks. The keys are in Vercel.
 This holds private data about your clients. Keep it somewhere only you can open.
 
 To put it into a new, empty database, in the folder of the site:

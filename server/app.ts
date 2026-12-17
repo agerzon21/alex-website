@@ -4,6 +4,7 @@ import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.j
 import { backup } from './backup.js';
 import { brief, news } from './build.js';
 import { careRoute } from './care.js';
+import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q } from './db.js';
 import { helper } from './helper.js';
 import { later } from './later.js';
@@ -20,6 +21,8 @@ import { light, noticed, trouble, wasDark, watch, watching } from './watch.js';
 import { sweep, worker, workerReport } from './worker.js';
 
 async function open(req: Request, path: string, url: URL): Promise<Response | null> {
+  if (path === LIST && req.method !== 'POST') return inquiries(req);
+  if (req.method === 'HEAD') return new Response(null, { status: 405 });
   if (path === 'watch' && req.method === 'GET') return watch();
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
@@ -32,7 +35,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
     if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
     await limit(`lead:${who(req)}`, 5, 3600);
     const note = card ? `Sent from the small card: wants to know what it would cost.${idea ? '' : ' No idea written yet. Ask what they have in mind.'}` : '';
-    return json({ ok: true, ...(await lead({ name: card ? '' : name, email, said: idea, note, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null })) });
+    return json({ ok: true, ...(await lead({ name: card ? '' : name, email, said: idea, note, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null })) });
   }
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));
@@ -53,6 +56,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'backup' && !post) return backup(url);
+  if (a === 'google') return json(await google(post ? body : null));
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
