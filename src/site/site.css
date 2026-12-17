@@ -150,7 +150,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 
 /* Prices */
 .pricing{background:var(--deep);padding:clamp(56px,6vw,96px) 0 0}.pricing header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 60px;padding:0 var(--gut) 36px}.pricing header p{max-width:30em;font-size:19px;color:#d3d9e6}
-.packs{display:grid;grid-template-columns:repeat(3,1fr)}.packs article{--mx:0;--my:0;--c:#4f5f3a;position:relative;display:flex;flex-direction:column;background:#fff;color:#10131c;cursor:pointer;overflow:hidden;isolation:isolate}.packs [data-p=wellinhaled]{--c:#3a3580}.packs [data-p=spysocial]{--c:#25477c}.packs article+article{border-left:2px solid var(--deep)}
+.packs{display:grid;grid-template-columns:repeat(3,1fr)}.packs article{--mx:0;--my:0;--c:#4f5f3a;position:relative;display:flex;flex-direction:column;background:#fff;color:#10131c;cursor:pointer;overflow:hidden;isolation:isolate}.packs [data-p=wellinhaled]{--c:#3a3580}.packs [data-p=spysocial]{--c:#25477c}.packs article+article{border-left:2px solid var(--deep)}@media(pointer:coarse){.packs li{user-select:none;-webkit-user-select:none}}
 /* Color rises through the whole column under the pointer. */
 .packs article::before{content:'';position:absolute;z-index:-1;inset:0;background:var(--c);transform:translateY(101%);transition:transform .65s var(--glide)}
 .frame{position:relative;height:clamp(320px,31vw,640px);overflow:hidden;container-type:size;background:var(--c)}.frame>div{position:absolute;inset:0;isolation:isolate}.under{z-index:1}.over{z-index:2;animation:iris .9s var(--glide)}@keyframes iris{from{clip-path:circle(0 at 50% 100%)}to{clip-path:circle(150% at 50% 100%)}}
