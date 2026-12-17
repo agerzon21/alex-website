@@ -20,7 +20,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   const stage = useRef<HTMLElement>(null), close = useRef<HTMLButtonElement>(null), dwell = useRef(0);
   const intent = useRef({ id: null as ProjectId | null, timer: 0 }), still = useRef<{ x: number; y: number } | null>(null), mouse = useRef({ x: 0, y: 0, cx: 0, cy: 0 }), since = useRef(0), touch = useRef<{ x: number; y: number } | null>(null);
   const pointers = useRef(PROJECTS.map(() => ({ current: { x: 0.5, y: 0.5, on: false } as Pointer })));
-  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set()), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
+  const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set()), [looked, setLooked] = useState(false), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
   /** The part of a big project on show, shared by its devices, the list in the details and the tour. Both begin with their best moment. */
   const [parts, setParts] = useState<Partial<Record<ProjectId, number>>>({ spysocial: 1, vero: FIRST_PART }), [held, hold] = useState(false), [ask, setAsk] = useState<{ n: number } | null>(null);
   const gos = useRef(Object.fromEntries(PROJECTS.map((p) => [p.id, (n: number) => setParts((was) => was[p.id] === n ? was : { ...was, [p.id]: n })])) as Record<ProjectId, (n: number) => void>);
@@ -61,7 +61,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     // Phones skip the worlds that are off the screen (site.css). Laying each one out once in a quiet moment keeps the first scroll smooth.
     stage.current!.querySelectorAll<HTMLElement>('.world > div').forEach((w) => inQuiet(() => sizeOf(w)));
     // Only the worlds on screen run.
-    const io = new IntersectionObserver((es) => setSeen((was) => { const now = new Set(was); es.forEach((e) => { const id = (e.target as HTMLElement).dataset.id!; if (e.isIntersecting) now.add(id); else now.delete(id); }); return now; }), { rootMargin: '40px' });
+    const io = new IntersectionObserver((es) => { setLooked(true); setSeen((was) => { const now = new Set(was); es.forEach((e) => { const id = (e.target as HTMLElement).dataset.id!; if (e.isIntersecting) now.add(id); else now.delete(id); }); return now; }); }, { rootMargin: '40px' });
     stage.current!.querySelectorAll('.strip').forEach((s) => io.observe(s));
     return () => io.disconnect();
   }, []);
@@ -232,7 +232,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               onTouchMove={(e) => finger(i, e)} onTouchCancel={(e) => finger(i, e)}
               onTouchStart={(e) => { finger(i, e); const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
               onTouchEnd={(e) => { finger(i, e); const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
-              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}${looked && !seen.has(p.id) ? ' still' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>

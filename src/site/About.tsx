@@ -25,7 +25,7 @@ const ease = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * 
  * The number is painted straight into the styles; React only hears about the step, so a finger never waits for it.
  */
 export default function About({ id, setId }: { id: ProjectId; setId: (id: ProjectId) => void }) {
-  const [step, setStep] = useState(0), [seen, setSeen] = useState(false), [there, setThere] = useState(false), [known, setKnown] = useState(true);
+  const [step, setStep] = useState(0), [seen, setSeen] = useState(false), [near, setNear] = useState(false), [there, setThere] = useState(false), [known, setKnown] = useState(true);
   const root = useRef<HTMLElement>(null), face = useRef<HTMLDivElement>(null), ring = useRef<HTMLElement>(null), back = useRef<HTMLDivElement>(null), drag = useRef<HTMLDivElement>(null), phone = useRef<HTMLDivElement>(null), hand = useRef<HTMLElement>(null), range = useRef<HTMLInputElement>(null), box = useRef<HTMLElement>(null);
   const at = useRef(0), raf = useRef(0), played = useRef<ProjectId | null>(null);
   const grip = useRef<{ id: number; x: number; y: number; from: number; v: number; t: number; began: number; speed: number; width: number; on: boolean } | null>(null);
@@ -58,7 +58,8 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   useEffect(() => {
     setKnown(knows());
     const watch = (el: Element, set: (on: boolean) => void, share: number) => { const io = new IntersectionObserver((es) => set(es[es.length - 1].intersectionRatio > share), { threshold: [0, share, share + 0.3] }); io.observe(el); return io; };
-    const ios = [watch(back.current!, setSeen, 0.2), watch(drag.current!, setThere, 0.6)];
+    const close = new IntersectionObserver((es) => setNear(es[es.length - 1].isIntersecting), { rootMargin: '60px' }); close.observe(back.current!);
+    const ios = [watch(back.current!, setSeen, 0.2), watch(drag.current!, setThere, 0.6), close];
     return () => ios.forEach((io) => io.disconnect());
   }, []);
   // Another project brings a new screen, which starts where the last one was.
@@ -135,7 +136,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
         <div className="before"><p>Where I've worked</p><ul>{[['sap', 'SAP'], ['optics', 'OpticsPlanet'], ['pvh', 'PVH'], ['rutgers', 'Rutgers University']].map(([f, n]) => <li key={f}><img src={`/images/companies/${f}.webp`} alt={n} title={n} loading="lazy" /></li>)}</ul></div>
       </div>
       <div className="phone-side" onPointerMove={(e) => { const r = back.current!.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        <div className="backdrop" ref={back} aria-hidden><div className="world" key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini bare /></div></div>
+        <div className="backdrop" ref={back} aria-hidden><div className={`world${near ? '' : ' still'}`} key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini bare /></div></div>
         <div className="drag" ref={drag} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <Phone id={id} box={phone} />
           <i className="hand" ref={hand} aria-hidden><svg viewBox="0 0 24 24"><path d="M8 13.500v-9a1.800 1.800 0 0 1 3.600 0v6a1.700 1.700 0 0 1 3.400.3 1.700 1.700 0 0 1 3.300.6 1.500 1.500 0 0 1 2.700 1.100v3a6.500 6.500 0 0 1-6.500 6.500H13a6 6 0 0 1-4.500-2l-4.200-4.400a1.700 1.700 0 0 1 2.500-2.300z" /></svg></i>
