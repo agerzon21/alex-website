@@ -33,6 +33,9 @@ async function lines(): Promise<string[]> {
   return rows.filter((r) => !r.email || !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 
+/** Google refuses a list without a single line, when it is connected and perhaps later too. So while there is no real one, this one stands there. Its click never happened, so Google finds nothing to count. It is in no table and not in the number of lines the admin shows, and goes as soon as there is a real one. */
+const setup = () => ['SETUP-ROW-no-real-click-gerz-dev', '', '', 'SETUP-ROW', NAME, `${new Date().toISOString().slice(0, 10)}T00:00:00Z`].join(',');
+
 const setting = async () => (await one(`SELECT value FROM settings WHERE key = 'google_password'`))?.value as Row | undefined;
 /** GET /api/google/inquiries.csv, with the user name and the password in the usual way (Basic). Without a password in the admin, there is no such address. */
 export async function inquiries(req: Request): Promise<Response> {
@@ -44,7 +47,7 @@ export async function inquiries(req: Request): Promise<Response> {
   if (!same(sha(Buffer.from(given, 'base64').toString()), set.hash)) { await limit(key, TRIES, 900); return no(); }
   const list = await lines(), look = req.method === 'HEAD';
   if (!look) await q(`UPDATE settings SET value = value || jsonb_build_object('at', now(), 'lines', $1::int) WHERE key = 'google_password'`, [list.length]);
-  return new Response(look ? null : [[...Object.values(COLUMNS), 'Order ID', 'Conversion Name', 'Conversion Time'].join(','), ...list, ''].join('\r\n'), { headers: { ...hide, 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
+  return new Response(look ? null : [[...Object.values(COLUMNS), 'Order ID', 'Conversion Name', 'Conversion Time'].join(','), ...(list.length ? list : [setup()])].join('\r\n'), { headers: { ...hide, 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
 }
 /** GET admin/google: whether it is on, and when Google last came. POST { on }: a new password, which is in this one answer and nowhere else, or none any more. */
 export async function google(b: Row | null) {
