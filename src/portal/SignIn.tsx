@@ -8,7 +8,7 @@ const AGAIN = 30, TEN = 600_000;
 const FOR: Record<string, string> = { proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read my answer', payments: 'See your payments' };
 /** Opening the mail app and coming back must not start over: for as long as a code works, this page remembers where the sign-in was. */
 const asked = () => { const [to, at] = recall('asked').split('|'); return to && Date.now() - Number(at) < TEN ? to : ''; }, LONG = 12;
-/** No password: an email address, then the six digits sent to it. When too many were asked for, the last email of the day has a longer code instead (server/door.ts). The words are the same whether the address is known or not. */
+/** No password: an email address, then the six digits sent to it. When too many were asked for, the last email has a longer code instead (server/door.ts). The words are the same whether the address is known or not. */
 export default function SignIn({ expired, email: known, done }: { expired: boolean; email: string; done: () => Promise<void> }) {
   const [email, setEmail] = useState(() => known || asked() || new URLSearchParams(location.search).get('email') || recall('known').replace(/^[^@]*$/, '')), [sent, setSent] = useState(() => !!asked()), [code, setCode] = useState(''), [long, setLong] = useState(() => recall('asked').endsWith('|long'));
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [wait, setWait] = useState(0), [note, setNote] = useState('');
@@ -22,7 +22,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
     setBusy(true); setErr(''); setNote('');
     try {
       const r = await call<{ code?: string; long?: boolean }>('code', { email: to });
-      setSent(true); remember('asked', `${to}|${Date.now()}${r.long ? '|long' : ''}`); setLong(!!r.long); setCode(''); setWait(AGAIN); if (again && !r.long) setNote('I sent a new code.');
+      setSent(true); remember('asked', `${to}|${Date.now()}${r.long ? '|long' : ''}`); setLong(!!r.long); setCode(''); setWait(AGAIN); if (again) setNote(r.long ? 'The code in my last email still works. Only if it is older than two hours, a new one is on its way.' : 'I sent a new code.');
       // On Alex's own computer, without email, the server hands the code over.
       if (r.code) { setCode(r.code); if (!r.long) return enter(r.code); }
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
@@ -49,7 +49,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
         </form> : <form noValidate onSubmit={(e) => { e.preventDefault(); enter(code); }}>
           <button type="button" className="back" onClick={() => { remember('asked', ''); setSent(false); setLong(false); setErr(''); setCode(''); }}><Icon n="back" />Use another address</button>
           <h1>Check your email</h1>
-          <p id="code-help">{long ? <>If I know <b>{email.trim()}</b>, my last email there has a longer code, with letters. It works once, for a day.</> : <>If I know <b>{email.trim()}</b>, a code with six digits is on its way there.</>}</p>
+          <p id="code-help">{long ? <>If I know <b>{email.trim()}</b>, my last email there has a longer code, with letters. It works once, for two hours.</> : <>If I know <b>{email.trim()}</b>, a code with six digits is on its way there.</>}</p>
           <label htmlFor={long ? 'code-long' : 'code'}>Your code</label>
           {long ? <input ref={box} id="code-long" autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={20} value={code} aria-describedby="code-help code-err" aria-invalid={!!err} readOnly={busy}
             onChange={(e) => { const c = e.target.value.toUpperCase(); setCode(c); setErr(''); if (c.replace(/[^A-Z0-9]/g, '').length === LONG) enter(c); }} /> :
@@ -59,7 +59,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
           <p className="err" id="code-err" role="alert">{err}</p>
           <Go type="submit" busy={busy}>Sign in</Go>
           <div className="spam"><p><b>Nothing after a minute?</b> Look in your spam folder. And check the address: it has to be the one I write to you at.</p>
-            {long ? null : wait ? <p>You can get a new code in {wait} s.</p> : <button type="button" className="link" onClick={() => ask(true)}>Send a new code</button>}<button type="button" className="link" onClick={() => { setLong(!long); setCode(''); setErr(''); }}>{long ? 'I have six digits' : 'I have a longer code'}</button><p className="ok" role="status">{note}</p></div>
+            {wait ? <p>You can get a new code in {wait} s.</p> : <button type="button" className="link" onClick={() => ask(true)}>Send a new code</button>}<button type="button" className="link" onClick={() => { setLong(!long); setCode(''); setErr(''); }}>{long ? 'I have six digits' : 'I have a longer code'}</button><p className="ok" role="status">{note}</p></div>
         </form>}
       </div><p className="fine foot">Trouble signing in? Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></main>
     </div>

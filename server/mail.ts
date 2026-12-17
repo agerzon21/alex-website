@@ -22,7 +22,7 @@ export class MailFail extends Fail { constructor(message: string, public code: n
 const aboutThem = (code: number, message: string) => (code === 400 || code === 422) && /\bto\b[`'"]? field|recipient|address/i.test(message) && !/\bfrom\b|reply|api key|domain/i.test(message);
 /**
  * How many emails may go out in a day, all together. Resend's free plan allows 100, and SpySocial uses the same account, so that is what we count on until we know more.
- * Emails that strangers can cause stop first, then those of clients. What is left belongs to Alex's own emails to codes for browsers that were signed in before, and to one code a day for a new browser of Alex's: those never stop here.
+ * Emails that strangers can cause stop first, then those of clients. What is left belongs to Alex's own emails, to codes for browsers that were signed in before, and to one code a day for a new browser of Alex's: those never stop here.
  */
 /** MAIL_A_DAY raises every share at once. */
 const A_DAY = () => Math.max(20, Number(process.env.MAIL_A_DAY) || 100), UP_TO = { form: 0.4, clients: 0.55, codes: 0.6, /** One for each client, when strangers have used up the codes, see door.ts. */ long: 0.7 };

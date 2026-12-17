@@ -12,14 +12,15 @@ import { Fail, limit, same, sha, tally, token, who } from './util.js';
  *   - try each of those codes a few times until `FREE` guesses a day are spent, and once each after that.
  * Together that is about 30 guesses a day at codes with a million possibilities: one chance in 30,000. And all strangers together cause at most a fifth of the day's emails, see `room` in mail.ts.
  *
- * Those limits are shared, so a stranger can use them up. That never locks anybody out: the last email of the day has a long code, which works once in any browser for a day.
- * While it is open no other email goes out, and nobody has to ask for anything: whoever can read the mailbox gets in. It has 32^12 possibilities, so it needs no limit that strangers could use up:
- * a million computers that try all day have one chance in a billion. When it was used, the next one who asks causes a new one.
+ * Those limits are shared, so a stranger can use them up. That never locks anybody out: the last email of the day has a long code, which works once, in any browser, for `OPEN_FOR` hours.
+ * While it is open no other email goes out. It has 32^12 possibilities, so it needs no limit that strangers could use up: a million computers that try all day have one chance in a billion.
+ * When it was used or has run out, the next one who asks causes a new one: 12 more emails a day at most. Not longer, because it works for whoever sees it, unlike six digits: on a locked phone, in a forwarded email,
+ * or told to somebody who writes "what does the code say?". And an email that got lost keeps nobody out for longer than that.
  * A browser that was signed in before has a lasting token and shares none of this.
  */
 export type Side = 'gerz' | 'gerz-portal';
 const DAY: Record<Side, number> = { gerz: 8, 'gerz-portal': 12 }; // Alex has two addresses. When a stranger has used up one, the other still works.
-const HOUR = 8, FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, LASTING = 400 * 86_400;
+const HOUR = 8, FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, OPEN_FOR = 2, LASTING = 400 * 86_400;
 /** No I, O, 0 or 1, which look alike. */
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', LONG = 12;
 
@@ -70,11 +71,12 @@ export async function newCode(req: Request, side: Side, email: string, subject: 
   await q(`DELETE FROM sign_codes WHERE expires_at < now() OR (side = $1 AND subject = $2 AND browser = $3 AND id NOT IN (SELECT id FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3 ORDER BY id DESC LIMIT ${OPEN}))`, [side, subject, sha(browser)]);
   return { ...answer, code };
 }
-/** The code for any browser. There is one per address, so asking again causes no second email. It lasts a day once its email is out, and only minutes until then: a failed email must not keep anybody waiting. */
+/** The code for any browser. There is one per address, so asking again causes no second email. Its hours begin once its email is out. Until then it has only minutes: a failed email must not keep anybody waiting. */
 async function longCode(side: Side, subject: string, address: string): Promise<Pick<Code, 'code' | 'sent'>> {
   const nothing = { code: null, sent: async () => {} };
   // Alex always gets one. What clients' codes may take leaves room for Alex's own emails.
   if (side === 'gerz-portal' && !(await room('long'))) { console.error('code not sent: too many for today'); return nothing; }
+  const hours = (await room('long')) ? OPEN_FOR : 24; // Few emails left today: what is left belongs to Alex's own, so this one has to do.
   const code = Array.from({ length: LONG }, () => LETTERS[randomInt(LETTERS.length)]).join(''), at = sha(`long:${address}`);
   const id = await tx(async () => {
     await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`long:${side}:${address}`]);
@@ -82,7 +84,7 @@ async function longCode(side: Side, subject: string, address: string): Promise<P
     if (await one(`SELECT 1 FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3`, [side, subject, at])) return null;
     return (await one(`INSERT INTO sign_codes (side, subject, browser, hash, expires_at) VALUES ($1,$2,$3,$4, now() + $5 * interval '1 minute') RETURNING id`, [side, subject, at, secret(side, subject, 'long', code), MINUTES]))!.id;
   });
-  return id === null ? nothing : { code: code.match(/.{4}/g)!.join('-'), sent: () => q(`UPDATE sign_codes SET expires_at = now() + interval '1 day' WHERE id = $1`, [id]) };
+  return id === null ? nothing : { code: code.match(/.{4}/g)!.join('-'), sent: () => q(`UPDATE sign_codes SET expires_at = now() + $2 * interval '1 hour' WHERE id = $1`, [id, hours]) };
 }
 /** Throws unless this browser has an open code for this person and it is this one, or it is the long code. A code works once. */
 export async function useCode(req: Request, side: Side, subject: string | null, typed: string): Promise<void> {

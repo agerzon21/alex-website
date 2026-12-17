@@ -149,16 +149,17 @@ export function chatLetter(o: { on: string; name: string; phone: string; text: s
     text: `${who}\n${phone ? `${phone}\n` : ''}\n${said}\n\nAnswer in the admin: ${o.url}\n\n${foot}`,
   };
 }
-/** Six digits, or the long code for a day on which somebody asked for too many (door.ts). That one isn't in the subject, because it works for a day. */
+/** Six digits, or the long code for a day on which somebody asked for too many (door.ts). */
 const digits = (code: string, long = code.length > 6) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px"><tr><td class="box ${long ? 'b' : 'h'}" align="center" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:20px 8px;border-radius:10px;font-family:${SANS};${long ? 'font-size:19px;line-height:40px;font-weight:800;letter-spacing:.5px;white-space:nowrap' : 'font-size:42px;line-height:48px;font-weight:800;letter-spacing:8px;text-indent:8px'};color:#10131c">${code}</td></tr></table>`;
-const LONGER = ['A lot of codes were asked for with your address today. So that your mailbox stays quiet, this is the last email with a code for a day.', 'This longer code works once, in any browser, for 24 hours. On the sign-in page, type your address and then choose "I have a longer code".', "You didn't ask for any? Then somebody else typed your address. They can't see this email, and nobody got in. Keep it for when you want to sign in."];
-const longLetter = (code: string, foot: string, at: string): Letter => ({
-  subject: 'Your longer gerz.dev code for today',
-  html: page({ label: 'Sign in', body: h1('A longer code for today') + digits(code) + LONGER.map((x) => p(esc(x))).join('') + button('Open the sign-in page', at), foot }),
-  text: `Your longer sign-in code is ${code}\n\n${LONGER.join('\n\n')}\n\nThe sign-in page: ${at}\n\n${foot}`,
-});
+/** That one works in any browser, so it isn't in the subject, and two paragraphs stand before it: a locked phone shows the first lines of an email to everybody. */
+const LONGER = ['A lot of codes were asked for with your address today, so this one is longer. It works once, in any browser, for 2 hours. After that, ask for a new one.', 'Whoever has this code can sign in as you. Never tell it to anybody, also not to somebody who says they are from gerz.dev, and don\'t forward this email.'],
+  LATER = ['On the sign-in page, type your address and then choose "I have a longer code".', "You didn't ask for any? Then somebody else typed your address. They can't see this email, and nobody got in with it. You don't have to do anything."];
+const longLetter = (code: string, foot: string, at: string): Letter => {
+  const say = (l: string[]) => l.map((x) => p(esc(x))).join('');
+  return { subject: 'Your longer gerz.dev code', html: page({ label: 'Sign in', body: h1('A longer code to sign in') + say(LONGER) + digits(code) + say(LATER) + button('Open the sign-in page', at), foot }), text: `${LONGER.join('\n\n')}\n\nYour code: ${code}\n\n${LATER.join('\n\n')}\n\nThe sign-in page: ${at}\n\n${foot}` };
+};
 export function codeLetter(code: string): Letter {
-  if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/admin. Never give this code to anybody.', `${SITE}/admin`);
+  if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/admin.', `${SITE}/admin`);
   return {
     subject: `${code} is your gerz.dev code`,
     html: page({ label: 'Sign in', body: h1('Your sign-in code') + digits(code) + p('Type it in the browser where you asked for it. It works once, for 10 minutes.', 'margin-bottom:0'), foot: "You asked for this code at www.gerz.dev/admin. If you didn't, you can ignore it: nobody can sign in without it." }),
@@ -230,7 +231,7 @@ export const launchLetter = (name: string, p: { name: string; url: string | null
 export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], quote: text, button: 'Read and answer', at: id ? `changes/${id}` : 'changes' });
 export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your change', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
 export function clientCode(code: string): Letter {
-  if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/login. Never give this code to anybody. I will never ask you for it.', LOGIN);
+  if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/login. I will never ask you for a code.', LOGIN);
   return {
     subject: `${code} is your gerz.dev code`,
     html: page({ label: 'Sign in', body: h1('Your sign-in code') + digits(code) + p('Type it in the browser where you asked for it. It works once, for 10 minutes.') + button('Back to the sign-in page', LOGIN), foot: "You asked for this code at www.gerz.dev/login. If you didn't, you can ignore it: nobody can sign in without it. I will never ask you for it." }),

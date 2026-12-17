@@ -33,7 +33,7 @@ export async function usable(to: string) {
 /** An email to somebody that isn't part of a conversation. Its way can be followed afterwards. */
 export async function sendTo(m: Outgoing): Promise<string> {
   await usable(m.to);
-  const id = await sendEmail(m), what = /^\d{6} is/.test(m.subject) ? CODE : m.subject;
+  const id = await sendEmail(m), what = /<login@/.test(m.from ?? '') ? CODE : m.subject;
   await q(`INSERT INTO letters_sent (delivery_id, person_id, email, what) SELECT $1, id, email, $3 FROM people WHERE email = $2 ON CONFLICT DO NOTHING`, [id, m.to.toLowerCase(), what]).catch((e) => console.error('not noted as sent:', e.message));
   return id;
 }
