@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { PortalHome } from '../shared/platform';
 import Logo from '../site/Logo';
-import { ApiError, call, forget, onSignedOut, recall, remember } from './api';
+import { ApiError, call, forget, onSignedOut, recall, remember, typed } from './api';
 import { newMessages, newNotes, thing, turns } from './logic';
-import { Ctx, Icon, type IconName, type Portal } from './ui';
+import { pickUp, unsent } from './outbox';
+import { Ctx, Icon, uploading, type IconName, type Portal } from './ui';
 import Agreement from './Agreement';
 import Change from './Change';
 import Changes from './Changes';
@@ -23,7 +25,7 @@ const where = () => { const [page, id] = location.hash.slice(1).split('/'); retu
 const WAIT = 20_000, HELD = 120_000;
 
 export default function App() {
-  const [home, setHome] = useState<PortalHome | null>(null), [err, setErr] = useState(''), [out, setOut] = useState<'' | 'new' | 'expired'>(recall('known') ? '' : 'new');
+  const [home, setHome] = useState<PortalHome | null>(null), [err, setErr] = useState(''), [out, setOut] = useState<'' | 'new' | 'expired'>('');
   const [chosen, setChosen] = useState(Number(recall('project')) || 0), [at, setAt] = useState(where);
   const [toast, setToast] = useState<Told | null>(null);
   const homeRef = useRef(home); homeRef.current = home;
@@ -31,25 +33,39 @@ export default function App() {
   const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; saving?: Promise<void>; last?: boolean }[]>([]), [, redraw] = useState(0);
 
   const reload = useCallback(async () => {
-    try { const h = await call<PortalHome>('home'); setHome(h); setErr(''); setOut(''); remember('known', '1'); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
+    try { const h = await call<PortalHome>('home'), last = recall('known'); if (/@/.test(last) && last !== h.me.email) forget(); /* Somebody else signed in on this device. */ setHome(h); setErr(''); setOut(''); remember('known', h.me.email); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
   }, []);
-  useEffect(() => { onSignedOut(() => { setErr(''); setOut(homeRef.current || recall('known') ? 'expired' : 'new'); }); reload(); }, [reload]);
   useEffect(() => {
-    const go = () => { document.documentElement.dataset.moved = '1'; setAt(where()); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); };
-    addEventListener('hashchange', go);
-    return () => removeEventListener('hashchange', go);
+    onSignedOut(() => { setErr(''); setOut(homeRef.current || recall('known') ? 'expired' : 'new'); }); reload();
+    // Safari forgets within a week that somebody was here, but not that they are signed in. So the sign-in page waits a moment for the answer.
+    const t = setTimeout(() => { if (!homeRef.current && !recall('known')) setOut('new'); }, 1500); return () => clearTimeout(t);
+  }, [reload]);
+  useEffect(() => {
+    // Going back, with the browser's button or ours, leads to the place they left. A page opened anew starts at its top.
+    const spots: Record<string, number> = {}; let here = location.hash, back = false;
+    const mark = () => { if (location.hash === here) spots[here] = scrollY; }, click = (e: Event) => { back = !!(e.target as Element).closest?.('a.back'); };
+    const go = () => {
+      const old = back || !!history.state?.seen, to = old ? spots[location.hash] ?? 0 : 0; here = location.hash; back = false; history.replaceState({ seen: true }, '');
+      document.documentElement.dataset.moved = '1'; scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); flushSync(() => setAt(where())); if (to) scrollTo({ top: to, behavior: 'instant' as ScrollBehavior });
+    };
+    history.scrollRestoration = 'manual'; history.replaceState({ seen: true }, '');
+    addEventListener('hashchange', go); addEventListener('scroll', mark, { passive: true }); addEventListener('click', click, true);
+    return () => { removeEventListener('hashchange', go); removeEventListener('scroll', mark); removeEventListener('click', click, true); };
   }, []);
+  const say = useCallback((text: string, bad?: boolean) => setToast({ key: Date.now() + Math.random(), text, bad }), []);
   const signedIn = !!home && !out;
   useEffect(() => {
     if (!signedIn) return;
-    if (location.pathname !== '/portal') history.replaceState(null, '', `/portal${location.hash}`);
+    if (location.pathname !== '/portal') history.replaceState({ seen: true }, '', `/portal${location.hash}`);
+    pickUp(homeRef.current!, { reload, say });
+    // Back from Stripe's page: what was done there arrives a moment later.
+    const left = Number(recall('left')), soon = Date.now() - left < 36e5 ? [1500, 5000, 12_000].map((ms) => setTimeout(reload, ms)) : []; remember('left', '');
     // News shows up by itself: when somebody comes back to the page, and every minute while they look at it.
     const look = () => { if (!document.hidden) reload(); }, t = setInterval(look, 60_000);
     document.addEventListener('visibilitychange', look);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
-  }, [signedIn, reload]);
+    return () => { clearInterval(t); soon.forEach(clearTimeout); document.removeEventListener('visibilitychange', look); };
+  }, [signedIn, reload, say]);
 
-  const say = useCallback((text: string, bad?: boolean) => setToast({ key: Date.now() + Math.random(), text, bad }), []);
   const save = useCallback((key: number, last = false): Promise<void> => {
     const w = waiting.current.find((x) => x.key === key); if (!w) return Promise.resolve();
     if (w.saving && (w.last || !last)) return w.saving; // Once is enough, unless the page closes over it.
@@ -72,7 +88,11 @@ export default function App() {
 
   const seen = home && waiting.current.reduce((h, w) => w.show(h), home), project = seen?.projects.find((p) => p.id === chosen) ?? seen?.projects[0] ?? null;
   const pick = useCallback((id: number) => { setChosen(id); remember('project', String(id)); }, []);
+  const sure = useRef(0);
   const signOut = useCallback(async () => {
+    // Nothing of theirs stays on the device afterwards, so whatever isn't out yet would be gone. They hear it once.
+    const open = uploading() ? 'Your files are still on their way.' : unsent() ? "A message of yours isn't sent yet." : typed() ? "Something you typed isn't sent yet." : '';
+    if (open && Date.now() - sure.current > 60_000) { sure.current = Date.now(); return say(`${open} Press Sign out again if you don't need it.`, true); }
     await settle();
     try { await call('sign-out', {}); } catch (e) { if ((e as ApiError).status !== 401) return say((e as ApiError).message, true); }
     forget(); setHome(null); setOut('new'); setToast(null); history.replaceState(null, '', '/login'); setAt(where()); scrollTo(0, 0);

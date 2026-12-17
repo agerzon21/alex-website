@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import type { PortalHome } from '../shared/platform';
 import { PHASES } from '../shared/platform';
 import { LARGEST } from '../shared/files';
-import { ApiError, sendFile } from './api';
+import { ApiError, onForget, sendFile } from './api';
 import { at, type Proj } from './logic';
 
 /** What every page needs: the data, the project in view, and the ways to change things. */
@@ -74,9 +74,11 @@ export interface Up { key: number; file: File; part: number; state: 'waits' | 'g
 /** What is being sent lives outside of the pages, so it goes on, and can still be seen, when somebody looks at another one meanwhile. One shelf for each project and step. */
 interface Shelf { list: Up[]; sent: number; seen: number; last: Promise<void> }
 const shelves = new Map<string, Shelf>(), ears = new Set<() => void>(), busy = (s: Shelf) => s.list.some((u) => u.state !== 'done' && u.state !== 'failed');
+export const uploading = () => [...shelves.values()].some(busy);
+onForget(() => shelves.clear());
 let count = 0, turn = 0;
 const told = () => { turn++; ears.forEach((f) => f()); }, hear = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
-addEventListener('beforeunload', (e) => { if ([...shelves.values()].some(busy)) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (uploading()) e.preventDefault(); });
 /** Sends files one after the other and keeps the failed ones, so they can be tried again. */
 export function useUploads(project: number | undefined, done: () => void, step?: number) {
   const { say } = usePortal(), id = `${project}:${step ?? ''}`; useSyncExternalStore(hear, () => turn);

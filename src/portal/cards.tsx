@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PortalHome } from '../shared/platform';
 import { plusTax, sums, whole } from '../shared/tax';
-import { call, daysTo, fileUrl, money, near, setDraft, up, useDraft, web } from './api';
+import { arrived, call, daysTo, fileUrl, money, near, setDraft, tooLong, up, useDraft, web } from './api';
 import { ApiError } from './api';
 import { isLive, late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
 import { PayButton } from './Pay';
@@ -15,12 +15,14 @@ export const linkOf = (d: Deliv) => (d.file_id ? fileUrl(d.file_id) : web(d.url)
 
 /** Something finished: open it, then say what you think. The amber button moves along with what comes next. */
 export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; quiet?: boolean }) {
-  const { later, reload, say } = usePortal(), href = linkOf(d), [opened, setOpened] = useState(!href), [asking, setAsking] = useState(false), [note, setNote] = useDraft(`d${d.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const { later, reload, say } = usePortal(), href = linkOf(d), [opened, setOpened] = useState(!href), [note, setNote] = useDraft(`d${d.id}`), [asking, setAsking] = useState(!!note.trim()) /* Words they began with are in sight again. */, [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const good = () => later({ text: d.kind === 'guide' ? 'Good. You find it here whenever you need it.' : p.phase === 'review' && d.kind === 'link' ? "Great, thank you. I'll put it live and email you." : 'Great, thank you. I go on with it.', path: `deliverables/${d.id}`, body: { answer: 'accepted', note: '' }, show: inside(p.id, (x) => ({ ...x, deliverables: x.deliverables.map((y) => (y.id === d.id ? { ...y, status: 'accepted', answered_at: now() } : y)) })) });
   const change = async () => {
+    if (busy) return;
     if (!note.trim()) { setErr('Tell me in a few words what should be different.'); return document.getElementById(`c${d.id}`)?.focus(); }
+    const long = tooLong(note, 5000); if (long) return setErr(long);
     setBusy(true); setErr('');
-    try { await call(`deliverables/${d.id}`, { answer: 'changes', note: note.trim() }); setNote(''); say("Got it. I'll change that and email you."); await reload(); } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
+    try { await call(`deliverables/${d.id}`, { answer: 'changes', note: note.trim() }); arrived(`d${d.id}`, note); say("Got it. I'll change that and email you."); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
   const guide = d.kind === 'guide', H = big ? 'h2' : 'h3';
   return (
@@ -43,12 +45,14 @@ export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; 
 
 /** Something only the client can do, such as sending pictures. */
 function DoIt({ s, p }: { s: StepT; p: Proj }) {
-  const { later, reload, say } = usePortal(), up = useUploads(p.id, reload, s.id), files = wantsFile(s), [typing, setTyping] = useState(false), [told, setTold] = useState(false), [text, setText] = useDraft(`s${s.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
+  const { later, reload, say } = usePortal(), up = useUploads(p.id, reload, s.id), files = wantsFile(s), [text, setText] = useDraft(`s${s.id}`), [typing, setTyping] = useState(!!text.trim()), [told, setTold] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
   // What they type arrives as a message. The list of what to send stays above it, so nobody has to remember it.
   const tell = async () => {
+    if (busy) return;
     if (!text.trim()) { setErr('Write something first.'); return document.getElementById(`s${s.id}`)?.focus(); }
+    const long = tooLong(text, 10_000); if (long) return setErr(long);
     setBusy(true); setErr('');
-    try { await call('messages', { text: text.trim(), step: s.id }); setText(''); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
+    try { await call('messages', { text: text.trim(), step: s.id }); arrived(`s${s.id}`, text); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
   const done = () => later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) });
   return (
@@ -59,7 +63,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
       {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'What you wrote is with me.' : up.sent === 1 ? 'One file is with me.' : `${up.sent} files are with me.`} Send more, or tell me that's everything.</p>}
       {typing ? <form className="ask" onSubmit={(e) => { e.preventDefault(); tell(); }}>
         <label htmlFor={`s${s.id}`}>Your message to Alex</label>
-        <Grow id={`s${s.id}`} maxLength={5000} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={tell} placeholder="A few words are enough" autoFocus aria-invalid={!!err} aria-describedby={`se${s.id}`} />
+        <Grow id={`s${s.id}`} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={tell} placeholder="A few words are enough" autoFocus aria-invalid={!!err} aria-describedby={`se${s.id}`} />
         <p className="err" id={`se${s.id}`} role="alert">{err}</p>
         <div className="acts"><Go type="submit" busy={busy}>Send</Go><button type="button" className="calm" onClick={() => setTyping(false)}>Never mind</button></div>
       </form> : <div className="acts">

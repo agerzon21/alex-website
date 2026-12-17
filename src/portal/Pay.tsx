@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
 import { plusTax, untaxed, whole } from '../shared/tax';
-import { ApiError, call, day, daysTo, money } from './api';
+import { ApiError, call, day, daysTo, money, remember } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
 
@@ -13,7 +13,7 @@ function useLeave(): [string, (path: string, body?: unknown) => Promise<void>] {
   return [busy, async (path, body = {}) => {
     setBusy(path + JSON.stringify(body));
     await settle();
-    try { location.assign((await call<{ url: string }>(path, body)).url); } catch (e) { setBusy(''); say((e as ApiError).message, true); if ((e as ApiError).status === 409) reload(); }
+    try { const { url } = await call<{ url: string }>(path, body); remember('left', String(Date.now())); location.assign(url); } catch (e) { setBusy(''); say((e as ApiError).message, true); if ((e as ApiError).status === 409) reload(); }
   }];
 }
 export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {

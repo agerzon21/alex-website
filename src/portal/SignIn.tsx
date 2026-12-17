@@ -10,7 +10,7 @@ const FOR: Record<string, string> = { proposal: 'Read your proposal', yours: 'Se
 const asked = () => { const [to, at] = recall('asked').split('|'); return to && Date.now() - Number(at) < TEN ? to : ''; };
 /** No password: an email address, then the six digits sent to it. The words are the same whether the address is known or not. */
 export default function SignIn({ expired, email: known, done }: { expired: boolean; email: string; done: () => Promise<void> }) {
-  const [email, setEmail] = useState(() => known || asked() || new URLSearchParams(location.search).get('email') || ''), [sent, setSent] = useState(() => !!asked()), [code, setCode] = useState('');
+  const [email, setEmail] = useState(() => known || asked() || new URLSearchParams(location.search).get('email') || recall('known').replace(/^[^@]*$/, '')), [sent, setSent] = useState(() => !!asked()), [code, setCode] = useState('');
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [wait, setWait] = useState(0), [note, setNote] = useState('');
   const box = useRef<HTMLInputElement>(null), mail = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!wait) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);

@@ -1,8 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { LARGEST, PIECE } from '../shared/files';
 
+const gone = new Set<() => void>();
+/** Called when somebody signs out, or somebody else signs in here. */
+export const onForget = (f: () => void) => { gone.add(f); };
+
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
-const OFFLINE = 'No connection right now. Check your internet and try again.';
+export const OFFLINE = 'No connection right now. Check your internet and try again.';
 /** Told when the server no longer knows this device, so the page can ask for a new code. */
 let signedOut = () => {};
 export const onSignedOut = (f: () => void) => { signedOut = f; };
@@ -11,11 +15,13 @@ const check = (status: number, data: any) => {
   if (status === 401) signedOut();
   throw new ApiError(status, typeof data?.error === 'string' ? data.error : status === 413 ? 'That file is too big.' : "That didn't work. Please try again in a moment.");
 };
+/** A bad connection can swallow a request without a word. After this long nobody waits any more. Sending the same again is safe: the server knows it. */
+const LONGEST = 45_000;
 /** GET without a body, POST with one. `last` lets the request finish while the page is closing. */
 export async function call<T = any>(path: string, body?: unknown, last = false): Promise<T> {
-  let r: Response;
-  try { r = await fetch(`/api/portal/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: last }); } catch { throw new ApiError(0, OFFLINE); }
-  const data = await r.json().catch(() => null);
+  let r: Response, data: any; const stop = new AbortController(), t = setTimeout(() => stop.abort(), LONGEST);
+  try { r = await fetch(`/api/portal/${path}`, { signal: stop.signal, ...(body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: last }) }); data = await r.json().catch(() => null); } catch { throw new ApiError(0, OFFLINE); } finally { clearTimeout(t); }
+  if (stop.signal.aborted) throw new ApiError(0, OFFLINE);
   // A page instead of an answer means something between here and the server went wrong.
   if (r.ok && data === null) throw new ApiError(502, "That didn't work. Please try again in a moment.");
   return check(r.status, data);
@@ -79,19 +85,34 @@ export async function sendFile(project: number, file: File, progress: (part: num
 }
 export const fileUrl = (id: number) => `/api/portal/files/${id}`;
 
+/** A value that outlives the page it belongs to: what is on its way stays on its way while they look at another one. */
+export function shared<T>(first: T) {
+  let v = first; const ears = new Set<() => void>(), get = () => v, hear = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
+  const set = (n: T) => { v = n; ears.forEach((f) => f()); };
+  onForget(() => set(first));
+  return { get, set, use: () => useSyncExternalStore(hear, get) };
+}
 /** What somebody is typing is kept on this device until it is sent, so a closed tab or an expired sign-in loses nothing. */
 const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }, set: (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private window */ } } };
+const drafts = shared<Record<string, string>>({});
+export const setDraft = (key: string, v: string) => { store.set(`portal:draft:${key}`, v); drafts.set({ ...drafts.get(), [key]: v }); };
 export function useDraft(key: string): [string, (v: string) => void] {
-  const k = `portal:draft:${key}`, [v, setV] = useState(() => store.get(k));
-  return [v, useCallback((n: string) => { setV(n); store.set(k, n); }, [k])];
+  const v = drafts.use()[key];
+  return [v ?? draftOf(key), useCallback((n: string) => setDraft(key, n), [key])];
 }
-export const setDraft = (key: string, v: string) => store.set(`portal:draft:${key}`, v);
+export const draftOf = (key: string) => drafts.get()[key] ?? store.get(`portal:draft:${key}`);
+/** These words have arrived. What was typed while they were on their way stays. */
+export const arrived = (key: string, was: string) => { const now = draftOf(key); setDraft(key, now.startsWith(was) ? now.slice(was.length).trimStart() : now); };
+/** Words somebody typed and never sent. Their name under a proposal isn't one, and neither is a beginning we wrote for them ("About the payment: "). */
+export const typed = () => { try { return Object.keys(localStorage).some((k) => /^portal:draft:(?!name)/.test(k) && /[^:\s]\s*$/.test(localStorage.getItem(k) ?? '')); } catch { return false; } };
+/** Nothing is cut off in silence: some paste the texts for their whole website. */
+export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'); return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : ''; };
 export const remember = (k: string, v: string) => store.set(`portal:${k}`, v);
 export const recall = (k: string) => store.get(`portal:${k}`);
 /** Read here, so it isn't new on their other devices either. Without a connection this device still knows, and the server hears it next time. */
 export const markRead = (key: string, path: string, id: number, known = 0) => { if (!id) return; remember(key, String(id)); if (id > known) call(`${path}/read`, { id }).catch(() => {}); };
 /** On signing out nothing stays behind, because the device may be shared. */
-export const forget = () => { try { Object.keys(localStorage).filter((k) => k.startsWith('portal:')).forEach((k) => localStorage.removeItem(k)); } catch { /* private window */ } };
+export const forget = () => { gone.forEach((f) => f()); try { Object.keys(localStorage).filter((k) => k.startsWith('portal:')).forEach((k) => localStorage.removeItem(k)); } catch { /* private window */ } };
 
 /* Words for dates and money */
 /** 'YYYY-MM-DD' is a day on the calendar, not a moment, so it must not move with the time zone. */

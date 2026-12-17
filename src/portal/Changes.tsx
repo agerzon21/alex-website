@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ApiError, call, near, sendFile, useDraft } from './api';
+import { ApiError, call, arrived, draftOf, near, sendFile, shared, tooLong, useDraft } from './api';
 import { at, isLive, isOpen, newNotes, said, soon, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
 import { Empty, Go, Grow, Icon, Pick, Top, usePortal } from './ui';
 
 /** The three dots are the part the client fills in; the cursor lands on them. */
 const EXAMPLES: [string, string][] = [['Opening hours', 'Change the opening hours to ...'], ['A price', 'Change the price of ... to ...'], ['A picture', 'Use this picture instead of ...'], ['Something new', 'Please add ...'], ["Something's wrong", "This doesn't work: ..."]];
 
+/** The pictures for a change, and how far it is on its way. Both stay when somebody looks at another page meanwhile, one for each project. */
+interface Pic { file: File; url: string; name?: string }
+interface Bench { pics: Pic[]; busy: string; err: string; got: number }
+const EMPTY: Bench = { pics: [], busy: '', err: '', got: 0 }, benches = shared<Record<number, Bench>>({});
+
 export default function Changes() {
-  const { home, project, reload, say } = usePortal(), p = project!, [text, setText] = useDraft(`change${p.id}`), [pics, setPics] = useState<{ file: File; url: string; name?: string }[]>([]);
-  const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [got, setGot] = useState(0), [full, setFull] = useState(false), list = useRef<HTMLElement>(null), all = useRef(pics); all.current = pics;
-  useEffect(() => () => all.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
+  const { home, project, reload, say } = usePortal(), p = project!, [text, setText] = useDraft(`change${p.id}`), { pics, busy, err, got } = benches.use()[p.id] ?? EMPTY, [full, setFull] = useState(false), list = useRef<HTMLElement>(null);
+  const now = () => benches.get()[p.id] ?? EMPTY, put = (o: Partial<Bench>) => benches.set({ ...benches.get(), [p.id]: { ...now(), ...o } }), setErr = (s: string) => put({ err: s }), setBusy = (s: string) => put({ busy: s });
   const open = p.requests.filter(isOpen), past = p.requests.filter((r) => !isOpen(r)), live = isLive(p), early = at(p) >= 0 && at(p) < 2;
   const use = (s: string) => {
     const next = text.trim() ? `${text.trimEnd()}\n${s}` : s, i = next.length - s.length + s.indexOf('...'); // At once, while the tap still counts: phones only open the keyboard then.
@@ -18,30 +22,33 @@ export default function Changes() {
     const t = document.getElementById('change') as HTMLTextAreaElement; t.focus(); t.setSelectionRange(i, i + 3);
   };
   const send = async () => {
+    if (now().busy) return;
     if (!text.trim()) { setErr('Tell me what to change first. A few words are enough.'); return document.getElementById('change')?.focus(); }
-    setErr(''); setBusy('Sending');
+    const long = tooLong(text, 6000); if (long) return setErr(long);
+    put({ err: '', busy: 'Sending' }); let at = '';
     try {
-      // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice.
+      // Pictures go first, so a failed one is noticed before the request is out. Those that arrived are not sent twice. One that is added meanwhile still comes along.
       const names: string[] = [];
-      for (const [i, x] of pics.entries()) {
-        if (!x.name) { const label = pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k, lost) => setBusy(lost ? 'Waiting for a connection' : `${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; }
+      for (let i = 0, all; (all = now().pics)[i]; i++) {
+        const x = all[i];
+        if (!x.name) { at = all.length > 1 ? `Picture ${i + 1}: ` : ''; const label = all.length > 1 ? `Picture ${i + 1} of ${all.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k, lost) => setBusy(lost ? 'Waiting for a connection' : `${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; at = ''; }
         names.push(x.name);
       }
-      setBusy('Sending');
-      const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(text), body: withPictures(text.trim(), names) });
-      setText(''); pics.forEach((x) => URL.revokeObjectURL(x.url)); setPics([]); await reload(); setGot(r.id ?? -1); say(`Got it. I'll answer ${soon(home)}.`);
+      const key = `change${p.id}`, was = draftOf(key).trim() ? draftOf(key) : text, gone = now().pics.slice(0, names.length); setBusy('Sending');
+      const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(was), body: withPictures(was.trim(), names) });
+      arrived(key, was); put({ pics: now().pics.filter((x) => !gone.includes(x)) }); gone.forEach((x) => URL.revokeObjectURL(x.url)); await reload(); put({ got: r.id ?? -1 }); say(`Got it. I'll answer ${soon(home)}.`);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-    } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(''); }
+    } catch (e) { setErr(`${at}${(e as ApiError).message} What you wrote is still here.`); if (!document.getElementById('change')) say("Your change wasn't sent. You find it under Changes.", true); } finally { setBusy(''); }
   };
   return <>
     <Top title="What should I change?" sub={live ? `Write it the way you would say it. ${p.care ? 'Small changes are included. If it is a bigger one, I tell you the price first.' : 'If it costs something, I tell you the price first.'}` : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. I read every one myself.'} />
     <div className="wide body two even">
       <div><form className="sheet box" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label htmlFor="change" className="sr">What should I change on {p.name}?</label>
-        <Grow id="change" rows={3} maxLength={5000} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={p.kind === 'app' || early ? 'Please add\u00a0...' : 'Change the opening hours to\u00a0...'} aria-invalid={!!err} aria-describedby="change-err" />
-        {pics.length > 0 && <ul className="pics">{pics.map((x) => <li key={x.url}><img src={x.url} alt={x.file.name} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><button type="button" className="ic" disabled={!!busy} aria-label={`Remove ${x.file.name}`} onClick={() => { URL.revokeObjectURL(x.url); setPics((l) => l.filter((y) => y !== x)); setErr(''); }}><Icon n="x" /></button></li>)}</ul>}
+        <Grow id="change" rows={3} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={p.kind === 'app' || early ? 'Please add\u00a0...' : 'Change the opening hours to\u00a0...'} aria-invalid={!!err} aria-describedby="change-err" />
+        {pics.length > 0 && <ul className="pics">{pics.map((x) => <li key={x.url}><img src={x.url} alt={x.file.name} onError={(e) => { e.currentTarget.hidden = true; }} /><span>{x.file.name}</span><button type="button" className="ic" disabled={!!busy} aria-label={`Remove ${x.file.name}`} onClick={() => { URL.revokeObjectURL(x.url); put({ pics: pics.filter((y) => y !== x), err: '' }); }}><Icon n="x" /></button></li>)}</ul>}
         <p className="err" id="change-err" role="alert">{err}</p>
-        <div className="acts"><Pick images icon="image" onFiles={(f) => { setErr(''); if (pics.length + f.length > 10) setErr('Ten pictures fit with one change, so I kept the first ten.'); setPics([...pics, ...f.slice(0, 10 - pics.length).map((file) => ({ file, url: URL.createObjectURL(file) }))]); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
+        <div className="acts"><Pick images icon="image" onFiles={(f) => { put({ err: pics.length + f.length > 10 ? 'Ten pictures fit with one change, so I kept the first ten.' : '', pics: [...pics, ...f.slice(0, 10 - pics.length).map((file) => ({ file, url: URL.createObjectURL(file) }))] }); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
       </form>
       <div className="chips" role="group" aria-label="Examples to start from"><span>For example</span>{EXAMPLES.slice(p.kind === 'app' ? 1 : 0).map(([n, s]) => <button key={n} type="button" onClick={() => use(s)}>{n}</button>)}</div></div>
       <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}
