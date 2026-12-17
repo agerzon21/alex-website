@@ -1,6 +1,9 @@
 /*
  * Archivo in two steps: the letters every page uses (52 KB, fetched with the page) and the rest of Fontsource's files, fetched only when a text needs them.
  * The small file is Fontsource's latin one cut to the characters in its unicode-range below; where two ranges overlap, the later rule wins.
+ * Phones get a smaller one (38 KB) without the letters wider than 100%: only a computer shows those, in the name of the project in focus.
+ * Both sides of a phone count, so turning it changes nothing.
  */
 @import '@fontsource-variable/archivo/wdth.css';
 @font-face{font-family:'Archivo Variable';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url('./fonts/archivo-core.woff2') format('woff2-variations');unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}
+@media(max-width:500px),(max-height:500px){@font-face{font-family:'Archivo Variable';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url('./fonts/archivo-phone.woff2') format('woff2-variations');unicode-range:U+20-7E,U+A0,U+A9,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2212}}

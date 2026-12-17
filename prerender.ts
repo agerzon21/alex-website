@@ -61,11 +61,15 @@ export const prerender = (): Plugin => {
       const load = async (ad?: string): Promise<Server> => { (globalThis as { ADS_PAGE?: string }).ADS_PAGE = ad; return import(`${pathToFileURL(path.join(tmp, 'server.mjs')).href}?${Date.now()}-${ad ?? 'home'}`) }
       const read = (f: string) => fs.readFileSync(path.join(out, f), 'utf8'), write = (f: string, s: string) => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), f.endsWith('.html') ? locked(s) : s) }
       const must = (html: string, a: string, b: string) => { if (!html.includes(a)) throw new Error(`prerender: "${a}" is missing in the page`); return html.replace(a, () => b) }
-      // The one font every page needs starts loading with the page, not after the style sheet.
-      const font = fs.readdirSync(path.join(out, 'assets')).find((f) => /^archivo-core-.*\.woff2$/.test(f))
-      if (!font) throw new Error('prerender: the Archivo font is missing')
+      // The one font every page needs starts loading with the page, not after the style sheet: the one for phones or the other, as in archivo.css.
+      const font = (name: string, media: string) => {
+        const f = fs.readdirSync(path.join(out, 'assets')).find((f) => f.startsWith(`${name}-`) && f.endsWith('.woff2'))
+        if (!f) throw new Error(`prerender: the font ${name} is missing`)
+        return `<link rel="preload" as="font" type="font/woff2" href="/assets/${f}" media="${media}" crossorigin />`
+      }
+      const fonts = font('archivo-phone', '(max-width: 500px), (max-height: 500px)') + font('archivo-core', '(min-width: 501px) and (min-height: 501px)')
       // The styles travel inside the page: one trip to the server less before anything shows, and they are checked again together with the page anyway.
-      const early = (html: string) => must(html, '<!--font-->', `<link rel="preload" as="font" type="font/woff2" href="/assets/${font}" crossorigin />`)
+      const early = (html: string) => must(html, '<!--font-->', fonts)
         .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`)
         // The words and the first photo go ahead of the scripts.
         .replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin/g, '<link rel="modulepreload" fetchpriority="low" crossorigin')
