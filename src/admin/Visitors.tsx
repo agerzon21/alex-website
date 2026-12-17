@@ -30,13 +30,14 @@ function Now({ d }: { d: Live | undefined }) {
 const Chips = ({ value, items, set, label }: { value: string; items: [string, string, number?][]; set: (v: string) => void; label: string }) => <div className="vz-chips" role="group" aria-label={label}>{items.map(([v, l, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}{n !== undefined && <span>{num(n)}</span>}</button>)}</div>;
 
 function Path({ d, k }: { d: Stats; k: string }) {
-  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
+  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), ticked = d.ticked?.find((x) => x.scope === k), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
   const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
   const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 30 ? lost.indexOf(Math.max(...lost)) : 0;
   return <>
     <ol className="vz-path">{steps.map(([l, n, why], i) => <li key={l}>
       {i > 0 && <p className={lost[i] && worst === i ? 'worst' : ''}>{lost[i] ? <><span>{num(lost[i])} {why}</span>{worst === i && <b>Biggest loss</b>}</> : <span>{s.people ? 'Nobody lost here' : ''}</span>}</p>}
       <div><span>{l}</span><b>{num(n)}</b>{i > 0 && <em>{share(n, s.people)}</em>}</div><i aria-hidden><u style={{ transform: `scaleX(${s.people ? n / s.people : 0})` }} /></i></li>)}</ol>
+    {ticked && <p className="vz-note">{people(ticked.people)} ticked parts on the phone in the form, {ticked.sent ? num(ticked.sent) : 'none'} of them sent an idea.</p>}
     {ad && said && (google > 0 || said.clicks > 0) && <p className="vz-note">{google === 0 ? `${many(said.clicks, 'click')} opened the page. Google hasn't reported this yet: its numbers come up to a few hours late.` : said.clicks > google ? `Google has reported ${many(google, 'click')} so far, ${num(said.clicks)} already opened the page. Its numbers come up to a few hours late.` : said.clicks === google ? `Google counted ${many(google, 'click')}, and all of them opened the page.` : `Google counted ${many(google, 'click')}, ${num(said.clicks)} of them opened the page. A few always get lost on the way.`}{said.people > 0 && said.clicks > said.people ? ' Somebody who clicks twice is one person.' : said.clicks < said.people ? ' Some people came back later without a new click.' : ''}</p>}
   </>;
 }

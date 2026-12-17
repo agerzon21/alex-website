@@ -2,25 +2,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { EMAIL } from './projects';
 import { inQuiet, isPhone, lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
-import { CAMPAIGN, PACKS } from './ads';
+import { CAMPAIGN, OPENING as AD_OPENING, PACKS } from './ads';
 import { dollars } from './pricing';
 import Sent from './Sent';
 import { fields, onward, useDraft, useSend } from './send';
-import { typing } from './track';
+import { did, typing } from './track';
 import Build from './Build';
-import { NONE, theirs, write, type AnyKind, type Kind, type Wrote } from './wish';
+import { NONE, OF_PACK, theirs, unwritten, write, type AnyKind, type Kind, type Wrote } from './wish';
 
 /** In the order people see. `test` looks at the beginnings of words, so "carpet" has nothing to do with pets. The first one that fits wins, a plain website last. */
 const KINDS: { key: Kind; label: string; hint: string; test: RegExp; color: string; idea: string }[] = [
   { key: 'site', label: 'Websites', hint: 'Get found, get calls', test: /\b(web|site|homepage|landing|portfolio|business|compan|contractor|roof|plumb|paint|electric|repair|remodel|landscap|lawn|lawyer|dentist|carpet|restaurant|bakery|caf|account|bookkeep)/i, color: '#b9460f', idea: 'A website for my roofing company' },
-  { key: 'booking', label: 'Appointments', hint: 'Let clients pick a time', test: /\b(book(?!s|keep)|appoint|salon|nail|spa\b|photograph|clean|rental|schedul|class|barber|yoga|massage)/i, color: '#5c7d35', idea: 'Online booking for my salon' },
+  { key: 'booking', label: 'Appointments', hint: 'Let clients pick a time', test: /\b(book(?!s|keep)|appoint|salon|hair|beauty|lash|brows?\b|tattoo|groom|nail|spa\b|photograph|clean|rental|schedul|class|barber|yoga|massage)/i, color: '#5c7d35', idea: 'Online booking for my salon' },
   { key: 'shop', label: 'Online stores', hint: 'Sell what you make', test: /\b(shop|store|sell|buy|order(?! to)|product|market(?!ing))/i, color: '#d7263d', idea: 'A shop for my homemade cookies' },
   { key: 'community', label: 'Communities', hint: 'Bring people together', test: /\b(friend|meet|dating|communit|social|chat|clubs?\b|dogs?\b|cats?\b|pets?\b|neighbor)/i, color: '#7a4fe0', idea: 'An app that finds my dog a friend' },
   { key: 'tracker', label: 'Trackers', hint: 'Habits, health, money', test: /\b(track|habit|logs?\b|health|fitness|workout|budget|money|diet|sleep|spend|water\b)/i, color: '#0b7f8c', idea: 'An app that tracks how much water I drink' },
   { key: 'game', label: 'Games', hint: 'Quizzes, party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
 ];
-const guess = (text: string) => text ? [...KINDS.slice(1), KINDS[0]].find((k) => k.test.test(text)) : undefined;
-const ANY = { key: 'any' as const, label: '', color: '#2b4fd8' };
+const guess = (text: string): AnyKind | undefined => !text ? undefined : KINDS.slice(1).find((k) => k.test.test(text))?.key ?? (/\bapps?\b/i.test(text) ? 'app' : KINDS[0].test.test(text) ? 'site' : undefined);
+const BLUE = '#2b4fd8', named = (key: AnyKind) => KINDS.find((k) => k.key === key) ?? { key, label: '', color: BLUE };
 
 const GLYPH: Record<Kind, JSX.Element> = {
   site: <><rect x="3" y="6" width="26" height="20" rx="4" /><path d="M3 12h26M7 9h.1M11 9h.1M8 17h8M8 21h5M21 17h3v4h-3z" /></>,
@@ -50,7 +50,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   const took = useDraft<Draft>('gerz.draft', own.trim() || (!sent.current && (name || email || tel || soon || pack || Object.values(ticks).some((t) => t.includes(true)))) ? { idea: own, name, email, tel, soon, pack, ticks, held, wrote } : null, (d) => { setIdea(d.idea ?? ''); setName(d.name ?? ''); setEmail(d.email ?? ''); setTel(d.tel ?? ''); setSoon(SOON.includes(d.soon) ? d.soon : ''); setTicks(d.ticks ?? {}); setHeld(d.held ?? null); setWrote(d.wrote ?? null); if (PACKS.some((p) => p.name === d.pack)) setPack(d.pack); }, state === 'done', form);
   // Once a part is ticked or written down, typing no longer changes what the phone shows. The six buttons still do.
   const stay = wrote && own.includes(wrote.mark) ? wrote.kind : held;
-  const kind = useMemo(() => KINDS.find((k) => k.key === (picked ?? stay)) ?? (stay ? undefined : guess(own.trim())) ?? ANY, [own, picked, stay]);
+  const kind = useMemo(() => named(picked ?? stay ?? guess(own.trim()) ?? OF_PACK[pack ?? ''] ?? AD_OPENING?.kind ?? 'any'), [own, picked, stay, pack]);
   const on = ticks[kind.key] ?? NONE;
   /** One of the six: writes a first sentence. What somebody has written themselves stays, and it only says what kind of thing that is. */
   const choose = (k: (typeof KINDS)[number]) => {
@@ -59,7 +59,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     if (!mine) { setWrote(null); setIdea((was) => `${was.match(OPENING)?.[0] ?? ''}${k.idea}`); }
   };
   const root = useRef<HTMLElement>(null), cv = useRef<HTMLCanvasElement>(null), phone = useRef<HTMLDivElement>(null);
-  const draw = useRef<ReturnType<typeof createFlow>>(), s = useRef({ x: 0.7, y: 0.4, tx: 0.7, ty: 0.4, c: rgb(ANY.color), beat: 0 });
+  const draw = useRef<ReturnType<typeof createFlow>>(), s = useRef({ x: 0.7, y: 0.4, tx: 0.7, ty: 0.4, c: rgb(BLUE), beat: 0 });
   const make = () => { if (draw.current === undefined && cv.current) draw.current = createFlow(cv.current); };
   useEffect(() => { inQuiet(make); const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => { if (idea) s.current.beat = 1; }, [idea]);
@@ -71,10 +71,13 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     if (!reducedMotion() && !isPhone()) phone.current!.style.transform = `perspective(1300px) rotateY(${(q.x - 0.76) * 14}deg) rotateX(${(0.5 - q.y) * 8}deg)`;
   }, seen);
   const [hint, setHint] = useState(''), [lines, setLines] = useState(0), box = useRef<HTMLTextAreaElement>(null);
-  const toggle = (i: number) => { s.current.beat = 1; setHeld(kind.key); setTicks((was) => ({ ...was, [kind.key]: (was[kind.key] ?? NONE).map((v, k) => (k === i ? !v : v)) })); };
+  /** Alex sees that somebody used the phone, not what they ticked. */
+  const told = useRef(new Set<string>()), tell = (what: string) => { if (!told.current.has(what)) { told.current.add(what); did(what); } };
+  const toggle = (i: number) => { tell('tick'); s.current.beat = 1; setHeld(kind.key); setTicks((was) => ({ ...was, [kind.key]: (was[kind.key] ?? NONE).map((v, k) => (k === i ? !v : v)) })); };
   /** From the phone to the form: writes down what is ticked and shows it. */
   const go = () => {
     if (waiting) return;
+    tell('phone');
     const sentOne = state === 'done', head = idea.match(OPENING)?.[0] ?? '', now = sentOne ? write('', null, kind.key, on, true) : write(own, wrote, kind.key, on, example(own));
     if (sentOne) again(); // The next idea.
     s.current.beat = 1;
@@ -97,6 +100,18 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     const need = Math.max(2, Math.min(10, Math.ceil((b.scrollHeight - parseFloat(c.paddingTop) * 2) / parseFloat(c.lineHeight) - 0.1))); b.rows = was;
     setLines((n) => (anew ? need : Math.max(n, need)));
   }, [wrote, idea]);
+  // What they began to write on the first screen of the page for ads, and didn't send, comes along to this form once.
+  const brought = useRef('');
+  useEffect(() => {
+    if (!seen || !form.current) return;
+    const top = document.querySelector<HTMLFormElement>('form[data-slot="gerz.quick"]');
+    // Sent up there in the meantime: once is enough.
+    if (!top && brought.current) { const gone = brought.current; brought.current = ''; setIdea((was) => was.replace(OPENING, '').trim() === gone.trim() ? was.match(OPENING)?.[0] ?? '' : was); }
+    if (!top) return;
+    const { idea: words, email: mail } = fields(top);
+    if (words.trim() && words !== brought.current) { brought.current = words; setIdea((was) => was.replace(OPENING, '').trim() ? was : `${was}${words}`); }
+    setEmail((was) => was || mail);
+  }, [seen]);
   const move = (e: PointerEvent) => { const r = root.current!.getBoundingClientRect(); s.current.tx = (e.clientX - r.left) / r.width; s.current.ty = (e.clientY - r.top) / r.height; };
   // "Start with this" brings the form up while the keyboard is still on its way. It covers the lower half of a phone, so once it is there
   // and the page has come to rest, the field they write in moves up to where it can be seen.
@@ -119,7 +134,9 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('I have an idea')}&body=${encodeURIComponent(`Hi Alex,\n\n${message()}\n\n${name.trim()}`)}`;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const now = fields(form.current);
+    const now = fields(form.current), said = now.idea.replace(OPENING, '').trimStart();
+    // Ticked, and sent without the phone's button: the parts go along all the same, after their words.
+    if (unwritten(said, wrote, kind.key, on)) { const w = write(said, wrote, kind.key, on, false); now.idea = (now.idea.match(OPENING)?.[0] ?? '') + w.own; setWrote(w.wrote); }
     setIdea(now.idea); setName(now.name); setEmail(now.email); setTel(now.tel); setSoon(now.soon);
     send({ name: now.name, email: now.email, phone: now.tel, idea: message(now.idea, now.soon), campaign: CAMPAIGN }, { website: now.website, took: took() });
   };
@@ -135,7 +152,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} refused={refused} again={() => { again(); requestAnimationFrame(() => { const i = root.current?.querySelector<HTMLInputElement>('.send input[type=email]'); i?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); i?.focus({ preventScroll: true }); i?.select(); }); }} /><button className="more-ideas" onClick={() => { again(); setIdea(''); setPicked(null); setTicks({}); setHeld(null); setWrote(null); setHint(''); }}>Send another idea</button></div> : <form ref={form} data-slot="gerz.draft" onSubmit={submit} onFocus={typing}>
         <div className="asking"><h2>What do you want to build?</h2>{small && <div className="peek" aria-hidden {...{ inert: '' }}><div className="mock" key={kind.key}><Build {...build} /></div></div>}</div>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={() => setPack(null)} disabled={waiting}>Remove</button></div>}
-        <textarea ref={box} id="idea" data-field="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { if (!on.includes(true)) setHeld(null); setIdea(e.target.value); }} rows={lines || (chosen || (small && idea.length > 44) ? 5 : 2)} maxLength={3000} readOnly={waiting} required placeholder="Who is it for, and what should it do?" />
+        <textarea ref={box} id="idea" data-field="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { if (!on.includes(true)) setHeld(null); setIdea(e.target.value); }} rows={lines || (chosen || (small && idea.length > 44) ? 5 : 2)} maxLength={3000} readOnly={waiting} required={!on.includes(true)} placeholder="Who is it for, and what should it do?" />
         {hint && <p className="hint" role="status" tabIndex={-1} key={hint}>{hint}</p>}
         <div className="kinds" role="group" aria-label="Or start from one of these">{KINDS.map((k) => <button type="button" key={k.key} aria-pressed={k.key === kind.key} disabled={waiting} onClick={() => choose(k)} style={{ '--k': k.color } as CSSProperties}><svg viewBox="0 0 32 32" aria-hidden>{GLYPH[k.key]}</svg><b>{k.label}</b><span>{k.hint}</span></button>)}</div>
         <input data-field="website" className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />

@@ -26,13 +26,18 @@ const BADGES = <>{['#f5a300', '#8a5cf6', '#1b84dd'].map((c, i) => <g key={c} tra
 const PHOTOS = (w: number) => <>{['#f6c177', '#8fc7e8', '#d6b3f0'].slice(0, w > 100 ? 3 : 2).map((c, i) => <g key={c} transform={`translate(${8 + i * (w > 100 ? 41 : 37)} 9)`}><rect width={w > 100 ? 38 : 34} height={w > 100 ? 46 : 48} rx={6} fill={c} /><circle cx={25} cy={13} r={4.500} fill="#fff" /><path d={`M0 ${w > 100 ? 36 : 38}l11-13 9 9 6-5 ${w > 100 ? 12 : 8} 10v3a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z`} fill={['#b9460f', '#2d6f97', '#7a4fe0'][i]} /></g>)}</>;
 const TIMES = <>{['9:00', '10:30', '1:00', '2:30', '4:00', '5:30'].map((x, i) => <g key={x}>{box(8 + (i % 3) * 41, 8 + Math.floor(i / 3) * 25, 38, 22, i === 1 ? '#5c7d35' : '#eef0f5')}{t(27 + (i % 3) * 41, 23 + Math.floor(i / 3) * 25, 11.5, x, i === 1 ? '#fff' : i === 4 ? '#8d95a5' : INK, 'middle')}</g>)}</>;
 const DAY = (c: string) => <>{box(16, 10, 56, 46, '#eef0f5')}<path d="M16 16a6 6 0 0 1 6-6h44a6 6 0 0 1 6 6v7H16z" fill={c} />{line('M29 6v8M59 6v8', INK, 3)}{[0, 1, 2, 3].map((i) => <circle key={i} cx={25 + i * 12.500} cy={32} r={3} fill={GREY} />)}<circle cx={25} cy={45} r={3} fill={GREY} />{tick(56, 46)}</>;
+const SIGN = <>{person(44, 24, 14, '#2b4fd8')}{box(18, 44, 52, 14, INK, 7)}{t(44, 54.500, 10, 'Sign in', '#fff', 'middle')}</>;
+const CHAT = <>{box(8, 8, 76, 20, '#eef0f5', 10)}{t(17, 22, 11, 'Park at 5?')}{box(62, 34, 66, 20, '#7a4fe0', 10)}{t(95, 48, 11, "We're in!", '#fff', 'middle')}</>;
+const NEWS = <>{box(0, 0, 74, 24, '#fff', 12)}{bell(16, 11)}{t(30, 16, 11, '2 new')}</>;
+const HELLO = <><path d="M0 0h300v94H0z" fill="#2b4fd8" /><path d="M0 70q70-40 150-10t150-20v54H0z" fill="#3f66f2" />{t(22, 62, 42, 'Hello', '#fff')}<g transform="translate(138 24)">{[['#f39a1d', 10], ['#6f9a3e', 10], ['#5a50d0', 7], ['#12909d', 6], ['#8a5cf6', 4], ['#58b82c', 4], ['#1b84dd', 4]].reduce<{ y: number; out: ReactNode[] }>((a, [c, h]) => ({ y: a.y + +h, out: [...a.out, <path key={c} d={`M0 ${a.y}h7v${h}H0z`} fill={`${c}`} />] }), { y: 0, out: [] }).out}</g></>;
 
 /** For each kind: the picture at the top, drawn with what is ticked, and the six parts. `low` has the two wide ones at the bottom. */
 const DRAW: Record<AnyKind, { low?: boolean; top: (on: boolean[]) => ReactNode; parts: ReactNode[] }> = {
   any: {
-    top: () => <><path d="M0 0h300v94H0z" fill="#2b4fd8" /><path d="M0 70q70-40 150-10t150-20v54H0z" fill="#3f66f2" />{t(22, 62, 42, 'Hello', '#fff')}<g transform="translate(138 24)">{[['#f39a1d', 10], ['#6f9a3e', 10], ['#5a50d0', 7], ['#12909d', 6], ['#8a5cf6', 4], ['#58b82c', 4], ['#1b84dd', 4]].reduce<{ y: number; out: ReactNode[] }>((a, [c, h]) => ({ y: a.y + +h, out: [...a.out, <path key={c} d={`M0 ${a.y}h7v${h}H0z`} fill={`${c}`} />] }), { y: 0, out: [] }).out}</g></>,
-    parts: [PHOTOS(136), TIMES, CARD, <>{person(44, 24, 14, '#2b4fd8')}{box(18, 44, 52, 14, INK, 7)}{t(44, 54.500, 10, 'Sign in', '#fff', 'middle')}</>, MAP, <>{box(0, 0, 74, 24, '#fff', 12)}<circle cx="14" cy="11" r="4.500" fill="none" stroke={INK} strokeWidth="2.200" />{line('m17.500 14.500 3 3', INK, 2.2)}{bar(27, 9, 36, GREY)}</>],
+    top: () => HELLO,
+    parts: [PHOTOS(136), TIMES, CARD, SIGN, MAP, <>{box(0, 0, 74, 24, '#fff', 12)}<circle cx="14" cy="11" r="4.500" fill="none" stroke={INK} strokeWidth="2.200" />{line('m17.500 14.500 3 3', INK, 2.2)}{bar(27, 9, 36, GREY)}</>],
   },
+  app: { top: () => HELLO, parts: [PHOTOS(136), CHAT, CARD, SIGN, MAP, NEWS] },
   site: {
     top: () => <><path d="M0 0h300v94H0z" fill="#cfe3f2" /><circle cx="34" cy="30" r="13" fill="#ffd27a" /><path d="M0 94V80q80-20 160-6t140-8v28z" fill="#8fae6b" />{house(84, 14, 0.78)}{line('M214 78V62M236 76V58', '#6b4a2a', 4)}<circle cx="214" cy="56" r="11" fill="#5f8a45" /><circle cx="236" cy="53" r="13" fill="#6f9a3e" /></>,
     parts: [PHOTOS(136), <>{[['Small job', '$40'], ['Big job', '$95'], ['Full day', '$320']].map(([a, b], i) => <g key={a}>{t(10, 19 + i * 18, 12, a, '#434a5b')}{t(126, 19 + i * 18, 12, b, '#b9460f', 'end')}{i < 2 && <path d={`M10 ${24.500 + i * 18}h116`} stroke={PALE} />}</g>)}</>, STARS, DAY('#b9460f'), <>{box(8, 8, 72, 12, '#eef0f5', 4)}{box(8, 24, 72, 12, '#eef0f5', 4)}{bar(12, 12, 28, GREY, 4)}{bar(12, 28, 40, GREY, 4)}{box(8, 42, 72, 16, '#ffb938', 5)}{t(44, 53.500, 10, 'Send', INK, 'middle')}</>, globe],
@@ -49,7 +54,7 @@ const DRAW: Record<AnyKind, { low?: boolean; top: (on: boolean[]) => ReactNode; 
   community: {
     low: true,
     top: (on) => <><path d="M0 0h300v94H0z" fill="#e0d6fb" /><path d="M0 66q90-24 170-6t130-10v44H0z" fill="#b9a2f2" />{dog(6, 32, 0.68, 1)}{dog(152, 32, 0.68, 2)}{dog(64, 8, 0.96, 0, on[1])}</>,
-    parts: [<>{box(0, 0, 54, 64, '#e9e1fd', 10)}{dog(1, 11, 0.44, 0)}{t(62, 22, 13, 'Biscuit')}{bar(62, 30, 62)}{bar(62, 41, 42)}</>, <>{box(8, 8, 76, 20, '#eef0f5', 10)}{t(17, 22, 11, 'Park at 5?')}{box(62, 34, 66, 20, '#7a4fe0', 10)}{t(95, 48, 11, "We're in!", '#fff', 'middle')}</>, MAP, PHOTOS(88), BADGES, <>{box(0, 0, 74, 24, '#fff', 12)}{bell(16, 11)}{t(30, 16, 11, '2 new')}</>],
+    parts: [<>{box(0, 0, 54, 64, '#e9e1fd', 10)}{dog(1, 11, 0.44, 0)}{t(62, 22, 13, 'Biscuit')}{bar(62, 30, 62)}{bar(62, 41, 42)}</>, CHAT, MAP, PHOTOS(88), BADGES, NEWS],
   },
   tracker: {
     top: (on) => { const n = 2 + on.filter(Boolean).length, dark = on[5], ink = dark ? '#fff' : '#0b3f47'; return <><path d="M0 0h300v94H0z" fill={dark ? '#0f2a3d' : '#cdeef0'} />{dark ? <path d="M250 50a13 13 0 1 0 13 17 11 11 0 0 1-13-17z" fill="#ffe08a" /> : <circle cx="253" cy="64" r="13" fill="#ffc861" />}<path d="M24 14h48l-6 66a5 5 0 0 1-5 4H35a5 5 0 0 1-5-4z" fill="#fff" opacity={dark ? 0.2 : 0.85} /><g className="water" style={{ transform: `scaleY(${n / 8})` }}><path d="M25.500 20h45l-5.500 59a4 4 0 0 1-4 4H35a4 4 0 0 1-4-4z" fill="#19a7b8" /></g>{t(92, 60, 46, `${n}`, ink)}{t(122, 60, 13, 'of 8 glasses', ink)}{t(92, 78, 12, n > 7 ? 'All done today' : 'Drink up', dark ? '#8fd6df' : '#0b6672')}</>; },

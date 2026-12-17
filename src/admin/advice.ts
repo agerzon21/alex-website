@@ -4,7 +4,7 @@ import { campaign, PARTS, place, SOMEWHERE, up } from './journey';
 export interface Scope { scope: string; name: string | null; /** Where a campaign ran. */ by?: string | null; clicks: number; people: number; stayed: number; started: number; sent: number }
 export interface Stats {
   days: number; step: number; now: Totals; was: Totals; scopes: Scope[]; saw: Spot[]; left: Spot[]; sources: { source: string; people: number; came_back: number; ideas: number }[]; daily: { day: string; people: number; ideas: number }[];
-  pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[];
+  pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[]; /** Who ticked parts on the phone beside the form. */ ticked: { scope: string; people: number; sent: number }[];
   ads: { rows: { campaign: string; clicks: number; views: number; cents: number }[]; words: { words: string; clicks: number; cents: number }[]; seen: string | null };
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }

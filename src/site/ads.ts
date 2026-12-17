@@ -1,4 +1,5 @@
 import { dollars, PACKAGES, RUNS, type Package } from './pricing';
+import type { AnyKind } from './wish';
 
 /**
  * www.gerz.dev/build is where ads lead: a short form on the first screen, the work that fits the campaign, prices, how it works.
@@ -24,14 +25,14 @@ export const PACKS: Package[] = AD ? ORDER[AD] : PACKAGES;
 const WORK: Record<Campaign | 'any', string[]> = { 'Booking-sites': ['vero'], 'App-ideas': ['spysocial'], 'New-website': ['vero'], any: ['vero', 'spysocial'] };
 export const AD_WORK = AD && WORK[AD];
 
-/** The first screen answers the search that led here: the headline, what they get, what it costs, and an example for the short form. */
-interface Opening { line: string; offer: string; example: string; button: string }
+/** The first screen answers the search that led here: the headline, what they get, what it costs, and an example for the short form. `kind` is what the phone beside the long form begins with. */
+interface Opening { kind: AnyKind; line: string; offer: string; example: string; button: string }
 const ONE = 'one fixed price.';
 const OPENINGS: Record<Campaign | 'any', Opening> = {
-  'Booking-sites': { line: 'A website that takes bookings. Even while you work.', offer: `Clients pick a time, sign and pay on your own site. From ${dollars(RUNS.from)}, ${ONE}`, example: 'Online booking for my salon', button: 'Ask for my price' },
-  'App-ideas': { line: "You have the idea. I'll build the app.", offer: `One app for iPhone and Android, with its website and store listing. From ${dollars(APP.from)}, ${ONE}`, example: 'An app that finds my dog a friend', button: 'Tell me your idea' },
-  'New-website': { line: 'A website for your business. Built by one person.', offer: `I'm Alex, in Pennsylvania. I\u00a0design it, build it and put it online. From ${dollars(SITE.from)}, ${ONE}`, example: 'A website for my bakery', button: 'Ask for my price' },
-  any: { line: 'You have the idea. I build the website or the app.', offer: `Websites from ${dollars(SITE.from)}, apps from ${dollars(APP.from)}. One fixed price.`, example: 'A website for my bakery', button: 'Ask for my price' },
+  'Booking-sites': { kind: 'booking', line: 'A website that takes bookings. Even while you work.', offer: `Clients pick a time, sign and pay on your own site. From ${dollars(RUNS.from)}, ${ONE}`, example: 'Online booking for my salon', button: 'Ask for my price' },
+  'App-ideas': { kind: 'app', line: "You have the idea. I'll build the app.", offer: `One app for iPhone and Android, with its website and store listing. From ${dollars(APP.from)}, ${ONE}`, example: 'An app that finds my dog a friend', button: 'Tell me your idea' },
+  'New-website': { kind: 'site', line: 'A website for your business. Built by one person.', offer: `I'm Alex, in Pennsylvania. I\u00a0design it, build it and put it online. From ${dollars(SITE.from)}, ${ONE}`, example: 'A website for my bakery', button: 'Ask for my price' },
+  any: { kind: 'any', line: 'You have the idea. I build the website or the app.', offer: `Websites from ${dollars(SITE.from)}, apps from ${dollars(APP.from)}. One fixed price.`, example: 'A website for my bakery', button: 'Ask for my price' },
 };
 /** The part of Vero's website that is on its devices first: the client's page for bookings, the galleries for everybody else. */
 export const FIRST_PART = AD === 'Booking-sites' ? 4 : AD ? 1 : 0;
