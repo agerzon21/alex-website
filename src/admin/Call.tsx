@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { after, AWKWARD, callOf, isClient, letter, likely, toAsk, type Step } from '../shared/call';
+import { after, afterLaunch, AWKWARD, callOf, isClient, letter, likely, toAsk, type Step } from '../shared/call';
 import { begin, kindOf, starts } from '../shared/kit';
 import { QUOTE, type CalEvent, type Kind, type PersonPage, type Proposal } from '../shared/platform';
 import './call.css';
@@ -24,7 +24,7 @@ const close = (d: PersonPage) => { go(`client/${d.person.id}`); refresh(); };
 export function CallSheet({ d, id, kind: picked, setKind }: Props) {
   const { open, state } = useJots(), now = withJots(d, open), p = d.person, call = callOf(d.events, id), settled = isClient(d);
   // The questions stay while they are being answered. Another kind of project brings others.
-  const [start] = useState(() => now), kind = picked ?? kindOf(start), asks = settled ? [] : toAsk(start, kind), offer = settled ? null : likely(now, picked);
+  const [start] = useState(() => now), kind = picked ?? kindOf(start), asks = settled ? [] : toAsk(start, kind), offer = settled ? null : likely(now, picked), later = offer && afterLaunch(now, kind, offer);
   const [typed, setTyped] = useState<Record<string, { on: string[]; text: string }>>({}), awkward = useRef<HTMLElement>(null), [noPhone] = useState(!digits(now.person.phone)), [all, setAll] = useState(false), [rang, setRang] = useState(false);
   // An answer is what is ticked and what is typed, in one line.
   const answer = (key: string, ticks: string[] = []) => { if (typed[key]) return typed[key]; const v = key === 'note' || key === 'phone' ? now.person[key] ?? '' : now.facts.find((f) => f.key === key)?.value ?? '', l = v.split(',').map((x) => x.trim()); return ticks.length ? { on: ticks.filter((t) => l.includes(t)), text: l.filter((x) => !ticks.includes(x)).join(', ') } : { on: [], text: v }; };
@@ -46,7 +46,8 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
       {offer && <section className="call-offer"><h3>Probably “{offer.name}”</h3><p><b>From {money(offer.price)}</b>{offer.paid.length > 0 && <>, or {money(offer.sum)} with what they mention</>}</p>
         {offer.first.length > 0 && <ul>{offer.first.map((x) => <li key={x}>{x}</li>)}</ul>}
         {offer.paid.slice(0, 2).map((x) => <p key={x.key}><b>{x.name}: {money(x.price)}{offer.mark}.</b> {x.trap}</p>)}{offer.paid.length > 2 && <p className="soft">And {offer.paid.slice(2).map((x) => `${x.short ?? x.name.toLowerCase()} (${money(x.price)})`).join(', ')}.</p>}{offer.free && <p>{offer.free.name} is in the price.</p>}</section>}
-      {!settled && <section ref={awkward}><h3>If they ask</h3><dl>{AWKWARD.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
+      {later && <section className="call-say"><h3>Then say what comes after</h3>{later.say.map((x) => <p key={x}>{x}</p>)}</section>}
+      {later && <section ref={awkward}><h3>If they ask</h3><dl>{[['Is that everything I pay?', later.answer], ...AWKWARD].map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
       <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
     </div></Sheet>
   );
@@ -64,7 +65,7 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
   const write = (what: 'write' | 'no' | 'missed') => run(async () => {
     const thread = p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id; await mark(what === 'no' ? 'no' : 'write');
     if (what === 'no') await change('people', p, { stage: 'lost' }, `${called(p)} moved to Not now`);
-    putReply(Number(thread), letter(now, what, kind, call));
+    putReply(Number(thread), letter(now, what, kind, call, undefined, offer));
   });
   const propose = () => run(async () => {
     if (!(await sendJots())) throw new Error('No connection. Check your internet and try again.');
@@ -75,7 +76,7 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
     unsure.set(x.id, b.check); await mark('proposal'); go(`client/${p.id}/proposal/${x.id}`);
   });
   const again = () => run(async () => { const starts_at = moment(when.day, when.min), x = await create('events', { kind: 'call', person_id: p.id, project_id: call?.project_id ?? null, title: `Call with ${name}`, starts_at, ends_at: moment(when.day, when.min + 15), link: call?.link ?? null, visible: call?.visible ?? false }); if (!x) return; await mark('again'); note(`Call with ${name}: ${shortDay(when.day)}, ${clock(when.min)}`); close(d); });
-  const text = step === 'write' || step === 'no' ? letter(now, step, kind, call) : '', [label, act] = ({ write: ['Put it into the reply', () => write('write')], no: ['Put it into the reply', () => write('no')], proposal: [draft ? 'Open your draft' : busy ? 'Writing…' : 'Make the proposal', propose], again: ['Plan the call', again] } as const)[step];
+  const text = step === 'write' || step === 'no' ? letter(now, step, kind, call, undefined, offer) : '', [label, act] = ({ write: ['Put it into the reply', () => write('write')], no: ['Put it into the reply', () => write('no')], proposal: [draft ? 'Open your draft' : busy ? 'Writing…' : 'Make the proposal', propose], again: ['Plan the call', again] } as const)[step];
   return (
     <Sheet title={`How did it go with ${name}?`} close={() => close(d)}><div className="call-sheet">
       <div tabIndex={-1} data-first><Seg label="What comes next" className="call-steps" value={step} items={STEPS.filter(([s]) => s !== 'no' || !settled)} set={setStep} /></div>

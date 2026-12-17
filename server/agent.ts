@@ -1,9 +1,11 @@
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
 import { leftOut, named, starts } from '../src/shared/kit.js';
+import { runs } from '../src/shared/after.js';
+import { monthly } from '../src/shared/parts.js';
 import { callFirst, checks, EXTRAS, scopeText, weeksFor } from '../src/shared/scope.js';
-import { plusTax, sums } from '../src/shared/tax.js';
-import { ADDRESS, APPLE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
+import { careTax, plusTax, sums } from '../src/shared/tax.js';
+import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
 import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
@@ -107,7 +109,7 @@ const priceFacts = () => [
 /** What Alex decided and no public page says. */
 const decided = () => [
   'After launch a client can run everything without Alex. If they would rather not, Alex looks after it every month. That is optional, and they can stop any month.',
-  `What clients pay other companies, directly: the web address, about ${dollars(ADDRESS)} a year. Hosting, about ${dollars(HOSTING)} a month as a guide, depending on the site. If people pay on the site, 2.9% and 30 cents per payment at Stripe. Only for apps: Apple ${dollars(APPLE)} a year, Google ${dollars(GOOGLE)} once. They get the list for their own project before it starts.`,
+  `What clients pay other companies, directly: the web address, about ${dollars(ADDRESS)} a year. Hosting, about ${dollars(HOSTING)} a month as a guide, depending on the site. If people pay on the site, ${CARD_FEE} per payment at Stripe. Only for apps: Apple ${dollars(APPLE)} a year, Google ${dollars(GOOGLE)} once. Every proposal lists them for that project.`,
   'After "Get found" Alex can go on with the help with Google: $150 a month for about two hours of work, optional, and they can stop any month.',
   'Alex takes calls at almost any time of day. They suggest two times, and Alex confirms one.',
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
@@ -173,12 +175,14 @@ const terms = async () => { const t = await newest(); return t ? `# The agreemen
 async function agreed(personId: number): Promise<string> {
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
-    q(`SELECT title, status, one_time, deposit, tax, weeks, valid_until::text, items, without FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
+    q(`SELECT title, status, one_time, monthly, credit_line, deposit, tax, weeks, valid_until::text, items, without, after FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
     q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
   ]);
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
+  // What this proposal names counts for them, also where the price list says something else.
+  const after = (o: Row) => { const { care, line } = monthly(o as Proposal, NO_CREDIT), other = runs(o as Proposal)?.all, a = (n: number) => `${dollars(n)}${plusTax(careTax(n, o.tax))} a month`; return ` After launch, for them instead of the price list: looking after it ${care ? `is ${a(care)}, only if they choose it` : 'has no price yet, so ask Alex'}${line ? `; leaving out the gerz.dev line is ${a(line)}` : ''}${other ? `; other companies charge ${other}` : ''}.${o.after?.trim() ? ` Alex wrote about it: ${quoted(o.after, 600)}` : ''}`; };
   return [
-    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}`)),
+    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
     ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}${plusTax(y.tax)}: ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
     ...list('Already known, so never ask for it again:', facts.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isSeo, runs } from '../shared/after';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, points, type Letter } from '../shared/parts';
 import type { Kind, PersonPage, Proposal } from '../shared/platform';
@@ -22,7 +23,7 @@ const pick = (p: Proposal): Form => ({ title: p.title, ...letterOf(p), items: p.
 /** What Alex picked for "Questions for" on the client's page. */
 export const pickedKind = (person: number) => { try { return localStorage.getItem(`gerz.kind.${person}`) as Kind | null; } catch { return null; } };
 /** The written parts, in the order the client reads them. While Alex types, each is plain text with one point per line. */
-const FIELDS: [Exclude<keyof Letter, 'intro'>, string, string][] = [['needs', 'What you need from them', 'One point per line.'], ['steps', 'How it goes', 'One per line. Accepting makes these the steps of the project.'], ['without', 'Not included', 'One point per line.'], ['after', 'After launch', 'Only if there is more to say. Their choice between care and running it themselves is always there.']];
+const FIELDS: [Exclude<keyof Letter, 'intro'>, string, string][] = [['needs', 'What you need from them', 'One point per line.'], ['steps', 'How it goes', 'One per line. Accepting makes these the steps of the project.'], ['without', 'Not included', 'One point per line.'], ['after', 'After launch', 'Only if there is more to say. Care, running it themselves and what others charge are always there. Name another price for hosting here, and only yours shows.']];
 type Texts = Record<(typeof FIELDS)[number][0], string>;
 const texts = (l: Letter): Texts => ({ needs: l.needs.join('\n'), steps: l.steps.join('\n'), without: l.without.join('\n'), after: l.after });
 
@@ -69,13 +70,13 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const is = packIn(f.items), miss = [!f.title.trim() && 'a title', !f.items.some((i) => i.text.trim()) && 'at least one thing they get', f.one_time === 0 && 'a price'].filter(Boolean) as string[];
   // Nothing here stops Alex. It is what a tired eye misses.
   const { best, why } = starts(page, pickedKind(who.id)), pack = [...PACKAGES, RUNS].find((x) => f.items.some((i) => i.text.trim() === x.name)) ?? (/asked/.test(why) ? best.pack : undefined), least = pack?.from ?? SEO_ONCE;
-  const slips = [!p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`].filter(Boolean) as string[];
+  const liveOn = page.projects.find((x) => x.id === p.project_id)?.live_on, slips = [!runs(f, liveOn) && !isSeo(f) && !liveOn && !f.after.trim() && 'It names no costs after launch. If there are any, write them down first.', !p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`].filter(Boolean) as string[];
   const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, {}); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
   const again = async () => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...pick(p), valid_until: addDays(today(), 21) }, 'A new draft with the same text'); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); };
   // A draft shows the tax that counts now. Sending fixes it.
   const tax = locked ? p.tax : offerTax(page.tax, who, v), t = sums({ ...v, tax });
-  const paper = <Paper p={{ ...p, ...v, tax }} who={called(who)} deal={!!deal?.agreement} />;
+  const paper = <Paper liveOn={liveOn} p={{ ...p, ...v, tax }} who={called(who)} deal={!!deal?.agreement} />;
   return (
     <main className="pg proposal">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
@@ -122,17 +123,17 @@ function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => 
   return <div className="papers"><div style={{ width: '100%', maxWidth: 760 }}><Block title="Start from" act={keep && <button className="txt" onClick={keep}>Keep what I have</button>}><ul className="rowlist">{row(best, `${why} ${best.line}`.trim())}{rest.map((s) => row(s))}</ul></Block></div></div>;
 }
 /** Their page, in the same order. */
-function Paper({ p, who, deal }: { p: Proposal; who: string; deal: boolean }) {
-  const parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit, t = sums(p), extra = plusTax(careTax(care, p.tax));
+function Paper({ p, who, deal, liveOn }: { p: Proposal; who: string; deal: boolean; liveOn?: string | null }) {
+  const costs = runs(p, liveOn), parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit, t = sums(p), extra = plusTax(careTax(care, p.tax));
   const list = (name: string, x: string[], numbers = false) => x.length > 0 && <div className="intro" style={{ marginTop: 20 }}><b>{name}</b>{x.map((t, k) => <span key={k} style={{ display: 'block', marginTop: 4, paddingLeft: '1.3em', textIndent: '-1.3em' }}><span style={{ display: 'inline-block', width: '1.3em', textIndent: 0 }}>{numbers ? `${k + 1}.` : '•'}</span>{t}</span>)}</div>;
   return (
     <article className="paper" aria-label="Preview"><p className="papertop"><Logo still /><span>Proposal {p.number}</span></p>
       <h2>{p.title || 'Title'}</h2><p className="for">For {who}</p>{l.intro.trim() && <div className="intro">{l.intro.trim().split(/\n{2,}/).map((b, i) => <div key={i} style={i ? { marginTop: 12 } : undefined}>{b}</div>)}</div>}
       {parts.length > 0 && <ul>{parts.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price > 0 && parts.filter((x) => x.price > 0).length > 1 && money(i.price)}</em></li>)}</ul>}
       <dl>{t.tax > 0 && <><div><dt>The whole project</dt><dd>{money(p.one_time)}</dd></div><div><dt>Sales tax, {t.rate}%</dt><dd>{money(t.tax)}</dd></div></>}<div className="total"><dt>Total, once</dt><dd>{money(t.total)}</dd></div>{p.deposit > 0 && <div><dt>{halves(p).first}, so that I can start</dt><dd>{money(t.first)}</dd></div>}{p.deposit > 0 && rest > 0 && <div><dt>{halves(p).second}, only when it goes live</dt><dd>{money(t.rest)}</dd></div>}{p.weeks && <div><dt>Ready in about</dt><dd>{p.weeks} {p.weeks === 1 ? 'week' : 'weeks'}</dd></div>}</dl>
-      {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer.</p>}
+      {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer. Leaving it out is {money(NO_CREDIT)}{plusTax(careTax(NO_CREDIT, p.tax))} a month.</p>}
       {list('What I need from you', l.needs)}{list('How it goes', l.steps, true)}{list('Not included', l.without)}
-      {(care > 0 || line > 0 || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me, or “Alex looks after it” for {money(care)}{extra} a month.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
+      {(care > 0 || line > 0 || costs || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 ? <p>It belongs to you, and you choose: “I'll run it myself” for $0 to me{costs?.self && ` and ${costs.self} for hosting`}, or “Alex looks after it” for {money(care)}{extra} a month.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}{costs?.either && ` Either way, other companies charge you ${costs.either}.`}</p> : costs && <p>It belongs to you, and you run it yourself: $0 to me.{costs.all && ` Other companies charge you ${costs.all}.`}</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month{care > 0 && ', included in the price for care'}.</p>}</div>}
       {p.status === 'accepted' ? <p className="yes"><Icon n="check" />Accepted{p.accepted_name && ` by ${p.accepted_name}`}{p.answered_at && `, ${shortDay(p.answered_at.slice(0, 10))}`}</p> : <>{deal && <p className="fine">Together with your agreement.</p>}<p className="papergo" aria-hidden><span>Accept the proposal</span><span>I have a question</span></p></>}
       {p.valid_until && p.status !== 'accepted' && <p className="fine">Good until {longDay(p.valid_until)}.</p>}
     </article>

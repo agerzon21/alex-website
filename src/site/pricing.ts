@@ -1,4 +1,4 @@
-/** The packages shown on the site. The admin's assistant quotes from this file too, so there is one place to change a price. Only the picture for links to /prices has to be made again then (scripts/share.mjs). */
+/** The packages shown on the site, without `care`: what looking after it costs a month is for the call and the proposal (src/shared/after.ts). The admin's assistant quotes from this file too, so there is one place to change a price. Only the picture for links to /prices has to be made again then (scripts/share.mjs). */
 export interface Feature { text: string; slide: string }
 export interface Package { name: string; from: number; line: string; example: string; seen: string; note?: string; care: number; features: Feature[] }
 const f = (text: string, slide: string): Feature => ({ text, slide });
@@ -22,11 +22,13 @@ export const RUNS: Package = {
   features: [f('Clients book and pay online', 'pay'), f('Reminders by email, sent for you', 'remind'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
 };
 /** Help with getting found on Google, done once (the page /seo). */
-export const SEO_ONCE = 350;
+export const SEO_ONCE = 350, SEO_NAME = 'SEO, once';
 /** What clients pay other companies, in dollars: the web address for a year, and hosting for a month, as a guide. */
 export const ADDRESS = 12, HOSTING = 20;
 /** Only apps: Apple's developer account for a year, and Google's, paid once. */
 export const APPLE = 99, GOOGLE = 25;
+/** What Stripe keeps when somebody pays a client by card. */
+export const CARD_FEE = '2.9% plus 30 cents';
 /** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
 export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 })}`;

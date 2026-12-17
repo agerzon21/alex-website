@@ -1,7 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { toldFor } from '../src/shared/after.js';
 import { monthly } from '../src/shared/parts.js';
-import type { Plan } from '../src/shared/platform.js';
-import { careBy, careCents, plusTax } from '../src/shared/tax.js';
+import type { Plan, Project } from '../src/shared/platform.js';
+import { careBy, careCents, plusTax, rateFor } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
@@ -10,7 +11,7 @@ import { tellAlex } from './mail.js';
 import { dayOf, named } from './next.js';
 import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
-import { setting, TOTAL } from './tax.js';
+import { setting, taxOn, TOTAL } from './tax.js';
 import { esc, Fail, json, limit, str, who } from './util.js';
 
 /**
@@ -100,10 +101,16 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
   }
   return out;
 }
+/** What a project costs after launch, as long as its first payment is open and no proposal has said it. */
+async function unsaid(project: number): Promise<string | undefined> {
+  const p = await one(`SELECT p.name, p.kind, p.summary, p.monthly, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1 AND p.phase IN ('planning','design','building','review') AND p.live_on IS NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND status = 'accepted')
+    AND EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly) AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly AND paid_on IS NOT NULL)`, [project]);
+  return p && toldFor(p as Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, rateFor(await taxOn(), p as { tax_rate: number | null }, 'care') > 0);
+}
 /** Adds the monthly choice to a client's page, and whether they can pay by card. */
 export async function withCards<T extends Row>(h: T): Promise<T> {
   const plans = await plansOf(h.projects.map((p: Row) => p.id));
-  return { ...h, ...(cards() ? { cards: true } : {}), projects: h.projects.map((p: Row) => { const plan = plans.get(p.id) ?? null; return { ...p, plan, care: !!plan && plan.what === 'care' && ['active', 'late', 'ending', 'hand'].includes(plan.state) }; }) };
+  return { ...h, ...(cards() ? { cards: true } : {}), projects: await Promise.all(h.projects.map(async (p: Row) => { const plan = plans.get(p.id) ?? null, costs = await unsaid(p.id); return { ...p, plan, ...(costs ? { costs } : {}), care: !!plan && plan.what === 'care' && ['active', 'late', 'ending', 'hand'].includes(plan.state) }; })) };
 }
 
 /* ---------- Opening Stripe's pages ---------- */
@@ -282,7 +289,8 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   if (state === 'unknown') return paper('One moment.', `${bill}<p>I'm looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
   if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
   if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I'll send you the details.</p>`);
-  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button>Pay ${sum} by card</button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
+  const costs = y.monthly ? undefined : await unsaid(y.project_id);
+  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button>Pay ${sum} by card</button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
 }
 /** A small page of its own, because whoever opens a payment link isn't signed in. Sent in a message, the link shows og:title, without the sum. */
 const paper = (title: string, body: string, status = 200, again = 0) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${again ? `<meta http-equiv="refresh" content="${again}">` : ''}<title>${esc(title)} gerz.dev</title><meta property="og:title" content="A payment to gerz.dev"><style>

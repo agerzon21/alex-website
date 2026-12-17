@@ -1,11 +1,13 @@
 import type { Package } from '../site/pricing.js';
+import { charges, paysIn, spoken, told } from './after.js';
 import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';
+import { rateFor } from './tax.js';
 import { callFirst, DECIDED, weeksFor, type Extra } from './scope.js';
 
 /**
  * The free first call: what to ask, what it would cost, what to say when it gets awkward, and the email after it. For Alex only, like scope.ts.
- * Nothing here promises more than the public pages do.
+ * Nothing here promises more than the public pages do. What it costs after launch isn't on them any more: that is said here, with the amounts of after.ts.
  */
 
 /** The questions of QUOTE the way one says them, in the order of a talk, with answers to tick. The answers have no commas, kit.ts understands them, and they can stand in an email. */
@@ -41,6 +43,17 @@ export function likely(d: Known, kind: Kind | null): { name: string; price: numb
   return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], free: l?.free, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map((x) => x.replace(/^(Say no, or )?call them (first|before you send a price)\. /i, (_, no) => (no ? 'Maybe say no. ' : ''))) : [] };
 }
 
+/**
+ * What Alex says about the time after launch, right after the price, and what the email repeats. `answer`: to "Is that everything I pay?".
+ * No amount where nobody can know it yet: something custom, or a call in which no price is named. Help with Google is paid once, and nothing comes after it.
+ */
+export function afterLaunch(d: PersonPage, kind: Kind, offer = likely(d, kind)): { say: string[]; answer: string; write: string } {
+  if (!offer.pack) return { say: ['This is one price, paid once. Nothing monthly comes after it.'], answer: 'Yes. One price, paid once.', write: 'This is one price, paid once. Nothing monthly comes after it.' };
+  const thing = kind === 'other' || offer.warn.length ? null : { app: kind === 'app', pays: paysIn([...offer.first, ...offer.paid.map((x) => x.name), offer.free?.name ?? ''].join('\n')) }, taxed = rateFor(d.tax, d.person, 'care') > 0;
+  return { say: spoken(thing, offer.pack.care, taxed), write: told(thing, offer.pack.care, taxed),
+    answer: `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it and leaving out the gerz.dev line cost extra, and only if you want them.` };
+}
+
 /** From gerz.dev/yours, /prices and /leave-wix, nearly word for word. Change them there first. */
 export const AWKWARD: [ask: string, say: string][] = [
   ['What if you disappear?', "The site, the code and the accounts are yours. I use common tools, so another developer can take over."],
@@ -66,7 +79,7 @@ export function after(d: PersonPage, kind: Kind, call?: CalEvent): { step: Step;
   return open.length ? { step: 'write', why: `Still open for a price: ${open.map((q) => q.name.toLowerCase()).join(', ')}.` } : { step: 'proposal', why: 'You know enough for a price.' };
 }
 /** A short email after the call. Only Alex sends it. What isn't known is a [gap], which the reply box warns about. */
-export function letter(d: PersonPage, what: 'write' | 'no' | 'missed', kind: Kind, call?: CalEvent, now = Date.now()): string {
+export function letter(d: PersonPage, what: 'write' | 'no' | 'missed', kind: Kind, call?: CalEvent, now = Date.now(), offer = likely(d, kind)): string {
   const name = d.person.name?.trim().split(/\s+/)[0], say = (...l: string[]) => [name ? `Hi ${name},` : 'Hi,', ...l].join('\n\n');
   if (what === 'missed') return say("I tried to call you, but didn't reach you. When is a good time? Send me two times that suit you, and I'll call again.", "If you would rather write, that's fine too.");
   if (what === 'no') return say("Thank you for telling me about your project. I thought about it, and I'm not the right person for this one. I would rather say so now than after you have paid me.", 'I wish you good luck with it.');
@@ -74,5 +87,5 @@ export function letter(d: PersonPage, what: 'write' | 'no' | 'missed', kind: Kin
   const since = (call ? Math.min(+new Date(call.starts_at), now) : now - 2 * HOUR) - HOUR, noted = QUOTE.filter((q) => q.key !== 'budget' && q.key !== 'decides').flatMap((q) => d.facts.filter((f) => f.key === q.key && f.by === 'me' && f.value.trim() && +new Date(f.updated_at) >= since).map((f) => `- ${q.name}: ${f.value.trim()}`));
   const open = isClient(d) ? [] : missing(d, kind).slice(0, 3);
   return say('Thank you for the call. This is what I wrote down:', noted.join('\n') || '- [what you agreed on]', 'If something is wrong or missing, tell me.',
-    ...(isClient(d) ? [] : open.length ? [`For one fixed price I still need to know:\n${open.map((q, i) => `${i + 1}. ${q.ask}`).join('\n')}`] : ['Next, I write you a proposal with one fixed price. You can read it in peace before you say yes.']));
+    ...(isClient(d) ? [] : [afterLaunch(d, kind, offer).write]), ...(isClient(d) ? [] : open.length ? [`For one fixed price I still need to know:\n${open.map((q, i) => `${i + 1}. ${q.ask}`).join('\n')}`] : ['Next, I write you a proposal with one fixed price. You can read it in peace before you say yes.']));
 }

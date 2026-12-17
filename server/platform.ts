@@ -1,3 +1,4 @@
+import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
@@ -317,6 +318,8 @@ async function saveProposal(id: number, b: Row): Promise<Row> {
 }
 /** No answer from the email service. The email may still arrive, so what it announces has to stay. */
 const silent = (e: unknown) => e instanceof MailFail && e.code === 0;
+/** A proposal for something that is live already adds to it, and nothing new has to run. */
+const liveOn = async (o: Row) => (o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on ?? null : null) as string | null;
 async function sendProposal(id: number) {
   const o = await proposal(id), h = await person(o.person_id);
   if (o.status === 'accepted') throw new Fail(409, 'This proposal was already accepted.');
@@ -330,7 +333,7 @@ async function sendProposal(id: number) {
   const sent = await one(`UPDATE proposals SET status = 'sent', tax = $3::jsonb, sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at, tax && JSON.stringify(tax)]);
   if (!sent) throw new Fail(409, 'You sent this a moment ago.');
   let emailed = true;
-  try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, o as any), to: h.email }); }
+  try { await sendEmail({ ...proposalLetter(h.name ?? '', h.email, { ...o, later: !!runs(o as any, await liveOn(o)) } as any), to: h.email }); }
   catch (e) { if (silent(e)) emailed = false; else { await q(`UPDATE proposals SET status = $2, sent_at = $3, seen_at = $4, answered_at = $5, tax = $7::jsonb WHERE id = $1 AND status = 'sent' AND sent_at = $6::timestamptz`, [id, o.status, o.sent_at, o.seen_at, o.answered_at, sent.sent_at, o.tax && JSON.stringify(o.tax)]); throw e; } }
   // The proposal answers what they wrote before it was begun, opened or not. What came later stays unread.
   await q(`UPDATE threads t SET unread = false WHERE t.person_id = $1 AND t.unread AND t.folder <> 'junk' AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = t.id AND direction = 'in' AND created_at >= (SELECT created_at FROM proposals WHERE id = $2))`, [h.id, id]);

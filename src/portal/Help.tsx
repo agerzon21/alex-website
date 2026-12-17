@@ -1,3 +1,4 @@
+import { monthly } from '../shared/parts';
 import { careTax, plusTax } from '../shared/tax';
 import { NO_CREDIT, PACKAGES } from '../site/pricing';
 import { money, setDraft, web } from './api';
@@ -6,7 +7,9 @@ import { Face, Go, Icon, Top, usePortal } from './ui';
 
 const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 export default function Help() {
-  const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || home.proposals.find((o) => o.status === 'sent')?.monthly || 0, tax = p?.plan?.tax ?? careTax(own, p?.plan ? null : home.proposals.find((o) => o.monthly === own && o.status !== 'declined')?.tax), cost = own ? `${money(own)}${plusTax(tax)} a month` : `From ${money(PACKAGES[0].care)} a month`;
+  const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), offers = home.proposals.filter((o) => o.status !== 'declined'), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || offers.find((o) => o.status === 'sent')?.monthly || 0, offer = offers.find((o) => o.monthly === own), care = offer ? monthly(offer, NO_CREDIT).care : own, tax = p?.plan?.tax ?? careTax(care, p?.plan ? null : offer?.tax),
+    // Somebody whose project or proposal names no price for care gets none here either.
+    cost = care ? `${money(care)}${plusTax(tax)} a month` : p || offers.length ? '' : `From ${money(PACKAGES[0].care)} a month`;
   const ask: [string, JSX.Element][] = [
     ...(p ? [['How do I change something?', <p>Go to <a href="#changes">Changes</a> and write what should be different, in your own words. You can add a picture.{admin && live && <> Texts, prices and pictures you can also change yourself in <a href={admin} target="_blank" rel="noreferrer">your admin</a>.</>}</p>] as [string, JSX.Element],
       ['How long does a change take?', <p>I answer {soon(home)} and tell you then how long it takes. You can follow each change until it's done.</p>] as [string, JSX.Element],
@@ -26,7 +29,7 @@ export default function Help() {
       </div>
       <aside>
         <section className="sheet reach"><Face /><h2>Talk to me</h2><p>I'm Alex. I build your {name}, and I answer every message myself, {soon(home)}.</p><div className="acts"><Go href="#messages">Write a message</Go></div><p className="soft">Or email <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></section>
-        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><ul className="items small">{CARE.map(([t, d]) => <li key={t}><Icon n="check" /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul><p className="soft">{p?.care ? `${cost}. Stop any month you like.` : live ? `${cost}, only if you want it.` : `${cost}, only if you want it, and only once your project is live.`}</p></section>
+        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><ul className="items small">{CARE.map(([t, d]) => <li key={t}><Icon n="check" /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul><p className="soft">{p?.care ? `${cost && `${cost}. `}Stop any month you like.` : cost ? `${cost}, only if you want it${live ? '' : ', and only once your project is live'}.` : 'Only if you want it. Ask me, and I tell you the price.'}</p></section>
       </aside>
     </div>
   </>;
