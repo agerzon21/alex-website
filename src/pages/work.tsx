@@ -27,6 +27,7 @@ export const SPYSOCIAL: Page = {
         ['Two modes.', "In Classic, the spies don't know each other. In Spy Mafia they see each other's names and share a secret chat."],
         ['Three kinds of tables.', 'A private room for 3 to 21 friends, a public table of four or eight, or practice against computer agents. At a public table, strangers only see each other as colors.'],
         ['Friends and parties.', 'Add a friend with a code. Members can start a party, and everyone in it goes to the same table.'],
+        ['Game Nights.', 'For a special evening online, with titles you can only earn that night.'],
         ['Packs.', 'Themed sets of places and words: some free, some for members, some written by players. A person reads every player\'s pack before others can find it.'],
         ['Reasons to come back.', 'A hundred levels, achievements and titles, sealed files with items to collect, trades with friends, and an agent to dress up. The files are earned by playing and never sold, and their odds are shown.'],
         ['A membership.', 'It is optional, works on iPhone and Android, and opens the premium packs for the whole room.'],

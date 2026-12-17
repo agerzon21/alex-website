@@ -42,7 +42,7 @@ const ALL: Project[] = [
       ['Spy Talk', 'Ask about a secret place.', '2 games'], ['Spy Sketch', 'Draw a secret word together.'],
       ['Classic', 'Each spy is on their own.', '2 modes'], ['Spy Mafia', 'Spies share a secret chat.'],
       ['Friends', 'A room for 3 to 21.', '3 tables'], ['Online', 'Public tables of 4 or 8.'], ['Practice', 'Against computer agents.'],
-      ['', 'Parties, achievements, trades, an agent to dress up, and packs by players.', '+ more'],
+      ['', 'Parties, Game Nights, achievements, trades, an agent to dress up, and packs by players.', '+ more'],
     ],
     end: 'Free to play on iPhone and Android, with no ads.',
     since: [2025.3, 'April 2025'],
