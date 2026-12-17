@@ -5,6 +5,9 @@ const gone = new Set<() => void>();
 /** Called when somebody signs out, or somebody else signs in here. */
 export const onForget = (f: () => void) => { gone.add(f); };
 
+/** A name for something that is sent. The server keeps what comes twice under one name only once. */
+export const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 export const OFFLINE = 'No connection right now. Check your internet and try again.';
 /** Told when the server no longer knows this device, so the page can ask for a new code. */
@@ -69,7 +72,7 @@ const going = new WeakMap<File, { name: string; blob: Blob; key: string; n: numb
 /** Sends one file, in pieces if it is large. A lost connection is waited for, and the same piece sent again; the server knows it by its key. Resolves with the name it was saved under. */
 export async function sendFile(project: number, file: File, progress: (part: number, /** Waits for a connection. */ lost?: boolean) => void, from: { with?: 'request'; step?: number } = {}): Promise<string> {
   let g = going.get(file);
-  if (!g) { g = { ...(await shrink(file)), key: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''), n: 0 }; going.set(file, g); }
+  if (!g) { g = { ...(await shrink(file)), key: newKey(), n: 0 }; going.set(file, g); }
   const { name, blob, key } = g, of = Math.max(1, Math.ceil(blob.size / PIECE));
   for (; ; g.n++) {
     const n = g.n, body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob.slice(n * PIECE, (n + 1) * PIECE)), key, ...(of > 1 ? { n, of } : {}), ...from });
@@ -102,7 +105,9 @@ export function useDraft(key: string): [string, (v: string) => void] {
 }
 export const draftOf = (key: string) => drafts.get()[key] ?? store.get(`portal:draft:${key}`);
 /** These words have arrived. What was typed while they were on their way stays. */
-export const arrived = (key: string, was: string) => { const now = draftOf(key); setDraft(key, now.startsWith(was) ? now.slice(was.length).trimStart() : now); };
+export const arrived = (key: string, was: string) => { const now = draftOf(key); setDraft(key, now.startsWith(was) ? now.slice(was.length).trimStart() : now); remember(`try:${key}`, ''); };
+/** The name for these very words: the same when they are sent again after the answer got lost, also days later, and a new one as soon as a word is different. */
+export const keyFor = (what: string, words: string) => { const at = `try:${what}`, old = recall(at), key = old.slice(33) === words ? old.slice(0, 32) : newKey(); remember(at, `${key} ${words}`); return key; };
 /** Words somebody typed and never sent. Their name under a proposal isn't one, and neither is a beginning we wrote for them ("About the payment: "). */
 export const typed = () => { try { return Object.keys(localStorage).some((k) => /^portal:draft:(?!name)/.test(k) && /[^:\s]\s*$/.test(localStorage.getItem(k) ?? '')); } catch { return false; } };
 /** Nothing is cut off in silence: some paste the texts for their whole website. */

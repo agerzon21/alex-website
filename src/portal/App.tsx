@@ -4,7 +4,7 @@ import type { PortalHome } from '../shared/platform';
 import Logo from '../site/Logo';
 import { ApiError, call, forget, onSignedOut, recall, remember, typed } from './api';
 import { newMessages, newNotes, thing, turns } from './logic';
-import { pickUp, unsent } from './outbox';
+import { compare, pickUp, unsent } from './outbox';
 import { Ctx, Icon, uploading, type IconName, type Portal } from './ui';
 import Agreement from './Agreement';
 import Change from './Change';
@@ -33,7 +33,7 @@ export default function App() {
   const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; saving?: Promise<void>; last?: boolean }[]>([]), [, redraw] = useState(0);
 
   const reload = useCallback(async () => {
-    try { const h = await call<PortalHome>('home'), last = recall('known'); if (/@/.test(last) && last !== h.me.email) forget(); /* Somebody else signed in on this device. */ setHome(h); setErr(''); setOut(''); remember('known', h.me.email); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
+    try { const h = await call<PortalHome>('home'), last = recall('known'); if (/@/.test(last) && last !== h.me.email) forget(); /* Somebody else signed in on this device. */ setHome(h); compare(h); setErr(''); setOut(''); remember('known', h.me.email); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
   }, []);
   useEffect(() => {
     onSignedOut(() => { setErr(''); setOut(homeRef.current || recall('known') ? 'expired' : 'new'); }); reload();

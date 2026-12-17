@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PortalHome } from '../shared/platform';
 import { plusTax, sums, whole } from '../shared/tax';
-import { arrived, call, daysTo, fileUrl, money, near, setDraft, tooLong, up, useDraft, web } from './api';
+import { arrived, call, daysTo, fileUrl, keyFor, money, near, setDraft, tooLong, up, useDraft, web } from './api';
 import { ApiError } from './api';
 import { isLive, late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
 import { PayButton } from './Pay';
@@ -52,7 +52,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
     if (!text.trim()) { setErr('Write something first.'); return document.getElementById(`s${s.id}`)?.focus(); }
     const long = tooLong(text, 10_000); if (long) return setErr(long);
     setBusy(true); setErr('');
-    try { await call('messages', { text: text.trim(), step: s.id }); arrived(`s${s.id}`, text); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
+    try { await call('messages', { text: text.trim(), step: s.id, key: keyFor(`s${s.id}`, text.trim()) }); arrived(`s${s.id}`, text); setTold(true); setTyping(false); say('Sent.'); await reload(); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
   const done = () => later({ text: 'Thank you. Marked as done.', path: `steps/${s.id}/done`, body: {}, show: inside(p.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done_at: now() } : y)) })) });
   return (

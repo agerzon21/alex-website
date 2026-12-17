@@ -117,6 +117,8 @@ END $$;
 CREATE TABLE IF NOT EXISTS request_notes (
   id bigserial PRIMARY KEY, request_id bigint NOT NULL REFERENCES requests ON DELETE CASCADE, who text NOT NULL CHECK (who IN ('client','me','agent','system')), text text NOT NULL, visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS request_notes_request ON request_notes (request_id);
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS key text /* the browser's own name for one try, so the same thing sent twice is kept once */;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS key text;
 CREATE TABLE IF NOT EXISTS events (
   id bigserial PRIMARY KEY, person_id bigint REFERENCES people ON DELETE CASCADE, project_id bigint REFERENCES projects ON DELETE CASCADE, kind text NOT NULL DEFAULT 'call' CHECK (kind IN ('call','due','launch','other')), title text NOT NULL,
   starts_at timestamptz NOT NULL, ends_at timestamptz, all_day boolean NOT NULL DEFAULT false, link text, note text NOT NULL DEFAULT '', visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());

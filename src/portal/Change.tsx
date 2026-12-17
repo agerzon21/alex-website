@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, arrived, call, fileUrl, markRead, near, tooLong, useDraft, web } from './api';
+import { ApiError, arrived, call, fileUrl, keyFor, markRead, near, tooLong, useDraft, web } from './api';
 import { said, soon, splitPictures, STATUS, type Proj } from './logic';
 import { Track } from './Changes';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
@@ -14,7 +14,7 @@ export default function Change({ r, p }: { r: Proj['requests'][number]; p: Proj 
     if (!text.trim()) { setErr('Write something first.'); return document.getElementById('note')?.focus(); }
     const long = tooLong(text, 5000); if (long) return setErr(long);
     setBusy(true); setErr('');
-    try { await call(`requests/${r.id}/note`, { text: text.trim() }); arrived(`note${r.id}`, text); await reload(); say('Sent.'); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
+    try { await call(`requests/${r.id}/note`, { text: text.trim(), key: keyFor(`note${r.id}`, text.trim()) }); arrived(`note${r.id}`, text); await reload(); say('Sent.'); } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
   return <>
     <Top back={['#changes', 'All changes']} title={r.title} />

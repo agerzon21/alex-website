@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ApiError, call, arrived, draftOf, near, sendFile, shared, tooLong, useDraft } from './api';
+import { ApiError, call, arrived, draftOf, keyFor, near, sendFile, shared, tooLong, useDraft } from './api';
 import { at, isLive, isOpen, newNotes, said, soon, STATUS, thing, titleOf, TRACK, withPictures, type Proj } from './logic';
 import { Empty, Go, Grow, Icon, Pick, Top, usePortal } from './ui';
 
@@ -34,8 +34,8 @@ export default function Changes() {
         if (!x.name) { at = all.length > 1 ? `Picture ${i + 1}: ` : ''; const label = all.length > 1 ? `Picture ${i + 1} of ${all.length}` : 'Your picture'; setBusy(label); const name = await sendFile(p.id, x.file, (k, lost) => setBusy(lost ? 'Waiting for a connection' : `${label}, ${Math.round(k * 100)}%`), { with: 'request' }); x.name = name; at = ''; }
         names.push(x.name);
       }
-      const key = `change${p.id}`, was = draftOf(key).trim() ? draftOf(key) : text, gone = now().pics.slice(0, names.length); setBusy('Sending');
-      const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(was), body: withPictures(was.trim(), names) });
+      const key = `change${p.id}`, was = draftOf(key).trim() ? draftOf(key) : text, gone = now().pics.slice(0, names.length), body = withPictures(was.trim(), names); setBusy('Sending');
+      const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(was), body, key: keyFor(key, body) });
       arrived(key, was); put({ pics: now().pics.filter((x) => !gone.includes(x)) }); gone.forEach((x) => URL.revokeObjectURL(x.url)); await reload(); put({ got: r.id ?? -1 }); say(`Got it. I'll answer ${soon(home)}.`);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     } catch (e) { setErr(`${at}${(e as ApiError).message} What you wrote is still here.`); if (!document.getElementById('change')) say("Your change wasn't sent. You find it under Changes.", true); } finally { setBusy(''); }
