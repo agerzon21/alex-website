@@ -187,6 +187,8 @@ async function judge(me: Me, id: number, b: Row) {
   if (answer !== 'accepted' && answer !== 'changes') no('Choose whether it is fine or needs changes.');
   if (answer === 'changes' && !words) no('Write down what you would like to change.');
   await pace(me, 'answer', 20, 60);
+  const now = await one(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = $3 AND d.answer IS NOT DISTINCT FROM $4`, [id, me.id, answer, words || null]);
+  if (now) { const { project_id: _, ...same } = now; return same; } // Pressed again, because the first answer got lost on its way. Alex knows already.
   const d = await one(`UPDATE deliverables d SET status = $3, answer = $4, answered_at = now() FROM projects p WHERE p.id = d.project_id AND d.id = $1 AND p.person_id = $2 AND d.status IN ('ready','changes') RETURNING ${DELIVERABLE}, p.name AS project`, [id, me.id, answer, words || null]);
   if (!d) { if (await one(`SELECT 1 FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = 'accepted'`, [id, me.id])) throw new Fail(409, 'You already approved this. Send me a request if something should change.'); return missing(); }
   const { project, project_id, ...out } = d;

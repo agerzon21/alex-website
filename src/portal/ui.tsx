@@ -25,6 +25,9 @@ export type IconName = keyof typeof PATHS;
 export const Icon = ({ n }: { n: IconName }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={PATHS[n]} /></svg>;
 export const Face = () => <img className="face" src="/mail/alex.png" width="48" height="48" alt="" />;
 
+/** When the big card has changed, its place is at the top of the page. */
+export const toTop = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as ScrollBehavior : 'smooth' });
+
 /** The one action of a screen: amber, with the arrow from gerz.dev. */
 export function Go({ href, icon = 'arrow', busy, children, ...rest }: { href?: string; icon?: IconName; busy?: boolean; children: ReactNode; onClick?: () => void; type?: 'submit' | 'button'; id?: string }) {
   const inner = <><span>{children}</span>{busy ? <Dots /> : <Icon n={icon} />}</>;

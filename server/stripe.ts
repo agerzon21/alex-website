@@ -280,11 +280,11 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   await limit(`paylink:${who(req)}`, 200, 3600);
   const y = await one(`${BILL} WHERE y.link = $1::uuid`, [link]);
   if (!y) return paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I will send you a new one.</p>', 404);
-  if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? '' : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
-  const bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents);
+  if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? (y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '') : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
+  const page = y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '', bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents);
   // Whoever comes back has most likely just paid. When Stripe doesn't answer, nobody may read that nothing was charged.
   const state = y.paid_on ? 'paid' : url.searchParams.get('back') ? await stand(`pay:${y.id}`, false).then((s) => s.state, (e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.message); return 'unknown'; }) : 'open';
-  if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>`);
+  if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>${page}`);
   if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. I'm waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
   if (state === 'unknown') return paper('One moment.', `${bill}<p>I'm looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
   if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
