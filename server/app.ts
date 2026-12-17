@@ -13,7 +13,7 @@ import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { portal } from './portal.js';
-import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile } from './shapes.js';
+import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -109,7 +109,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     if (!t) throw new Fail(404, 'That conversation is gone.');
     const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers->>'note' AS note, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at,
       (SELECT json_build_object('id', r.id, 'title', r.title) FROM requests r WHERE r.message_id = m.id) AS request FROM messages m WHERE m.thread_id = $1 ORDER BY m.created_at, m.id`, [n]);
-    const files = await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL`, [n]);
+    const files = (await q(`SELECT a.id, a.message_id, a.name, a.type, a.size, a.data IS NOT NULL AS saved, m.headers ? 'media' AS coming FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND a.cid IS NULL`, [n])).map((f) => ({ ...f, sound: t.channel === 'whatsapp' && SOUND.test(f.type) })); // From emails, sounds stay files: many come in kinds no browser plays, and from anybody.
     // For turning a message into a request. Pictures inside an email count too: many phones send them that way.
     const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);
     const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];

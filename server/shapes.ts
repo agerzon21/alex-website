@@ -88,9 +88,11 @@ export async function saveFile(project: number, b: Row, by: 'me' | 'client'): Pr
   if (data.length > MAX_FILE) throw new Fail(413, 'That file is larger than 3 MB.');
   return (await q(`INSERT INTO project_files AS f (project_id, name, type, size, "by", data) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${FILE}`, [project, name, type, data.length, by, data]))[0];
 }
+/** Sounds that a browser can play from here. */
+export const SOUND = /^audio\/(ogg|mpeg|mp4|aac|amr)$/;
 /** Always a download and never a page, whatever somebody uploaded. Only plain pictures and voice notes keep their type, so they can be shown and heard. Safari plays a sound only when it can ask for a part of it (`range`). */
 export function sendFile(f: Row, range?: string | null) {
-  const all = Buffer.from(f.b64, 'base64'), sound = /^audio\/(ogg|mpeg|mp4|aac|amr)$/.test(f.type), m = sound ? range?.match(/^bytes=(\d{0,12})-(\d{0,12})$/) : null;
+  const all = Buffer.from(f.b64, 'base64'), sound = SOUND.test(f.type), m = sound ? range?.match(/^bytes=(\d{0,12})-(\d{0,12})$/) : null;
   const from = !m ? 0 : m[1] ? Number(m[1]) : Math.max(0, all.length - Number(m[2])), to = m?.[1] && m[2] ? Math.min(Number(m[2]), all.length - 1) : all.length - 1, partly = !!m && !!(m[1] || m[2]) && from <= to;
   return new Response(partly ? all.subarray(from, to + 1) : all, { status: partly ? 206 : 200, headers: { ...(sound ? { 'accept-ranges': 'bytes' } : {}), ...(partly ? { 'content-range': `bytes ${from}-${to}/${all.length}` } : {}), 'content-type': sound || /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? f.type : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, no-store' } });
 }
