@@ -155,7 +155,11 @@ export async function patient(send: () => Promise<string>) {
 const share = () => ({ form: part(0.15), back: part(0.1), clients: part(0.2), client: part(0.1) });
 const WHOM = { form: 'the form on your website', back: 'people who wrote back', clients: 'your clients' };
 export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'form' | 'back' | 'clients' | 'always', client?: number): Promise<boolean> {
-  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = (x: Letter, r?: string) => patient(() => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r }));
+  const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim(), send = async (x: Letter, r?: string) => {
+    const id = await patient(() => sendEmail({ ...x, to, from: 'gerz.dev <site@gerz.dev>', replyTo: r }));
+    await q(`INSERT INTO settings VALUES ('notice', jsonb_build_object('id', $1::text, 'at', now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [id]).catch(() => {}); // So that the hourly check can ask what became of it.
+    return id;
+  };
   try {
     const SHARE = share();
     if (from !== 'always') {
@@ -170,7 +174,14 @@ export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'fo
     // An address Resend won't take can't be answered to either. Alex still has to hear about it.
     await send(m, replyTo).catch((e) => { if (replyTo && (e.code === 400 || e.code === 422)) return send(m); throw e; });
     return true;
-  } catch (e) { console.error('notice not sent:', (e as Error).message); return false; }
+  } catch (e) { console.error('notice not sent:', (e as Error).message); await tally(MISSED, 2 * 86_400).catch(() => {}); return false; }
+}
+/** An email to Alex didn't go out. The next check tries the email service at once, and names everybody who waits (watch.ts). */
+export const MISSED = 'notice:missed';
+/** What became of the last email to Alex, or null when there was none lately. An address that once marked one as spam gets nothing more from Resend, without any error. */
+export async function lastNotice(): Promise<Fate | null> {
+  const n = (await one(`SELECT value->>'id' AS id FROM settings WHERE key = 'notice' AND (value->>'at')::timestamptz > now() - interval '4 days'`))?.id;
+  return n ? fate(n) : null;
 }
 /** A code is worth nothing if it comes late, so it is sent with patience. */
 export const sendCodeMail = (m: Letter, to: string, /** Where an answer goes, such as "I can't sign in". */ replyTo?: string) => patient(() => sendTo({ ...m, to, replyTo, from: 'gerz.dev <login@gerz.dev>' }));
@@ -354,20 +365,7 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
 export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
-  const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
-    // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
-    if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
-    const same = o.was && !o.trap ? await corrected(o, o.was, key) : null; if (same) return same;
-    // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
-    const busy = !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
-    const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
-    if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
-    if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
-    const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap ? 'junk' : 'inbox']))!;
-    if (o.click) await keepClick(t.id, o.click);
-    await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
-    return { t, warning, fixed: '' };
-  });
+  const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await saved(o, key);
   const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
   // Already here. The page only wants to know which email to follow, if it went out.
   if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 ORDER BY c.id DESC LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
@@ -384,6 +382,27 @@ export async function lead(o: { name: string; email: string; said: string; note:
   ]);
   return { ...sent, ...away };
 }
+/** Writes the idea down, all of it or nothing. Null: it is here already. */
+const saved = (o: Parameters<typeof lead>[0], key: string) => tx(async () => {
+  // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
+  if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
+  const same = o.was && !o.trap ? await corrected(o, o.was, key) : null; if (same) return same;
+  // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
+  const busy = !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
+  const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
+  if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
+  if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
+  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap ? 'junk' : 'inbox']))!;
+  if (o.click) await keepClick(t.id, o.click);
+  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
+  return { t, warning, fixed: '' };
+});
+class Back extends Error {}
+/** Writes a made-up idea exactly as a real one, with a click and a visit, and takes all of it back before anybody can see it. No email. Gives what went wrong, or nothing. */
+export const tryLead = () => tx(async () => {
+  await saved({ name: 'Check', email: 'check@gerz.dev', said: 'Check', note: '', key: 'check', campaign: 'Check', came: { source: '', click: '' }, click: { kind: 'gclid', id: 'check', at: new Date() }, phone: '1', visit: 'check-check-check-check' }, 'check');
+  throw new Back();
+}).catch((e) => (e instanceof Back ? '' : String(e.code ?? e.name)));
 /**
  * They corrected their address on the page, after our email to it came back. That is the same person with the same idea, not a second one. Only the browser that sent the idea knows its key.
  * Somebody Alex already works with is left alone. If the right address is already in the list, the idea moves there, and the wrong address isn't remembered: anyone can type a client's address there.

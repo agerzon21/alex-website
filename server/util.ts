@@ -23,6 +23,10 @@ export async function readJson(req: Request, max = 100_000): Promise<Record<stri
 /** The caller's address, hashed so it is never stored as such. */
 export const who = (req: Request) => sha(`${process.env.SECRET ?? 'dev'}:${(req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim()}`).slice(0, 24);
 
+/** Marks the test idea that the site sends to itself (watch-checks.ts). It changes every ten minutes, and without SECRET nobody can make one. */
+const mark = (ago: number) => sha(`${process.env.SECRET ?? token()}:check:${Math.floor(Date.now() / 600_000) - ago}`);
+export const checkMark = () => mark(0), isCheck = (v: unknown) => typeof v === 'string' && v.length === 64 && (same(v, mark(0)) || same(v, mark(1)));
+
 /** Counts a call and says how many there were in this window, this one included. */
 export async function tally(key: string, seconds: number): Promise<number> {
   if (Math.random() < 0.02) await q(`DELETE FROM throttle WHERE reset_at < now()`); // Strangers can make up any number of keys.

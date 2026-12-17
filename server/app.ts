@@ -9,7 +9,7 @@ import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
 import { later } from './later.js';
-import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
@@ -18,8 +18,8 @@ import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
-import { Fail, isEmail, json, limit, readJson, str, who } from './util.js';
-import { light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
+import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
+import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { likely, loose } from './same.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
@@ -37,10 +37,12 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'instagram') return instagram.instagram(req, url);
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
-  if (path === 't') return track(req);
-  if (path === 'ads') { const r = await takeAds(req, url); await later(waiting()); return r; } // Comes every hour while ads run, so it also looks who waits.
+  if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
+  // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
+  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
-    const b = await readJson(req, 12_000), name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
+    const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
+    const name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
     // Filled in by a robot: too fast, or no time at all. A hidden field that is filled in speaks for one too, but some password managers do that for people, so those ideas go to Junk.
     const trap = !!str(b.website, 200), thanks = { ok: true, mail: null, refused: false };
     if (!(typeof b.took === 'number' && b.took >= 2500) || (trap && !isEmail(email))) return json(thanks);
