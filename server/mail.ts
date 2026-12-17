@@ -352,7 +352,7 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean }> {
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await tx(async () => {
     // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
     if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
@@ -366,8 +366,9 @@ export async function lead(o: { name: string; email: string; said: string; note:
     await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
     return { t, warning };
   });
+  const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
   // Already here. The page only wants to know which email to follow, if it went out.
-  if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false };
+  if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
   const { t, warning } = made;
   if (o.trap) {
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
@@ -377,9 +378,9 @@ export async function lead(o: { name: string; email: string; said: string; note:
   const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email, 'form'),
-    confirm(Number(t.id), o).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
+    confirm(Number(t.id), o, back).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
   ]);
-  return sent;
+  return { ...sent, ...away };
 }
 /** What the database says when a connection died while it rested, or while the database starts again. Asking once more helps. */
 const dropped = (e: any) => /^(57P0[123]|08\w{3}|ECONN\w+|EPIPE|ETIMEDOUT)$/.test(e?.code ?? '') || /connection terminated/i.test(e?.message ?? '');
@@ -405,12 +406,11 @@ export async function leadAnyway(from: string, o: Parameters<typeof lead>[0], tr
 }
 /** The mailbox behind an address: what follows a plus, and dots at Gmail, make no difference there. Only for counting; emails go to the address as typed. */
 export const mailbox = (email: string) => { const [, user, host] = email.toLowerCase().match(/^(.*)@([^@]*)$/) ?? ['', email, ''], gmail = /^(gmail|googlemail)\.com$/.test(host), bare = user.replace(/(?!^)\+.*$/, ''); return `${gmail ? bare.replace(/\./g, '') : bare}@${gmail ? 'gmail.com' : host}`; };
-async function confirm(threadId: number, o: { name: string; email: string; said: string }): Promise<string | null> {
+async function confirm(threadId: number, o: { name: string; email: string; said: string }, back: string): Promise<string | null> {
   // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a seventh of the day's emails.
   await usable(o.email); await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
   if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
-  const back = await (await import('./platform.js')).backOn().catch(() => null);
-  const mail = confirmation(o.name, o.said, back ? named(back) : ''), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
+  const mail = confirmation(o.name, o.said, back), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
   const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
   await later(keepId(Number(m!.id), id));
   return id;

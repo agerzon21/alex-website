@@ -63,7 +63,7 @@ export function useDraft<T extends object>(slot: string, draft: T | null, restor
  * Every try of the same words carries the same key, also after a reload, so the server writes the idea down once.
  */
 export function useSend(slot: string, onDone: () => void) {
-  const [state, setState] = useState<'' | 'busy' | 'slow' | 'done'>(''), [fail, setFail] = useState(''), [mail, setMail] = useState<string | null>(null), [refused, setRefused] = useState(false);
+  const [state, setState] = useState<'' | 'busy' | 'slow' | 'done'>(''), [fail, setFail] = useState(''), [mail, setMail] = useState<string | null>(null), [refused, setRefused] = useState(false), [back, setBack] = useState('');
   const tries = useRef({ key: '', what: '', open: 0, over: false }), patience = useRef(0), done = useRef(onDone);
   done.current = onDone;
   useEffect(() => () => clearTimeout(patience.current), []);
@@ -91,7 +91,7 @@ export function useSend(slot: string, onDone: () => void) {
       // The first try that arrives counts, also one that was slow. The others have nothing more to say.
       if (mine.over) return;
       mine.over = true; clearTimeout(patience.current); dropDraft(slot); did('sent');
-      setMail(body.mail ?? null); setRefused(!!body.refused); setState('done'); done.current();
+      setMail(body.mail ?? null); setRefused(!!body.refused); setBack(body.back ?? ''); setState('done'); done.current();
     } catch (x) {
       if (mine.over || mine.open > 1) return;
       clearTimeout(patience.current);
@@ -99,5 +99,5 @@ export function useSend(slot: string, onDone: () => void) {
       setState(''); setFail(stop.signal.aborted ? 'No answer came back.' : x instanceof TypeError ? 'You seem to be offline.' : (x as Error).message);
     } finally { mine.open--; clearTimeout(end); }
   };
-  return { state, waiting: state === 'busy' || state === 'slow', fail, mail, refused, send, again: () => { setState(''); setMail(null); } };
+  return { state, waiting: state === 'busy' || state === 'slow', fail, mail, refused, back, send, again: () => { setState(''); setMail(null); } };
 }

@@ -13,7 +13,7 @@ import { typing } from './track';
  */
 export default function Quick({ id, slot = 'gerz.quick', example, small, children, onSent }: { /** The id of the heading, for screen readers. */ id?: string; /** Where the draft is kept. */ slot?: string; example: string; small: ReactNode; children?: ReactNode; onSent?: () => void }) {
   const [idea, setIdea] = useState(''), [email, setEmail] = useState(''), [trap, setTrap] = useState(''), box = useRef<HTMLInputElement>(null), form = useRef<HTMLFormElement>(null);
-  const { state, waiting, fail, mail, refused, send, again } = useSend(slot, () => onSent?.());
+  const { state, waiting, fail, mail, refused, back, send, again } = useSend(slot, () => onSent?.());
   const took = useDraft(slot, idea || email ? { idea, email } : null, (d) => { setIdea(d.idea ?? ''); setEmail(d.email ?? ''); }, state === 'done', form);
   // On the first screen of the page for ads (no heading of its own there): the yellow button at the top leads to whichever form is closer, this one or the long one.
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function Quick({ id, slot = 'gerz.quick', example, small, childre
     send({ name: email.split('@')[0], email, idea: idea.trim(), source: 'card', campaign: CAMPAIGN }, { website, took: took() });
   };
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('What would my idea cost?')}&body=${encodeURIComponent(`Hi Alex,\n\n${idea.trim()}`)}`;
-  if (state === 'done') return <Sent id={id} name="" email={email} mail={mail} refused={refused} blank={!idea.trim()} again={() => { again(); requestAnimationFrame(() => { box.current?.focus(); box.current?.select(); }); }} />;
+  if (state === 'done') return <Sent id={id} name="" email={email} mail={mail} refused={refused} back={back} blank={!idea.trim()} again={() => { again(); requestAnimationFrame(() => { box.current?.focus(); box.current?.select(); }); }} />;
   return (
     <form ref={form} data-slot={slot} onSubmit={submit} onFocus={typing} aria-label={id ? undefined : BOOK}>
       {children}
