@@ -86,8 +86,8 @@
  .close{z-index:10;background:var(--ink);color:#fff;--edge:0 0 0 1.5px rgba(255,255,255,.5);box-shadow:var(--edge)}
  /* It gets blurrier the higher it is, and the color sets in so gently that no edge shows. */
  .veil{--up:calc(116px + env(safe-area-inset-top));position:absolute;z-index:8;inset:0 0 auto;height:var(--up);pointer-events:none}.veil::before,.veil::after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .3s}
- .veil::before{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
- .veil::after{background:var(--sky);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask:var(--soft);mask:var(--soft);--soft:linear-gradient(#000,rgba(0,0,0,.93) 20%,rgba(0,0,0,.72) 40%,rgba(0,0,0,.46) 57%,rgba(0,0,0,.22) 73%,rgba(0,0,0,.07) 88%,transparent)}
+ .veil::before{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-mask:linear-gradient(#000 60%,transparent) no-repeat;mask:linear-gradient(#000 60%,transparent) no-repeat}
+ .veil::after{background:var(--sky);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask:var(--soft) no-repeat;mask:var(--soft) no-repeat;--soft:linear-gradient(#000,rgba(0,0,0,.93) 20%,rgba(0,0,0,.72) 40%,rgba(0,0,0,.46) 57%,rgba(0,0,0,.22) 73%,rgba(0,0,0,.07) 88%,transparent)}
  .is-open[data-under]>.veil::before,.is-open[data-under]>.veil::after{opacity:1}
 }
 @media(max-width:380px){.actions{grid-template-columns:minmax(0,1fr)}}
