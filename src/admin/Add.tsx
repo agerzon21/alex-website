@@ -38,7 +38,7 @@ function ClientForm({ person, close }: { person?: Person; close: () => void }) {
   const put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
-    if (person) { const { note: _, one_time, monthly, ...own } = f, rest = person.projects ? own : { ...own, one_time, monthly }; if (await change('people', person, { ...rest, email: f.email.trim() || null, name: f.name.trim() || null, phone: f.phone.trim() || null, company: f.company.trim() || null }, 'Saved')) return close(); }
+    if (person) { const { note: _, one_time, monthly, ...own } = f, added = !person.email && !!f.email.trim(), rest = person.projects ? own : { ...own, one_time, monthly }; if (await change('people', person, { ...rest, email: f.email.trim() || null, name: f.name.trim() || null, phone: f.phone.trim() || null, company: f.company.trim() || null }, added ? undefined : 'Saved')) { if (added) note('Saved'); return close(); } } // An address can be corrected but not taken away again, so there is no Undo for the first one.
     else { const { one_time: _, monthly: __, ...rest } = f, r = await create<{ id: number }>('people', rest, `${f.name || f.email} is added`); if (r) { close(); go(`client/${r.id}`); return; } }
     setBusy(false);
   };
