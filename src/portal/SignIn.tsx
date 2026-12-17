@@ -6,6 +6,9 @@ import { Go, Icon } from './ui';
 const AGAIN = 30, TEN = 600_000;
 /** What an email's button was about, so the page they land on says the same. */
 const FOR: Record<string, string> = { proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read my answer', payments: 'See your payments' };
+/** From the Help page of a client's own admin ('#changes/new'): they come to write, not to read. */
+const NEW: Record<string, string> = { changes: 'Ask for a change', messages: 'Write to me' };
+const heading = () => { const [page = '', id] = location.hash.slice(1).split('/'); return (id === 'new' ? NEW[page] : FOR[page]) ?? 'Sign in'; };
 /** Opening the mail app and coming back must not start over: for as long as a code works, this page remembers where the sign-in was. */
 const asked = () => { const [to, at] = recall('asked').split('|'); return to && Date.now() - Number(at) < TEN ? to : ''; }, LONG = 12;
 /** No password: an email address, then the six digits sent to it. When too many were asked for, the last email has a longer code instead (server/door.ts). The words are the same whether the address is known or not. */
@@ -53,7 +56,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
       <header className="hello"><a className="logo" href="/" aria-label="gerz.dev"><Logo /></a><p>Your project,<br />all in one place.</p><span>See how it's going, try what's ready, and ask for changes.</span></header>
       <main><div className="in" key={String(sent)} ref={form}>
         {!sent ? <form noValidate onSubmit={(e) => { e.preventDefault(); ask(); }}>
-          <h1>{expired ? 'Please sign in again' : FOR[location.hash.slice(1).split('/')[0]] ?? 'Sign in'}</h1>
+          <h1>{expired ? 'Please sign in again' : heading()}</h1>
           <p>{expired ? 'You were away for a while. Anything you were typing is still here.' : "Type the email address I write to you at. I'll send a code there, so there is no password."}</p>
           <label htmlFor="email">Your email</label>
           <input ref={mail} id="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby="sign-err" autoFocus />
