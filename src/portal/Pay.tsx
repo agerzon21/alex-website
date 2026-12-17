@@ -7,11 +7,12 @@ import { Dots, Go, Icon, Top, usePortal } from './ui';
 
 /** Asks for one of Stripe's pages and goes there. The card is typed there, never here. */
 function useLeave(): [string, (path: string, body?: unknown) => Promise<void>] {
-  const { say, reload } = usePortal(), [busy, setBusy] = useState('');
+  const { say, reload, settle } = usePortal(), [busy, setBusy] = useState('');
   // Coming back with the browser's own button shows this page as it was left, dots and all.
   useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(''); reload(); } }; addEventListener('pageshow', back); return () => removeEventListener('pageshow', back); }, [reload]);
   return [busy, async (path, body = {}) => {
     setBusy(path + JSON.stringify(body));
+    await settle();
     try { location.assign((await call<{ url: string }>(path, body)).url); } catch (e) { setBusy(''); say((e as ApiError).message, true); if ((e as ApiError).status === 409) reload(); }
   }];
 }

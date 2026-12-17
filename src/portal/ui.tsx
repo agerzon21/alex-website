@@ -7,8 +7,10 @@ import { at, type Proj } from './logic';
 /** What every page needs: the data, the project in view, and the ways to change things. */
 export interface Portal {
   home: PortalHome; project: Proj | null; pick: (id: number) => void; reload: () => Promise<void>;
-  /** Shows the new state at once and saves it a few seconds later, so it can still be taken back. */
+  /** Shows the new state at once and saves it when Undo is gone, so it can still be taken back. */
   later: (o: { text: string; path: string; body: unknown; show: (h: PortalHome) => PortalHome }) => void;
+  /** Saves what could still be taken back, before something is asked for that builds on it. */
+  settle: () => Promise<void>;
   say: (text: string, bad?: boolean) => void; signOut: () => void;
 }
 export const Ctx = createContext<Portal>(null!);

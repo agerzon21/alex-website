@@ -19,15 +19,16 @@ import Yours from './Yours';
 
 /** '#changes/12' is the page 'changes' with 12. */
 const where = () => { const [page, id] = location.hash.slice(1).split('/'); return { page: page || 'home', id: Number(id) || 0 }; };
-const WAIT = 6000;
+/** How long Undo stays. With a finger, the mouse or the focus on it, it stays longer, but not forever: somebody may have walked away from the screen. */
+const WAIT = 20_000, HELD = 120_000;
 
 export default function App() {
   const [home, setHome] = useState<PortalHome | null>(null), [err, setErr] = useState(''), [out, setOut] = useState<'' | 'new' | 'expired'>(recall('known') ? '' : 'new');
   const [chosen, setChosen] = useState(Number(recall('project')) || 0), [at, setAt] = useState(where);
-  const [toast, setToast] = useState<{ key: number; text: string; bad?: boolean; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<Told | null>(null);
   const homeRef = useRef(home); homeRef.current = home;
-  // Changes that wait for "Undo" to pass. They are laid over whatever the server says until they are saved.
-  const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; timer: number }[]>([]), [, redraw] = useState(0);
+  // Changes that can still be taken back. They are laid over whatever the server says until they are saved: when their Undo goes, for whatever reason.
+  const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; saving?: Promise<void>; last?: boolean }[]>([]), [, redraw] = useState(0);
 
   const reload = useCallback(async () => {
     try { const h = await call<PortalHome>('home'); setHome(h); setErr(''); setOut(''); remember('known', '1'); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
@@ -48,29 +49,35 @@ export default function App() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
   }, [signedIn, reload]);
 
-  const say = useCallback((text: string, bad?: boolean, undo?: () => void) => setToast({ key: Date.now() + Math.random(), text, bad, undo }), []);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.undo ? WAIT : toast.bad ? 8000 : 4000); return () => clearTimeout(t); }, [toast]);
-  const save = useCallback(async (key: number, last = false) => {
-    const w = waiting.current.find((x) => x.key === key); if (!w) return;
-    clearTimeout(w.timer);
-    try { await call(w.path, w.body, last); await reload(); } catch (e) { if ((e as ApiError).status !== 401) say(`That wasn't saved. ${(e as ApiError).message}`, true); } finally { waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); }
+  const say = useCallback((text: string, bad?: boolean) => setToast({ key: Date.now() + Math.random(), text, bad }), []);
+  const save = useCallback((key: number, last = false): Promise<void> => {
+    const w = waiting.current.find((x) => x.key === key); if (!w) return Promise.resolve();
+    if (w.saving && (w.last || !last)) return w.saving; // Once is enough, unless the page closes over it.
+    w.last = last;
+    return (w.saving = (async () => { try { await call(w.path, w.body, last); await reload(); } catch (e) { if ((e as ApiError).status !== 401) say(`That wasn't saved. ${(e as ApiError).message}`, true); } finally { waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); } })());
   }, [reload, say]);
   const later = useCallback<Portal['later']>((o) => {
     const key = Date.now() + Math.random();
-    waiting.current.push({ key, path: o.path, body: o.body, show: o.show, timer: window.setTimeout(() => save(key), WAIT) });
-    redraw((n) => n + 1);
-    say(o.text, false, () => { const w = waiting.current.find((x) => x.key === key); if (w) clearTimeout(w.timer); waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); setToast(null); });
-  }, [save, say]);
-  useEffect(() => { const flush = () => waiting.current.forEach((w) => save(w.key, true)); addEventListener('pagehide', flush); return () => removeEventListener('pagehide', flush); }, [save]);
+    waiting.current.push({ key, path: o.path, body: o.body, show: o.show });
+    setToast({ key, text: o.text, undo: () => { waiting.current = waiting.current.filter((x) => x.key !== key); setToast(null); } });
+  }, []);
+  // The next thing they do, or the end of its time, takes the old Undo away.
+  useEffect(() => { if (toast?.undo) return () => void save(toast.key); }, [toast, save]);
+  const settle = useCallback(async () => { setToast((t) => (t?.undo ? null : t)); await Promise.all(waiting.current.map((w) => save(w.key))); }, [save]);
+  // Leaving the page, also for another app: a phone may never come back to it.
+  useEffect(() => {
+    const flush = () => { waiting.current.forEach((w) => save(w.key, true)); setToast((t) => (t?.undo ? null : t)); }, hide = () => { if (document.hidden) flush(); };
+    addEventListener('pagehide', flush); document.addEventListener('visibilitychange', hide); return () => { removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hide); };
+  }, [save]);
 
   const seen = home && waiting.current.reduce((h, w) => w.show(h), home), project = seen?.projects.find((p) => p.id === chosen) ?? seen?.projects[0] ?? null;
   const pick = useCallback((id: number) => { setChosen(id); remember('project', String(id)); }, []);
   const signOut = useCallback(async () => {
-    await Promise.all(waiting.current.map((w) => save(w.key)));
+    await settle();
     try { await call('sign-out', {}); } catch (e) { if ((e as ApiError).status !== 401) return say((e as ApiError).message, true); }
     forget(); setHome(null); setOut('new'); setToast(null); history.replaceState(null, '', '/login'); setAt(where()); scrollTo(0, 0);
-  }, [save, say]);
-  const portal = useMemo<Portal | null>(() => seen && { home: seen, project, pick, reload, later, say, signOut }, [seen, project, pick, reload, later, say, signOut]);
+  }, [settle, say]);
+  const portal = useMemo<Portal | null>(() => seen && { home: seen, project, pick, reload, later, settle, say, signOut }, [seen, project, pick, reload, later, settle, say, signOut]);
 
   const tabs = useMemo<{ page: string; name: string; icon: IconName; n: number; wide?: boolean }[]>(() => {
     if (!portal) return [];
@@ -112,9 +119,15 @@ export default function App() {
         : err ? <div className="page"><div className="top"><div className="wide"><h1>I can't reach your project.</h1><p className="sub">{err}</p></div></div><div className="wide body"><p><button className="go" onClick={() => { setErr(''); reload(); }}><span>Try again</span><Icon n="arrow" /></button></p><p className="fine">If it stays like this, write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>.</p></div></div>
         : <Bones />}</main>
       {portal && <nav aria-label="Main" className="tabs">{[...tabs.filter((t) => !t.wide), { page: 'more', name: 'More', icon: 'more' as IconName, n: 0 }].map((t) => link(t, true))}</nav>}
-      <div className="toasts" role="status" aria-live="polite">{toast && <div key={toast.key} className={`toast${toast.bad ? ' bad' : ''}`}><span>{toast.text}</span>{toast.undo ? <button onClick={toast.undo}>Undo</button> : <button className="ic" onClick={() => setToast(null)} aria-label="Close"><Icon n="x" /></button>}</div>}</div>
+      <div className="toasts" role="status" aria-live="polite">{toast && <Toast key={toast.key} t={toast} close={() => setToast(null)} />}</div>
     </div>
   );
+}
+interface Told { key: number; text: string; bad?: boolean; undo?: () => void }
+function Toast({ t, close }: { t: Told; close: () => void }) {
+  const [held, setHeld] = useState(0), hold = (n: number) => () => setHeld((h) => h + n), end = useRef(close); end.current = close;
+  useEffect(() => { const w = setTimeout(() => end.current(), held > 0 ? HELD : t.undo ? WAIT : t.bad ? 8000 : 4000); return () => clearTimeout(w); }, [held, t]);
+  return <div className={`toast${t.bad ? ' bad' : ''}`} onPointerEnter={hold(1)} onPointerLeave={hold(-1)} onFocus={hold(1)} onBlur={hold(-1)}><span>{t.text}</span>{t.undo ? <button onClick={t.undo}>Undo</button> : <button className="ic" onClick={close} aria-label="Close"><Icon n="x" /></button>}</div>;
 }
 /** The shape of the home page while it is on its way. */
 const Bones = () => <div className="bones" role="status"><span className="sr">One moment, your project is loading.</span><div className="top"><div className="wide"><i style={{ width: '38%' }} /><i className="big" style={{ width: '72%' }} /><i className="thin" /><i style={{ width: '55%' }} /></div></div><div className="wide body"><div className="sheet"><i style={{ width: '24%' }} /><i className="big" style={{ width: '64%' }} /><i /><i style={{ width: '80%' }} /><i className="btn" /></div><div className="sheet"><i style={{ width: '40%' }} /><i /><i style={{ width: '70%' }} /></div></div></div>;
