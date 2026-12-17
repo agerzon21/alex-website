@@ -9,7 +9,7 @@ import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
 import { later } from './later.js';
-import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, lead, newer, receive, sendReply, view } from './mail.js';
+import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, newer, receive, sendReply, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
@@ -45,9 +45,8 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
     if (!(typeof b.took === 'number' && b.took >= 2500) || (trap && !isEmail(email))) return json(thanks);
     const card = b.source === 'card'; // The small card asks for no name. What it sends as one is the start of the address.
     if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
-    await limit(`lead:${who(req)}`, 5, 3600);
     const note = [card ? `Sent from the small card: wants to know what it would cost.${idea ? '' : ' No idea written yet. Ask what they have in mind.'}` : '', trap ? 'It is in Junk and got no confirmation, because a hidden field was filled in. Robots do that, and some password managers.' : ''].filter(Boolean).join(' ');
-    return json({ ok: true, ...(await lead({ name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null })) });
+    return json({ ok: true, ...(await leadAnyway(who(req), { name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null }, (e) => noticed(e, path))) });
   }
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));

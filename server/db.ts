@@ -28,7 +28,7 @@ async function connect(): Promise<Db> {
     return { query: (t, p) => lite.query(t, p as any[]) as any, together: (work) => lite.transaction((t) => work((x, p) => t.query(x, p as any[]) as any)) as any };
   }
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3 });
+  const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3, connectionTimeoutMillis: 10_000 }); // Without a limit, questions that hang would make everybody after them wait forever.
   // The database closes connections that rest, and Neon goes to sleep. The pool opens a new one; without a listener, Node would end the whole process.
   pool.on('error', (e) => console.error('a resting database connection was closed:', e.message));
   await prepare(() => pool.connect());

@@ -355,6 +355,28 @@ export async function lead(o: { name: string; email: string; said: string; note:
   ]);
   return sent;
 }
+/** What the database says when a connection died while it rested, or while the database starts again. Asking once more helps. */
+const dropped = (e: any) => /^(57P0[123]|08\w{3}|ECONN\w+|EPIPE|ETIMEDOUT)$/.test(e?.code ?? '') || /connection terminated/i.test(e?.message ?? '');
+let spared = 0;
+/**
+ * `lead`, also on a bad day. A connection that died costs the visitor nothing: the idea's key makes a second try safe. While the database is away for longer, the idea goes to Alex as an email
+ * and is only there. The visitor then hears the truth too, that it is in Alex's inbox. Only if that fails as well do they hear that it didn't go through. `trouble` hears what went wrong.
+ */
+export async function leadAnyway(from: string, o: Parameters<typeof lead>[0], trouble: (e: unknown) => Promise<unknown>): Promise<Awaited<ReturnType<typeof lead>>> {
+  const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+  const save = async () => { for (let i = 0; ; i++) { try { await limit(`lead:${from}`, 5, 3600); return await lead(o); } catch (e) { if (i > 1 || !dropped(e)) throw e; await pause(i ? 1200 : 300); } } };
+  try { return await Promise.race([save(), pause(20_000).then(() => { throw new Error('the database took too long'); })]); }
+  catch (e) {
+    if (e instanceof Fail || o.trap || ++spared > 30) throw e;
+    console.error('idea not saved, sent as an email:', (e as Error).message);
+    const m = report(`New idea from ${tame(o.name, 60) || o.email}, only in this email`, [{ title: 'Somebody has an idea.', lines: [[tame(o.name, 100), `${o.email}${o.phone ? `\n${o.phone}` : ''}`], ['', tame(o.said, 6000) || o.note], ['', "The database didn't answer, so this idea is only here and not in the admin, and they got no confirmation. Answer this email: it goes to them."]] }]);
+    const to = (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').split(',').at(-1)!.trim();
+    // Sending also counts the email in the database, which may take forever now. By then it is out.
+    await Promise.race([sendEmail({ ...m, to, from: 'gerz.dev <site@gerz.dev>', replyTo: o.email, key: `idea-${sha(`${o.email}:${o.key || o.said}`).slice(0, 40)}` }), pause(9000)]).catch((x) => { console.error('nor as an email:', x.message); throw e; });
+    await later(trouble(e), 2000);
+    return { mail: null, refused: false };
+  }
+}
 /** The mailbox behind an address: what follows a plus, and dots at Gmail, make no difference there. Only for counting; emails go to the address as typed. */
 export const mailbox = (email: string) => { const [, user, host] = email.toLowerCase().match(/^(.*)@([^@]*)$/) ?? ['', email, ''], gmail = /^(gmail|googlemail)\.com$/.test(host), bare = user.replace(/(?!^)\+.*$/, ''); return `${gmail ? bare.replace(/\./g, '') : bare}@${gmail ? 'gmail.com' : host}`; };
 async function confirm(threadId: number, o: { name: string; email: string; said: string }): Promise<string | null> {
