@@ -173,7 +173,9 @@ const address = (v: any): { name: string; email: string } => {
   return z < 0 ? { name: '', email: s.toLowerCase() } : { name: str(s.slice(0, a).replace(/"/g, ''), 200), email: str(s.slice(a + 1, z), 254).toLowerCase() };
 };
 /** Long enough for any real email, short enough for the database to search. */
-const words = (v: unknown, max = 100_000) => str(String(v ?? ''), max);
+const LONGEST = 100_000, words = (v: unknown, max = LONGEST) => str(String(v ?? ''), max);
+/** So many files of one email are kept. Of the rest only the names, so that Alex knows to look in Gmail. */
+const FILES = 15;
 const ids = (h: Record<string, unknown>) => (header(h, 'references').match(/<[^<>\s]+>/g) ?? []).slice(-50);
 /** What the person wrote this time, without the older emails below it. For the list, search and the agent. */
 export const fresh = (text: string) => {
@@ -185,7 +187,7 @@ export async function fromImprovmx(req: Request, body: string): Promise<Incoming
   const want = process.env.INBOX_TOKEN;
   if (!want || !same(new URL(req.url).searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
   const p: any = parsed(body) ?? {}, h = p.headers && typeof p.headers === 'object' ? p.headers : {}, path = address(p['return-path']).email;
-  const files = [...(p.inlines ?? []), ...(p.attachments ?? [])].filter((f: any) => f?.content).map((f: any) => ({ name: str(f.name, 200) || 'file', type: str(f.type, 100) || 'application/octet-stream', cid: str(f.cid, 200).replace(/[<>]/g, '') || null, data: Buffer.from(String(f.content), 'base64') }));
+  const files = [...(p.inlines ?? []), ...(p.attachments ?? [])].filter((f: any) => f?.content || f?.name).map((f: any) => ({ name: str(f.name, 200) || 'file', type: str(f.type, 100) || 'application/octet-stream', cid: str(f.cid, 200).replace(/[<>]/g, '') || null, data: Buffer.from(String(f.content ?? ''), 'base64') }));
   const from = address(p.from);
   return { ...check(from.email, h, path, /(^|\.)improvmx\.com$/i), fromName: from.name, from: from.email, to: address(p.to).email, subject: str(p.subject, 500).replace(/\s+/g, ' '), text: words(p.text), html: words(p.html, 2_000_000), headers: h, messageId: cleanId(p['message-id'] ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
@@ -199,9 +201,11 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
   if (state) { await q(`UPDATE messages SET status = $2, error = $3 WHERE delivery_id = $1`, [id, state, state === 'delivered' ? null : str(e.data?.bounce?.message, 300) || 'It did not arrive.']); return null; }
   if (e.type !== 'email.received' || !/^[\w-]+$/.test(id)) return null;
   const auth = { authorization: `Bearer ${process.env.RESEND_API_KEY}` };
-  const full: any = parsed(await (await fetch(`${RESEND()}/emails/receiving/${id}`, { headers: auth, signal: AbortSignal.timeout(8000) })).text()), list: any = await (await fetch(`${RESEND()}/emails/receiving/${id}/attachments`, { headers: auth, signal: AbortSignal.timeout(8000) })).json().catch(() => ({}));
+  // Without a good answer this fails as a whole, and Resend rings again. Otherwise the email would be gone.
+  const get = async (path: string) => { const r = await fetch(`${RESEND()}/emails/receiving/${id}${path}`, { headers: auth, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`the email service gave ${r.status} for an email`); return parsed(await r.text()); };
+  const full: any = await get(''), list: any = await get('/attachments');
   const files = [];
-  for (const f of (list.data ?? []).slice(0, 15)) { const r = await fetch(f.download_url, { signal: AbortSignal.timeout(15_000) }).catch(() => null); if (r?.ok) files.push({ name: str(f.filename, 200) || 'file', type: str(f.content_type, 100), cid: str(f.content_id, 200).replace(/[<>]/g, '') || null, data: Buffer.from(await r.arrayBuffer()) }); }
+  for (const [i, f] of (list.data ?? []).entries()) { const r = i < FILES ? await fetch(f.download_url, { signal: AbortSignal.timeout(15_000) }).catch(() => null) : null; files.push({ name: str(f.filename, 200) || 'file', type: str(f.content_type, 100), cid: str(f.content_id, 200).replace(/[<>]/g, '') || null, data: r?.ok ? Buffer.from(await r.arrayBuffer()) : Buffer.alloc(0) }); }
   const from = address(full.from), h = full.headers ?? {};
   return { ...check(from.email, h, address(header(h, 'return-path')).email, /(^|\.)(amazonses|amazonaws|resend)\.com$/i), fromName: from.name, from: from.email, to: address(full.to).email, subject: str(full.subject, 500).replace(/\s+/g, ' '), text: words(full.text), html: words(full.html, 2_000_000), headers: h, messageId: cleanId(full.message_id ?? header(h, 'message-id')), inReplyTo: cleanId(header(h, 'in-reply-to')), references: ids(h), date: new Date(), files };
 }
@@ -218,8 +222,10 @@ async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
 /** Addresses that nobody reads. */
 const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
 export async function receive(m: Incoming) {
-  if (!isEmail(m.from) || ROBOTS.test(m.from)) return;
-  const id = m.messageId ?? `local-${sha(m.from + m.subject + m.text + m.html)}`;
+  if (ROBOTS.test(m.from)) return;
+  const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = m.text || words(toText(m.html)), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
+  // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email.
+  const id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.text ?? text) !== text)) ? own : m.messageId;
   if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
   const h = (n: string) => header(m.headers, n);
   const refs = [m.inReplyTo, ...m.references].filter(Boolean), answered = () => one(`SELECT m.thread_id AS id, p.email FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people p ON p.id = t.person_id WHERE m.message_id = ANY($1) AND (t.channel <> 'portal' OR m.direction = 'out') ORDER BY m.created_at DESC LIMIT 1`, [refs]);
@@ -230,14 +236,15 @@ export async function receive(m: Incoming) {
   const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
   const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE p.email = $1 AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
-  const warning = m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", text = m.text || words(toText(m.html)), whole = await fits(m);
+  const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m);
+  const note = [elsewhere && `They ask for answers at ${elsewhere}.`, text.length >= LONGEST - 1 && 'This email is so long that only its beginning is kept here. All of it is in your Gmail.'].filter(Boolean).join(' ');
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
   const at = await tx(async () => {
-    const t = known ?? (await ownThread(await person(m.from, m.fromName, m.sure), m.subject, auto));
+    const t = known ?? (await ownThread(nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto));
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere, note: `They ask for answers at ${elsewhere}.` } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
-    for (const f of m.files.slice(0, 15)) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, whole && f.data.length <= 4_000_000 ? f.data : null]);
+    for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]);
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });

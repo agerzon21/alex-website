@@ -9,7 +9,8 @@ export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
 export const same = (a: string, b: string) => { const x = Buffer.from(sha(a)), y = Buffer.from(sha(b)); return timingSafeEqual(x, y); };
 export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\u0000/g, '').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : ''); // Never half an emoji at the end.
-export const isEmail = (s: string) => s.length < 255 && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(s);
+/** An apostrophe is fine in front of the @: pat.o'brien@example.com. */
+export const isEmail = (s: string) => s.length < 255 && /^[^\s@<>",;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(s);
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Reads JSON, with real text only: no empty characters and no half emoji. JSON can carry both, but the database refuses them. */
