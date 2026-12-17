@@ -11,7 +11,7 @@ import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
-import { AD, OPENING } from './site/ads';
+import { AD, ADS, OPENING } from './site/ads';
 import Book from './site/Book';
 import { Arrow } from './site/Arrow';
 import { Card, Quickly } from './site/Ways';
@@ -46,7 +46,7 @@ function Header() {
     <header className={`nav${past ? ' past' : ''}${AD === 'film' ? ' on-paper' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
       <Still words />
-      <nav aria-label="Main">{LINKS.map(([id, label]) => <Fragment key={id}>{id === 'start' && <Quickly />}<a href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label || <Book />}{id === 'start' && <Arrow />}</a></Fragment>)}</nav>
+      <nav aria-label="Main">{LINKS.map(([id, label]) => <Fragment key={id}>{id === 'start' && <Quickly />}<a href={`#${id}`} className={id === 'start' ? `cta${ADS ? ' rests' : ''}` : ''} aria-current={here === id ? 'true' : undefined}>{label || <Book />}{id === 'start' && <Arrow />}</a></Fragment>)}</nav>
       <Card we={AD === 'film'} start="#start" />
       <div className="ribbon" aria-hidden>{PROJECTS.map((p) => <i key={p.id} style={{ flexGrow: p.weight, background: p.color }} />)}</div>
     </header>
