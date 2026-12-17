@@ -8,6 +8,7 @@ import { AD, ADS, FIRST_PART, OPENING } from './ads';
 import Quick from './Quick';
 import { SLIDES } from './Slides';
 import { HEADLINE } from './copy';
+import { useStopped } from './still';
 
 const Booked = SLIDES.pay;
 /** To the made-up salon with its working booking. The campaign goes along in the address. */
@@ -23,6 +24,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   const [active, setActive] = useState<ProjectId | null>(null), [deep, setDeep] = useState(false), [seen, setSeen] = useState<Set<string>>(() => new Set()), [looked, setLooked] = useState(false), [mid, setMid] = useState<ProjectId | null>(null), [tab, setTab] = useState(0), [keyed, setKeyed] = useState(false);
   /** The part of a big project on show, shared by its devices, the list in the details and the tour. Both begin with their best moment. */
   const [parts, setParts] = useState<Partial<Record<ProjectId, number>>>({ spysocial: 1, vero: FIRST_PART }), [held, hold] = useState(false), [ask, setAsk] = useState<{ n: number } | null>(null);
+  const stopped = useStopped(seen.size > 0, `${[...seen]} ${active} ${mid} ${parts[active ?? mid ?? 'vero']}`) && !open;
   const gos = useRef(Object.fromEntries(PROJECTS.map((p) => [p.id, (n: number) => setParts((was) => was[p.id] === n ? was : { ...was, [p.id]: n })])) as Record<ProjectId, (n: number) => void>);
 
   const forget = () => { clearTimeout(intent.current.timer); intent.current.id = null; };
@@ -232,7 +234,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
               onTouchMove={(e) => finger(i, e)} onTouchCancel={(e) => finger(i, e)}
               onTouchStart={(e) => { finger(i, e); const t = e.target as Element; touch.current = open && t.closest('.details') && !t.closest('.tour') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
               onTouchEnd={(e) => { finger(i, e); const a = touch.current, b = e.changedTouches[0]; touch.current = null; if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientY - a.y) < 50) step(b.clientX < a.x ? 1 : -1); }}>
-              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}${looked && !seen.has(p.id) ? ' still' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on)} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
+              <div className={`world${on ? ' aside' : mid === p.id && !open ? '' : ' calm'}${panel ? ' panel-on' : ''}${stopped || (looked && !seen.has(p.id)) ? ' still' : ''}`} onClick={(e) => { if (!open && !(e.target as Element).closest('.log,.words-on button')) click(p.id); }}><Scene pointer={pointers.current[i]} active={on || (mid === p.id && !open)} panel={on} open={open === p.id} running={seen.has(p.id) && (!shown || on) && !stopped} tour={open === p.id && tab === 1} demo={(panel && !open && tab === 1) || (ADS && !open)} show={shows[p.id]} /></div>
               <span className="name" aria-hidden><b>{p.name}</b></span>
               <span className="side" aria-hidden>{p.name}</span>
               <svg className="arrow" viewBox="0 0 48 48" aria-hidden><path d={i < at ? 'M28 13 17 24l11 11' : 'm20 13 11 11-11 11'} /></svg>

@@ -5,6 +5,7 @@ import { ADS, OPENING } from './ads';
 import Links from './Links';
 import Logo from './Logo';
 import { SCENES } from './scenes';
+import { useStopped } from './still';
 
 /** The top of the page again, small: the same live worlds, then the same bar as the header. */
 export default function Foot({ open }: { open: (id: ProjectId) => void }) {
@@ -13,6 +14,7 @@ export default function Foot({ open }: { open: (id: ProjectId) => void }) {
   // The small worlds are put together while somebody still reads what is above, one after the other in quiet moments. All at once they would hold up the scrolling.
   useEffect(() => { const io = new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { io.disconnect(); PROJECTS.forEach((_, i) => inQuiet(() => setMade(i + 1))); } }, { rootMargin: '1500px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '100px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
+  const stopped = useStopped(seen, on);
   const place = strips(PROJECTS.map((p) => on === p.id ? 15 : p.weight), false);
   return (
     <footer className="foot" ref={root}>
@@ -21,7 +23,7 @@ export default function Foot({ open }: { open: (id: ProjectId) => void }) {
         return (
           <div key={p.id} className={`strip${on === p.id ? ' on' : ''}`} style={{ '--w': p.weight, '--c': p.color, ...place.one(i) } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') setOn(p.id); }}
             onPointerMove={(e) => { const r = e.currentTarget.querySelector('.world')!.getBoundingClientRect(); Object.assign(pointers.current[i].current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointers.current[i].current.on = false; }}>
-            <div className={`world${seen ? '' : ' still'}`}>{(seen || i < made) && <Scene pointer={pointers.current[i]} active={on === p.id} open={false} running={seen} mini />}</div>
+            <div className={`world${seen && !stopped ? '' : ' still'}`}>{(seen || i < made) && <Scene pointer={pointers.current[i]} active={on === p.id} open={false} running={seen && !stopped} mini />}</div>
             <span className="name" aria-hidden><b>{p.name}</b></span>
             <button className="hit" aria-label={`Open ${p.name}`} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setOn(p.id); }} onClick={() => open(p.id)} />
           </div>

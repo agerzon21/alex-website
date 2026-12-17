@@ -5,6 +5,7 @@ import { PHONE, isPhone, reducedMotion, type Pointer } from './loop';
 import { SCENES } from './scenes';
 import { SCREENS } from './mockups';
 import Phone from './Phone';
+import { useStopped } from './still';
 
 /** One photo per step: neutral, smiling, laughing. They line up exactly, so the slider blends from one to the next. */
 const FACES = ['/worlds/alex.webp', '/worlds/alex-smile.webp', '/worlds/alex-laugh.webp'];
@@ -30,7 +31,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   const at = useRef(0), raf = useRef(0), played = useRef<ProjectId | null>(null);
   const grip = useRef<{ id: number; x: number; y: number; from: number; v: number; t: number; began: number; speed: number; width: number; on: boolean } | null>(null);
   const pointer = useRef<Pointer>({ x: 0.5, y: 0.5, on: false });
-  const Scene = SCENES[id];
+  const Scene = SCENES[id], stopped = useStopped(seen, id);
   const why = ['We agree on what it does and who it is for. Boxes and arrows, nothing pretty, easy to change.', 'It gets its colors, type and personality. You see it before I build it.', `Working software, tested and launched. This is ${SCREENS[id].what}.`][step];
   // On a phone all three take two lines, so the panel keeps its height.
   const short = ['We agree on what it does. Boxes and arrows, easy to change.', why, `Working software, tested and launched. This is ${PROJECTS.find((p) => p.id === id)!.name}${id === 'whathelped' ? ', with made-up data' : ''}.`][step];
@@ -136,7 +137,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
         <div className="before"><p>Where I've worked</p><ul>{[['sap', 'SAP'], ['optics', 'OpticsPlanet'], ['pvh', 'PVH'], ['rutgers', 'Rutgers University']].map(([f, n]) => <li key={f}><img src={`/images/companies/${f}.webp`} alt={n} title={n} loading="lazy" /></li>)}</ul></div>
       </div>
       <div className="phone-side" onPointerMove={(e) => { const r = back.current!.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        <div className="backdrop" ref={back} aria-hidden><div className={`world${near ? '' : ' still'}`} key={id}><Scene pointer={pointer} active={false} open={false} running={seen} mini bare /></div></div>
+        <div className="backdrop" ref={back} aria-hidden><div className={`world${near && !stopped ? '' : ' still'}`} key={id}><Scene pointer={pointer} active={false} open={false} running={seen && !stopped} mini bare /></div></div>
         <div className="drag" ref={drag} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <Phone id={id} box={phone} />
           <i className="hand" ref={hand} aria-hidden><svg viewBox="0 0 24 24"><path d="M8 13.500v-9a1.800 1.800 0 0 1 3.600 0v6a1.700 1.700 0 0 1 3.400.3 1.700 1.700 0 0 1 3.300.6 1.500 1.500 0 0 1 2.700 1.100v3a6.500 6.500 0 0 1-6.500 6.500H13a6 6 0 0 1-4.500-2l-4.200-4.400a1.700 1.700 0 0 1 2.500-2.300z" /></svg></i>

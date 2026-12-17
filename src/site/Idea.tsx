@@ -8,6 +8,7 @@ import Sent from './Sent';
 import { fields, onward, useDraft, useSend } from './send';
 import { did, typing } from './track';
 import Build from './Build';
+import { useStopped } from './still';
 import { NONE, OF_PACK, theirs, unwritten, write, type AnyKind, type Kind, type Wrote } from './wish';
 
 /** In the order people see. `test` looks at the beginnings of words, so "carpet" has nothing to do with pets. The first one that fits wins, a plain website last. */
@@ -17,8 +18,10 @@ const KINDS: { key: Kind; label: string; hint: string; test: RegExp; color: stri
   { key: 'shop', label: 'Online stores', hint: 'Sell what you make', test: /\b(shop|store|sell|buy|order(?! to)|product|market(?!ing))/i, color: '#d7263d', idea: 'A shop for my homemade cookies' },
   { key: 'community', label: 'Communities', hint: 'Bring people together', test: /\b(friend|meet|dating|communit|social|chat|clubs?\b|dogs?\b|cats?\b|pets?\b|neighbor)/i, color: '#7a4fe0', idea: 'An app that finds my dog a friend' },
   { key: 'tracker', label: 'Trackers', hint: 'Habits, health, money', test: /\b(track|habit|logs?\b|health|fitness|workout|budget|money|diet|sleep|spend|water\b)/i, color: '#0b7f8c', idea: 'An app that tracks how much water I drink' },
-  { key: 'game', label: 'Games', hint: 'Quizzes, party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#f08a12', idea: 'A quiz game for family dinners' },
+  { key: 'game', label: 'Games', hint: 'Quizzes, party nights', test: /\b(game|play|puzzle|quiz|card|party|trivia)/i, color: '#cf7710', idea: 'A quiz game for family dinners' },
 ];
+/** The buttons, on a page for ads only the ones that fit its campaign. */
+const SHOWN = AD_OPENING?.kinds?.map((key) => KINDS.find((k) => k.key === key)!) ?? KINDS;
 const guess = (text: string): AnyKind | undefined => !text ? undefined : KINDS.slice(1).find((k) => k.test.test(text))?.key ?? (/\bapps?\b/i.test(text) ? 'app' : KINDS[0].test.test(text) ? 'site' : undefined);
 const BLUE = '#2b4fd8', named = (key: AnyKind) => KINDS.find((k) => k.key === key) ?? { key, label: '', color: BLUE };
 
@@ -63,13 +66,14 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   const make = () => { if (draw.current === undefined && cv.current) draw.current = createFlow(cv.current); };
   useEffect(() => { inQuiet(make); const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
   useEffect(() => { if (idea) s.current.beat = 1; }, [idea]);
+  const stopped = useStopped(seen, kind.key, 3000);
   useLoop((t) => {
     make();
     const q = s.current, goal = rgb(kind.color);
     q.x = lerp(q.x, q.tx, 0.05); q.y = lerp(q.y, q.ty, 0.05); q.c = q.c.map((v, i) => lerp(v, goal[i], reducedMotion() ? 1 : 0.05)); q.beat *= 0.95;
     draw.current?.(t, q.x, q.y, q.c, q.beat);
     if (!reducedMotion() && !isPhone()) phone.current!.style.transform = `perspective(1300px) rotateY(${(q.x - 0.76) * 14}deg) rotateX(${(0.5 - q.y) * 8}deg)`;
-  }, seen);
+  }, seen && !stopped);
   const [hint, setHint] = useState(''), [lines, setLines] = useState(0), box = useRef<HTMLTextAreaElement>(null);
   /** Alex sees that somebody used the phone, not what they ticked. */
   const told = useRef(new Set<string>()), tell = (what: string) => { if (!told.current.has(what)) { told.current.add(what); did(what); } };
@@ -90,6 +94,12 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       if (phone) f.querySelector<HTMLElement>('.hint')!.focus({ preventScroll: true }); else { b.focus({ preventScroll: true }); b.setSelectionRange(b.value.length, b.value.length); }
       (phone && innerHeight <= 500 ? b : f.querySelector('.asking')!).scrollIntoView({ block: phone ? 'start' : 'nearest', behavior: how });
     });
+  };
+  /** From the small phone above the field down to the one to play with. The focus goes first, because it also closes the keyboard. */
+  const look = () => {
+    const p = phone.current!;
+    p.parentElement!.focus({ preventScroll: true });
+    p.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'instant' as ScrollBehavior : 'smooth' });
   };
   // The field is as tall as the sentence the phone wrote, and grows when people add to it.
   const measured = useRef<Wrote | null>(null);
@@ -150,16 +160,16 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       <canvas ref={cv} className="fill" aria-hidden />
       <noscript><div className="no-js"><h2>What do you want to build?</h2><p>The form needs JavaScript. Write to me instead, I answer within 24 hours: <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></noscript>
       {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} refused={refused} again={() => { again(); requestAnimationFrame(() => { const i = root.current?.querySelector<HTMLInputElement>('.send input[type=email]'); i?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); i?.focus({ preventScroll: true }); i?.select(); }); }} /><button className="more-ideas" onClick={() => { again(); setIdea(''); setPicked(null); setTicks({}); setHeld(null); setWrote(null); setHint(''); }}>Send another idea</button></div> : <form ref={form} data-slot="gerz.draft" onSubmit={submit} onFocus={typing}>
-        <div className="asking"><h2>What do you want to build?</h2>{small && <div className="peek" aria-hidden {...{ inert: '' }}><div className="mock" key={kind.key}><Build {...build} /></div></div>}</div>
+        <div className="asking"><h2>What do you want to build?</h2>{small && <div className="peek"><div className="mock" key={kind.key} aria-hidden {...{ inert: '' }}><Build {...build} /></div><button type="button" aria-label="Go to the phone and pick parts" onClick={look}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 4v15M6 13l6 6 6-6" /></svg></button></div>}</div>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={() => setPack(null)} disabled={waiting}>Remove</button></div>}
         <textarea ref={box} id="idea" data-field="idea" aria-label="Your idea, in a sentence" value={idea} onChange={(e) => { if (!on.includes(true)) setHeld(null); setIdea(e.target.value); }} rows={lines || (chosen || (small && idea.length > 44) ? 5 : 2)} maxLength={3000} readOnly={waiting} required={!on.includes(true)} placeholder="Who is it for, and what should it do?" />
         {hint && <p className="hint" role="status" tabIndex={-1} key={hint}>{hint}</p>}
-        <div className="kinds" role="group" aria-label="Or start from one of these">{KINDS.map((k) => <button type="button" key={k.key} aria-pressed={k.key === kind.key} disabled={waiting} onClick={() => choose(k)} style={{ '--k': k.color } as CSSProperties}><svg viewBox="0 0 32 32" aria-hidden>{GLYPH[k.key]}</svg><b>{k.label}</b><span>{k.hint}</span></button>)}</div>
+        <div className={`kinds${SHOWN.length === 2 ? ' two' : SHOWN.length === 3 ? ' three' : ''}`} role="group" aria-label="Or start from one of these">{SHOWN.map((k) => <button type="button" key={k.key} aria-pressed={k.key === kind.key} disabled={waiting} onClick={() => choose(k)} style={{ '--k': k.color } as CSSProperties}><svg viewBox="0 0 32 32" aria-hidden>{GLYPH[k.key]}</svg><b>{k.label}</b><span>{k.hint}</span></button>)}</div>
         <input data-field="website" className="trap" tabIndex={-1} autoComplete="off" aria-hidden value={trap} onChange={(e) => setTrap(e.target.value)} name="website" />
         <div className="send"><input data-field="name" aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" enterKeyHint="next" onKeyDown={onward} readOnly={waiting} required /><input data-field="email" type="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" enterKeyHint="send" readOnly={waiting} required /><input data-field="tel" type="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" enterKeyHint="send" readOnly={waiting} /><select data-field="soon" aria-label="When do you need it? Optional" className={soon ? '' : 'none'} value={soon} onChange={(e) => setSoon(e.target.value)} disabled={waiting}><option value="">When do you need it?</option>{SOON.map((x) => <option key={x}>{x}</option>)}</select>{/* Not `disabled` while sending: that would throw the keyboard's focus away. */}<button type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? <>Sending<i className="dots" aria-hidden><b /><b /><b /></i></> : state === 'slow' ? 'Try again' : 'Send it to me'}</button></div>
         {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">I answer within 24 hours, and the first call is free. Or write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. <a href="/privacy">Privacy</a></p>}
       </form>}
-      <div className="mock-wrap" role="group" aria-label="Put your project together"><div className="mock" ref={phone}><Build {...build} /></div>
+      <div className="mock-wrap" tabIndex={-1} role="group" aria-label="Put your project together"><div className="mock" ref={phone}><Build {...build} /></div>
         <p aria-hidden>{count === 6 ? 'A whole project, for one fixed price.' : count ? 'Watch it come together.' : 'Go on, tick what you need.'}</p><p className="sr" aria-live="polite">{count ? `${count} of 6 selected` : ''}</p></div>
     </section>
   );

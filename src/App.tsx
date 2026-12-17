@@ -12,6 +12,7 @@ import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
 import { OPENING } from './site/ads';
+import { Still } from './site/still';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
 const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart);
@@ -37,6 +38,7 @@ function Header() {
   return (
     <header className={`nav${past ? ' past' : ''}`}>
       <a href="#work" className="me" aria-label="gerz.dev, to the top"><Logo /></a>
+      <Still words />
       <nav aria-label="Main">{LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className={id === 'start' ? 'cta' : ''} aria-current={here === id ? 'true' : undefined}>{label}{id === 'start' && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg>}</a>)}</nav>
       <div className="ribbon" aria-hidden>{PROJECTS.map((p) => <i key={p.id} style={{ flexGrow: p.weight, background: p.color }} />)}</div>
     </header>

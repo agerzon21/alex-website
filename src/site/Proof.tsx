@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PROJECTS, type ProjectId } from './projects';
 import { inQuiet, isPhone, type Pointer } from './loop';
 import { SCENES } from './scenes';
+import { useStopped } from './still';
 
 const ROWS: { what: string; text: string; ids: ProjectId[] }[] = [
   { what: 'Websites that run a business', text: 'The page clients see, and the contracts, galleries and admin tools behind it.', ids: ['vero', 'neptolab'] },
@@ -21,7 +22,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
   // On a phone the window is further down than the screen is high, so its world can be put together ahead of time, in a quiet moment.
   useEffect(() => { if (!isPhone()) return; const io = new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { io.disconnect(); inQuiet(() => setMade(true)); } }, { rootMargin: '1000px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   const choose = (i: number) => { if (i !== row) { setRow(i); setId(PROOF[i].ids[0]); } };
-  const Scene = SCENES[id];
+  const Scene = SCENES[id], stopped = useStopped(seen, id);
   return (
     <section ref={root} className="proof" aria-labelledby="proof-h">
       <div className="list">
@@ -34,7 +35,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
         ))}
       </div>
       <div className="window" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); Object.assign(pointer.current, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, on: true }); }} onPointerLeave={() => { pointer.current.on = false; }}>
-        {(seen || made) && <div className={`world${seen ? '' : ' still'}`} key={id} onClick={(e) => { if (!(e.target as Element).closest('.log')) open(id); }}><Scene pointer={pointer} active open={false} running={seen} /></div>}
+        {(seen || made) && <div className={`world${seen && !stopped ? '' : ' still'}`} key={id} onClick={(e) => { if (!(e.target as Element).closest('.log')) open(id); }}><Scene pointer={pointer} active open={false} running={seen && !stopped} /></div>}
       </div>
     </section>
   );
