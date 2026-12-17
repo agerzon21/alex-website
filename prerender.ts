@@ -85,8 +85,8 @@ export const prerender = (): Plugin => {
       const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${hold(s.drawApp())}${s.greet()}`), '<!--data-->', s.homeData())
       write('index.html', home)
       // One page per ad campaign, so the right headline is there before anything else. vercel.json picks it by utm_campaign.
-      // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too.
-      const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'none'))
+      // Its styles also cover projects that Google doesn't let ads lead to. Those never appear there, so their names go too. What stands there instead must not be the name of a class in use.
+      const ads = early(read('pages/build.html')).replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/wellinhaled|inhaled|grumpyshib|grumpy|duotrackr|whathelped|vapes?/g, 'left-out'))
       for (const ad of ['any', 'Booking-sites', 'App-ideas', 'New-website']) {
         const html = must(ads, '<div id="root"></div>', `<div id="root" data-page="${ad}">${hold((await load(ad)).drawApp())}`)
         // The photo that loads first on the other pages isn't on this one.
@@ -103,7 +103,7 @@ export const prerender = (): Plugin => {
       for (const p of s.PAGES) write(`${p.path.slice(1)}/index.html`, fill(page, s, p))
       write('404.html', fill(page, s, s.NOT_FOUND))
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
-      const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'none')
+      const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out')
       for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), must(read(`${n}/index.html`), '<!--site-->', dress))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
