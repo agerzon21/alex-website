@@ -41,9 +41,11 @@ function Latest() {
     <p>{m ? (m.text.length > 180 ? `${m.text.slice(0, 180).replace(/\s+\S*$/, '')}...` : m.text) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
 }
 function Dates({ p }: { p: Proj }) {
-  const soon = p.events.filter((e) => daysTo(e.starts_at) >= 0).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at)).slice(0, 4), end = p.due_on && !['live', 'paused', 'ended'].includes(p.phase) && daysTo(p.due_on) >= 0 && !soon.some((e) => e.kind === 'launch') ? p.due_on : null;
+  // Alex's calendar names the client ("Call with Nora"). Here it is the other way around. A call that is over is no longer coming up.
+  const ahead = (e: Proj['events'][number]) => (e.all_day ? daysTo(e.ends_at ?? e.starts_at) >= 0 : +new Date(e.ends_at ?? e.starts_at) + (e.ends_at ? 0 : 36e5) > Date.now()), named = (e: Proj['events'][number]) => (e.kind === 'call' ? e.title.replace(/^Call( with .+)?$/, 'Call with Alex') : e.title);
+  const soon = p.events.filter(ahead).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at)).slice(0, 4), end = p.due_on && !['live', 'paused', 'ended'].includes(p.phase) && daysTo(p.due_on) >= 0 && !soon.some((e) => e.kind === 'launch') ? p.due_on : null;
   if (!soon.length && !end) return null;
-  return <section className="group"><h2>Coming up</h2><ul className="dates">{soon.map((e) => <Date1 key={e.id} on={e.starts_at} title={e.title} text={e.all_day ? '' : clock(e.starts_at)} link={web(e.link)} />)}{end && <Date1 on={end} title={`Your ${thing(p)} should be ready`} text="" link={null} />}</ul></section>;
+  return <section className="group"><h2>Coming up</h2><ul className="dates">{soon.map((e) => <Date1 key={e.id} on={e.starts_at} title={named(e)} text={e.all_day ? '' : clock(e.starts_at)} link={web(e.link)} />)}{end && <Date1 on={end} title={`Your ${thing(p)} should be ready`} text="" link={null} />}</ul></section>;
 }
 const Date1 = ({ on, title, text, link }: { on: string; title: string; text: string; link: string | null }) => {
   const d = new Date(/T/.test(on) ? on : `${on}T12:00`), n = daysTo(on);
