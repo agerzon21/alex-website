@@ -138,25 +138,25 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
 /** One real product from the site, read on December 15, 2026. Stores stay unnamed and the brand's photo stays out. */
 const INSIDE = [['Nicotine', 'Not great', '#ff9a5c'], ['Natural and artificial flavors', 'Not named', '#ffd56b'], ['Vegetable glycerin', 'Low', '#b3b0e6'], ['Propylene glycol', 'Low', '#b3b0e6']];
 const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }) => {
-  const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0), hand = useRef({ x: 0.5, y: 0.3, k: 0, x2: 0.5, y2: 0.3, k2: 0, t: 0, scroll: 0 });
+  const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0), hand = useRef({ x: 0.5, y: 0.3, k: 0, x2: 0.5, y2: 0.3, k2: 0, t: 0, scroll: 0, there: false });
   const [cleared, setCleared] = useState(false), make = () => { if (draw.current === undefined && cv.current) draw.current = createSmoke(cv.current); };
   // Made in a quiet moment, not while the page starts.
   useEffect(() => inQuiet(make), []);
-  // Full screen, the smoke lifts by itself after a moment, so the facts can be read.
-  useEffect(() => { if (!open) return setCleared(false); const t = setTimeout(() => setCleared(true), 1500); return () => clearTimeout(t); }, [open]);
+  // Full screen on a computer, the smoke lifts by itself after a moment, so the facts can be read. On a phone it stays behind them, in shadow, until somebody clears it.
+  useEffect(() => { hand.current.there = false; if (!open) return setCleared(false); const t = setTimeout(() => { if (isPhone()) hand.current.there = true; else setCleared(true); }, 1500); return () => clearTimeout(t); }, [open]);
   useLoop((t) => {
     make();
     const p = trail(t), still = reducedMotion();
     if (open && isPhone()) {
-      // The smoke fills the screen and thins out over the facts, and nowhere else. A finger opens a round hole in it, which closes softly behind it, and around it the smoke comes back.
+      // The smoke fills the screen, darker behind the logo and the facts. A finger opens a round hole in it, which follows the finger and closes softly behind it.
       const q = pointer.current!, a = hand.current, dt = Math.min(0.1, t - a.t), ease = (v: number) => still ? 1 : 1 - (1 - v) ** (dt * 60), sheet = cv.current!.parentElement!.querySelector<HTMLElement>('.sheet')!, box = sizeOf(sheet), H = sizeOf(cv.current!).h, y = q.scroll ?? 0;
       a.t = t;
       if (q.on) { const n = a.k < 0.04 ? 1 : ease(0.22); a.x = lerp(a.x, q.x, n); a.y = lerp(a.y, q.y, n); if (a.k2 < 0.04) { a.x2 = a.x; a.y2 = a.y; } }
       a.k = lerp(a.k, q.on ? 1 : 0, ease(q.on ? 0.12 : 0.035)); a.x2 = lerp(a.x2, a.x, ease(0.045)); a.y2 = lerp(a.y2, a.y, ease(0.045)); a.k2 = lerp(a.k2, a.k, ease(0.05));
-      gone.current = lerp(gone.current, cleared ? q.on ? 0.12 : 0.9 : 0, ease(q.on ? 0.07 : 0.04));
+      gone.current = lerp(gone.current, cleared ? 0.9 : 0, ease(0.04));
       const top = sheet.offsetTop - y;
       // What the card covers isn't drawn, unless the card is still arriving or the page is moving.
-      draw.current?.(t, a.x, a.y, a.k, gone.current, { unit: sizeOf(cv.current!.parentElement!).h, x2: a.x2, y2: a.y2, k2: a.k2 * 0.8, clear: [sheet.offsetLeft, H - top - box.h, sheet.offsetLeft + box.w, H - top], card: cleared && a.scroll === q.card?.[1] ? q.card : undefined });
+      draw.current?.(t, a.x, a.y, a.k, gone.current, { unit: sizeOf(cv.current!.parentElement!).h, x2: a.x2, y2: a.y2, k2: a.k2 * 0.8, clear: [sheet.offsetLeft, H - top - box.h, sheet.offsetLeft + box.w, H + y], card: a.there && a.scroll === q.card?.[1] ? q.card : undefined });
       a.scroll = q.card?.[1] ?? 0;
       return;
     }
