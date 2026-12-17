@@ -6,6 +6,7 @@ import { ADS } from './ads';
 import Book from './Book';
 import { FEATURES } from './features';
 import Story from './Story';
+import Stack from './Stack';
 import Tour from './Tour';
 import Read from './Read';
 
@@ -47,7 +48,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
   const list = FEATURES[p.id];
-  const bodies = [<Story project={p} />, list ? full && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <ul className="stack">{p.stack.map(([n, use]) => <li key={n}><b>{n}</b>{use}</li>)}</ul>];
+  const bodies = [<Story project={p} />, list ? full && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <Stack project={p} />];
   return (
     <div className="details" data-p={p.id}>
       <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>

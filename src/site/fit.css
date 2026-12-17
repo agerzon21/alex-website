@@ -38,7 +38,7 @@
  .paper h2,[data-p] .paper h2{font-size:calc(32px + var(--tall)*6)}.paper .lead,[data-p=vero] .lead{margin-top:calc(6px + var(--tall)*4);font-size:calc(18px + var(--tall)*2)}
  .stats{margin-top:calc(12px + var(--tall)*8)}.stats dd,[data-p=spysocial] .stats dd{font-size:calc(25px + var(--tall)*5)}.stats dt{font-size:13px}
  .tabs{margin-top:calc(12px + var(--tall)*8)}.tabs button{min-height:calc(36px + var(--tall)*4)}.bodies{margin-top:calc(12px + var(--tall)*6);font-size:calc(16px + var(--tall)*1.5)}
- .does li{padding:calc(5px + var(--tall)*3) 0}.stack li{padding:6px 11px 7px;font-size:13px}.stack b{font-size:15px}.note{margin-top:8px;font-size:13px}
+ .does li{padding:calc(5px + var(--tall)*3) 0}.note{margin-top:8px;font-size:13px}
  .actions{margin-top:calc(12px + var(--tall)*8)}.actions>*{min-height:calc(46px + var(--tall)*6)}
 }
 /* Windows up to 720 px high: the logo makes room for the details, which begin with the same name. */
@@ -132,8 +132,6 @@
  .stats dd{font-size:calc(30*var(--big))}
  .tabs button{font-size:calc(15*var(--big));min-height:calc(40*var(--big))}
  .bodies{font-size:calc(20*var(--big))}
- .stack li{font-size:calc(14.5*var(--big))}
- .stack b{font-size:calc(17*var(--big))}
  .note{font-size:calc(14*var(--big))}
  .actions>*{font-size:calc(16*var(--big));min-height:calc(52*var(--big))}
  .feats button{font-size:calc(16.5*var(--big));min-height:calc(46*var(--big))}
