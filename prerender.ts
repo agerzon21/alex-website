@@ -152,7 +152,7 @@ export const prerender = (): Plugin => {
       for (const p of s.PAGES) { const html = fill(page, s, p); write(`${p.path.slice(1)}/index.html`, p.path.startsWith('/work/') ? html : html.replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/well-inhaled/g, 'left-out'))) }
       write('404.html', fill(page, s, s.NOT_FOUND))
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
-      const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out')
+      const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out') + `<style>${fs.readFileSync(path.join(root, 'src/site/glow.css'), 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '')}</style>`
       for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), slim(must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--calls-->', s.callsNote)))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
