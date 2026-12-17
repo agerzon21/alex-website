@@ -105,7 +105,7 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
   useLoop((t) => {
     const p = trail(t), { w: W, h: H } = sizeOf(root.current!), f = sizeOf(finder.current!), fx = p.x * W - f.w / 2;
     // Setting a size makes the browser lay the page out again, so only when it changed.
-    if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); edge.current = [logo.current!.offsetTop, mini ? root.current!.closest('.strip')!.querySelector<HTMLElement>('.name')!.offsetTop : H]; }
+    if (box.current !== `${W} ${H}`) { box.current = `${W} ${H}`; Object.assign(sharp.current!.style, { width: `${W}px`, height: `${H}px` }); edge.current = [logo.current!.offsetTop, (mini && root.current!.closest('.strip')?.querySelector<HTMLElement>('.name')?.offsetTop) || H]; }
     // On a phone there is little room: the frame stays below the logo, and in the footer above the name.
     const least = mini ? 0 : edge.current[0] + sizeOf(logo.current!).h + 6, most = edge.current[1] - f.h, free = p.y * H - f.h / 2, fy = isPhone() && !open && most > least ? Math.max(least, Math.min(most, free)) : free;
     finder.current!.style.transform = `translate3d(${fx}px,${fy}px,0)`;
