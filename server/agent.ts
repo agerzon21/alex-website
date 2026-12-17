@@ -214,9 +214,9 @@ async function context(threadId: number) {
   if (!t) throw new Fail(404, 'That conversation is gone.');
   const msgs = (await q(`SELECT * FROM messages WHERE thread_id = $1 AND status <> 'failed' ORDER BY created_at DESC LIMIT 20`, [threadId])).reverse(), real = msgs.filter((m) => !m.headers?.robot);
   const known = await q(`SELECT * FROM knowledge WHERE status = 'active' ORDER BY kind, id`), list = (k: string) => known.filter((r) => r.kind === k).map((r) => `- ${r.text}`).join('\n') || '- (none yet)';
-  const times = await freeTimes();
+  const times = await freeTimes(), deal = await agreed(t.person_id);
   return {
-    t, known, list, last: [...real].reverse().find((m) => m.direction === 'in'),
+    t, known, list, /** What Alex said to them so far, and what is agreed. */ backed: [deal, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))], last: [...real].reverse().find((m) => m.direction === 'in'),
     silent: real.at(-1)?.direction === 'out' ? Math.floor((Date.now() - +new Date(real.at(-1)!.created_at)) / DAY) : null,
     facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${await terms()}`,
     about: `# About this person
@@ -225,7 +225,7 @@ Private, for you: act on it, but never write about it.${t.one_time || t.monthly 
 ${await remembered(t.person_id)}
 
 # What is agreed with them
-${await agreed(t.person_id)}
+${deal}
 
 Today is ${new Date().toLocaleDateString('en-US', { dateStyle: 'full', timeZone: 'America/New_York' })}.
 ${times.length ? `
@@ -236,13 +236,15 @@ ${msgs.some((m) => m.warning) ? DOUBT : ''}${msgs.map((m) => (m.headers?.robot ?
   };
 }
 
+/** Begins the note about a price, a share or a time that neither the site nor Alex has named. */
+const ODD = 'Not from your price list, and not from you:';
 /**
  * Writes the next reply, or changes the text Alex has in the box. `text` is that text, with every edit Alex made.
  * What Alex typed to this client's assistant (`typed`) also goes into their conversation, and may hold something worth remembering.
  */
 export async function draft(threadId: number, instruction: string, text?: string, typed = false) {
   const c = await context(threadId), open = await one(`SELECT * FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [threadId]);
-  const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), past = await examples(c.last?.body ?? c.t.subject, threadId), notes: string[] = open?.used?.ask ?? [];
+  const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), past = await examples(c.last?.body ?? c.t.subject, threadId), notes: string[] = (open?.used?.ask ?? []).filter((x: string) => !x.startsWith(ODD));
   // What is the same every time comes first: OpenAI charges a twentieth for a beginning it has just seen.
   const wa = chatName(c.t.channel), system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT(wa)}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}`;
   const next = c.silent === null ? 'Write the next reply.' : `The last ${wa ? 'message' : 'email'} is Alex's own, sent ${c.silent === 0 ? 'today' : c.silent === 1 ? 'yesterday' : `${c.silent} days ago`}, and they have not answered. Write a short follow-up of ${wa ? 'one or two' : 'two to four'} sentences: name one thing from their idea, ask one easy question, and say that a no is fine too. Do not repeat the earlier ${wa ? 'message' : 'email'}.`;
@@ -254,7 +256,9 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
     properties: { ...(typed ? { memory: WISHES } : {}), reply: { type: 'string', description: 'The reply, ready to send, without a signature.' }, ask_alex: { type: 'array', items: { type: 'string' }, description: 'Short notes for Alex in English: what only Alex can answer or decide, and anything suspicious. Empty if none.' } },
   }, 'medium');
   await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'`, [threadId]);
-  const used = { facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), ask: out.ask_alex.map((x) => str(x, 300)).filter(Boolean).slice(0, 5) };
+  // Only what the site, Alex or an agreement says is known. What a client wrote isn't, whatever it claims.
+  const odd = unbacked(out.reply, [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, rewrite ? now : '']), own = out.ask_alex.map((x) => str(x, 300)).filter((x) => x && !x.startsWith(ODD));
+  const used = { facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), ask: [...(odd.length ? [`${ODD} ${odd.slice(0, 4).join(', ')}. Check it before you send.`] : []), ...own].slice(0, 5) };
   const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used) VALUES ($1,$2,$3,$4) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used)]))!;
   if (!typed) return saved;
   const person = Number(c.t.person_id), kept = await keep(person, (out.memory ?? []).filter((w) => w.words?.trim()), instruction);
@@ -291,8 +295,11 @@ export function kept(a: string, b: string) {
   return (2 * row[y.length]) / Math.max(1, x.length + y.length);
 }
 const alike = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
-/** The versions that led to this one, the first of them first. */
-const ledTo = (threadId: number, id: number) => q(`SELECT * FROM drafts WHERE thread_id = $1 AND id <= $2 AND id > COALESCE((SELECT max(id) FROM drafts WHERE thread_id = $1 AND status = 'sent' AND id < $2), 0) ORDER BY id`, [threadId, id]);
+/** The versions that led to this one, the first of them first. Pressing "Write a draft" again starts anew. */
+async function ledTo(threadId: number, id: number): Promise<Row[]> {
+  const all = await q(`SELECT * FROM drafts WHERE thread_id = $1 AND id <= $2 AND id > COALESCE((SELECT max(id) FROM drafts WHERE thread_id = $1 AND status = 'sent' AND id < $2), 0) ORDER BY id`, [threadId, id]);
+  return all.slice(Math.max(0, all.findLastIndex((x) => !x.ask)));
+}
 /**
  * Right after Alex sends: puts the draft away and notes how much of it was kept. Quick, because Alex waits for it. The answer is the draft to learn from (0: Alex wrote alone), or null when there is nothing to learn.
  * Every changed word counts, because another greeting or another way to say a price is what Alex wants to teach. It is compared with the first version: pressing "Shorter" each time says something too.
@@ -305,8 +312,18 @@ export async function file(threadId: number, final: string): Promise<number | nu
   if (d) await q(`UPDATE drafts SET status = 'sent', final = $2, kept = $3 WHERE id = $1`, [d.id, final, kept(from!.text, final)]);
   return !agentReady() || (from && alike(from.text, final)) || final.split(/\s+/).length < 8 ? null : Number(d?.id ?? 0);
 }
-/** An amount, a share, something for free or a length of time. Said to one person it must not become true for everybody by a quick yes. Amounts from the price list may. */
-const single = (s: string) => (s.match(/[$€£]\s?\d[\d,.]*\d|[$€£]\s?\d/g) ?? []).some((x) => !priceFacts().some((f) => f.includes(`${x} `) || f.includes(`${x},`) || f.includes(`${x}.`))) || /\d\s?%|\b(percent|discount|for free|free of charge|refund|money back)\b|\b(\d+|an?|one|two|three|four|five|six|ten) (business |working )?(days?|weeks?|months?)\b/i.test(s);
+/** Amounts, shares and lengths of time in a text: how each is written, and what it is compared by. "$1,490", "1.490 $" and "1490 dollars" are the same. */
+const AMOUNT = /[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£]|dollars?|dólares|доллар)/giu, SHARE = /\d+\s?%/g, SPAN = /(?<!\p{L})(?:\d+|one|two|three|four|five|six|ten|una?|dos|tres|cuatro|cinco|seis) (?:(?:business|working) )?(?:days?|weeks?|months?|días?|semanas?|mes(?:es)?)(?!\p{L})/giu;
+const amounts = (s: string): [string, string][] => [
+  ...(s.match(AMOUNT) ?? []).map((x): [string, string] => [x.replace(/[.,]+$/, ''), `$${x.replace(/[.,]\d\d(?!\d)/, '').replace(/\D/g, '')}`]),
+  ...[...(s.match(SHARE) ?? []), ...(s.match(SPAN) ?? [])].map((x): [string, string] => [x, x.toLowerCase().replace(/\s/g, '')])];
+/** What a text names that stands in none of the sources. This is counted here and not judged by the model, so no clever email can talk it out of it. */
+function unbacked(text: string, sources: string[]): string[] {
+  const known = new Set(amounts(sources.join('\n')).map(([, k]) => k));
+  return [...new Set(amounts(text).filter(([, k]) => !known.has(k)).map(([x]) => x))];
+}
+/** Said to one person, it must not become true for everybody by a quick yes. Amounts from the price list may. */
+const single = (s: string) => unbacked(s, priceFacts()).length > 0 || /\b(percent|discount|for free|free of charge|refund|money back)\b/i.test(s);
 /** Compares what the assistant wrote with what Alex sent, and offers what will matter next time. It asks the model, which can take a while, so it comes after the answer to Send. */
 export async function learn(threadId: number, final: string, draftId: number): Promise<Row[]> {
   const tries = draftId ? await ledTo(threadId, draftId) : [], d = tries[0], asks = tries.map((x) => x.ask).filter(Boolean);
