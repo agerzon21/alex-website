@@ -19,7 +19,9 @@ export interface Page {
   project?: string;
   /** What the page is about, for machines: name and address. */
   about?: [string, string];
-  /** The picture for shared links, 1200 x 630. */
+  /** The line under the picture when somebody sends the link in a message. Messages cut it after about 110 characters. */
+  tap: string;
+  /** That picture, 1200 x 630. scripts/share.mjs makes it. */
   image: string; imageAlt: string;
   /** Extra lines for the head, such as a picture that should load first. */
   preload?: string;

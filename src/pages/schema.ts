@@ -20,7 +20,7 @@ const SERVICES: Record<string, object> = {
 };
 export const homeGraph = (changed: string) => [
   { '@type': 'WebSite', '@id': `${O}/#site`, name: 'gerz.dev', alternateName: ['Alex Gerzon'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },
-  { '@type': 'WebPage', '@id': `${O}/#page`, url: `${O}/`, isPartOf: { '@id': `${O}/#site` }, about: STUDIO, image: `${O}/share-home.jpg`, dateModified: changed, inLanguage: 'en' },
+  { '@type': 'WebPage', '@id': `${O}/#page`, url: `${O}/`, isPartOf: { '@id': `${O}/#site` }, about: STUDIO, image: `${O}/shots/share-home-2.jpg`, dateModified: changed, inLanguage: 'en' },
   alex, studio, SERVICES['/prices'], SERVICES['/booking'], SERVICES['/apps'],
 ];
 export function pageGraph(p: Page) {

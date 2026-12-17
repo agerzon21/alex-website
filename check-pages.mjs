@@ -50,12 +50,16 @@ function size(f) {
   for (let i = 2; i < b.length - 9;) { const m = b[i + 1], n = b.readUInt16BE(i + 2); if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + n }
   return []
 }
-/** The picture and words shown when somebody shares the page. The old share.jpg stays for old links, but shows projects that don't belong in front. */
+/** The picture and words shown when somebody shares the page. scripts/share.mjs makes the pictures. Those of earlier rounds stay for messages that were sent with them. */
 function preview(name, p) {
   for (const k of ['og:title', 'og:description', 'og:url', 'og:image', 'og:image:alt', 'twitter:card', 'twitter:image']) if (p.named(k).length !== 1 || !p.named(k)[0]) bad(name, `needs one ${k}`)
   const [image = ''] = p.named('og:image'), f = image.replace(`${ORIGIN}/`, '')
   if (p.named('twitter:image')[0] !== image) bad(name, "twitter:image isn't the same picture as og:image")
-  if (f === 'share.jpg') bad(name, 'still shows the old share.jpg')
+  const [, base, round] = f.match(/^(shots\/share-[a-z-]+)-(\d+)\.jpg$/) ?? []
+  if (!round || has(`${base}-${+round + 1}.jpg`)) bad(name, `still shows an old picture: ${f}`)
+  const [title = ''] = p.named('og:title'), [text = ''] = p.named('og:description')
+  if (title.length > 62) bad(name, `og:title has ${title.length} characters, messages cut it after about 60`)
+  if (text.length < 40 || text.length > 112) bad(name, `og:description has ${text.length} characters, should be 40 to 112`)
   if (!image.startsWith(`${ORIGIN}/`) || !has(f)) return bad(name, `the shared picture doesn't exist: ${image}`)
   if (size(f).join('x') !== '1200x630') bad(name, `the shared picture should be 1200x630, is ${size(f).join('x')}`)
   if (fs.statSync(file(f)).size > 300_000) bad(name, 'the shared picture is over 300 KB, which WhatsApp may not show')
@@ -131,7 +135,7 @@ for (const [at, f] of open) {
   if (title.length < (legal ? 5 : 30) || title.length > 65) bad(at, `title has ${title.length} characters, should be 30 to 65: ${title}`)
   if (said.length !== 1 || text.length < 70 || text.length > 160) bad(at, `needs one description of 70 to 160 characters, has ${said.length} with ${text.length}`)
   if (p.canonical.length !== 1 || p.canonical[0] !== url) bad(at, `canonical should be ${url}, is ${p.canonical.join(', ') || 'missing'}`)
-  if (legal) continue // A page everybody can read, but not one to be found by.
+  if (legal) { preview(at, p); continue } // A page everybody can read, but not one to be found by.
   if (!map.has(url)) bad(at, 'is missing in the sitemap')
   if (plain(p.body).split(' ').length < 250) bad(at, 'has hardly any words in its HTML. Was it drawn at all?')
   preview(at, p)

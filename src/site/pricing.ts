@@ -1,4 +1,4 @@
-/** The packages shown on the site. The admin's assistant quotes from this file too, so there is one place to change a price. */
+/** The packages shown on the site. The admin's assistant quotes from this file too, so there is one place to change a price. Only the picture for links to /prices has to be made again then (scripts/share.mjs). */
 export interface Feature { text: string; slide: string }
 export interface Package { name: string; from: number; line: string; example: string; seen: string; note?: string; care: number; features: Feature[] }
 const f = (text: string, slide: string): Feature => ({ text, slide });

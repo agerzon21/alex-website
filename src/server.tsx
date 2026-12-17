@@ -30,7 +30,7 @@ export function headOf(p: Page) {
     `<meta name="description" content="${esc(p.description)}" />`,
     p === NOT_FOUND ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${url}" />`,
     ...(p === NOT_FOUND ? [] : [
-      `<meta property="og:type" content="article" />`, `<meta property="og:site_name" content="gerz.dev" />`, `<meta property="og:url" content="${url}" />`, `<meta property="og:title" content="${esc(p.title)}" />`, `<meta property="og:description" content="${esc(p.description)}" />`,
+      `<meta property="og:type" content="article" />`, `<meta property="og:site_name" content="gerz.dev" />`, `<meta property="og:url" content="${url}" />`, `<meta property="og:title" content="${esc(p.title)}" />`, `<meta property="og:description" content="${esc(p.tap)}" />`,
       `<meta property="og:image" content="${image}" />`, `<meta property="og:image:width" content="1200" />`, `<meta property="og:image:height" content="630" />`, `<meta property="og:image:alt" content="${esc(p.imageAlt)}" />`, `<meta name="twitter:card" content="summary_large_image" />`, `<meta name="twitter:image" content="${image}" />`,
       ld(pageGraph(p)),
     ]),
