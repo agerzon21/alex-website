@@ -4,6 +4,7 @@ import type { ProjectId } from './projects';
  * The layout of one real phone screen per project, 402 x 820. The sketch and the design are both drawn from it,
  * so they line up with the screenshot.
  *   b: box [x, y, w, h, fill, radius, stroke]   i: picture [x, y, w, h, fill, radius]   o: dot [cx, cy, r, fill]
+ *   s: straight line [x1, y1, x2, y2, color]
  *   t: words [x, baseline, size, color, text, weight]   l: small print [x, y, width, lines, line height, color]
  */
 export type Item =
@@ -11,13 +12,13 @@ export type Item =
   | ['i', number, number, number, number, string, number?]
   | ['o', number, number, number, string]
   | ['t', number, number, number, string, string, number?]
-  | ['l', number, number, number, number, number, string];
-export interface Screen { top: string; light?: boolean; bg: string; font: string; what: string; items: Item[] }
+  | ['l', number, number, number, number, number, string]
+  | ['s', number, number, number, number, string];
+export interface Screen { top: string; light?: boolean; /** The picture, when it isn't s-<id>. A new picture needs a new name, or people see the old one for a while. */ shot?: string; bg: string; font: string; what: string; items: Item[] }
 
 const row = (y: number, c: string, name: string): Item[] => [['b', 18, y, 367, 116, '#ecd9a8', 11, '#0a0a0a'], ['b', 20, y + 2, 73, 112, c, 8], ['o', 56, y + 56, 27, '#fefaea'], ['b', 104, y + 40, 128, 25, c, 3, '#0a0a0a'], ['t', 111, y + 58, 14, '#0a0a0a', name, 800]];
 const nav = (y: number, c: string, on: string, at: number): Item[] => [['b', 0, y, 402, 62, '#ffffff', 0, '#dfe5e8'], ...[50, 150, 251, 351].flatMap((x, i): Item[] => [['o', x, y + 20, 9, i === at ? on : c], ['l', x - 20, y + 42, 40, 1, 10, i === at ? on : c]])];
 const dose = (y: number, name: string, item: string, dot: string): Item[] => [['b', 16, y, 369, 210, '#ffffff', 18], ['t', 33, y + 33, 20, '#0c2b30', name, 700], ['l', 33, y + 48, 130, 1, 12, '#6f8a8f'], ['o', 39, y + 83, 5, dot], ['t', 51, y + 89, 16, '#0c2b30', item, 700], ['l', 51, y + 103, 160, 1, 12, '#6f8a8f'], ['b', 29, y + 156, 168, 45, '#0a7784', 11], ['t', 82, y + 184, 16, '#ffffff', 'Log dose', 700], ['b', 205, y + 156, 168, 45, '#b5e4e6', 11], ['t', 256, y + 184, 16, '#0c5a64', 'How I feel', 700]];
-const pill = (x: number, y: number, w: number): Item[] => [['b', x, y, w, 34, '#ffffff', 17, '#d7dde6'], ['o', x + 20, y + 17, 6, '#16a3c7'], ['l', x + 36, y + 14, w - 52, 1, 10, '#475569']];
 
 export const SCREENS: Record<ProjectId, Screen> = {
   spysocial: { top: '#1e1e1e', light: true, bg: '#4467a4', font: "'Potta One',cursive", what: 'the vote in SpySocial', items: [
@@ -42,11 +43,17 @@ export const SCREENS: Record<ProjectId, Screen> = {
   grumpyshib: { top: '#ffffff', bg: '#7d5cf5', font: "'Archivo Variable',sans-serif", what: 'the home page of GrumpyShib', items: [
     ['b', 0, 0, 402, 60, '#ffffff'], ['o', 34, 29, 16, '#f8a62a'], ['t', 56, 37, 22, '#8b5cf6', 'GrumpyShiba', 800], ['b', 352, 15, 30, 30, '#8b5cf6', 7], ['b', 20, 90, 148, 34, '#ffffff', 10], ['t', 27, 113, 19, '#7a5cf0', 'GrumpyShiba', 900], ['t', 175, 113, 19, '#ffffff', 'is a DeFi token made', 900], ['t', 20, 144, 19, '#ffffff', 'for kindness', 900],
     ['l', 20, 170, 346, 2, 17, '#ffffff'], ['l', 20, 222, 350, 2, 17, '#ffffff'], ['l', 20, 273, 342, 3, 17, '#ffffff'], ['l', 20, 342, 76, 1, 17, '#ffffff'], ['b', 81, 382, 240, 49, '#ffb15e', 10], ['t', 129, 412, 13, '#463c38', 'BUY ON PANCAKESWAP', 900], ['b', 81, 452, 240, 50, 'none', 5, '#ffffff'], ['t', 157, 482, 13, '#ffffff', 'HOW TO BUY?', 900], ['o', 201, 662, 121, '#ffffff'], ['o', 190, 650, 62, '#f8a62a']] },
-  duotrackr: { top: '#fbfbfb', bg: '#fbfbfb', font: "'Archivo Variable',sans-serif", what: 'the DuoTrackr home page', items: [
-    ['o', 38, 35, 13, '#58b82c'], ['t', 58, 42, 20, '#58b82c', 'Duo', 800], ['t', 98, 42, 20, '#777', 'Trackr', 800], ['b', 299, 16, 79, 38, '#ffffff', 10, '#e0e0e0'], ['l', 316, 30, 45, 1, 12, '#666'], ['b', 71, 150, 260, 34, '#eaf7ec', 17, '#bfe6c6'], ['l', 110, 162, 204, 1, 12, '#1f9d3f'],
-    ['t', 37, 247, 35, '#0a0a0a', 'Grow your Duolingo', 800], ['t', 37, 287, 35, '#1f9d3f', 'community smarter', 800], ['l', 40, 328, 322, 4, 28, '#666'], ['b', 72, 472, 258, 48, '#5865f2', 10], ['t', 124, 501, 16, '#ffffff', 'Get started with Discord', 600], ['l', 98, 540, 207, 1, 12, '#666'],
-    ['b', 24, 616, 354, 146, '#ffffff', 14, '#e0e0e0'], ['o', 55, 649, 10, '#1f9d3f'], ['t', 75, 655, 17, '#0a0a0a', 'Smart Follow', 700], ['l', 45, 679, 300, 3, 23, '#666'], ['b', 24, 786, 354, 60, '#ffffff', 14, '#e0e0e0'], ['l', 75, 812, 126, 1, 14, '#0a0a0a']] },
-  neptolab: { top: '#eaf3fb', bg: '#eff3fb', font: "'Archivo Variable',sans-serif", what: 'the NeptoLab home page', items: [
-    ['o', 42, 40, 18, '#0069b8'], ['t', 72, 47, 20, '#0f172a', 'Nepto', 700], ['t', 128, 47, 20, '#0e7490', 'Lab', 700], ['b', 349, 33, 18, 2, '#64748b'], ['b', 349, 39, 18, 2, '#64748b'], ['b', 349, 45, 18, 2, '#64748b'], ['b', 70, 159, 262, 33, '#ffffff', 16, '#9bdcea'], ['b', 77, 166, 61, 19, '#0e7490', 9], ['l', 146, 170, 152, 1, 11, '#334155'],
-    ['t', 93, 251, 47, '#0f172a', 'Your Idea,', 750], ['t', 97, 296, 47, '#3b82f6', 'Built Fast', 750], ['l', 31, 336, 340, 3, 29, '#64748b'], ...pill(56, 439, 127), ...pill(191, 439, 155), ...pill(65, 481, 135), ...pill(208, 481, 129), ['b', 68, 547, 266, 56, '#1b7df2', 28], ['t', 100, 580, 16, '#ffffff', 'Talk about your project', 600], ['b', 68, 619, 208, 58, '#f5f8fd', 28, '#cbd5e1'], ['t', 101, 653, 16, '#475569', 'See How We Work', 600], ['o', 350, 768, 28, '#1b8fe8']] },
+  duotrackr: { top: '#07090c', light: true, bg: '#07090c', shot: 's-duotrackr-2', font: "'Archivo Variable',sans-serif", what: 'the DuoTrackr home page, where its owl picks people to follow', items: [
+    ['o', 34, 30, 13, '#57b82b'], ['o', 50, 30, 13, '#1c86e0'], ['t', 72, 39, 21, '#70d837', 'Duo', 800], ['t', 112, 39, 21, '#eef2f4', 'Trackr', 800], ['b', 205, 18, 41, 28, '#12181f', 14, '#56626d'], ['b', 252, 18, 49, 28, '#12181f', 14, '#56626d'], ['o', 266, 32, 10, '#eef2f4'], ['b', 308, 12, 74, 38, '#5865f2', 12], ['t', 320, 36, 15, '#ffffff', 'Sign in', 700],
+    ['t', 20, 107, 40, '#eef2f4', 'The social side', 850], ['t', 20, 150, 40, '#eef2f4', 'of Duolingo,', 850], ['t', 20, 192, 40, '#70d837', 'handled.', 850], ['l', 20, 227, 358, 3, 28, '#a3b1bd'],
+    ...[[174, 390], [241, 402], [322, 435], [352, 490], [101, 525], [62, 580]].map(([x, y]): Item => ['s', 206, 490, x, y, '#70d837']),
+    ...[[39, 355], [110, 355], [203, 341], [343, 389], [65, 481], [296, 559], [204, 613], [268, 613], [343, 600], [21, 609]].map(([x, y]): Item => ['o', x, y, 11, '#26313b']),
+    ...[[174, 390, '#1c86e0'], [241, 402, '#f29d1f'], [322, 435, '#e8518d'], [352, 490, '#7c5cf0'], [101, 525, '#57b82b'], [62, 580, '#e8518d']].map(([x, y, c]): Item => ['o', x as number, y as number, 15, c as string]),
+    ['o', 182, 492, 44, '#57b82b'], ['o', 228, 492, 44, '#1c86e0'], ['o', 183, 489, 22, '#ffffff'], ['o', 229, 489, 22, '#ffffff'], ['o', 185, 490, 10, '#123a5c'], ['o', 226, 490, 10, '#123a5c'], ['o', 206, 501, 6, '#ffb800'],
+    ['l', 86, 675, 148, 1, 12, '#eef2f4'], ['l', 242, 675, 72, 1, 12, '#a3b1bd'], ['b', 20, 708, 362, 60, '#70d837', 17], ['t', 143, 744, 18, '#0b1206', 'Try the demo', 750], ['l', 95, 787, 212, 1, 12, '#a3b1bd']] },
+  neptolab: { top: '#020618', light: true, bg: '#020618', shot: 's-neptolab-2', font: "'Archivo Variable',sans-serif", what: 'the work on the NeptoLab site, with Vero Photography on the laptop', items: [
+    ['o', 42, 40, 18, '#0b76c6'], ['t', 72, 47, 20, '#ffffff', 'Nepto', 700], ['t', 128, 47, 20, '#22d3ee', 'Lab', 700], ['b', 349, 33, 18, 2, '#94a3b8'], ['b', 349, 39, 18, 2, '#94a3b8'], ['b', 349, 45, 18, 2, '#94a3b8'], ['b', 0, 80, 402, 2, '#111a30'],
+    ['b', 142, 146, 14, 11, '#22d3ee', 3], ['t', 165, 157, 13, '#22d3ee', 'SHOWCASE', 700], ['t', 66, 210, 33, '#ffffff', 'Client', 750], ['t', 166, 210, 33, '#4f7df5', 'Showcase', 750], ['l', 37, 251, 328, 2, 28, '#94a3b8'], ['l', 187, 307, 28, 1, 28, '#94a3b8'],
+    ['b', 40, 406, 322, 136, '#131c30', 6], ['b', 60, 384, 283, 194, '#3b1226', 12, '#1f2937'], ['b', 86, 413, 218, 18, '#ffffff', 4], ['i', 86, 431, 218, 114, '#8fb0bd', 4], ['b', 28, 577, 346, 13, '#2b3140', 7], ['b', 173, 577, 56, 5, '#4a5162', 3],
+    ['o', 73, 652, 5, '#334155'], ['o', 99, 652, 5, '#334155'], ['b', 119, 648, 32, 9, '#06b6d4', 5], ...[171, 197, 223, 249, 276, 302, 328].map((x): Item => ['o', x, 652, 5, '#334155']), ['o', 350, 768, 28, '#0b8fea']] },
 };

@@ -279,6 +279,7 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
   );
 };
 
+const FACES = ['#f29d1f', '#1c86e0', '#e8518d', '#57b82b', '#7c5cf0', '#17a497'];
 const Duo: FC<SceneProps> = ({ pointer, running }) => {
   const cv = useRef<HTMLCanvasElement>(null), eyes = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.16, 0.2);
   useLoop((t) => {
@@ -287,11 +288,17 @@ const Duo: FC<SceneProps> = ({ pointer, running }) => {
     // Behind an opened project on a phone the night glows in the colors of the owl.
     if (tall) { const g = c.createLinearGradient(0, 0, w * 0.5, h); g.addColorStop(0, '#07090c'); g.addColorStop(0.45, '#0a1c26'); g.addColorStop(0.75, '#0d3a4e'); g.addColorStop(1, '#1d6a35'); c.fillStyle = g; }
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 74 * Math.min(1.6, w * h / (m * u)); i++) {
-      const x = ((rnd(i) + t * 0.004 * (rnd(i + 5) - 0.5)) % 1) * w, y = rnd(i + 200) * h + Math.sin(t * 0.5 + i) * u * 0.015, d = Math.hypot(x - px, y - py), k = Math.max(0, 1 - d / R);
-      if (k) { c.strokeStyle = `rgba(112,214,50,${k * 0.8})`; c.lineWidth = 2; c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); }
-      c.fillStyle = k ? '#7fe03a' : i % 3 ? tall ? '#3d5563' : '#26313b' : tall ? '#2f86cf' : '#1c5f9c'; c.beginPath(); c.arc(x, y, u * (0.008 + k * 0.012), 0, TAU); c.fill();
-    }
+    // The people from its page: gray until the pointer comes near, then they get a color, a smile and a ring.
+    const n = Math.round(Math.min(46, 30 * Math.max(1, w * h / (m * u)))), far0 = Math.min(u * 0.034, w * 0.034), at = (i: number) => { const x = ((rnd(i) + t * 0.004 * (rnd(i + 5) - 0.5) + 1) % 1) * w, y = rnd(i + 200) * h + Math.sin(t * 0.5 + i) * u * 0.015; return { x, y, k: Math.max(0, 1 - Math.hypot(x - px, y - py) / R) }; };
+    const all = Array.from({ length: n }, (_, i) => at(i)); c.lineCap = 'round';
+    for (const { x, y, k } of all) if (k) { c.strokeStyle = `rgba(112,216,55,${Math.min(1, k * 1.6)})`; c.lineWidth = Math.max(1.5, u * 0.004); c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); }
+    all.forEach(({ x, y, k }, i) => {
+      const r = far0 * (0.72 + rnd(i + 40) * 0.4 + k * 0.5), dot = (dx: number, dy: number, s: number) => { c.beginPath(); c.arc(x + dx * r, y + dy * r, s * r, 0, TAU); c.fill(); };
+      if (k) { c.fillStyle = '#07090c'; dot(0, 0, 1.3); c.strokeStyle = '#70d837'; c.lineWidth = r * 0.12; c.beginPath(); c.arc(x, y, r * 1.22, 0, TAU); c.stroke(); }
+      c.fillStyle = k ? FACES[i % FACES.length] : tall ? '#2b3d49' : '#222c36'; dot(0, 0, 1);
+      c.fillStyle = k ? '#fff' : tall ? '#a9b9c4' : '#8b98a4'; dot(-0.32, -0.12, 0.13); dot(0.32, -0.12, 0.13);
+      if (k) { c.strokeStyle = '#fff'; c.lineWidth = r * 0.13; c.beginPath(); c.arc(x, y + r * 0.08, r * 0.42, 0.35, Math.PI - 0.35); c.stroke(); }
+    });
     const a = Math.atan2(p.y - by, p.x - bx), far = Math.min(1, Math.hypot(p.x - bx, p.y - by) * 5);
     eyes.current!.style.setProperty('--ex', `${Math.cos(a) * far * 4.4}%`); eyes.current!.style.setProperty('--ey', `${Math.sin(a) * far * 4.4}%`);
   }, running);

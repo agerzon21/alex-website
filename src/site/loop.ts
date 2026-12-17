@@ -51,14 +51,15 @@ export const whileScrolling = (fn: () => void) => {
 };
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-/** How sharp the canvases are drawn. 1, until a device can't keep up: then a step less, and back again if that didn't help, as with a phone that saves its battery and shows 30 frames on purpose. */
-let sharp = 1, pace = 16, slow = 0, was = 0, before = 0, settled = false;
+/** How sharp the canvases are drawn. 1, until a device can't keep up: then a step less, and back again if that didn't help, as with a phone that saves its battery and shows 30 frames on purpose. Once it runs well again it gets two more tries, because a phone is often slow only while the page loads. */
+let sharp = 1, pace = 16, slow = 0, fine = 0, tries = 0, was = 0, before = 0, settled = false;
 const watch = (gap: number) => {
   if (settled || gap > 400) return;
   pace += (gap - pace) * 0.05;
-  slow = pace > 23 ? slow + 1 : 0;
+  slow = pace > 23 ? slow + 1 : 0; fine = pace < 18.5 ? fine + 1 : 0;
   if (before) { if (++before < 60) return; if (pace > was * 0.9) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
-  if (slow > 90) { was = pace; before = 1; sharp *= 0.72; if (sharp < 0.45) settled = true; }
+  if (slow > 90 && sharp > 0.6) { was = pace; before = 1; sharp *= 0.72; fine = 0; }
+  else if (fine > 240 && sharp < 1 && tries < 2) { tries++; fine = 0; sharp = Math.min(1, sharp / 0.72); }
 };
 
 /** Runs `tick(seconds)` every frame while `running`. With reduced motion it draws single, still frames. */
@@ -81,9 +82,11 @@ export function useLoop(tick: (t: number) => void, running: boolean) {
   }, [running]);
 }
 
+/** How many pixels a canvas gets for each one of the page. On a phone as many as the screen shows, as far as `most` pixels in all allow. A computer's canvases are so large that 1.5 is plenty. */
+export const crisp = (w: number, h: number, most: number, top = 3) => Math.min(top, devicePixelRatio, Math.sqrt(most / Math.max(1, w * h))) * sharp;
 /** Matches a canvas's pixels to its box and returns its context, with `m` and `u`: the width and height of its scene in the same pixels. They are the canvas's own, except behind an opened project on a phone (`full`), where the canvas fills the screen and the scene is its upper part, or its left half when the phone lies sideways. */
 export function fit2d(cv: HTMLCanvasElement) {
-  const s = sizeOf(cv), k = Math.min(1.5, devicePixelRatio, Math.sqrt(3.4e6 / Math.max(1, s.w * s.h))) * sharp, w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
+  const s = sizeOf(cv), k = isPhone() ? crisp(s.w, s.h, 1.7e6) : crisp(s.w, s.h, 3.4e6, 1.5), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   // Safari can know the canvas's size a moment before its parent's. Counting on from 0 there would mean thousands of shapes, so until then the canvas's own counts.
   const p = sizeOf(cv.parentElement!), box = p.w > 1 && p.h > 1 && s.w > 1 && s.h > 1 ? p : s;

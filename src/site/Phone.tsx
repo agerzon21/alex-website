@@ -18,6 +18,7 @@ function Pencil({ it, i }: { it: Item; i: number }) {
   if (it[0] === 't') return <text x={it[1]} y={it[2]} fontSize={it[3] * 0.86} fontFamily="Playpen,cursive" fill="#2c3340" stroke="none">{it[4 + 1] as string}</text>;
   if (it[0] === 'l') return <path d={Array.from({ length: it[4] }, (_, k) => scribble(it[1], it[2] + 5 + k * it[5], it[3] * (k && k === it[4] - 1 ? 0.6 : 1), s + k)).join('')} strokeWidth={1.4} opacity={0.65} />;
   if (it[0] === 'o') { const [, x, y, r] = it; return <path d={`M${n(x - r)} ${n(y + rnd(s) * 3)}C${n(x - r)} ${n(y - r * 1.36)} ${n(x + r)} ${n(y - r * 1.3)} ${n(x + r)} ${n(y)}S${n(x - r * 1.02)} ${n(y + r * 1.36)} ${n(x - r)} ${n(y - 2)}`} />; }
+  if (it[0] === 's') return <path d={stroke(it[1], it[2], it[3], it[4], s)} />;
   const [k, x, y, w, h] = it;
   if (h <= 3 || w <= 3) return <path d={stroke(x, y, w > h ? x + w : x, w > h ? y : y + h, s)} />;
   if (h < 11) return <path d={frame(x, y, w, h, s)} strokeWidth={1.3} />;
@@ -27,6 +28,7 @@ function Flat({ it, font }: { it: Item; font: string }) {
   if (it[0] === 't') return <text x={it[1]} y={it[2]} fontSize={it[3]} fontFamily={font} fontWeight={it[6] ?? 700} fill={it[4]}>{it[5]}</text>;
   if (it[0] === 'l') return <>{Array.from({ length: it[4] }, (_, k) => <rect key={k} x={it[1]} y={it[2] + k * it[5]} width={it[3] * (k && k === it[4] - 1 ? 0.6 : 1)} height={8} rx={4} fill={it[6]} opacity={0.5} />)}</>;
   if (it[0] === 'o') return <circle cx={it[1]} cy={it[2]} r={it[3]} fill={it[4]} />;
+  if (it[0] === 's') return <path d={`M${it[1]} ${it[2]}L${it[3]} ${it[4]}`} stroke={it[5]} strokeWidth={2.5} />;
   const [k, x, y, w, h, fill, r] = it;
   return <><rect x={x} y={y} width={w} height={h} rx={r ?? 0} fill={fill} stroke={k === 'b' ? (it[7] as string | undefined) : undefined} strokeWidth={2} />{k === 'i' && <g fill="#fff" opacity={0.55}><circle cx={x + w * 0.68} cy={y + h * 0.36} r={w * 0.07} /><path d={`M${x + w * 0.1} ${y + h * 0.66}l${w * 0.26}-${h * 0.2} ${w * 0.18} ${h * 0.12} ${w * 0.14}-${h * 0.08} ${w * 0.22} ${h * 0.16}z`} /></g>}</>;
 }
@@ -54,7 +56,7 @@ export default memo(function Phone({ id, box }: { id: ProjectId; box: RefObject<
         <div className="fill wipe a"><Drawn s={s} kind="design" /></div>
         <div className="fill wipe b"><div className="fill" style={{ background: s.top }}>
           <svg viewBox="0 0 402 874" preserveAspectRatio="none" className="fill" aria-hidden><Status c={s.light ? '#fff' : '#111'} /></svg>
-          <img src={`/worlds/s-${id}.webp`} alt={`The real thing: ${s.what}`} loading="lazy" draggable={false} />
+          <img src={`/worlds/${s.shot ?? `s-${id}`}.webp`} alt={`The real thing: ${s.what}`} loading="lazy" draggable={false} />
         </div></div>
         <b className="edge" /><b className="edge" />
       </div><i className="island" /></div>

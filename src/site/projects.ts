@@ -82,12 +82,12 @@ const ALL: Project[] = [
   },
   {
     id: 'duotrackr', name: 'DuoTrackr', weight: 1.05, color: '#58b82c',
-    line: 'Grow your Duolingo community.',
-    about: 'A web dashboard and a Discord bot that work together to manage follows, schedule tasks and show how an account is growing.',
+    line: 'The social side of Duolingo, handled.',
+    about: 'A Discord bot and a dashboard. Together they find learners who are likely to follow back, check who did, and cheer on your friends.',
     since: [2026.06, 'January 2026'],
-    made: ['Finds people likely to follow back', 'Shows what makes them do it', 'Runs tasks on a schedule', 'Protects new follows from cleanup'],
+    made: ['Finds learners likely to follow back', 'Checks a week later who did', 'Writes short comments for friends', 'Pauses when Duolingo says slow down'],
     stack: [['Next.js', 'the dashboard'], ['Supabase', 'accounts and data'], ['Python', 'the automation'], ['Discord.py', 'the bot'], ['TypeScript', 'fewer mistakes'], ['Tailwind CSS', 'the look']],
-    stats: [['6', 'tools in one'], ['3', 'steps to start'], ['Free', 'to use']],
+    stats: [['6', 'jobs, each on its own schedule'], ['30', 'commands in Discord'], ['10', 'languages']],
     url: 'https://duotrackr.com', host: 'duotrackr.com',
   },
   {
@@ -97,7 +97,7 @@ const ALL: Project[] = [
     since: [2026.14, 'February 2026'],
     made: ['Builds websites, apps and automations', 'Shows a working demo first, for free', 'Runs its own products too'],
     stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
-    stats: [['9', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
+    stats: [['17', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
     url: 'https://neptolab.com', host: 'neptolab.com',
   },
 ];

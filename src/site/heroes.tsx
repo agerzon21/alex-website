@@ -42,7 +42,7 @@ export const NEPTO: { name: string; what: string; img: string; url?: string }[] 
   { name: 'Criya AI', what: 'Marketing with AI', img: 'criya', url: 'https://www.criya.co' },
   { name: 'Vero Photography', what: 'Photographer', img: 'vero', url: 'https://vero.photography' },
   { name: 'QiQ Social', what: 'Posts everywhere at once', img: 'qiq', url: 'https://qiq.social' },
-  { name: 'DuoTrackr', what: 'Duolingo community', img: 'duotrackr', url: 'https://duotrackr.com' },
+  { name: 'DuoTrackr', what: 'Duolingo community', img: 'duotrackr-2', url: 'https://duotrackr.com' },
   { name: 'WCO Market', what: 'Car parts store', img: 'wco', url: 'https://www.wcomarket.com' },
   { name: 'GrumpyShib', what: 'Token for charity', img: 'grumpyshib', url: 'https://grumpyshib.com' },
   { name: 'OKSY-G', what: 'Goat milk kefir store', img: 'oksy' },

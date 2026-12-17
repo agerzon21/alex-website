@@ -1,9 +1,10 @@
-import { sizeOf } from './loop';
+import { crisp, isPhone, sizeOf } from './loop';
+import { CORNERS, loadGrain } from './noise';
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FRAG = `precision highp float;
 uniform vec2 res;uniform float t;uniform vec3 m;uniform float gone;uniform float unit;uniform vec3 m2;uniform vec4 clear;uniform float full;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+${CORNERS}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 c=corners(i);return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
 // Folded noise: round lobes with soft creases, like the cloud in the logo.
 float puff(vec2 p){float a=.55,s=0.;for(int i=0;i<4;i++){s+=a*abs(2.*n(p)-1.);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.48;}return s;}
@@ -49,11 +50,12 @@ export function createSmoke(cv: HTMLCanvasElement) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const p = gl.getAttribLocation(prog, 'p');
   gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  loadGrain(gl);
   const u = (n: string) => gl.getUniformLocation(prog, n);
   const res = u('res'), time = u('t'), mouse = u('m'), gone = u('gone'), unit = u('unit'), second = u('m2'), clear = u('clear'), whole = u('full');
   /** `full`: the smoke behind a whole screen of a phone. `unit` is the height of the scene, `clear` the part with the words, which is in shadow and which `cleared` counts for (left, bottom, right, top), `card` what covers it. */
   return (t: number, x: number, y: number, strength: number, cleared: number, full?: { unit: number; x2: number; y2: number; k2: number; clear: number[]; card?: number[] }) => {
-    const s = sizeOf(cv), k = Math.min(full ? 0.42 : 0.5, Math.sqrt(6e5 / Math.max(1, s.w * s.h))), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
+    const s = sizeOf(cv), k = isPhone() ? crisp(s.w, s.h, 4.5e5, 1.5) : Math.min(0.5, Math.sqrt(6e5 / Math.max(1, s.w * s.h))), w = Math.max(1, Math.round(s.w * k)), h = Math.max(1, Math.round(s.h * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(res, w, h); gl.uniform1f(time, t); gl.uniform1f(gone, cleared); gl.uniform3f(mouse, x, 1 - y, strength);

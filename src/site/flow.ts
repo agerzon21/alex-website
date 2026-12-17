@@ -1,8 +1,11 @@
+import { crisp, isPhone } from './loop';
+import { CORNERS, loadGrain } from './noise';
+
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FRAG = `precision highp float;
 uniform vec2 res;uniform float t;uniform vec2 m;uniform vec3 col;uniform float beat;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+${CORNERS}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);vec4 c=corners(i);return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);}
 float land(vec2 u){
   float l=length(u-m*vec2(res.x/res.y,1.));
   return n(u*1.35+vec2(t*.05,-t*.03))*.7+n(u*2.7-vec2(t*.04,t*.02))*.3+exp(-l*l*5.)*.34+beat*.16*sin(l*14.-beat*9.)*exp(-l*2.);
@@ -36,9 +39,10 @@ export function createFlow(cv: HTMLCanvasElement) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const p = gl.getAttribLocation(prog, 'p');
   gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  loadGrain(gl);
   const u = (n: string) => gl.getUniformLocation(prog, n), res = u('res'), time = u('t'), mouse = u('m'), col = u('col'), beatU = u('beat');
   return (t: number, x: number, y: number, rgb: number[], beat: number) => {
-    const w = Math.max(1, Math.round(cv.clientWidth)), h = Math.max(1, Math.round(cv.clientHeight));
+    const k = isPhone() ? crisp(cv.clientWidth, cv.clientHeight, 1.7e6, 2) : 1, w = Math.max(1, Math.round(cv.clientWidth * k)), h = Math.max(1, Math.round(cv.clientHeight * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(res, w, h); gl.uniform1f(time, t); gl.uniform2f(mouse, x, 1 - y); gl.uniform3f(col, rgb[0], rgb[1], rgb[2]); gl.uniform1f(beatU, beat);
