@@ -481,8 +481,8 @@ async function confirm(threadId: number, o: { name: string; email: string; said:
 export async function view(m: Row, pictures: boolean) {
   let html: string = m.html;
   const inline = await q(`SELECT cid, type, encode(data, 'base64') AS b64 FROM attachments WHERE message_id = $1 AND cid IS NOT NULL AND data IS NOT NULL`, [m.id]);
-  let room = 12_000_000; // One picture named a thousand times must not become a thousand pictures.
-  for (const f of inline) { const parts = html.split(`cid:${f.cid}`), data = `data:${/^image\/[\w.+-]+$/.test(f.type) ? f.type : 'image/png'};base64,${f.b64.replace(/\s/g, '')}`; room -= (parts.length - 1) * data.length; if (room > 0) html = parts.join(data); }
+  let room = 4_000_000 - Buffer.byteLength(html); // Vercel sends 4.5 MB at most. And one picture named a thousand times must not become a thousand pictures.
+  for (const f of inline) { const parts = html.split(`cid:${f.cid}`), data = `data:${/^image\/[\w.+-]+$/.test(f.type) ? f.type : 'image/png'};base64,${f.b64.replace(/\s/g, '')}`, more = (parts.length - 1) * data.length; if (more < room) { room -= more; html = parts.join(data); } }
   const remote = /(src|background)\s*=\s*["']?https?:|url\(\s*["']?https?:/i.test(html);
   html = still(html);
   const csp = `default-src 'none'; img-src data:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:`;
