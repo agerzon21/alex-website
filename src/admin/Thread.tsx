@@ -29,7 +29,9 @@ function Rich({ id, sized }: { id: number; sized: () => void }) {
   useEffect(() => { api(`admin/messages/${id}/view${pictures ? '?pictures=1' : ''}`).then(setV, (e) => setFail(e.message)); }, [id, pictures]);
   const fit = useCallback(() => {
     const d = frame.current?.contentDocument; if (!d?.body) return;
-    const old = d.querySelectorAll<HTMLElement>('.gmail_quote, blockquote[type=cite], #divRplyFwdMsg, #appendonsend, .yahoo_quoted, .moz-cite-prefix');
+    // Gmail puts answers between the old lines, and everything somebody passes on, into the same box as the old email. Those words are new, so that box stays.
+    const spoken = (e: HTMLElement) => { if (!e.matches('div.gmail_quote')) return false; const own = e.cloneNode(true) as HTMLElement; own.querySelectorAll('blockquote, .gmail_attr').forEach((x) => x.remove()); return !!own.textContent?.trim(); };
+    const old = [...d.querySelectorAll<HTMLElement>('.gmail_quote, blockquote[type=cite], #divRplyFwdMsg, #appendonsend, .yahoo_quoted, .moz-cite-prefix')].filter((e) => !spoken(e));
     setHasOlder(old.length > 0 && (d.body.innerText.trim().length > 0));
     old.forEach((e) => { e.style.display = older ? '' : 'none'; });
     const size = () => { if (frame.current) frame.current.style.height = `${Math.max(40, d.body.scrollHeight + 6)}px`; sized(); };
@@ -43,6 +45,12 @@ function Rich({ id, sized }: { id: number; sized: () => void }) {
     <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={v.doc} onLoad={fit} />
     {hasOlder && <button className="ib-link" onClick={() => setOlder(!older)}>{older ? 'Hide earlier emails' : 'Show earlier emails'}</button>}
   </>;
+}
+
+/** An email without a layout. What was taken for an older email can be opened, in case it wasn't one. */
+function Plain({ text, whole }: { text: string; whole?: string | null }) {
+  const [all, setAll] = useState(false);
+  return <>{(text || whole) && <p className="ib-plain">{all ? whole : text}</p>}{whole && <button className="ib-link" onClick={() => setAll(!all)}>{all ? 'Show only what is new' : 'Show the whole email'}</button>}</>;
 }
 
 /** Only what is known: "Sent" means it left here, "Delivered" means their mail service took it. */
@@ -299,7 +307,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
               : <Fragment key={m.id}>{phone && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}`}>
                 <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}<time>{when(m.created_at)}</time>{mark}</p>
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && <p className="ib-warn">{m.error}</p>}
-                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : m.body && <p className="ib-plain">{m.body}</p>}{m.note && !(t.chat && t.files.some((f: Any) => f.message_id === m.id)) && <p className="ib-soft">{m.note}</p>}
+                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : <Plain text={m.body} whole={m.whole} />}{m.note && !(t.chat && t.files.some((f: Any) => f.message_id === m.id)) && <p className="ib-soft">{m.note}</p>}
                 {t.files.filter((f: Any) => f.message_id === m.id).map((f: Any) => f.saved && !m.warning && /^image\/(jpeg|png|gif|webp)$/i.test(f.type) ? <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" /></a> : f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!t.chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}

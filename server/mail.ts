@@ -179,10 +179,27 @@ const LONGEST = 100_000, words = (v: unknown, max = LONGEST) => str(String(v ?? 
 /** So many files of one email are kept. Of the rest only the names, so that Alex knows to look in Gmail. */
 const FILES = 15;
 const ids = (h: Record<string, unknown>) => (header(h, 'references').match(/<[^<>\s]+>/g) ?? []).slice(-50);
-/** What the person wrote this time, without the older emails below it. For the list, search and the agent. */
-export const fresh = (text: string) => {
-  const cut = text.search(/^(On .{5,200}wrote:|-{2,} ?(Original|Forwarded) message ?-{2,}|From: .+\n(Sent|Date): |_{20,})/im);
-  return (cut > 0 ? text.slice(0, cut) : text).replace(/^>.*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+/**
+ * What the person wrote this time, for the list, search and the agent: without the older email below it. Some people answer under that or between its lines, which begin with ">", and that stays.
+ * An email that somebody passes on stays whole. Where this is wrong, the admin offers the whole text.
+ */
+export const fresh = (text: string, subject = '') => {
+  const l = text.split(/\r?\n/), filled = (i: number) => { while (i < l.length && !l[i].trim()) i++; return i; };
+  /** Where the older email begins if its heading starts in this line, or 0. A heading has a date in it, or "From", "Date" and "Subject" together: people write "From: 5 pm" too. */
+  const older = (i: number): number => {
+    if (/^-{2,} ?original message ?-{2,}/i.test(l[i])) return i + 1;
+    if (/^On /i.test(l[i])) for (let n = 1, s = l[i]; n <= 3 && s.length < 400; s += ` ${l[i + n++] ?? ''}`) if (/wrote:\s*$/i.test(s)) return /[\d@]/.test(s) ? i + n : 0;
+    if (/^_{20,}\s*$/.test(l[i])) { const n = filled(i + 1); return n < l.length && /^\*?From:/i.test(l[n]) ? older(n) : 0; }
+    if (/^\*?From:/i.test(l[i])) { const n = l.slice(i + 1, i + 7).join('\n'); return /^\*?(Sent|Date):/im.test(n) && /^\*?Subject:/im.test(n) ? i + 1 : 0; }
+    return 0;
+  };
+  let end = l.length, from = l.length;
+  if (!/^\s*(fwd?|wg|tr):/i.test(subject)) for (let i = 0; i < l.length; i++) {
+    if (/^-{2,} ?forwarded message ?-{2,}|^Begin forwarded message:/i.test(l[i])) break;
+    const n = older(i); if (!n) continue;
+    end = i; if (/^>/.test(l[filled(n)] ?? '')) from = n; break;
+  }
+  return [...l.slice(0, end), ...l.slice(from)].filter((x) => !x.startsWith('>')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
 export async function fromImprovmx(req: Request, body: string): Promise<Incoming> {
@@ -225,9 +242,9 @@ async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
 const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
 export async function receive(m: Incoming) {
   if (ROBOTS.test(m.from)) return;
-  const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = m.text || words(toText(m.html)), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
+  const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = (m.text || words(toText(m.html))).replace(/\r\n/g, '\n'), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
   // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email.
-  const id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.text ?? text) !== text)) ? own : m.messageId;
+  const id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.text ?? text).replace(/\r\n/g, '\n') !== text)) ? own : m.messageId;
   if (await one(`SELECT 1 FROM messages WHERE message_id = $1`, [id])) return;
   const h = (n: string) => header(m.headers, n);
   const refs = [m.inReplyTo, ...m.references].filter(Boolean), answered = () => one(`SELECT m.thread_id AS id, p.email FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people p ON p.id = t.person_id WHERE m.message_id = ANY($1) AND (t.channel <> 'portal' OR m.direction = 'out') ORDER BY m.created_at DESC LIMIT 1`, [refs]);
@@ -244,13 +261,13 @@ export async function receive(m: Incoming) {
   const at = await tx(async () => {
     const t = known ?? (await ownThread(nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto));
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...(known && known.email !== m.from ? { other: true } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [row.id, f.name, f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]);
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
-  if (at && !auto) await later(heard(at, m, fresh(text) || text, warning), 4000);
+  if (at && !auto) await later(heard(at, m, fresh(text, m.subject) || text, warning), 4000);
   return at?.thread;
 }
 /**

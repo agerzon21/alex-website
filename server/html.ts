@@ -27,8 +27,13 @@ export function walk(html: string, tag: (name: string, closing: boolean, raw: st
   }
   return out.join('');
 }
-/** The words of an HTML email. */
-export const toText = (html: string) => walk(html.slice(0, 1_000_000), (name, closing) => (/^(style|script|title|noscript)$/.test(name) ? WHOLE : name === 'br' || (closing && /^(p|div|tr|li|h\d)$/.test(name)) ? '\n' : ''))
-  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+/** The words of an HTML email. Lines of an older email in it begin with ">", as in a plain one, so that answers between them can be told apart. */
+export const toText = (html: string) => {
+  const open: boolean[] = []; let deep = 0;
+  const quote = (closing: boolean, raw: string) => { const old = closing ? open.pop() : /\btype\s*=\s*["']?cite|\bclass\s*=\s*["'][^"']*quote/i.test(raw); if (!closing) open.push(!!old); return old ? (closing ? '\n\u0002' : '\n\u0001') : '\n'; };
+  return walk(html.slice(0, 1_000_000).replace(/[\u0001\u0002]/g, ''), (name, closing, raw) => (/^(style|script|title|noscript)$/.test(name) ? WHOLE : name === 'blockquote' ? quote(closing, raw) : name === 'br' || (closing && /^(p|div|tr|li|h\d)$/.test(name)) ? '\n' : ''))
+    .split('\n').map((x) => { for (const c of x) if (c === '\u0001') deep++; else if (c === '\u0002') deep--; const s = x.replace(/[\u0001\u0002]/g, ''); return deep > 0 ? `> ${s}` : s; }).join('\n')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+};
 /** Without anything that acts or loads by itself. The frame it is shown in allows neither; this is the second lock. */
 export const still = (html: string) => walk(html, (name, _, raw) => (name === 'script' ? WHOLE : /^(iframe|frame|object|embed|base|meta|link|form|portal)$/.test(name) ? '' : raw.replace(/[\s/]on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' ')));
