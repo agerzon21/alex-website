@@ -1,4 +1,4 @@
-import { agentReady, assist, learn, siteFacts } from './agent.js';
+import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { backup, projectZip } from './backup.js';
@@ -144,10 +144,11 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     if (!text && !photo) throw new Fail(400, 'Write something first.');
     await (by === instagram.IG ? instagram.send(n, text, { photo, seen }) : by ? sendChat(by, n, text, { photo, seen }) : sendReply(n, text, seen));
     if (!text) return json({ ok: true, learned: [] });
-    // The email is out; a problem while learning must not look like a problem with sending.
-    const learned = await learn(n, text).catch((e) => { console.error('learning failed:', e.message); return []; });
-    return json({ ok: true, learned });
+    // The email is out; a problem while learning must not look like a problem with sending. And nobody waits for it: the page asks for the lessons afterwards. One that was open before December 17, 2026 still gets them here.
+    const from = await file(n, text).catch((e) => { console.error('learning failed:', e.message); return null; });
+    return json(body.later === true ? { ok: true, learned: [], learn: from } : { ok: true, learned: from === null ? [] : await learn(n, text, from).catch((e) => { console.error('learning failed:', e.message); return []; }) });
   }
+  if (a === 'threads' && n && b === 'learn' && post) return json({ learned: await learn(n, str(body.text, 20_000), idOf(String(body.draft ?? ''))) });
   if (a === 'messages' && b === 'view') {
     const m = await one(`SELECT m.id, m.html, (SELECT count(*) FROM messages o WHERE o.thread_id = m.thread_id AND o.direction = 'out' AND o.status <> 'failed' AND NOT o.headers ? 'robot')::int AS answered FROM messages m WHERE m.id = $1 AND m.html IS NOT NULL`, [n]);
     if (!m) throw new Fail(404, 'No such email.');
@@ -161,7 +162,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'knowledge') {
     if (!id && !post) {
       const s = (await one(`SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, avg(kept) FILTER (WHERE status = 'sent')::real AS kept, (SELECT avg(kept) FROM (SELECT kept FROM drafts WHERE status = 'sent' ORDER BY id DESC LIMIT 10) x)::real AS lately FROM drafts`))!;
-      return json({ site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s });
+      return json({ site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
+        theirs: await q(`SELECT m.id::int, m.text, h.id::int AS person, COALESCE(NULLIF(h.name, ''), h.email) AS name FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.status = 'proposed' ORDER BY m.id DESC LIMIT 50`) });
     }
     if (!id && post) { const text = str(body.text, 500), kind = ['fact', 'rule', 'style'].includes(body.kind) ? body.kind : 'fact'; if (!text) throw new Fail(400, 'Write something first.'); return json(await one(`INSERT INTO knowledge (kind, text) VALUES ($1,$2) RETURNING *`, [kind, text])); }
     if (post) { if (['active', 'off'].includes(body.status)) await q(`UPDATE knowledge SET status = $2 WHERE id = $1`, [n, body.status]); if (str(body.text, 500)) await q(`UPDATE knowledge SET text = $2 WHERE id = $1`, [n, str(body.text, 500)]); return json({ ok: true }); }

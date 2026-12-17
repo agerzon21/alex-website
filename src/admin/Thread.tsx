@@ -192,6 +192,8 @@ function useLeft(chat: Any): { open: boolean; text: string; soon: boolean } {
   return { open: min >= 0, text: h >= 1 ? `${h} ${h === 1 ? 'hour' : 'hours'} left to answer` : `${Math.max(1, min)} min left to answer`, soon: min < 180 };
 }
 
+/** What a line of the assistant would like to remember. */
+const offers = (l: Line) => l.offers.flatMap((o, n) => (o.type === 'memory' && o.memory ? [{ ...o.memory, line: l.id, n }] : []));
 function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void> }) {
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
@@ -211,7 +213,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
   // `typed` is what Alex told the assistant in their own words; the quick buttons are not worth keeping.
   const write = async (how: string, typed = false) => {
     setBusy('write'); setFail(''); setCheck(false);
-    try { const d = await api(`admin/threads/${t.id}/draft`, { ask: how, text, typed }); put({ text: d.text, used: d.used }, text.trim() ? [...back, now].slice(-12) : back, []); setAsk(''); if (d.talk) { addTalk(person, d.talk); refresh(); } } catch (e) { setFail((e as Error).message); }
+    try { const d = await api(`admin/threads/${t.id}/draft`, { ask: how, text, typed }); put({ text: d.text, used: d.used }, text.trim() ? [...back, now].slice(-12) : back, []); setAsk(''); if (d.talk) { addTalk(person, d.talk); setLearned(offers(d.talk[1])); refresh(); } } catch (e) { setFail((e as Error).message); }
     setBusy('');
   };
   // This client's assistant sees and changes the reply from its panel. While that is open beside the page, it is the only place to talk to it.
@@ -225,8 +227,11 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload }: { t: Any; 
     if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
     setBusy('send'); setFail('');
     try {
-      const r = await api(`admin/threads/${t.id}/send`, { text, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
-      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned(r.learned ?? []); refresh(); clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
+      const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
+      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); refresh();
+      // It takes the assistant a moment to see what Alex changed. Nobody waits for that.
+      if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).then((x) => { if (x.learned.length) { setLearned(x.learned); refresh(); } }, () => {});
+      clearNews(); localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
     } catch (e) { setFail((e as Error).message); await reload(); }
     setCheck(false); setBusy('');
