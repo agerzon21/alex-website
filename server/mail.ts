@@ -276,9 +276,9 @@ async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
 const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
 export async function receive(m: Incoming): Promise<number | undefined> {
   if (ROBOTS.test(m.from)) return;
-  const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = (m.text || words(toText(m.html))).replace(/\r\n/g, '\n'), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
-  // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email.
-  const id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.text ?? text).replace(/\r\n/g, '\n') !== text)) ? own : m.messageId;
+  const own = `local-${sha(m.from + m.subject + m.text + m.html)}`, text = (m.text || words(toText(m.html))).replace(/\r\n/g, '\n'), was = m.messageId ? await one(`SELECT direction, from_email, headers->>'text' AS text, headers ? 'cut' AS cut FROM messages WHERE message_id = $1`, [m.messageId]) : undefined;
+  // Some printers and shops give every email the same ID. Only the same words from the same sender are the same email. Of a long one, perhaps only the beginning was kept.
+  const kept = (was?.text ?? text).replace(/\r\n/g, '\n'), id = !m.messageId || (was?.direction === 'in' && (was.from_email !== m.from || (was.cut ? !text.startsWith(kept) : kept !== text))) ? own : m.messageId;
   const here = await one(`SELECT id FROM messages WHERE message_id = $1`, [id]);
   if (here) { if (!m.light) await filled(here.id, m); return; }
   const h = (n: string) => header(m.headers, n);
@@ -290,14 +290,14 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
   const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
-  const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m);
-  const note = [elsewhere && `They ask for answers at ${elsewhere}.`, text.length >= LONGEST - 1 && 'This email is so long that only its beginning is kept here. All of it is in your Gmail.'].filter(Boolean).join(' ');
+  const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m), most = await longest(m, text), cut = text.length > most;
+  const note = [elsewhere && `They ask for answers at ${elsewhere}.`, (cut || text.length >= LONGEST - 1) && 'This email is so long that only its beginning is kept here. All of it is in your Gmail.'].filter(Boolean).join(' ');
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
   const at = await tx(async () => {
     let who: Row | undefined; // Whose it is, when it starts or continues a conversation by its sender.
     const t = known ?? (await ownThread(who = nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto)), theirs = known?.email ?? who?.email;
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
-    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, fresh(text, m.subject) || text, (whole && m.html) || null, JSON.stringify({ text, auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...((known || theirs) && theirs !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
+    const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, words(fresh(text, m.subject) || text, most), (whole && m.html) || null, JSON.stringify({ text: words(text, most), ...(cut ? { cut } : {}), auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...((known || theirs) && theirs !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
     await attach(row.id, m, whole);
@@ -336,10 +336,23 @@ async function heard(at: { thread: number; message: number }, m: Incoming, text:
  * Clients are never cut short, as long as it is certain that the email is theirs and the database isn't nearly full.
  */
 const STRANGERS = 60_000_000;
+const client = async (m: Incoming) => m.sure && !!(await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]));
 async function fits(m: Incoming): Promise<boolean> {
   if ((await full()).percent >= NO_ROOM) return false;
-  if (m.sure && (await one(`SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = $1 LIMIT 1`, [m.from]))) return true;
+  if (await client(m)) return true;
   return spare(m.html.length + m.files.reduce((t, f) => t + f.data.length, 0));
+}
+/**
+ * Words have a share a day too, or somebody could fill the database with long emails and nothing else. No email is ever refused, and none is cut that has up to `PAGE` letters, about two pages, until strangers sent 20 MB in a day.
+ * Longer ones stay whole until this sender has used 1 MB or all strangers 5 MB, far more than a busy day brings. Then their beginning is kept, and Alex reads that the rest is in Gmail. A client's email stays whole.
+ */
+const PAGE = 4000;
+async function longest(m: Incoming, text: string): Promise<number> {
+  if (text.length <= 500 || (await client(m))) return LONGEST;
+  // What it takes on the disk, read without opening the texts.
+  const r = (await one(`SELECT COALESCE(sum(size), 0)::float8 AS all, COALESCE(sum(size) FILTER (WHERE from_email = $1), 0)::float8 AS mine FROM (SELECT m.from_email, pg_column_size(m.body) + pg_column_size(m.headers) AS size FROM messages m
+    WHERE m.direction = 'in' AND m.created_at > now() - interval '1 day' AND NOT (m.warning IS NULL AND EXISTS (SELECT 1 FROM people h JOIN projects p ON p.person_id = h.id WHERE h.email = m.from_email))) x`, [m.from]))!;
+  return r.all > 20_000_000 ? 500 : r.all > 5_000_000 || r.mine > 1_000_000 || (await full()).percent >= NO_ROOM ? PAGE : LONGEST;
 }
 /** Whether the day's share still has room for so many bytes. Files from chats count too. */
 export async function spare(bytes: number): Promise<boolean> {
