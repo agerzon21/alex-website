@@ -36,15 +36,15 @@ const personAt = (email: string) => one(`SELECT h.id::text FROM people h WHERE h
 async function sendCode(req: Request, b: Row) {
   const email = str(b.email, 254).toLowerCase();
   if (!isEmail(email)) no('That email address could not be read.');
-  const { code, known, cookie: ask } = await newCode(req, 'gerz-portal', email, (await personAt(email))?.id ?? null);
+  const { code, long, known, cookie: ask, sent } = await newCode(req, 'gerz-portal', email, (await personAt(email))?.id ?? null);
   // On this Mac, before email is connected, the sign-in page fills the code in by itself. Never on the real site.
-  if (!process.env.RESEND_API_KEY && !live()) return json(code ? { ok: true, code } : { ok: true }, 200, ask);
-  await codeOut(known, async () => { if (code) await sendCodeMail(clientCode(code), email, 'alex@gerz.dev'); });
-  return json({ ok: true }, 200, ask);
+  if (!process.env.RESEND_API_KEY && !live()) return json({ ok: true, ...(code && { code }), ...(long && { long }) }, 200, ask);
+  await codeOut(known, async () => { if (code) { await sendCodeMail(clientCode(code), email, 'alex@gerz.dev'); await sent(); } });
+  return json({ ok: true, ...(long && { long }) }, 200, ask);
 }
 async function signIn(req: Request, b: Row) {
   const id: string | null = (await personAt(str(b.email, 254).toLowerCase()))?.id ?? null, t = token();
-  await useCode(req, 'gerz-portal', id, str(b.code, 12));
+  await useCode(req, 'gerz-portal', id, str(b.code, 30));
   await q(`DELETE FROM portal_sessions WHERE expires_at < now()`);
   await q(`INSERT INTO portal_sessions (token_hash, person_id, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day')`, [sha(t), id, DAYS]);
   return json({ ok: true }, 200, { 'set-cookie': cookie(t, DAYS * 86400) });

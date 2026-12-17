@@ -20,11 +20,11 @@ export function ownOrigin(req: Request) {
 /** No password to lose: a six-digit code goes to the owner's mailbox. The answer is the same for any address. How guessing and flooding are held back: door.ts. */
 export async function sendCode(req: Request, email: string) {
   ownOrigin(req);
-  const to = email.toLowerCase(), { code, known, cookie: ask } = await newCode(req, 'gerz', to, owners().includes(to) ? OWNER : null);
+  const to = email.toLowerCase(), { code, long, known, cookie: ask, sent } = await newCode(req, 'gerz', to, owners().includes(to) ? OWNER : null);
   // On this Mac, before email is connected, the sign-in page fills the code in by itself. Never on the real site.
-  if (!process.env.RESEND_API_KEY && !live()) return json(code ? { ok: true, code } : { ok: true }, 200, ask);
-  await codeOut(known, async () => { if (code) await sendCodeMail(codeLetter(code), to); });
-  return json({ ok: true }, 200, ask);
+  if (!process.env.RESEND_API_KEY && !live()) return json({ ok: true, ...(code && { code }), ...(long && { long }) }, 200, ask);
+  await codeOut(known, async () => { if (code) { await sendCodeMail(codeLetter(code), to); await sent(); } });
+  return json({ ok: true, ...(long && { long }) }, 200, ask);
 }
 export async function signIn(req: Request, code: string) {
   ownOrigin(req);

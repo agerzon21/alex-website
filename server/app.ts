@@ -54,7 +54,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   }
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));
-  if (path === 'sign-in') return signIn(req, str((await readJson(req)).code, 12));
+  if (path === 'sign-in') return signIn(req, str((await readJson(req)).code, 30));
   if (path === 'worker/report') return workerReport(req);
   if (path === 'mail/improvmx' || path === 'mail/resend') {
     const body = await req.text(), m = await (path.endsWith('improvmx') ? fromImprovmx : fromResend)(req, body);

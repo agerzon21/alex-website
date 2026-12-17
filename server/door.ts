@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { one, q } from './db.js';
+import { one, q, tx } from './db.js';
 import { part, room } from './mail.js';
 import { Fail, limit, same, sha, tally, token, who } from './util.js';
 
@@ -8,15 +8,20 @@ import { Fail, limit, same, sha, tally, token, who } from './util.js';
  *
  * A code only works in the browser that asked for it, which holds a random cookie. So a stranger's guesses can only hit codes that the stranger asked for,
  * never use up or replace somebody else's. What a stranger can still do to one address, from any number of places:
- *   - cause 8 emails an hour and `DAY` a day;
+ *   - cause 8 emails an hour and `DAY` a day, the long code below included;
  *   - try each of those codes a few times until `FREE` guesses a day are spent, and once each after that.
  * Together that is about 30 guesses a day at codes with a million possibilities: one chance in 30,000. And all strangers together cause at most a fifth of the day's emails, see `room` in mail.ts.
  *
- * Those limits are shared, so a stranger could use them up. A browser that was signed in before has a lasting token and doesn't share them.
+ * Those limits are shared, so a stranger can use them up. That never locks anybody out: the last email of the day has a long code, which works once in any browser for a day.
+ * While it is open no other email goes out, and nobody has to ask for anything: whoever can read the mailbox gets in. It has 32^12 possibilities, so it needs no limit that strangers could use up:
+ * a million computers that try all day have one chance in a billion. When it was used, the next one who asks causes a new one.
+ * A browser that was signed in before has a lasting token and shares none of this.
  */
 export type Side = 'gerz' | 'gerz-portal';
 const DAY: Record<Side, number> = { gerz: 8, 'gerz-portal': 12 }; // Alex has two addresses. When a stranger has used up one, the other still works.
-const FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, LASTING = 400 * 86_400;
+const HOUR = 8, FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, LASTING = 400 * 86_400;
+/** No I, O, 0 or 1, which look alike. */
+const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', LONG = 12;
 
 export const live = () => !!process.env.VERCEL;
 export const jar = (name: string) => {
@@ -46,27 +51,45 @@ export async function remember(req: Request, side: Side, subject: string): Promi
 
 /**
  * Makes a code. `subject` is null for an address that may not sign in: then everything happens the same way, limits included, but there is no code.
- * The limits count what was typed, so they give nothing away either.
+ * The limits count what was typed, so they give nothing away either, and neither does `long`, which says that the address has had its codes and the last email has the long one.
+ * Call `sent` once the email is out.
  */
-export async function newCode(req: Request, side: Side, email: string, subject: string | null): Promise<{ code: string | null; known: boolean; cookie: Record<string, string> }> {
-  const device = await known(req, side, subject), address = sha(email).slice(0, 32);
+export interface Code { code: string | null; long: boolean; known: boolean; cookie: Record<string, string>; sent: () => Promise<unknown> }
+export async function newCode(req: Request, side: Side, email: string, subject: string | null): Promise<Code> {
+  const device = await known(req, side, subject), address = sha(email).slice(0, 32); let long = false;
   if (device) { await limit(`ask:${side}:d:${device}:${subject}`, 10, 3600); await limit(`ask-day:${side}:d:${device}:${subject}`, 12, 86_400); }
-  else { await limit(`ask:${side}:${who(req)}`, 5, 900); await limit(`ask:${side}:a:${address}`, 8, 3600); await limit(`ask-day:${side}:a:${address}`, DAY[side], 86_400); }
-  const browser = asker(side, req) ?? token(), code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  if (subject) {
-    await q(`INSERT INTO sign_codes (side, subject, browser, hash, device, expires_at) VALUES ($1,$2,$3,$4,$5, now() + $6 * interval '1 minute')`, [side, subject, sha(browser), secret(side, subject, browser, code), !!device, MINUTES]);
-    // The first email is sometimes slow, so the code before this one still works too.
-    await q(`DELETE FROM sign_codes WHERE expires_at < now() OR (side = $1 AND subject = $2 AND browser = $3 AND id NOT IN (SELECT id FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3 ORDER BY id DESC LIMIT ${OPEN}))`, [side, subject, sha(browser)]);
-  }
-  // Over the limit for everybody together, nothing is sent, and nobody is told, because that would say who is a client.
-  const quiet = !device && subject && ((side === 'gerz-portal' && (await tally('ask-day:gerz-portal:all', 86_400)) > part(0.2)) || !(await room('codes')));
-  if (quiet) console.error('code not sent: too many for today');
-  return { code: subject && !quiet ? code : null, known: !!device, cookie: { 'set-cookie': jar(`${side}-ask`).set(browser, (MINUTES + 5) * 60) } };
+  // One less than allowed, because the long code is an email too.
+  else { await limit(`ask:${side}:${who(req)}`, 5, 900); long = (await tally(`ask:${side}:a:${address}`, 3600)) >= HOUR || (await tally(`ask-day:${side}:a:${address}`, 86_400)) >= DAY[side]; }
+  const browser = asker(side, req) ?? token(), answer = { long, known: !!device, cookie: { 'set-cookie': jar(`${side}-ask`).set(browser, (MINUTES + 5) * 60) }, sent: async () => {} };
+  if (!subject) return { ...answer, code: null };
+  // Over the limit for everybody together, nobody is told, because that would say who is a client. The email has the long code then.
+  if (!device && (long || (side === 'gerz-portal' && (await tally('ask-day:gerz-portal:all', 86_400)) > part(0.2)) || !(await room('codes')))) return { ...answer, ...(await longCode(side, subject, address)) };
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  await q(`INSERT INTO sign_codes (side, subject, browser, hash, device, expires_at) VALUES ($1,$2,$3,$4,$5, now() + $6 * interval '1 minute')`, [side, subject, sha(browser), secret(side, subject, browser, code), !!device, MINUTES]);
+  // The first email is sometimes slow, so the code before this one still works too.
+  await q(`DELETE FROM sign_codes WHERE expires_at < now() OR (side = $1 AND subject = $2 AND browser = $3 AND id NOT IN (SELECT id FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3 ORDER BY id DESC LIMIT ${OPEN}))`, [side, subject, sha(browser)]);
+  return { ...answer, code };
 }
-/** Throws unless this browser has an open code for this person and it is this one. A code works once. */
+/** The code for any browser. There is one per address, so asking again causes no second email. It lasts a day once its email is out, and only minutes until then: a failed email must not keep anybody waiting. */
+async function longCode(side: Side, subject: string, address: string): Promise<Pick<Code, 'code' | 'sent'>> {
+  const nothing = { code: null, sent: async () => {} };
+  // Alex always gets one. What clients' codes may take leaves room for Alex's own emails.
+  if (side === 'gerz-portal' && !(await room('long'))) { console.error('code not sent: too many for today'); return nothing; }
+  const code = Array.from({ length: LONG }, () => LETTERS[randomInt(LETTERS.length)]).join(''), at = sha(`long:${address}`);
+  const id = await tx(async () => {
+    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`long:${side}:${address}`]);
+    await q(`DELETE FROM sign_codes WHERE expires_at < now()`);
+    if (await one(`SELECT 1 FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3`, [side, subject, at])) return null;
+    return (await one(`INSERT INTO sign_codes (side, subject, browser, hash, expires_at) VALUES ($1,$2,$3,$4, now() + $5 * interval '1 minute') RETURNING id`, [side, subject, at, secret(side, subject, 'long', code), MINUTES]))!.id;
+  });
+  return id === null ? nothing : { code: code.match(/.{4}/g)!.join('-'), sent: () => q(`UPDATE sign_codes SET expires_at = now() + interval '1 day' WHERE id = $1`, [id]) };
+}
+/** Throws unless this browser has an open code for this person and it is this one, or it is the long code. A code works once. */
 export async function useCode(req: Request, side: Side, subject: string | null, typed: string): Promise<void> {
   const wrong = new Fail(401, "That code isn't right, or it has expired."), browser = asker(side, req), device = await known(req, side, subject), code = typed.replace(/\D/g, '');
   await limit(device ? `try:${side}:d:${device}` : `try:${side}:${who(req)}`, 10, 900);
+  const long = typed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (subject && long.length === LONG) { if (await one(`DELETE FROM sign_codes WHERE side = $1 AND subject = $2 AND hash = $3 AND expires_at > now() RETURNING 1 AS ok`, [side, subject, secret(side, subject, 'long', long)])) return; throw wrong; }
   if (!browser || !subject) throw wrong;
   const mine = [side, subject, sha(browser)];
   if (!(await one(`SELECT 1 FROM sign_codes WHERE side = $1 AND subject = $2 AND browser = $3 AND expires_at > now() AND attempts < ${TRIES}`, mine))) throw wrong;

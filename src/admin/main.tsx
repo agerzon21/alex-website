@@ -29,19 +29,21 @@ const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 const Ribbon = () => <div className="ribbon" aria-hidden />;
 
 /** Going to the mail app for the code and coming back must not start over: for as long as a code works, this page knows where it was. */
-const ASKED = 'gerz.asked', waitsFor = () => { try { const [to, at] = (localStorage.getItem(ASKED) ?? '').split('|'); return Date.now() - Number(at) < 600_000 ? to : ''; } catch { return ''; } };
-const askedFor = (to: string) => { try { if (to) localStorage.setItem(ASKED, `${to}|${Date.now()}`); else localStorage.removeItem(ASKED); } catch { /* private mode */ } };
+const ASKED = 'gerz.asked', waitsFor = () => { try { const [to, at, long] = (localStorage.getItem(ASKED) ?? '').split('|'); return Date.now() - Number(at) < 600_000 ? { to, long: !!long } : null; } catch { return null; } };
+const askedFor = (to: string, long = false) => { try { if (to) localStorage.setItem(ASKED, `${to}|${Date.now()}${long ? '|long' : ''}`); else localStorage.removeItem(ASKED); } catch { /* private mode */ } };
 function SignIn({ done }: { done: () => void }) {
-  const [email, setEmail] = useState(waitsFor), [code, setCode] = useState(''), [asked, setAsked] = useState(() => !!waitsFor()), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
+  const [was] = useState(waitsFor), [email, setEmail] = useState(was?.to ?? ''), [code, setCode] = useState(''), [asked, setAsked] = useState(!!was), [long, setLong] = useState(!!was?.long), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
   const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); done(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
-  const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setAsked(true); askedFor(email); } catch (x) { setFail((x as Error).message); } setBusy(false); };
+  const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setLong(!!r.long); setAsked(true); askedFor(email, !!r.long); } catch (x) { setFail((x as Error).message); } setBusy(false); };
+  const swap = (on: boolean) => { setLong(on); setCode(''); setFail(''); };
   return (
     <main className="signin"><Ribbon /><form onSubmit={send}><h1><Logo /></h1>
-      {asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
+      {asked && long ? <><label htmlFor="code">If {email} may sign in here, its last email from gerz.dev has a longer code, with letters. It works once, for a day.</label><input id="code" key="long" className="long" autoFocus autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={20} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.toUpperCase(); setCode(c); if (c.replace(/[^A-Z0-9]/g, '').length === 12 && !busy) enter(c); }} required /></>
+        : asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
         : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus aria-invalid={!!fail} aria-describedby="fail" value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
       {fail && <p className="warn" id="fail" role="alert">{fail}</p>}
       <button className="go" disabled={busy}>{asked ? 'Sign in' : 'Send me a code'}</button>
-      {asked && <p className="after">Nothing after a minute? Look in spam, or <button type="button" onClick={() => { askedFor(''); setAsked(false); setCode(''); setFail(''); }}>use another email</button>.</p>}
+      {asked && <p className="after">{long ? 'You got six digits instead?' : 'Nothing after a minute? Look in spam.'} <button type="button" onClick={() => swap(!long)}>{long ? 'Type those' : 'I have a longer code'}</button> or <button type="button" onClick={() => { askedFor(''); setAsked(false); swap(false); }}>use another email</button>.</p>}
     </form></main>
   );
 }
