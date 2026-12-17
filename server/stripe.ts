@@ -65,7 +65,8 @@ const SITE = 'https://www.gerz.dev', WAIT = 'This one was just paid by card. It 
 const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).origin);
 
 /* ---------- What people see ---------- */
-const BY_HAND = (p: string) => `EXISTS (SELECT 1 FROM payments y WHERE y.project_id = ${p}.id AND y.monthly AND y.stripe_invoice IS NULL)`;
+/** Months written down before a card plan ended say nothing about today: whoever paid by hand, then by card, and then stopped, has stopped. */
+const BY_HAND = (p: string) => `EXISTS (SELECT 1 FROM payments y WHERE y.project_id = ${p}.id AND y.monthly AND y.stripe_invoice IS NULL AND NOT EXISTS (SELECT 1 FROM plans e WHERE e.project_id = ${p}.id AND e.status = 'canceled' AND COALESCE(e.ended_at, e.seen_at) >= y.created_at))`;
 /** The monthly income of one row of `projects`, in dollars and without sales tax: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged. */
 export const MONTHLY = () => `COALESCE((SELECT sum(CASE WHEN ends_at IS NULL THEN cents - tax_cents ELSE 0 END) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
   WHEN self_at IS NOT NULL OR phase IN ('paused','ended') OR NOT (phase = 'live' OR COALESCE(live_on <= ${TODAY}, false)) THEN 0 WHEN ${BY_HAND('projects')} THEN monthly
@@ -132,7 +133,7 @@ async function checkout(d: Due): Promise<string> {
   const hosting = (d.tax?.hosting ?? 0) * 100, row = (name: string, cents: number) => ({ quantity: 1, price_data: { currency: 'usd', unit_amount: cents, product_data: { name }, ...(once ? {} : { recurring: { interval: 'month' } }) } });
   const body = {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
-    allowed_payment_method_types: ['card'], adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for.
+    allowed_payment_method_types: ['card'], wallet_options: { link: { display: 'never' } }, adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for. Link would bring bank payments and Klarna along.
     line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
     ...(once ? { payment_intent_data: { metadata, description: d.name, receipt_email: d.person.email } } : { subscription_data: { metadata, description: d.name }, custom_text: { submit: { message: 'You can stop any month, on your page at gerz.dev.' } } }),
   };
@@ -222,7 +223,8 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     if (!plan || !['offer', 'ended', 'self', 'hand'].includes(plan.state)) throw new Fail(409, plan ? 'You have a monthly plan. You can stop it under "Change the card or stop".' : 'You can choose this once your project is live.');
     const fresh = await one(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NULL RETURNING id`, [id, me.id]), had = plan.state === 'hand';
     await syncMoney(me.id);
-    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${p.name}: ${had ? 'they stopped the monthly plan. The month they paid for still counts.' : 'no monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
+    const rest = fresh && had ? await dropAhead(id) : '';
+    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${p.name}: ${had ? `they stopped the monthly plan. The month they paid for still counts.${rest}` : 'no monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
     return json({ ok: true });
   }
   if (b.choice !== 'care' && b.choice !== 'line') throw new Fail(400, 'Choose one of the two.');
@@ -340,6 +342,22 @@ async function declined(pi: Row) {
   if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${str(pi.last_payment_error?.message, 200) || 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
 }
 
+/**
+ * Months that Alex wrote down by hand and that haven't begun yet. Once the client stops, or pays by card, nobody owes them any more, and they could be paid twice.
+ * What is already due stays. Says both, for the email to Alex.
+ */
+async function dropAhead(projectId: number): Promise<string> {
+  const gone: string[] = [], left: string[] = [];
+  for (const y of await q(`SELECT y.id::int, y.label, ${TOTAL} AS cents, y.due_on > ${TODAY} AS ahead FROM payments y WHERE y.project_id = $1 AND y.monthly AND y.paid_on IS NULL AND y.stripe_invoice IS NULL AND y.stripe_pi IS NULL ORDER BY y.due_on, y.id`, [projectId])) {
+    const open = y.ahead && cards() ? await one(`SELECT id FROM checkouts WHERE target = $1 AND status = 'open'`, [`pay:${y.id}`]) : undefined;
+    // Being paid in this very second, or the open page at Stripe can't be closed: then it stays.
+    const stays = open && (await close(open).catch((e) => { console.error('checkout stays open:', e.message); return 'open'; })) !== 'closed';
+    const went = y.ahead && !stays && (await one(`DELETE FROM payments WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL RETURNING id`, [y.id]));
+    (went ? gone : left).push(`${y.label}, ${usd(y.cents)}`);
+  }
+  return `${gone.length ? ` Taken off their page, because it hadn't begun: ${gone.join('; ')}.` : ''}${left.length ? ` Still open: ${left.join('; ')}.` : ''}`;
+}
+
 /** Reads a subscription as it is now. An answer that was asked for earlier never overwrites a later one. */
 async function subscription(id: string): Promise<Row | undefined> {
   const asked = new Date().toISOString(), s = await stripe(`subscriptions/${encodeURIComponent(id)}`), what = s.metadata?.what;
@@ -364,7 +382,8 @@ async function subscription(id: string): Promise<Row | undefined> {
   // `was` is kept by the row itself, so of two messages at once only the one that really changed something tells Alex.
   const known = r.was as string | null;
   if (!known && runs) {
-    await tell(p.id, `${p.who} started the ${name}: ${usd(cents)} a month`, 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
+    const rest = await dropAhead(p.id);
+    await tell(p.id, `${p.who} started the ${name}: ${usd(cents)} a month`, 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${rest}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
     if ((await one(`SELECT count(*)::int AS n FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))!.n > 1) await tell(p.id, `${p.who} has two monthly plans`, 'Please check this in Stripe.', 'Two plans are running for this project. Cancel one of them in Stripe and refund it.');
   } else if (known) {
     if (!runs && known !== 'canceled') { await q(`DELETE FROM payments WHERE stripe_plan = $1 AND paid_on IS NULL`, [s.id]); await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : `They stopped it. They run ${p.name} themselves from now on, so hand over what they need.`); }

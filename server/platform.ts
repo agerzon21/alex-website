@@ -247,6 +247,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   }
   if (old) await update(kind, id, set); else id = await insert(kind, set);
   const row = (await one(select, [id]))!;
+  if (kind === 'payments' && (row.monthly || old?.monthly)) await syncMoney((await personOf(row.project_id))!.id); // A month paid by hand is what makes a plan paid by hand.
   if (!ready) return row;
   const p = await project(row.project_id), h = (await personOf(p.id))!;
   await follows(row, 'shown');
@@ -432,7 +433,11 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
   if (a === 'requests' && id) { if (!c) return saveRequest(id, b); if (c === 'note') return addNote(id, b); if (c === 'approve') { await publishing(id, b.commit, () => approve(id, b)); return request(id); } }
   if (Object.hasOwn(ITEMS, a)) {
     if (!c) return saveItem(a, id, b);
-    if (c === 'remove' && id) return (await one(`DELETE FROM ${a} WHERE id = $1 RETURNING id`, [id])) ? { ok: true } : gone(ITEMS[a].noun);
+    if (c === 'remove' && id) {
+      const r = (await one(`DELETE FROM ${a} WHERE id = $1 RETURNING *`, [id])) ?? gone(ITEMS[a].noun);
+      if (a === 'payments' && r.monthly) await syncMoney((await personOf(Number(r.project_id)))!.id);
+      return { ok: true };
+    }
   }
   return null;
 }
