@@ -25,13 +25,14 @@ const HOUR = 8, FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, OPEN_FOR = 2, LASTI
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', LONG = 12;
 
 export const live = () => !!process.env.VERCEL;
-export const jar = (name: string) => {
+/** A function and not a const: auth.ts and portal.ts use it while they load, and they and this file import each other (by way of mail.ts). */
+export function jar(name: string) {
   const full = () => (live() ? `__Host-${name}` : name);
   return {
     set: (value: string, age: number) => `${full()}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${live() ? '; Secure' : ''}`,
     read: (req: Request) => (req.headers.get('cookie') ?? '').split(/;\s*/).find((c) => c.startsWith(`${full()}=`))?.slice(full().length + 1),
   };
-};
+}
 const real = (t: string | undefined) => (/^[\w-]{43}$/.test(t ?? '') ? t! : undefined);
 const asker = (side: Side, req: Request) => real(jar(`${side}-ask`).read(req));
 const secret = (...parts: string[]) => sha([process.env.SECRET ?? 'dev', ...parts].join(':'));
