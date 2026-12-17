@@ -130,7 +130,8 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     v.addEventListener('resize', sized);
     return () => { clearTimeout(t); v.removeEventListener('resize', sized); };
   }, []);
-  const message = (words = idea) => `${words.trim()}${picked ? `\n\nKind: ${kind.label}` : ''}${pack ? `\n\nPackage: ${pack}` : ''}${soon ? `\nWhen: ${soon}` : ''}`;
+  // The package stands below, so their own words come first: Alex reads them in the subject and on a lock screen.
+  const message = (words = idea) => `${words.replace(OPENING, '').trim() || words.trim()}${picked ? `\n\nKind: ${kind.label}` : ''}${pack ? `\n\nPackage: ${pack}` : ''}${soon ? `\nWhen: ${soon}` : ''}`;
   const letter = `mailto:${EMAIL}?subject=${encodeURIComponent('I have an idea')}&body=${encodeURIComponent(`Hi Alex,\n\n${message()}\n\n${name.trim()}`)}`;
   const submit = (e: FormEvent) => {
     e.preventDefault();
