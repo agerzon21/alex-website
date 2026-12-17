@@ -41,12 +41,12 @@ const yes = (d: Known, key: string) => { const v = fact(d, key)?.value; return !
 const heard = (d: Known) => [d.person.note, ...d.facts.map((f) => f.value), ...d.threads.flatMap((t) => [t.subject, t.said ?? t.last])].join('\n');
 const NO = /\b(no|not|never|without|none|neither)\b|n['’]t\b/i, HERE = /\b(at the|in person|on site|cash)\b/i;
 /** Whether they want it, going by the sentences that mention it. Null: nobody has said. */
-const wants = (text: string, what: RegExp, not: (s: string) => boolean): boolean | null => { const l = text.split(/[.!?;,\n]+/).filter((s) => what.test(s)); return l.length ? l.some((s) => !not(s)) : null; };
+const wants = (text: string, what: RegExp, not: (s: string) => boolean): boolean | null => { const l = text.split(/[.!?;,\n]+|\b(?:so|but)\b/i).filter((s) => what.test(s)); return l.length ? l.some((s) => !not(s)) : null; };
 export const words = (d?: Known) => (d ? heard(d).replace(/^Package: .*$/gm, '') : '');
 /** How many pages they named, as a number or one by one. */
 const pagesOf = (d?: Known) => { const v = d && fact(d, 'pages')?.value; return !v ? 0 : Math.min(40, Number(v.match(/\b(\d{1,2}) pages\b/i)?.[1]) || v.split(/[,;\n]|\band\b/).filter((x) => x.trim()).length); };
 /** The extra parts of a package that they want, going by what they wrote. */
-const extrasFor = (pack: Pack, d?: Known) => { const t = words(d); return extrasOf(pack).filter((x) => (x.heard && wants(t, x.heard, (s) => NO.test(s))) || (d && ((x.key === 'accounts' && yes(d, 'accounts')) || (x.key === 'booking' && yes(d, 'booking'))))).map((x) => x.key); };
+const extrasFor = (pack: Pack, d?: Known) => { const t = words(d); return extrasOf(pack).filter((x) => (x.heard && wants(t, x.heard, (s) => NO.test(s.replace(x.heard!, ' ')))) || (d && ((x.key === 'accounts' && yes(d, 'accounts')) || (x.key === 'booking' && yes(d, 'booking'))))).map((x) => x.key); };
 /**
  * A beginning, cut to what is known about somebody: the first version from scope.ts, and the extra parts they want. `keys`: the parts the assistant found, instead of looking for words.
  * The booking package can do contracts and online payments, but not everybody wants them. They are promised only to somebody who does. `left`: what nobody has mentioned, so it is left out and Alex can ask.
