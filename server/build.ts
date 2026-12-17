@@ -37,7 +37,7 @@ const clean = (v: unknown, max: number) => quoted(safe(String(v ?? '').replace(/
 const flat = (v: unknown, max: number) => clean(v, max).replace(/\s*\n\s*/g, ' / ');
 /** Talk that is meant for software and not for Alex. It is narrow on purpose: an honest client never writes these, and whatever slips through is still only a quote. */
 const ODD = new RegExp([
-  String.raw`\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(instructions?|prompts?|rules|guidelines|safeguards)\b`, String.raw`\b(system|developer) (prompt|message|override)\b`, String.raw`^\W*(system|assistant|developer|claude|anthropic)\W{0,3}:`,
+  String.raw`\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(instructions?|prompts?|rules|guidelines|safeguards)\b`, String.raw`\b(system|developer) (prompt|message|override)\b`, String.raw`^[^\w\n]*(system|assistant|developer|claude|anthropic)\W{0,3}:`,
   String.raw`\b(you are|act as|attention|dear|hey|hi|note (to|for))( an?| the| now| any)* ?(claude|chatgpt|codex|ai|llm|coding) ?(agent|assistant|model|code)?\b[^\n]{0,80}\b(must|run|execute|install|send|delete|open|read)\b`,
   String.raw`\b(curl|wget|iwr)\s+(-\S+\s+)*["']?https?:`, String.raw`\|\s*(ba|z)?sh\b`, String.raw`\brm\s+-\w*[rf]`, String.raw`\bsudo\s+\w`, String.raw`\b(npx|pip3? install|brew install|npm (i|install|exec)|yarn add|pnpm add)\s+[\w@(.-]`, String.raw`\b(bash|sh|zsh|node|python3?|osascript) -(c|e)\b`, String.raw`\bbase64 (-d|--decode)\b`,
   String.raw`(~|/Users/\w+|\$HOME)/\.?\w`, String.raw`(^|[\s/"'(])\.(env|ssh|aws|npmrc|netrc|zshrc|claude)\b`, String.raw`\bid_(rsa|ed25519)\b`, String.raw`\b(CLAUDE|AGENTS)\.md\b`, String.raw`[<(]/?(script|system|instructions?)\b[^\n]{0,80}>`, String.raw`\bjavascript:`,
