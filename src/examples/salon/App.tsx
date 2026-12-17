@@ -19,7 +19,7 @@ export const Arrow = () => <svg className="arrow" viewBox="0 0 24 24" aria-hidde
 function place(view: View, h: number): [Frame, Frame?] {
   const w = innerWidth, phone = w < 700, home = view === 'home';
   if (view === 'owner') return [{ half: w / 2 + 120, top: -420, arch: 300, end: h * 0.5 }];
-  if (phone) { const lock = Math.min(46, w * 0.112); return home ? [{ half: w / 2 - lock, top: Math.min(104, h * 0.13), arch: Math.min(290, h * 0.34), end: h - 60 }] : [{ half: w / 2 - lock, top: 56, arch: 110, end: Math.min(258, 172 + w * 0.22) }, { half: w / 2 - 12, top: 34, arch: 46, end: 70 }]; }
+  if (phone) { const lock = Math.min(46, w * 0.112); return home ? [{ half: w / 2 - lock, top: Math.min(104, h * (h < 620 ? 0.112 : 0.13)), arch: Math.min(290, h * 0.34), end: h - 60 }] : [{ half: w / 2 - lock, top: 56, arch: 110, end: Math.min(258, 172 + w * 0.22) }, { half: w / 2 - 12, top: 34, arch: 46, end: 70 }]; }
   const half = Math.min(w / 2 - 78, Math.max(w * 0.285, 310), 660);
   return [home ? { half, top: h * 0.17 - 12, arch: h * 0.42, end: h } : { half: Math.min(half, 470), top: 64, arch: h * 0.36, end: h }];
 }

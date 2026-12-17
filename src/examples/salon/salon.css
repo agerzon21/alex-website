@@ -118,3 +118,4 @@ legend{padding:0;font-weight:700;margin-bottom:10px}.shades{margin-top:24px}.sha
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* Safari's "bigger text" makes the window narrower, down to 262 px at 150%. */
 @media(max-width:300px){.team button{grid-template-columns:72px minmax(0,1fr);gap:0 12px}.team .head{width:72px;height:auto}}
+@media(max-width:240px){.slim{position:relative;margin-top:calc(-1*var(--slim));flex-direction:column;align-items:flex-start;gap:8px;padding:8px 14px 12px}.kinds>div{grid-template-columns:repeat(2,minmax(0,1fr))}main{width:calc(100% - 64px)}.hero .mark{font-size:23px}.hero h1{font-size:26px}.hero .kinds{width:128px}.kinds label{font-size:13px}.go,.hero .go{padding-inline:16px}.hero .go .arrow{display:none}}
