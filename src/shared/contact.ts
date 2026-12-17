@@ -1,9 +1,9 @@
 /**
  * Every way to reach Alex, in one place. The site, the emails and the data for search engines all read it, and what has no value here shows up nowhere.
  * Two of them are ready and wait for their switch, which turns them on everywhere at once:
- * TEL for calls and texts gets its number once Alex has confirmed it, not before, because this code is public. INSTAGRAM_ON follows once the first posts are there.
+ * TEL for calls and texts gets its number once Alex has confirmed it, not before, because this code is public. INSTAGRAM_ON is on since December 17, 2026, when the first posts were there.
  */
-const INSTAGRAM_ON: boolean = false;
+const INSTAGRAM_ON: boolean = true;
 export const EMAIL = 'alex@gerz.dev';
 /** Calls and texts. With the country code, such as +15550100199. */
 export const TEL: string = '';
