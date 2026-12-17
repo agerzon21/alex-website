@@ -51,15 +51,18 @@ export const whileScrolling = (fn: () => void) => {
 };
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-/** How sharp the canvases are drawn. 1, until a device can't keep up: then a step less, and back again if that didn't help, as with a phone that saves its battery and shows 30 frames on purpose. Once it runs well again it gets two more tries, because a phone is often slow only while the page loads. */
-let sharp = 1, pace = 16, slow = 0, fine = 0, tries = 0, was = 0, before = 0, settled = false;
-const watch = (gap: number) => {
+/** How sharp the canvases are drawn. 1, until a device can't keep up: then a step less, and back again if that didn't help, as with a phone that saves its battery and shows 30 frames on purpose. Counted in time, so the slowest device doesn't wait the longest. Once it runs well again it gets two more tries, because a phone is often slow only while the page loads. */
+let sharp = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 ? 0.72 : 1, pace = 16, slow = 0, fine = 0, tries = 0, was = 0, before = 0, settled = false;
+/** Several scenes run at once, and each frame counts only for the first. */
+let seen = 0;
+const watch = (ms: number) => {
+  const gap = ms - seen; if (gap <= 0) return; seen = ms;
   if (settled || gap > 400) return;
-  pace += (gap - pace) * 0.05;
-  slow = pace > 23 ? slow + 1 : 0; fine = pace < 18.5 ? fine + 1 : 0;
-  if (before) { if (++before < 60) return; if (pace > was * 0.9) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
-  if (slow > 90 && sharp > 0.6) { was = pace; before = 1; sharp *= 0.72; fine = 0; }
-  else if (fine > 240 && sharp < 1 && tries < 2) { tries++; fine = 0; sharp = Math.min(1, sharp / 0.72); }
+  pace += (gap - pace) * Math.min(0.2, gap / 320);
+  slow = pace > 23 ? slow + gap : 0; fine = pace < 18.5 ? fine + gap : 0;
+  if (before) { if ((before += gap) < 900) return; if (pace > was * 0.9) { sharp = Math.min(1, sharp / 0.72); settled = true; } before = slow = 0; return; }
+  if (slow > 1100 && sharp > 0.6) { was = pace; before = 1; sharp *= 0.72; fine = 0; }
+  else if (fine > 4000 && sharp < 1 && tries < 2) { tries++; fine = 0; sharp = Math.min(1, sharp / 0.72); }
 };
 
 /** Runs `tick(seconds)` every frame while `running`. With reduced motion it draws single, still frames. */
@@ -75,8 +78,8 @@ export function useLoop(tick: (t: number) => void, running: boolean) {
       const id = window.setInterval(draw, 400);
       return () => clearInterval(id);
     }
-    let raf = 0, last = 0;
-    const frame = (ms: number) => { if (last && ms > last) watch(ms - last); last = ms; fn.current(ms / 1000); raf = requestAnimationFrame(frame); };
+    let raf = 0;
+    const frame = (ms: number) => { watch(ms); fn.current(ms / 1000); raf = requestAnimationFrame(frame); };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [running]);
