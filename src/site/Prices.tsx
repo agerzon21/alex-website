@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { inQuiet, isPhone, reducedMotion } from './loop';
-import { ADS, PACKS, TALK } from './ads';
+import { ADS, PACKS } from './ads';
+import { Free } from './Free';
 import { dollars, type Package } from './pricing';
 import { PROJECTS, type ProjectId } from './projects';
 import { ROUND, SLIDES } from './Slides';
@@ -53,7 +54,7 @@ export default function Prices({ choose, open }: { choose: (name: string) => voi
   useEffect(() => { const io = new IntersectionObserver((es) => setLive(es[es.length - 1].isIntersecting)); io.observe(root.current!); return () => io.disconnect(); }, []);
   return (
     <section id="pricing" className="pricing" ref={root}>
-      <header><h2>What it costs</h2><p>The {TALK} is free. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
+      <header><h2>What it costs</h2><p>The consultation and the estimate are <Free />. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
       <div className="packs">{PACKS.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
       <div className="after"><h3>Then it's yours.</h3><p>Half to start, half when it goes live. The site, the code and the accounts belong to you.{!ADS && <> <a href="/prices">See what you get</a>, or <a href="/examples/salon">try a made-up salon</a>.</>}</p><p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p></div>
     </section>

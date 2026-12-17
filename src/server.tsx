@@ -11,7 +11,7 @@ import Salon from './examples/salon/App';
 export { PAGES, NOT_FOUND };
 export const ORIGIN = 'https://www.gerz.dev';
 /** The last real change of the home page. Change it together with its words or pictures: search engines compare it with the page. */
-export const HOME_CHANGED = '2026-12-16';
+export const HOME_CHANGED = '2026-12-17';
 
 /** The living page, for the home page and the one ads lead to. The browser takes it over (main.tsx). */
 export const drawApp = () => renderToString(<StrictMode><App /></StrictMode>);

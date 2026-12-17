@@ -6,7 +6,7 @@ import { rateFor } from './tax.js';
 import { callFirst, DECIDED, weeksFor, type Extra } from './scope.js';
 
 /**
- * The free first call: what to ask, what it would cost, what to say when it gets awkward, and the email after it. For Alex only, like scope.ts.
+ * The free consultation: what to ask, what it would cost, what to say when it gets awkward, and the email after it. For Alex only, like scope.ts.
  * Nothing here promises more than the public pages do. What it costs after launch isn't on them any more: that is said here, with the amounts of after.ts.
  */
 

@@ -3,6 +3,7 @@ import Logo from '../site/Logo';
 import { EMAIL, PROJECTS } from '../site/projects';
 import { NOT_FOUND, PAGES, type Page } from './list';
 import { Go } from './parts';
+import Book from '../site/Book';
 import Links from '../site/Links';
 
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
@@ -14,7 +15,7 @@ export default function Frame({ page: p }: { page: Page }) {
     <div className={`page is-${p.kind}`} style={{ '--c': p.color, '--on': p.on ?? '#fff' } as CSSProperties} data-project={p.project} data-page={p.path.split('/').pop()} data-start={p.start}>
       <a className="skip" href="#main">Skip to the text</a>
       <header className="nav"><a href="/" className="me" aria-label="gerz.dev, home"><Logo /></a>
-        <nav aria-label="Main"><a href="/#work">Work</a><a href="/prices" aria-current={p.path === '/prices' ? 'page' : undefined}>Prices</a><Go /></nav>
+        <nav aria-label="Main"><a href="/#work">Work</a><a href="/prices" aria-current={p.path === '/prices' ? 'page' : undefined}>Prices</a><Go><Book /></Go></nav>
         <div className="ribbon" aria-hidden>{PROJECTS.map((x) => <i key={x.id} style={{ flexGrow: x.weight, background: x.color }} />)}</div>
       </header>
       <main id="main">
@@ -29,7 +30,7 @@ export default function Frame({ page: p }: { page: Page }) {
           {p.side && <div className="side" data-k={p.sideKind}>{p.side}</div>}
         </header>
         {p.body}
-        {p !== NOT_FOUND && <section className="end"><h2>{p.end ?? 'Tell me what you need.'}</h2><div><p>A sentence is enough. I answer within 24 hours, and the first call is free.</p><p className="two"><Go />{' '}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></section>}
+        {p !== NOT_FOUND && <section className="end"><h2>{p.end ?? 'Tell me what you need.'}</h2><div><p>Tell me in a sentence what you have in mind. I answer within 24 hours, and then we talk: five minutes are enough to start.</p><p className="two"><Go><Book /></Go>{' '}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></section>}
         {next.length > 0 && <nav className="next" aria-label="Read next">{next.map((n) => <a key={n.path} href={n.path} style={{ '--c': n.color, '--on': n.on ?? '#fff' } as CSSProperties}><span>{n.teaser}</span>{' '}<b>{n.name}</b></a>)}</nav>}
       </main>
       <footer className="foot"><Links all={p.kind === 'work' && p.path !== '/work/spysocial'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><small>© <span>{p.changed.slice(0, 4)}</span> Alex Gerzon, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div></footer>

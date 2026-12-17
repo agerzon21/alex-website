@@ -48,7 +48,7 @@ async function readPages(): Promise<string[]> {
     `Photographers (gerz.dev/photographers): ${said(part('/photographers', 'HoneyBook, or your own?'), 'If contracts, invoices and photo')} HoneyBook costs ${plainText(need(part('/photographers', 'HoneyBook, or your own?').match(/<td data-h="HoneyBook">([^<]*a month[^<]*)<\/td>/)?.[1], "HoneyBook's price"))}.`,
     `Apps (gerz.dev/apps): ${said(apps, 'That is where an app starts')} ${said(need1, 'I ask this first')} ${said(need1, 'There is also a middle way')} ${said(part('/apps', 'One person, or an agency?'), 'The honest other side')}`,
     `What the app stores charge: ${rows(part('/apps', 'What the stores charge'))}`,
-    ...all(seo, 'aside').map((a) => `Help with Google (gerz.dev/seo), "${plainText(all(a, 'h3')[0])}": ${plainText(all(a, 'p')[0])}. ${plainText(all(a, 'p')[1])} ${all(a, 'li').map(plainText).join('; ')}.`),
+    ...all(seo, 'aside').map((a) => `Help with Google (gerz.dev/seo), "${plainText(all(a, 'h3')[0])}": ${plainText(all(a, 'p')[0])} ${all(a, 'li').map(plainText).join('; ')}.`),
     `Google: ${said(part('/seo', 'What nobody can promise'), "I can't promise you")}`,
     `Leaving Wix or Squarespace (gerz.dev/leave-wix): ${said(part('/leave-wix', 'What it costs with me'), 'Redirects and Search Console')} ${said(part('/leave-wix', 'Your place on Google'), 'Will your place stay').replace(/ Google itself.*$/, '')}`,
     `About Alex: ${about}`,

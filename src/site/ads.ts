@@ -42,5 +42,3 @@ const OPENINGS: Record<Campaign | 'any', Opening> = {
 /** The part of Vero's website that is on its devices first: the client's page for bookings, the galleries for everybody else. */
 export const FIRST_PART = AD === 'Booking-sites' ? 4 : AD ? 1 : 0;
 export const OPENING = AD && OPENINGS[AD];
-/** What is free. "The first call" made Alex wonder what the second one costs; the pages for ads say it better, like their buttons. */
-export const TALK = ADS ? 'consultation' : 'first call';

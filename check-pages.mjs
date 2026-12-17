@@ -92,7 +92,7 @@ const KNOWN = {
   Person: [...THING, 'jobTitle', 'email', 'knowsAbout'], Organization: [...THING, 'logo', 'email', 'founder', 'address'], PostalAddress: ['addressRegion', 'addressCountry', 'addressLocality', 'postalCode', 'streetAddress'],
   Service: [...THING, 'serviceType', 'provider', 'areaServed', 'offers'], Offer: [...THING, 'price', 'priceCurrency', 'priceSpecification'], PriceSpecification: ['minPrice', 'maxPrice', 'price', 'priceCurrency'], UnitPriceSpecification: ['minPrice', 'maxPrice', 'price', 'priceCurrency', 'unitCode'],
 }
-const NEEDS = { WebSite: ['name', 'url'], Article: ['headline', 'image', 'datePublished', 'dateModified', 'author'], Person: ['name', 'url'], Organization: ['name', 'url', 'logo'], ListItem: ['position', 'name', 'item'], BreadcrumbList: ['itemListElement'], Service: ['name', 'provider', 'offers'], PriceSpecification: ['priceCurrency'], UnitPriceSpecification: ['price', 'priceCurrency'] }
+const NEEDS = { WebSite: ['name', 'url'], Article: ['headline', 'image', 'datePublished', 'dateModified', 'author'], Person: ['name', 'url'], Organization: ['name', 'url', 'logo'], ListItem: ['position', 'name', 'item'], BreadcrumbList: ['itemListElement'], Service: ['name', 'provider'], PriceSpecification: ['priceCurrency'], UnitPriceSpecification: ['price', 'priceCurrency'] }
 const day = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s), today = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10)
 const wanted = new Map(), given = new Set()
 function data(name, at, p, changed) {
@@ -174,14 +174,12 @@ for (const f of ads) {
   for (const a of tags(p.body, 'a')) if (a.href?.startsWith('/') && !MAY.includes(a.href.split(/[?#]/)[0])) bad(name, `leads to ${a.href}, where those names appear`)
 }
 
-// No price in the opening of any page for ads: it stands at the prices, and those three are the only ones (Alex, December 17, 2026). The main button says what the films end with. And nobody may take the salon from the film for a real one.
+// No price in the opening of any page for ads: it stands at the prices (Alex, December 17, 2026). The main button says what the films end with. And nobody may take the salon from the film for a real one.
 for (const f of ads) {
   const first = plain(page(f).body.split('id="pieces"')[0])
   if (/\$\s?\d|fixed price|half to start/i.test(first)) bad(f, 'talks about money on its first screen')
   if (f.endsWith('build-film.html') && !/salon is made up/.test(first)) bad(f, "doesn't say on the first screen that the salon is made up")
-  for (const [m] of page(f).html.matchAll(/\$\s?\d[\d,.]*\d/g)) if (!['$490', '$1,490', '$3,900'].includes(m)) bad(f, `names ${m}, which is none of the three packages`)
-  if (/(first|free) call/i.test(plain(page(f).body))) bad(f, 'should say consultation, not call')
-  const book = page(f).body.match(/<(a|button)\b[^>]*>\s*<span>Book your <strong class="free">free<\/strong> consultation<\/span>/g) ?? []
+  const book = page(f).body.match(/<(a|button)\b[^>]*>\s*<span><span class="your">Book your <\/span><strong class="free">free<\/strong> consultation<\/span>/g) ?? []
   if (book.length !== 4) bad(f, `should say "Book your free consultation" on four buttons (top, short form, long form, footer), does on ${book.length}`)
 }
 
@@ -213,6 +211,25 @@ for (const to of UNDER_ADS) {
     for (const a of tags(p.body, 'a')) if (!MAY.includes((a.href ?? '').split(/[?#]/)[0])) bad(at, `leads to ${a.href}`)
     preview(at, p)
   }
+}
+
+// The site names three prices of its own and no other: everything else is for the free consultation (Alex, December 17, 2026). And nobody should wonder what a second call costs.
+// Other amounts belong to other companies, to the goods of made-up shops, or to what a project shows. A new one has to be added here, so nobody adds one of ours by accident.
+{
+  const OURS = ['$490', '$1,490', '$3,900'], THEIRS = {
+    '/': '$35.99 $19.99 $16.00', '/apps': '$10,000 $50,000', '/booking': '$0 $49 $34.99 $20 $1,260 $100 $23.99 $30 $1,044 $25 $1', '/leave-wix': '$19 $684', '/photographers': '$36 $59 $129 $1,296 $4,644', '/prices': '$19 $25 $500 $5,000 $15,000',
+    '/examples/salon': '$68 $24 $145 $96 $45 $80', 'main.js': '$35.99 $19.99 $16.00 $40 $95 $320 $4 $13 $25 $2 $1',
+  }
+  const check = (name, s) => { for (const a of new Set(s.match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (!OURS.includes(a) && !(THEIRS[name] ?? '').split(' ').includes(a)) bad(name, `shows ${a}. The site names only ${OURS.join(', ')}. If it is somebody else's price, add it to THEIRS in check-pages.mjs`) }
+  for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL].includes(p)), ...[...ads].map((f) => [f, f])]) {
+    const p = page(f), html = p.html.replace(/<style[\s\S]*?<\/style>/g, ''), said = plain(p.body), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|my monthly|care plan).{0,20}/i)
+    check(at, html)
+    for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (!OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
+    if (first) bad(at, `should say consultation: "${first[0]}"`)
+    if (monthly) bad(at, `talks about what we take each month: "${monthly[0]}"`)
+  }
+  for (const f of fs.readdirSync(file('assets')).filter((f) => /^(main|page)-.*\.js$/.test(f))) { const js = read(`assets/${f}`); check(f.replace(/-.*/, '.js'), js); if (/first call is free|free call/i.test(js)) bad(f, 'should say consultation') }
+  for (const at of ['/', '/booking']) if (!/made-up salon/i.test(plain(page(routes.get(at)).body.split('class="ib"')[1] ?? ''))) bad(at, "doesn't say beside the inbox that the salon is made up")
 }
 
 if (problems.length) { console.error(`\ncheck-pages: ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}\n${problems.map((x) => `  - ${x}`).join('\n')}\n`); process.exit(1) }

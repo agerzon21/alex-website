@@ -21,7 +21,7 @@ export const RUNS: Package = {
   name: 'A website that runs your business', from: 1490, line: 'Bookings, contracts and payments, in one place.', example: 'vero', seen: 'The private side of Vero Photography, with made-up clients', care: 99,
   features: [f('Clients book and pay online', 'pay'), f('Reminders by email, sent for you', 'remind'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
 };
-/** Help with getting found on Google, done once (the page /seo). */
+/** Help with getting found on Google, done once. For the admin and proposals only: the page /seo names no price, because the site shows the three above and nothing else (Alex, December 17, 2026). */
 export const SEO_ONCE = 350, SEO_NAME = 'SEO, once';
 /** What clients pay other companies, in dollars: the web address for a year, and hosting for a month, as a guide. */
 export const ADDRESS = 12, HOSTING = 20;

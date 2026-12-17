@@ -1,4 +1,4 @@
-import { PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { PACKAGES, RUNS } from '../site/pricing';
 import { EMAIL } from '../site/projects';
 import type { Page } from './list';
 
@@ -10,13 +10,14 @@ const O = 'https://www.gerz.dev', ME = { '@id': `${O}/#alex` }, STUDIO = { '@id'
 const alex = { '@type': 'Person', ...ME, name: 'Alex Gerzon', url: `${O}/`, image: `${O}/worlds/alex.webp`, jobTitle: 'Software developer', email: EMAIL, knowsAbout: ['Web design', 'Web development', 'Mobile app development'], sameAs: ['https://linkedin.com/in/gerzon', 'https://github.com/agerzon21'] };
 const studio = { '@type': 'Organization', ...STUDIO, name: 'gerz.dev', alternateName: 'Alex Gerzon', url: `${O}/`, logo: `${O}/icon-192.png`, email: EMAIL, founder: ME, description: 'A one-person studio that designs and builds websites, apps and games for small businesses.', address: { '@type': 'PostalAddress', addressRegion: 'PA', addressCountry: 'US' } };
 const from = (n: number, url: string) => ({ '@type': 'Offer', url, priceSpecification: { '@type': 'PriceSpecification', minPrice: n, priceCurrency: 'USD' } });
-const service = (path: string, name: string, type: string, price: number, about: string) => ({ '@type': 'Service', '@id': `${O}${path}#service`, name, serviceType: type, description: about, url: `${O}${path}`, provider: STUDIO, areaServed: { '@type': 'Country', name: 'United States' }, offers: from(price, `${O}${path}`) });
+const service = (path: string, name: string, type: string, price: number | null, about: string) => ({ '@type': 'Service', '@id': `${O}${path}#service`, name, serviceType: type, description: about, url: `${O}${path}`, provider: STUDIO, areaServed: { '@type': 'Country', name: 'United States' }, ...(price && { offers: from(price, `${O}${path}`) }) });
 const SERVICES: Record<string, object> = {
   '/prices': service('/prices', 'A website for a small business', 'Web design', PACKAGES[0].from, PACKAGES[0].line),
   '/booking': service('/booking', 'A website with booking and payments', 'Web development', RUNS.from, RUNS.line),
   '/photographers': service('/photographers', 'A website for photographers, with contracts, payments and galleries', 'Web development', RUNS.from, RUNS.line),
   '/apps': service('/apps', 'An app for iPhone and Android', 'Mobile app development', PACKAGES[2].from, PACKAGES[2].line),
-  '/seo': { ...service('/seo', 'Search help for small businesses', 'Search engine optimization', SEO_ONCE, 'A cleanup of your Google profile and up to five pages, once. Optional help each month.'), offers: [{ '@type': 'Offer', name: 'Get found, once', url: `${O}/seo`, price: SEO_ONCE, priceCurrency: 'USD' }] },
+  // Without an amount: the site names only the three prices.
+  '/seo': service('/seo', 'Search help for small businesses', 'Search engine optimization', null, 'A cleanup of your Google profile and up to five pages, once.'),
 };
 export const homeGraph = (changed: string) => [
   { '@type': 'WebSite', '@id': `${O}/#site`, name: 'gerz.dev', alternateName: ['Alex Gerzon'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },

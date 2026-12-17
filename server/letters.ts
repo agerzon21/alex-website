@@ -79,7 +79,7 @@ export const FIRST_SUBJECT = 'I got your idea';
 /** Goes to the client as soon as an idea is saved. `idea` is empty when someone only asked for a price on the small card. */
 /** `back`: the day Alex is back, while the calendar says they are away. Then nobody is promised an answer within 24 hours. */
 export function confirmation(name: string, idea: string, back = ''): Letter {
-  const who = first(name), said = tame(idea), next = ['I read it and write back myself, often with a question or two.', 'We talk. The first call is free.', 'You get one fixed price before I start.'];
+  const who = first(name), said = tame(idea), next = ['I read it and write back myself, often with a question or two.', 'We talk. The consultation is free.', 'You get one fixed price before I start.'];
   const opening = said ? "Thanks for telling me what you have in mind. It's in my inbox, and " + (back ? `I'm away for a few days. I'll write back on ${back}.` : "I'll write back within 24 hours.") : "You asked what your idea would cost. Reply with a few words about it, and I'll write back with a price or a question " + (back ? `on ${back}, when I'm back.` : 'within 24 hours.');
   return {
     subject: FIRST_SUBJECT,

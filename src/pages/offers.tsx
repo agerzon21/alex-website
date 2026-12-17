@@ -1,13 +1,14 @@
 import type { Page } from './types';
-import { dollars, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { dollars, PACKAGES, RUNS } from '../site/pricing';
 import { VERO } from '../site/numbers';
+import OneInbox from '../site/OneInbox';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
-const DAY = '2026-12-16', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
+const DAY = '2026-12-16', NOW = '2026-12-17', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
 const items = (l: { text: string }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}>{x.text}</li>)}</ul>;
 /** The same small print as under the prices on the home page. */
-const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through on the free call.</p>;
-const How = () => <ol className="how"><li><b>Tell me what you need.</b> A sentence is enough. I answer within 24 hours.</li><li><b>We talk.</b> The first call is free. You get one fixed price before I start.</li><li><b>I build it.</b> You pay half to start. You see it grow and tell me what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
+const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p>;
+const How = () => <ol className="how"><li><b>Tell me what you need.</b> A sentence is enough. I answer within 24 hours.</li><li><b>We talk.</b> The consultation is free. You get one fixed price before I start.</li><li><b>I build it.</b> You pay half to start. You see it grow and tell me what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
 
 export const PHOTOGRAPHERS: Page = {
   path: '/photographers', name: 'Websites for photographers', kind: 'offer', color: '#5f6e43', project: 'vero', published: DAY, changed: DAY, about: ['Vero Photography', 'https://vero.photography'],
@@ -70,7 +71,7 @@ export const PHOTOGRAPHERS: Page = {
 };
 
 export const PRICES: Page = {
-  path: '/prices', name: 'Prices', kind: 'offer', color: '#ffb938', on: '#191204', published: DAY, changed: DAY,
+  path: '/prices', name: 'Prices', kind: 'offer', color: '#ffb938', on: '#191204', published: DAY, changed: NOW,
   title: `What a small business website costs: from ${WEB}, paid once`,
   description: `A website from ${WEB}, one with booking and payments from ${BOOK}, an app from ${PHONE_APP}. What you get, what others charge, and what moves the price.`,
   image: '/shots/share-prices-2.jpg', imageAlt: `Three prices: ${WEB}, ${BOOK} and ${PHONE_APP}`,
@@ -113,12 +114,12 @@ export const PRICES: Page = {
     </Part>
     <Part h="What comes after" id="yearly">
       <p>A website runs on other companies' services: a web address and hosting for everybody, card payments if people pay on your site, and the store accounts if you have an app. They charge you directly, and everything is in your name.</p>
-      <p>You get the list for your own project before we start. We go through it on the free call.</p>
+      <p>You get the list for your own project before we start. We go through it in the free consultation.</p>
     </Part>
     <Part h="How paying works" id="pay"><How /><Small /></Part>
     <Part h="Questions people ask">
       <Ask q="Can I get a website for under $500?"><p>Yes. A website starts at {WEB}. You hear the fixed price before I start, and it doesn't change unless you change the plan.</p></Ask>
-      <Ask q="Do I have to pay every month?"><p>Not to me. You pay once. After that there is your web address and hosting, which you pay to those companies directly.</p></Ask>
+      <Ask q="Do I have to pay every month?"><p>Not for the website itself: you pay for it once. What it needs after that, such as a web address and hosting, we go through in the free consultation.</p></Ask>
       <Ask q="Who owns the website?"><p>You do: the site, the code and the accounts. Here is <a href="/yours">what to check with any designer</a>, me included.</p></Ask>
       <Ask q="How long does it take?"><p>That depends on what it has to do, so I won't give you a number that sounds good. I work it out for your project before I name a date.</p></Ask>
       <Ask q="Will people find it on Google?"><p>The basics are in every price: titles, a sitemap, redirects and Search Console in your name. If you want more, here is <a href="/seo">what I do beyond that, and what nobody can promise</a>.</p></Ask>
@@ -131,17 +132,17 @@ export const PRICES: Page = {
 
 const CHECKS: [string, string, string][] = [
   ['Is the web address, the domain, registered in my name?', 'Whoever holds the account holds the address. It should be your name, your email and your card.', 'Yes. It is registered to you.'],
-  ['Can I sign in to the hosting myself?', 'If only the designer can, you depend on them for everything, also for leaving.', 'Yes, the account is yours. If you choose my monthly care, hosting is part of it and runs in my account. When you stop, I move it to yours.'],
+  ['Can I sign in to the hosting myself?', 'If only the designer can, you depend on them for everything, also for leaving.', 'Yes. The account is yours, or becomes yours the day you ask for it.'],
   ['Do I get the code, and does the contract say so?', 'Paying for a website doesn\'t make its code yours by itself. In the US, copyright only changes hands in writing.', 'Yes. The code is part of what you pay for.'],
   ['Can another developer take over?', 'Ask what it is built with, and whether others work with that too.', 'Yes. I use common tools such as React, and you have the code.'],
-  ['What happens if I stop the monthly plan?', 'Some plans include the website itself. When you stop, it is gone.', 'Your site keeps running. I move it to a hosting account in your name, and from then on you pay that company directly.'],
+  ['What happens to the site if I cancel?', 'Some plans include the website itself. When you stop, it is gone.', 'It is yours and keeps running, with hosting in an account in your name.'],
   ['Is it one price, or does the clock run?', 'Ask what would make it more expensive, and who decides that.', 'One fixed price before I start. It only changes if you change the plan.'],
   ['What will I pay each year, and to whom?', 'Get the list before you sign: address, hosting, email, card fees.', 'You get the list for your project before we start.'],
   ['Whose account do card payments go to?', 'It should be your own account, so the money never passes through someone else.', 'Yours. I connect it, and the money goes to you.'],
   ['Is there a line with the designer\'s name on my site?', 'Many put one in the footer. Ask whether it can go, and what that costs.', `Yes, a small gerz.dev line. If you would rather not have it, tell me.`],
 ];
 export const YOURS: Page = {
-  path: '/yours', name: 'Who owns your website?', kind: 'offer', color: '#131828', published: DAY, changed: DAY,
+  path: '/yours', name: 'Who owns your website?', kind: 'offer', color: '#131828', published: DAY, changed: NOW,
   title: 'Who owns your website and domain? Check before you pay',
   description: 'Nine questions to ask a web designer before you pay: who owns the domain, the code and the hosting, and what happens when you cancel. With my own answers.',
   image: '/shots/share-yours-2.jpg', imageAlt: 'A checklist: who owns the address, the design, the code and the accounts of your website?',
@@ -160,7 +161,7 @@ export const YOURS: Page = {
       <p className="score" aria-hidden><b /> of 9 answered</p>
     </section>
     <Part h="Can I cancel and keep the site?">
-      <p><b>With me, yes.</b> You pay once for the site, and it is yours. The monthly care is optional, and when you stop it, I move the site to a hosting account in your name.</p>
+      <p><b>With me, yes.</b> You pay once for the site, and it is yours. Whatever else we agree on, you can stop it, and the site keeps running in a hosting account in your name.</p>
       <p><b>With anyone else, read the plan.</b> If you pay a low monthly price for "a website", you may be renting it. Ask for one sentence in writing: what exactly do I keep on the day I cancel?</p>
       <p><b>With a website builder,</b> your words, your pictures and usually your address can come with you. The site itself is made for their system. Here is <a href="/leave-wix">what you can take from Wix and Squarespace</a>.</p>
     </Part>
@@ -177,15 +178,15 @@ export const YOURS: Page = {
 };
 
 export const BOOKING: Page = {
-  path: '/booking', name: 'Booking websites', kind: 'offer', color: '#1d6b52', project: 'vero', published: DAY, changed: DAY,
+  path: '/booking', name: 'Booking websites', kind: 'offer', color: '#1d6b52', project: 'vero', published: DAY, changed: NOW,
   title: 'Booking website with deposits: your own, or Booksy or Square?',
   description: `When an app like Booksy, Vagaro or Square is enough, when your own booking website pays off, and what each costs over three years. Mine start at ${BOOK}.`,
   image: '/shots/share-booking-2.jpg', imageAlt: 'The booking of an example salon on two phones: the first screen, and choosing a day',
   tap: 'When an app like Booksy or Square is enough, when your own site pays off, and what each costs over three years.',
   teaser: 'Or is an app like Booksy enough?', h1: 'Your own booking website, or an app like Booksy?',
   lead: <p>Often the app is enough, and I'd rather tell you now than after you've paid me. Here is how to decide, with the prices next to each other.</p>,
-  actions: <><Go>Tell me how you book</Go><a className="plain" href="/examples/salon">Try a booking site</a></>, sideKind: 'win',
-  side: <><Window host="vero.photography" src="/play/vw-booking.webp" first alt="One booking in the admin I built for Vero Photography: contract signed, retainer paid. Made-up client" /><Phone src="/play/va-contact.webp" first alt="The booking request form on a phone" /></>,
+  actions: <><Go>Tell me how you book</Go><a className="plain" href="/examples/salon">Try a booking site</a></>, sideKind: 'inbox',
+  side: <OneInbox />,
   body: <>
     <Part h="The short answer">
       <p><b>Take an app</b> if you work alone or in a small team, people book fixed services by the hour, and you are happy to look like everyone else on it. It runs today.</p>
@@ -272,12 +273,12 @@ export const APPS: Page = {
 };
 
 export const SEO: Page = {
-  path: '/seo', name: 'Help with getting found', kind: 'offer', color: '#3768d4', published: DAY, changed: DAY,
-  title: `SEO for a small business: ${dollars(SEO_ONCE)} once, no contract`,
-  description: `SEO without a monthly contract: your Google profile and up to five pages put in order for ${dollars(SEO_ONCE)}, once. And an honest list of what nobody can promise.`,
+  path: '/seo', name: 'Help with getting found', kind: 'offer', color: '#3768d4', published: DAY, changed: NOW,
+  title: 'SEO for a small business: done once, without a contract',
+  description: 'SEO without a monthly contract: your Google profile and up to five pages put in order, once. And an honest list of what nobody can promise.',
   image: '/shots/share-seo-2.jpg', imageAlt: 'Can people find you? A search for somebody who can fix a roof',
   tap: 'Your Google profile and up to five pages put in order, once. And what nobody can promise.',
-  teaser: `Once for ${dollars(SEO_ONCE)}, no contract`, h1: 'Getting found on Google, without a contract.',
+  teaser: 'Done once, without a contract', h1: 'Getting found on Google, without a contract.',
   lead: <p>People call it SEO. For most small businesses it means clear pages, a correct Google profile and a fast site. That is work you can finish. You don't have to pay for it every month for years.</p>,
   actions: <Go>Ask if you need it</Go>, sideKind: 'list',
   side: <div className="found" aria-hidden><p><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500" /><path d="m15.500 15.500 5 5" /></svg>who can fix my roof today</p><ul><li><b>A page that answers it</b><i /><i /></li><li><b>A profile that is right</b><i /><i /></li><li><b>A site that opens fast</b><i /><i /></li></ul></div>,
@@ -293,7 +294,8 @@ export const SEO: Page = {
       <p>That is part of <a href="/prices">a website from {WEB}</a>.</p>
     </Part>
     <Part h="What you can add">
-      <aside className="price"><p className="cost"><small>once</small>{dollars(SEO_ONCE)}</p><div><h3>Get found</h3><p>A cleanup for a website you already have, or a head start for a new one.</p>{items([{ text: 'Your Google profile, checked and cleaned up' }, { text: 'Up to five pages rewritten' }, { text: 'A message you can send to ask customers for a review' }, { text: 'A report: before and after' }])}</div></aside>
+      <aside className="price only"><div><h3>Get found, once</h3><p>A cleanup for a website you already have, or a head start for a new one.</p>{items([{ text: 'Your Google profile, checked and cleaned up' }, { text: 'Up to five pages rewritten' }, { text: 'A message you can send to ask customers for a review' }, { text: 'A report: before and after' }])}</div></aside>
+      <p>How much work that is depends on your website. You hear the price in the free consultation, before anything starts.</p>
       <p>Want me to keep going after that? We can talk about it when this part is done. And when there is nothing useful left to do, I'll tell you.</p>
     </Part>
     <Part h="What nobody can promise">
@@ -309,7 +311,7 @@ export const SEO: Page = {
     </Part>
     <Part h="Do you need this at all?">
       <p>Try it first. Search for what you do and your town in a private window. Are you there, and is everything correct: hours, phone number, pictures? Then you may not need me.</p>
-      <p>If you aren't there, or it shows the wrong things, send me your address. I'll tell you what I would do, and whether it's worth {dollars(SEO_ONCE)}.</p>
+      <p>If you aren't there, or it shows the wrong things, send me your address. I'll tell you what I would do, and whether it's worth paying for.</p>
     </Part>
   </>,
   start: 'Help people find my business on Google',

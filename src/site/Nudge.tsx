@@ -49,7 +49,7 @@ export default function Nudge({ busy }: { busy: boolean }) {
       <button className="nudge-x" onClick={close} aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       <Quick id="nudge-h" slot={SLOT} example="An online shop for my bakery" small={<>One answer, no newsletter. <a href="/privacy">Privacy</a></>} onSent={() => { quiet(365); setSent(true); }}>
         <h2 id="nudge-h">What would yours cost?</h2>
-        <p>Tell me in a few words. I'll write back with a price, or a question or two. It's free.</p>
+        <p>Tell me in a few words. I'll write back with a price, or a question or two. The consultation is free.</p>
       </Quick>
     </aside>
   );
