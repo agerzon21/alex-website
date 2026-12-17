@@ -329,7 +329,7 @@ async function heard(at: { thread: number; message: number }, m: Incoming, text:
   if ((process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().split(',').some((x) => x.trim() === m.from)) return;
   const p = await one(`SELECT h.id::int, h.name, $3 AND h.email = $4 AND (EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft')) AS client
     FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.folder <> 'junk' AND EXISTS (SELECT 1 FROM messages x JOIN threads o ON o.id = x.thread_id WHERE o.person_id = h.id AND x.direction = 'out' AND x.status <> 'failed' AND x.id < $2)`, [at.thread, at.message, m.sure, m.from]);
-  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, ...(p.client ? (['clients', p.id] as const) : (['back'] as const)));
+  if (p) await tellAlex(wroteBack({ name: p.name ?? m.fromName, email: m.from, text, files, warning, url: `https://www.gerz.dev/admin#${at.thread}` }), m.from, p.client ? 'clients' : 'back', p.client ? p.id : undefined);
 }
 /**
  * Anybody can send emails, and a full database stops the whole site. So strangers get this many bytes a day for files and layout. After that only their words are kept, and the rest is in Gmail.

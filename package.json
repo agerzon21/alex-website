@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && node start-server.mjs && vite build && node keep-old.mjs && node check-pages.mjs",
+    "build": "tsc && tsc -p tsconfig.server.json && node start-server.mjs && vite build && node keep-old.mjs && node check-pages.mjs",
     "check:pages": "node check-pages.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
