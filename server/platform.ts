@@ -10,7 +10,7 @@ import { forget, MAY } from './door.js';
 import { later } from './later.js';
 import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
 import { MailFail, sendEmail, tellClient } from './mail.js';
-import { bare, dayOf, named, nextPer, things, TZ, type Matter } from './next.js';
+import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, saveFile, sendFile, STEP, SUM, text, update, web, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { paymentTax, percent, taxOn } from './tax.js';
@@ -115,7 +115,7 @@ async function projectPage(id: number) {
   return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null };
 }
 async function today() {
-  const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(dayOf(+now + 8 * DAY)));
+  const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
   const [open, names, events, counts, news] = await Promise.all([
     matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
@@ -140,8 +140,8 @@ async function today() {
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {
   const a = url.searchParams.get('from') ?? '', b = url.searchParams.get('to') ?? '', now = Date.now();
-  const from = a ? String(moment(a)) : String(moment(dayOf(now - 31 * DAY)));
-  return [from, b ? (isDay(b) ? String(moment(dayOf(Date.parse(`${b}T17:00:00Z`) + DAY))) : String(moment(b))) : String(moment(dayOf(now + 92 * DAY)))];
+  const from = a ? String(moment(a)) : String(moment(inDays(-31, now)));
+  return [from, b ? (isDay(b) ? String(moment(dayOf(Date.parse(`${b}T17:00:00Z`) + DAY))) : String(moment(b))) : String(moment(inDays(92, now)))];
 }
 
 /* ---------- Writing ---------- */
@@ -212,7 +212,7 @@ export async function onlyOpen(id: number): Promise<string | undefined> {
 async function launched(id: number): Promise<{ label: string; amount: number; due: string; link?: string } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due`, [id, dayOf(Date.now() + 7 * DAY)]);
+  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due`, [id, inDays(7)]);
   const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
   return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), due: named(y.due), link: await onlyOpen(id) } : null;
 }
@@ -487,7 +487,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }
     if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
-    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? dayOf(Date.now() + 21 * DAY), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
+    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? inDays(21), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, b, 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id); }

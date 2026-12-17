@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { one } from './db.js';
-import { dayOf } from './next.js';
+import { inDays } from './next.js';
 import { insert } from './shapes.js';
 
 /**
@@ -10,7 +10,7 @@ import { insert } from './shapes.js';
 if (process.env.VERCEL || process.env.DATABASE_URL) throw new Error('Examples are only for a local database.');
 mkdirSync(process.env.DATA_DIR ?? '.data/pg', { recursive: true });
 
-const DAY = 86_400_000, ago = (days: number, hours = 0) => new Date(Date.now() - days * DAY - hours * 3_600_000).toISOString(), day = (days: number) => dayOf(Date.now() + days * DAY);
+const DAY = 86_400_000, ago = (days: number, hours = 0) => new Date(Date.now() - days * DAY - hours * 3_600_000).toISOString(), day = (days: number) => inDays(days);
 /** A time of day in New York, some days from now. */
 const at = async (days: number, time: string) => (await one(`SELECT (($1 || ' ' || $2)::timestamp AT TIME ZONE 'America/New_York') AS t`, [day(days), time]))!.t.toISOString();
 /** Later today, or tomorrow when today is nearly over. */

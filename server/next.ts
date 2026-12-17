@@ -5,6 +5,8 @@ export const TZ = 'America/New_York';
 const DAY = 86_400_000;
 /** The calendar day in New York, as 'YYYY-MM-DD'. */
 export const dayOf = (t: Date | string | number = new Date()) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
+/** The day so many days from now, counted on the calendar. Counted in hours, the last hour of an evening in March lands a day too far, because one of the days has 23. */
+export const inDays = (n: number, from: Date | string | number = new Date()) => new Date(Date.parse(`${dayOf(from)}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 const clock = (t: string) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
 /** 'Thursday, December 18', for a day or a moment. */
 export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` : t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: t.length === 10 ? 'UTC' : TZ });
@@ -30,7 +32,7 @@ export interface Thing extends Next { person_id: number; rank: number; waiting: 
  * A matter that asks nothing of Alex today (a proposal sent yesterday, a payment that isn't due) gives nothing.
  */
 export function things(list: Matter[], now = new Date()): Thing[] {
-  const today = dayOf(now), soon = dayOf(+now + 7 * DAY), out: (Thing & { since: string })[] = [];
+  const today = dayOf(now), soon = inDays(7, now), out: (Thing & { since: string })[] = [];
   // A call answers what they wrote before it. What they write after it comes first.
   const talked = new Map(list.filter((m) => m.kind === 'called').map((m) => [m.person_id, +new Date(m.at!)]));
   for (const m of list) {
