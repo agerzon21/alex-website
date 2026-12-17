@@ -7,6 +7,7 @@
   "crons": [{ "path": "/api/watch", "schedule": "0 11 * * *" }],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index?path=:path*" },
+    { "source": "/assets/:path*", "destination": "/api/index?path=assets" },
     { "source": "/admin", "destination": "/admin/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
     { "source": "/support", "destination": "/support/index.html" },

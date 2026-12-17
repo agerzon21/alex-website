@@ -24,7 +24,7 @@ function look(f) {
 /* ---------- Which pages there are ---------- */
 const vercel = JSON.parse(fs.readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')), routes = new Map(), ads = new Set()
 for (const r of vercel.rewrites) {
-  if (r.source.startsWith('/api/')) continue
+  if (r.destination.startsWith('/api/')) continue
   if (!has(r.destination)) { bad('vercel.json', `${r.source} leads to ${r.destination}, which isn't in the build`); continue }
   if (r.source === '/build') ads.add(r.destination.slice(1))
   if (!r.has) routes.set(r.source, r.destination.slice(1))
