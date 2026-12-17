@@ -13,7 +13,7 @@ export default function Told() {
   const set = async (on: boolean) => { setBusy(true); try { setPassword((await api<State>('admin/google', { on })).password ?? ''); if (!on) note('Off. Google gets nothing any more'); refresh(); } catch (e) { oops(e); } setSure(''); setBusy(false); };
   const rows: [string, string][] = [['Address', d.address], ['User name', d.user], ...(password ? [['Password', password] as [string, string]] : [])];
   return <Block title="Tell Google about inquiries" className="vz-told">
-    <p>{d.on ? 'On. Google Ads hears' : 'Off. With a password, Google Ads can fetch'} which ad clicks led to an inquiry: the click's number and the time, nothing else.</p>
+    <p>{d.on ? 'On. Google Ads hears' : 'Off. With a password, Google Ads can fetch'} which ad clicks led to an inquiry: the click's number, the time and a code that only marks the line.</p>
     {d.on && <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.split('/').map((x, i) => <Fragment key={i}>{i > 0 && <>/<wbr /></>}{x}</Fragment>)}</dd><button type="button" className="ico" aria-label={`Copy: ${k}`} title="Copy" onClick={() => copy(k, v)}><Icon n="copy" s={19} /></button></div>)}</dl>}
     {password && <p role="status"><b>Copy the password now.</b> It won't be shown again.</p>}
     {sure ? <div className="actions"><button className="go" disabled={busy} onClick={() => set(sure === 'new')}>{sure === 'new' ? 'Yes, replace it' : 'Yes, turn it off'}</button><button className="btn" onClick={() => setSure('')}>Cancel</button><span className="soft">{sure === 'new' ? 'The old password stops working at once.' : 'Google can no longer fetch anything.'}</span></div>

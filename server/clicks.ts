@@ -6,7 +6,7 @@ import { Fail, json, limit, same, sha, token, who } from './util.js';
 
 /**
  * Tells Google Ads which ad clicks led to an inquiry, without any code from Google on the site: Google fetches a list from here once a day (Data Manager, source HTTPS).
- * Each line is the number of a click and the time, never a name, an address or a message. Nothing leaves until Alex creates a password in the admin, under Visitors.
+ * Each line is the number of a click, the time and a code for the line itself, never a name, an address or a message. Nothing leaves until Alex creates a password in the admin, under Visitors.
  * The columns and the form of the time: support.google.com/google-ads-data-manager/answer/14184381, read on December 17, 2026. The address has to end in .csv (answer/14605515).
  */
 export const LIST = 'google/inquiries.csv';
@@ -25,11 +25,12 @@ export const keepClick = (thread: number, c: Click) => q(`INSERT INTO ad_clicks 
 
 /** Alex's own mailboxes, whatever stands behind a plus, and addresses that can't belong to anybody. The practice client is one of the first. */
 const test = (email: string) => owners().map(mailbox).includes(mailbox(email)) || /@(.+\.)?(gerz\.dev|example\.(com|org|net)|example|test|invalid)$/i.test(email);
-/** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it. */
+/** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it.
+ * The order ID is a hash: the same for the same person and click, even when their first idea is deleted and the time moves, and nobody can read anything from it (support.google.com/google-ads/answer/14274408). */
 async function lines(): Promise<string[]> {
-  const rows = await q(`SELECT h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
+  const rows = await q(`SELECT h.id, h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
     WHERE c.clicked_at > now() - interval '${BACK} days' GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`);
-  return rows.filter((r) => !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
+  return rows.filter((r) => !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 
 const setting = async () => (await one(`SELECT value FROM settings WHERE key = 'google_password'`))?.value as Row | undefined;
@@ -43,7 +44,7 @@ export async function inquiries(req: Request): Promise<Response> {
   if (!same(sha(Buffer.from(given, 'base64').toString()), set.hash)) { await limit(key, TRIES, 900); return no(); }
   const list = await lines(), look = req.method === 'HEAD';
   if (!look) await q(`UPDATE settings SET value = value || jsonb_build_object('at', now(), 'lines', $1::int) WHERE key = 'google_password'`, [list.length]);
-  return new Response(look ? null : [[...Object.values(COLUMNS), 'Conversion Name', 'Conversion Time'].join(','), ...list, ''].join('\r\n'), { headers: { ...hide, 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
+  return new Response(look ? null : [[...Object.values(COLUMNS), 'Order ID', 'Conversion Name', 'Conversion Time'].join(','), ...list, ''].join('\r\n'), { headers: { ...hide, 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
 }
 /** GET admin/google: whether it is on, and when Google last came. POST { on }: a new password, which is in this one answer and nowhere else, or none any more. */
 export async function google(b: Row | null) {
