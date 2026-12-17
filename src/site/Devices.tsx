@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FEATURES, type Feature } from './features';
+import { Chip } from './Does';
 import { reducedMotion } from './loop';
 import { Status } from './Phone';
 import { onDevice, screen } from './pic';
@@ -111,7 +112,7 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
       <div className="devs" aria-hidden>{(['web', 'droid', 'ios'] as Kind[]).map((k) => list.some((x) => x[k]) && <Device key={k} kind={k} shots={stack(k)} light={isLight(id)} host={HOST[id]!} wait={k === 'droid' ? 1500 : 1000} films={films} />)}</div>
       {words && (
         <div className="words-on">
-          <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3 aria-level={2}>{f.title}</h3><p>{f.text}</p></div>
+          <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3 aria-level={2}><Chip g={f.g} k={f.k} />{f.title}</h3><p>{f.text}</p></div>
           {!reducedMotion() && <button className="pause" onClick={(e) => { e.stopPropagation(); hold(!held); }} aria-label={held ? 'Play the walk-through' : 'Pause the walk-through'}><svg viewBox="0 0 24 24" aria-hidden>{held ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}</svg></button>}
         </div>
       )}

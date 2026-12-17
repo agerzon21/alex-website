@@ -4,6 +4,7 @@ import type { Project } from './projects';
 import { isPhone, reducedMotion } from './loop';
 import { ADS } from './ads';
 import Book from './Book';
+import Does from './Does';
 import { FEATURES } from './features';
 import Story from './Story';
 import Stack from './Stack';
@@ -32,6 +33,8 @@ function Count({ value }: { value: string }) {
 const TABS = ['Story', 'What it does', 'Built with'] as const;
 
 const Sign = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
+/** Four corners going out to full screen, and coming back in. */
+const OUT = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', IN = 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5';
 /** Each project's own material: SpySocial's card, Vero's print, What Helped's sheet. Styled per project in site.css. */
 export default function Panel({ project: p, tab, setTab, next, full, onNext, onFull, onClose, onStart, part, held, pick }: { /** To the form. On large screens its button stands beside Close. */ onStart: () => void; /** Full screen. */ full: boolean; onClose: () => void; /** The part of a big project on show, and choosing another. */ part: number; held: boolean; pick: (n: number) => void; project: Project; tab: number; setTab: (i: number) => void; next: Project | null; onNext: () => void; onFull: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -47,8 +50,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
     const i = (tab + step + 3) % 3; setTab(i);
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
-  const list = FEATURES[p.id];
-  const bodies = [<Story project={p} />, list ? full && isPhone() ? tab === 1 && <Tour id={p.id} /> : <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s` } as React.CSSProperties} onClick={() => pick(i)}>{f.name}</button></li>)}</ul> : <ul className="does">{p.made!.map((m) => <li key={m}>{m}</li>)}</ul>, <Stack project={p} />];
+  const bodies = [<Story project={p} />, FEATURES[p.id] && full && isPhone() ? tab === 1 && <Tour id={p.id} /> : <Does project={p} part={part} held={held} pick={pick} />, <Stack project={p} />];
   return (
     <div className="details" data-p={p.id}>
       <div className="paper" ref={box} onPointerMove={tilt} onPointerLeave={() => { if (box.current) box.current.style.transform = ''; }}>
@@ -63,7 +65,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
         {p.note && <p className="note">{p.note}</p>}
         <div className="actions">
           <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site<Sign d="M7 17 17 7M8.500 7H17v8.500" /></a>
-          {next ? <button onClick={onNext}><span><small>Next:</small> {next.name}</span><Sign d="m9 6 6 6-6 6" /></button> : full ? <button onClick={onClose}>Back</button> : <button onClick={onFull}>Full screen</button>}
+          {next ? <button onClick={onNext}><span><small>Next:</small> {next.name}</span><Sign d="m9 6 6 6-6 6" /></button> : full ? <button onClick={onClose}>Back<Sign d={IN} /></button> : <button onClick={onFull}>Full screen<Sign d={OUT} /></button>}
           {full && <button className="cta" onClick={onStart}>{ADS ? <Book /> : 'Tell me your idea'}<Arrow /></button>}
         </div>
       </div>
