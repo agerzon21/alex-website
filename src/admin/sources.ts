@@ -1,7 +1,8 @@
 /** The numbers of the page "Where clients come from" (Channels.tsx), and the line about them on Today. Kept apart, so Today doesn't load that page. */
 /** server/channels.ts */
 export interface Sum { visitors: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
-export interface Row extends Sum { key: string; name: string; paid: boolean; parts: (Sum & { name: string })[] }
+/** count: all its campaigns or sites; past 30, `parts` ends with one line for the rest. */
+export interface Row extends Sum { key: string; name: string; paid: boolean; count?: number; parts: (Sum & { name: string })[] }
 export interface Data { days: number; touch: 'first' | 'last'; rows: Row[]; total: Sum; wrote: { all: number; code: number; form: number; none: number } }
 
 const num = (n: number) => n.toLocaleString('en-US');

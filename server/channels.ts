@@ -17,6 +17,8 @@ const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::
 const CODE = '\\(ref ([A-Z2-7]{8})\\)';
 /** Visits of one browser that are read for a person: its first ones. Nobody real comes back this often, but a stranger can send that many with one browser number, and each person linked to it would read them all. */
 const SAME = 300;
+/** Campaigns or sites shown for a channel; the rest are summed up in one line. */
+const PARTS = 30;
 
 export type Touch = 'first' | 'last';
 interface Way { channel: Channel; detail: string | null }
@@ -98,6 +100,12 @@ export async function channels(days: number, touch: Touch) {
 
   const out = (s: Sum) => ({ visitors: s.visitors, ideas: s.ideas, calls: s.calls, proposals: s.proposals, won: s.won, cents: s.cents, cost: s.cost });
   const order = (a: Sum, b: Sum) => b.ideas - a.ideas || b.won - a.won || b.visitors - a.visitors || (b.cost ?? 0) - (a.cost ?? 0);
-  const list = [...rows].map(([key, r]) => ({ key, name: CHANNELS[key], paid: PAID.includes(key), ...out(r), parts: [...r.parts].filter(([k]) => k || r.parts.size > 1).map(([k, p]) => ({ name: k, ...out(p) })).sort(order) })).sort(order);
+  // A stranger can send a source of their own with every visit: past the first ones, the rest of a channel is one line, so the page stays small.
+  const few = (parts: (Sum & { name: string })[]) => {
+    if (parts.length <= PARTS) return parts;
+    const rest = parts.slice(PARTS - 1), sum = zero(); for (const p of rest) { for (const k of ['visitors', 'ideas', 'calls', 'proposals', 'won', 'cents'] as const) sum[k] += p[k]; if (p.cost != null) sum.cost = (sum.cost ?? 0) + p.cost; }
+    return [...parts.slice(0, PARTS - 1), { name: `${rest.length.toLocaleString('en-US')} more`, ...out(sum) }];
+  };
+  const list = [...rows].map(([key, r]) => { const parts = [...r.parts].filter(([k]) => k || r.parts.size > 1).map(([k, p]) => ({ name: k, ...out(p) })).sort(order); return { key, name: CHANNELS[key], paid: PAID.includes(key), ...out(r), count: parts.length, parts: few(parts) }; }).sort(order);
   return { days: n, touch, rows: list, total: out(total), wrote };
 }

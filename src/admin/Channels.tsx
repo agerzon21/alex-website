@@ -49,7 +49,7 @@ function Table({ d }: { d: Data }) {
   return <table className="ch-table">
     <thead><tr><th scope="col">Channel</th>{COLS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>
     <tbody>{d.rows.map((r) => { const on = open.includes(r.key), parts = r.parts.length > 0; return <Fragment key={r.key}>
-      <tr className={`ch-row${on ? ' on' : ''}${r.cost == null ? ' free' : ''}`}><th scope="row">{parts ? <button type="button" aria-expanded={on} onClick={() => flip(r.key)}><span>{r.name}</span><small>{many(r.parts.length, r.paid ? 'campaign' : 'source')}</small><Icon n="down" s={18} /></button> : <span className="ch-name">{r.name}</span>}</th>{cells(r, top)}</tr>
+      <tr className={`ch-row${on ? ' on' : ''}${r.cost == null ? ' free' : ''}`}><th scope="row">{parts ? <button type="button" aria-expanded={on} onClick={() => flip(r.key)}><span>{r.name}</span><small>{many(r.count ?? r.parts.length, r.paid ? 'campaign' : 'source')}</small><Icon n="down" s={18} /></button> : <span className="ch-name">{r.name}</span>}</th>{cells(r, top)}</tr>
       {on && r.parts.map((p) => <tr key={p.name} className={`ch-part${p.cost == null ? ' free' : ''}`}><th scope="row"><span>{p.name || (r.paid ? 'Without a campaign name' : 'Not named')}</span></th>{cells(p, top)}</tr>)}
     </Fragment>; })}</tbody>
     <tfoot><tr><th scope="row">All together</th>{cells(d.total, 0)}</tr></tfoot>
