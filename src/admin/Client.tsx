@@ -31,6 +31,7 @@ import { go, step } from './where';
 import { split } from './split';
 import { WithMic } from './Mic';
 import type { Estimate } from '../shared/estimate';
+import Signed, { type SignedCopy } from '../shared/Signed';
 
 /** The worksheet of a call, fetched when it is first opened. */
 const Worksheet = split(() => import('./Worksheet').then((m) => m.default));
@@ -46,7 +47,7 @@ export default function Client({ id, proposal, call, agent }: { id: number; prop
     return <Loading><a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a><header className="head"><h1>{known ? called(known) : ' '}</h1></header><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   }
   const open = proposal && d.proposals.find((p) => p.id === proposal);
-  return open ? <Editor key={open.id} p={open} page={d} /> : call[0] === 'estimate' ? <Worksheet d={d} id={Number(call[1]) || null} /> : <Page d={d} call={call} agent={agent} />;
+  return open ? <Editor key={open.id} p={open} page={d} /> : call[0] === 'signed' && Number(call[1]) ? <SignedHome key={call[1]} id={Number(call[1])} who={d.person} /> : call[0] === 'estimate' ? <Worksheet d={d} id={Number(call[1]) || null} /> : <Page d={d} call={call} agent={agent} />;
 }
 
 /** What the questions are about. Until there is a project, Alex can say; this device remembers. */
@@ -87,7 +88,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   const ordered = d.projects.filter((x) => !(x.paid_with && d.projects.some((y) => y.id === payerOf(x)?.project_id))).flatMap((x) => [x, ...paidBy(x)]);
   const together = (x: Project) => { const o = payerOf(x), n = paidBy(x).length; return o ? `Paid with ${o.number}` : n ? `Has the payments for ${n + 1} projects` : ''; };
   const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{ordered.map((x) => <li key={x.id} className={x.paid_with && ordered.some((y) => y.id === payerOf(x)?.project_id) ? 'sibrow' : undefined}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{[x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : '', together(x)].filter(Boolean).join('. ')}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
-  const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{x.one_time ? money(x.one_time) : worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{settled ? 'None yet.' : must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
+  const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{x.one_time ? money(x.one_time) : worth(x)}</em></a>{x.status === 'accepted' && <p className="rowmore"><a className="txt" href={`#client/${p.id}/signed/${x.id}`}>Signed copy</a></p>}</li>)}</ul> : <p className="quiet-line">{settled ? 'None yet.' : must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
   return (
     <main className="pg">
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
@@ -231,6 +232,12 @@ export function WriteHome({ id, what }: { id: number; what?: string }) {
   }, [id, what]);
   useEffect(() => { open(); }, [open]);
   return fail ? <Trouble text={fail} again={open} /> : <Loading><Bones n={3} h={90} /></Loading>;
+}
+/** The signed copy of an accepted proposal (server/signed.ts), printable, beside the proposal it belongs to. */
+function SignedHome({ id, who }: { id: number; who: Person }) {
+  const { data, fail, again } = useData<SignedCopy>(`admin/signed/${id}`), back = <a className="backlink" href={`#client/${who.id}/proposal/${id}`}><Icon n="left" s={16} />The proposal</a>;
+  if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading>{back}<Bones n={3} h={160} /></Loading>;
+  return <main className="pg signedpg">{back}<Signed copy={data} /></main>;
 }
 /** A proposal's own address: finds whose it is. */
 export function ProposalHome({ id }: { id: number }) {

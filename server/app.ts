@@ -49,6 +49,7 @@ import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
 import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
+import { signedCopy } from './signed.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -140,6 +141,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'tax' && post) await beforeTax();
   if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'talk') return json(await talk(post ? body : null));
+  if (a === 'signed' && idOf(id) && !b && !post) return json(await signedCopy(idOf(id)), 200, { 'x-robots-tag': 'noindex, nofollow' });
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'ways' && !id) return json(await payWays(post ? body : null));
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');

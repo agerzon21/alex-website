@@ -11,6 +11,7 @@ export default function More() {
       <div><div className="rows">
         {p && <Row href="#payments" icon="card" title="Payments" text={left.length && home.soon ? 'Payment opens here soon' : left.length ? `Open: ${priceOf(home, left)}` : open.length ? 'Confirming your payment' : p.payments.length ? 'Everything is paid' : 'Nothing to pay right now'} />}
         {home.proposals.map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={stateOf(o)} />)}
+        {home.proposals.filter((o) => o.status === 'accepted').map((o) => <Row key={`s${o.id}`} href={`#signed/${o.id}`} icon="file" title="Your signed copy" text={`${o.title}, ${o.number}`} />)}
         <AccessMore />
         <Row href="#help" icon="help" title="Help" text="Questions, the care plan, and how to reach me" />
       </div></div>

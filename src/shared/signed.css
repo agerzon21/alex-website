@@ -1,0 +1,52 @@
+/* The signed copy (Signed.tsx), in the admin and in the portal. The admin's look: a white sheet on the grey page, one quiet button style. Every name starts with sc-. */
+.sc{--sc-ink:#0b0e17;--sc-text:#131722;--sc-soft:#59616f;--sc-line:#dfe3ea;--sc-hair:#eceef3;--sc-edge:#c3cad6;--sc-bg:#f1f3f7;--sc-good:#0b6b3c;--sc-bad:#a4271b;
+  width:100%;max-width:860px;margin:0 auto;padding:clamp(20px,4vw,48px);border-radius:14px;background:#fff;color:var(--sc-text);font-size:16px;line-height:1.5;text-align:left;overflow-wrap:anywhere}
+.sc *{box-sizing:border-box}.sc :is(h1,h2,h3,h4,p,ul,ol,dl,dd){margin:0}.sc :is(ul,ol){padding:0;list-style:none}
+.sc-head{padding-bottom:22px;border-bottom:1px solid var(--sc-line)}
+.sc-firm{display:flex;flex-direction:column;gap:2px;padding:0 0 18px;margin-bottom:20px;border-bottom:3px solid var(--sc-ink)}
+.sc-firm b{font-size:22px;font-weight:780;letter-spacing:-.015em;color:var(--sc-ink)}.sc-firm span{font-size:14px;color:var(--sc-soft)}
+.sc-kicker{font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sc-soft)}
+.sc h1{margin-top:4px;font-size:clamp(26px,3.4vw,36px);font-weight:780;font-stretch:92%;letter-spacing:-.025em;line-height:1.12;text-wrap:balance}
+.sc-lead{margin-top:8px;font-size:17px;color:var(--sc-soft)}
+.sc-later{margin-top:14px;padding:12px 14px;border-radius:10px;background:#fbf3e2;font-size:15px}.sc-later b{font-weight:700}
+.sc-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.sc-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--sc-edge);color:var(--sc-text);font:inherit;font-weight:650;white-space:nowrap;cursor:pointer;transition:background .15s}
+.sc-btn:hover{background:var(--sc-bg)}.sc-btn:active{transform:scale(.98)}.sc-btn:focus-visible{outline:2px solid var(--sc-ink);outline-offset:2px}
+.sc section{padding:24px 0;border-bottom:1px solid var(--sc-line)}.sc section:last-child{border-bottom:0;padding-bottom:0}
+.sc h2{margin-bottom:12px;font-size:19px;font-weight:720;letter-spacing:-.01em;line-height:1.3}
+.sc h3{margin:18px 0 8px;font-size:15px;font-weight:700}.sc h3:first-child{margin-top:0}
+.sc-soft{color:var(--sc-soft);font-size:15px}.sc p.sc-soft+p.sc-soft,.sc-sum+p,.sc-pays+p{margin-top:8px}
+.sc-mono,.sc code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}
+.sc code{padding:1px 5px;border-radius:5px;background:var(--sc-bg);white-space:nowrap}
+.sc-hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sc-facts{display:grid;gap:0}.sc-facts>div{display:grid;grid-template-columns:minmax(150px,13em) 1fr;gap:4px 18px;padding:9px 0;border-top:1px solid var(--sc-hair)}.sc-facts>div:first-child{border-top:0;padding-top:0}
+.sc-facts dt{color:var(--sc-soft);font-size:15px}.sc-facts dd{font-weight:560}.sc-facts dd span{display:block;font-weight:400;color:var(--sc-soft);font-size:15px}
+.sc-parts li,.sc-pays li{display:flex;align-items:flex-start;gap:16px;padding:10px 0;border-top:1px solid var(--sc-hair)}.sc-parts li:first-child,.sc-pays li:first-child{border-top:0}
+.sc-parts li>div,.sc-pays li>div{flex:1;min-width:0}.sc-parts b,.sc-pays b{display:block;font-weight:650}.sc-parts span,.sc-pays span{display:block;font-size:15px;color:var(--sc-soft)}
+.sc-parts em,.sc-pays em,.sc-sum dd{flex:none;font-style:normal;font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+.sc-group+.sc-group{margin-top:14px}
+.sc-sum>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid var(--sc-hair)}.sc-sum>div:first-child{border-top:0;padding-top:0}.sc-sum dt{min-width:0}
+.sc-sum .sc-total{border-top:2px solid var(--sc-ink)}.sc-total :is(dt,dd){font-weight:760}
+.sc-points{display:grid;gap:6px}.sc-points li{position:relative;padding-left:18px}.sc-points li::before{content:'';position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--sc-edge)}
+.sc-pre{white-space:pre-wrap}
+.sc-terms{display:grid;gap:8px;font-size:15px}.sc-terms dt{font-weight:650}.sc-terms dd{color:var(--sc-soft)}
+.sc-paper{margin-top:14px;font-size:15px}.sc-paper h4{margin:18px 0 6px;font-size:15px;font-weight:700}.sc-paper p+p,.sc-paper ul+p,.sc-paper p+ul{margin-top:8px}.sc-paper ul{display:grid;gap:4px;padding-left:18px;list-style:disc}.sc-paper b{font-weight:680}
+.sc-signs{display:grid;grid-template-columns:1fr 1fr;gap:20px}.sc-signs>div{padding-top:28px;border-top:1px solid var(--sc-text)}.sc-signs b{display:block;margin-top:2px;font-size:17px}.sc-signs span{display:block;font-size:14px;color:var(--sc-soft)}
+.sc .sc-signs{border-bottom:1px solid var(--sc-line)}
+.sc-hash{padding:12px 14px;border-radius:10px;background:var(--sc-bg);font-size:15px;line-height:1.6;word-spacing:.2em;overflow-wrap:anywhere}
+.sc-check .sc-hash+p{margin-top:10px}
+.sc-ok{margin-top:10px;font-size:15px;font-weight:650;color:var(--sc-good)}.sc-ok.bad{color:var(--sc-bad)}
+.sc-how{display:grid;gap:8px;counter-reset:sc;font-size:15px}.sc-how li{position:relative;padding-left:28px;counter-increment:sc}.sc-how li::before{content:counter(sc);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--sc-bg);font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.sc-how code{white-space:normal;overflow-wrap:anywhere}
+.sc-check>.sc-soft:last-child{margin-top:14px}
+@media(max-width:560px){.sc{border-radius:12px}.sc-facts>div{grid-template-columns:1fr;gap:0}.sc-signs{grid-template-columns:1fr}.sc-acts .sc-btn{flex:1 1 100%}}
+
+/* Paper: only the copy is printed, on white, without the admin's or the portal's frame. */
+@page{margin:16mm 15mm}
+@media print{
+  body:has(.sc) :not(.sc,.sc *,:has(.sc)){display:none!important}
+  :root:has(.sc),body:has(.sc),body :has(.sc){display:block!important;position:static!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important;transform:none!important}
+  .sc{max-width:none;padding:0;border-radius:0;font-size:11pt;color:#000}.sc .sc-acts,.sc .sc-ok{display:none!important}
+  .sc :is(.sc-later,.sc-hash,code){background:none;border:1px solid #bbb}.sc-firm{border-bottom-color:#000}
+  .sc :is(li,.sc-facts>div,.sc-sum>div,.sc-signs,.sc-hash,h2,h3,h4){break-inside:avoid}.sc :is(h2,h3,h4){break-after:avoid}
+}

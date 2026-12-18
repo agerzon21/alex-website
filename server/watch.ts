@@ -9,6 +9,7 @@ import { backOn, open as openNow } from './platform.js';
 import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
 import { pushes } from './push.js';
+import { backfillSigned } from './signed.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
 import * as checks from './watch-checks.js';
 import type { Found, Seen } from './watch-checks.js';
@@ -188,6 +189,7 @@ export async function watch() {
     const n = await turn('watch');
     if (n > 1 || (!n && Date.now() - last < 600_000)) return; // Without a database, this server remembers by itself.
     last = Date.now(); await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
+    await backfillSigned().catch((e) => noticed(e, 'signed copies')); // Accepted proposals without a signed copy get one (signed.ts).
   })(), 50_000);
   return json({ ok: true });
 }

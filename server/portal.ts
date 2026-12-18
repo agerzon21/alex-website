@@ -23,6 +23,7 @@ import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
 import { googleReview, leaveReview, reviewsOf } from './reviews.js';
+import { signedAfterYes, signedCopy } from './signed.js';
 import { ways } from './ways.js';
 import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
 
@@ -334,6 +335,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
     JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: twoPrices(`$${cash(card.total)} together`, `$${cash(t.total)} together`, others) } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), ...(split ? { projects: groups.map((g) => g.name), projects_mean: `One project for each. The payments are one set, on "${groups[0].name}".` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), payRate(o as Proposal), t.cents.first, t.cents.rest,
     split ? groups[0].name : null, JSON.stringify(more.map(({ g }, n) => ({ name: g.name, kind: kinds[n + 1], summary: g.items.filter((x) => !isDiscount(x)).map((x) => (x.detail ? `${x.text}: ${x.detail}` : x.text)).join('\n').slice(0, 2000), n }))), JSON.stringify(more.flatMap(({ g, steps }) => sorted(steps).map((x) => ({ ...x, g: g.name }))))]);
   if (!r) throw changed;
+  await signedAfterYes(id); // The signed copy (signed.ts), written once from what the yes just stored.
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
   await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}${card ? `, or $${cash(card.total)} by card` : ''}\nAccepted by ${name}.${me.pay_soon ? '\nTheir payments open soon: nobody can pay by card until you open them on their page.' : ''}${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}${split ? `\n\nIt makes ${groups.length} projects: ${groups.map((g) => `"${g.name}"`).join(', ')}. The payments are on the first.` : ''}\n\nThe project${split ? 's are' : ' is'} set up with ${split ? 'their' : 'its'} steps${split ? ', and the first with the' : ' and'} payments.${o.deposit && !cards() && !me.pay_soon ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
@@ -418,6 +420,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
     if (path === 'home') return json(await withAgreement(await withCards(await home(me))), 200, await remember(req, 'gerz-portal', String(me.id)));
     if (a === 'files' && id && !c) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
     if (a === 'agreement' && id && !c) return json((await agreement(id)) ?? missing());
+    if (a === 'signed' && id && !c) return json(await signedCopy(id, me.id), 200, { 'x-robots-tag': 'noindex, nofollow' });
     return (await portalCards(req, me, path, {})) ?? missing();
   }
   const body = await readJson(req, a === 'projects' && c === 'files' ? MAX_BODY : 50_000);
