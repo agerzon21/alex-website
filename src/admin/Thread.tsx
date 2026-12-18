@@ -394,7 +394,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
                 {m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
               </article></>}</Fragment>; })}
           </div>
-          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={load} show={setExample} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
+          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={async () => { pinned.current = true; await load(); }} show={setExample} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
         </div>
         {wide && <aside className="ib-side" aria-label="About this client"><div className="ib-top">{brief}</div>{person}</aside>}
       </div>

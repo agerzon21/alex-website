@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Person, PersonPage } from '../shared/platform';
 import { called, first } from './Add';
 import { api } from './api';
-import { Chan } from './chan';
+import { Chan, CHAN } from './chan';
 import { note, oops, refresh, useData } from './store';
 import { Block, Select } from './ui';
 import { go } from './where';
@@ -24,11 +24,11 @@ export function Same({ d }: { d: PersonPage }) {
   const list = data.matches.filter((m) => !gone.includes(m.id));
   // Nothing to suggest: a quiet way in, for somebody Alex knows from elsewhere.
   if (!list.length && !data.merges.length && !d.loose && !picked && !find) return <p className="same-link"><button className="txt" onClick={() => setFind(true)}>Same person as somebody else?</button></p>;
-  const join = async (from: number, into: number, who: Mini, emails = false) => {
+  const join = async (from: number, into: number, who: Mini & { channels?: string[] }, emails = false) => {
     setBusy(from === p.id ? into : from); setSure(0);
     try {
       const r = await api<{ id: number; merge: number }>(`admin/people/${from}/merge`, { into, ...(emails ? { emails: true } : {}) });
-      note(`${called(who)} and ${called(p)} are one person now`, { undo: () => { api(`admin/people/${into}/unmerge`, { merge: r.merge }).then(() => { refresh(); again(); }, oops); } });
+      note(`Joined: ${called(who)}${who.channels?.length ? `, ${[...new Set(who.channels.map((c) => CHAN[c] ?? c))].join(', ')}` : ''}`, { undo: () => { api(`admin/people/${into}/unmerge`, { merge: r.merge }).then(() => { refresh(); again(); }, oops); } });
       pick(null); refresh(); again(); if (from === p.id) go(`client/${into}`);
     } catch (e) { oops(e); }
     setBusy(0);
