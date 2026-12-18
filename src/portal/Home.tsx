@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flat } from '../shared/markup';
 import { DESIGN, LAUNCH } from '../shared/parts';
 import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
@@ -38,7 +39,7 @@ export default function Home() {
 function Latest() {
   const { home } = usePortal(), m = [...home.messages].reverse().find((x) => x.from === 'alex'), n = newMessages(home);
   return <section className="note"><div className="by"><Face /><div><b>Alex</b><span>{m ? up(near(m.created_at)) : `I answer ${soon(home)}`}</span></div>{n > 0 && <i className="n">{n} new</i>}</div>
-    <p>{m ? (m.text.length > 180 ? `${m.text.slice(0, 180).replace(/\s+\S*$/, '')}...` : m.text) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
+    <p>{m ? (flat(m.text).length > 180 ? `${flat(m.text).slice(0, 180).replace(/\s+\S*$/, '')}...` : flat(m.text)) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
 }
 function Dates({ p }: { p: Proj }) {
   // Alex's calendar names the client ("Call with Nora"). Here it is the other way around. A call that is over is no longer coming up.

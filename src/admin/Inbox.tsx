@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flat } from '../shared/markup';
 import './inbox.css';
 import { ago, api, STAGES, subjectOf } from './api';
 import { drop, note, peek } from './store';
@@ -56,7 +57,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
         {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${said} and ideas from the site land here.` : 'Nothing here.'}</p>}
         <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status), from = cameFrom(t); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
-          <b className="ib-name"><Chan of={t.channel} /><span>{called(t)}</span></b><time>{ago(t.last_at)}</time>{!chatName(t.channel) && !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last ?? <i>No messages yet</i>}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span>{(from || drafted(t)) && <small className="ib-from">{drafted(t) && <em className="ib-drafted">Draft ready</em>}{from}</small>}</button></li>; })}{more && <li key="more"><button onClick={() => setMost(most + 200)}>Show more</button></li>}</ul>
+          <b className="ib-name"><Chan of={t.channel} /><span>{called(t)}</span></b><time>{ago(t.last_at)}</time>{!chatName(t.channel) && !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last == null ? <i>No messages yet</i> : t.direction === 'out' ? flat(t.last) : t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span>{(from || drafted(t)) && <small className="ib-from">{drafted(t) && <em className="ib-drafted">Draft ready</em>}{from}</small>}</button></li>; })}{more && <li key="more"><button onClick={() => setMost(most + 200)}>Show more</button></li>}</ul>
       </section>
       {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
     </div></div>
