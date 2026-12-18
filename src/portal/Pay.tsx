@@ -19,7 +19,13 @@ function useLeave(): [string, (path: string, body?: unknown) => Promise<void>] {
 }
 export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
   const [busy, leave] = useLeave(), go = () => leave(`pay/${x.id}`);
+  if (x.confirming) return <Confirming />; // Paid at Stripe, its confirmation still on the way: a second Pay would be a second charge.
   return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(byCard(x))} {x.dual ? 'by card' : 'now'}</button> : <Go busy={!!busy} onClick={go}>Pay {money(byCard(x))} by card</Go>;
+}
+/** In place of the Pay button while a card payment is being confirmed, wherever that button would be. */
+export function Confirming() {
+  const { reload } = usePortal(), [busy, setBusy] = useState(false);
+  return <div className="confirming" role="status"><p><Dots /><b>Confirming your payment…</b></p><p className="soft">It went through at Stripe, and you don't need to pay again. It shows here as paid in a minute or two; this page checks by itself. <button className="link" disabled={busy} onClick={async () => { setBusy(true); await reload(); setBusy(false); }}>Check now</button></p></div>;
 }
 export const receiptOf = (x: Pay) => `/api/portal/receipt/${x.id}`;
 /** What came in, after everything that went back. */

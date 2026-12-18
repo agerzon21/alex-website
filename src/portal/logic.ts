@@ -42,7 +42,7 @@ export function turns(home: PortalHome, p: Proj | null): Turn[] {
     for (const [i, s] of p.steps.entries()) if (on && s.who === 'client' && !s.done_at && !(shown && JUDGE.test(s.title)) && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
     for (const d of p.deliverables) if (on && d.status === 'ready') t.push({ key: `d${d.id}`, kind: 'deliverable', item: d, project: p, due: null, rank: 3 });
     // While payments open soon there is nothing to do about them.
-    if (!home.soon) for (const x of p.payments) if (!x.paid_on && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
+    if (!home.soon) for (const x of p.payments) if (!x.paid_on && !x.confirming && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
   }
   return t.sort((a, b) => a.rank - b.rank);
 }
