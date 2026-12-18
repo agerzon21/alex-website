@@ -1,112 +1,112 @@
 {
   "/": {
-    "page": {"index.html":23895,"the styles in it":47260},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"index.html":24529,"the styles in it":48201},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
-    "first": {"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"spysocial.svg":7322,"vero-4-1000.webp":52722,"vero-small.svg":4557,"heart.svg":1099,"wellinhaled.svg":1723,"shiba.svg":21714,"duotrackr.svg":446,"neptolab.svg":1014,"i-spy.svg":16272,"i-vero.svg":680,"i-wellinhaled.svg":647,"i-whathelped.svg":335},
+    "first": {"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"spysocial.svg":7322,"vero-4-1000.webp":52722,"vero-small.svg":4557,"heart.svg":1099,"wellinhaled.svg":1723,"neptolab.svg":1014,"duotrackr.svg":446,"shiba.svg":21714,"i-spy.svg":16272,"i-vero.svg":680,"i-wellinhaled.svg":647,"i-whathelped.svg":335},
     "later": {"n-spysocial.webp":12406,"n-criya.webp":9046,"n-vero.webp":15594,"n-qiq.webp":8262,"n-duotrackr-2.webp":19492,"n-wco.webp":17486,"n-grumpyshib.webp":16676,"n-oksy.webp":17554,"n-straza.webp":5384,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-spysocial.webp":121742}
   },
   "/build (booking-sites)": {
-    "page": {"pages/build-booking-sites.html":11748,"the styles in it":40873},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"pages/build-booking-sites.html":13432,"the styles in it":43807},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-portal-960.webp":19876,"va-portal-480.webp":25236},
     "later": {"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-vero.webp":70008}
   },
   "/build (app-ideas)": {
-    "page": {"pages/build-app-ideas.html":13543,"the styles in it":40873},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"pages/build-app-ideas.html":14217,"the styles in it":41597},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"spysocial.svg":7322},
     "later": {"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-spysocial.webp":121742}
   },
   "/build (new-website)": {
-    "page": {"pages/build-new-website.html":11487,"the styles in it":40873},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"pages/build-new-website.html":12155,"the styles in it":41597},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
-    "first": {"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery-960.webp":53790,"va-gallery-480.webp":36526},
+    "first": {"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery2-960.webp":26672,"va-gallery2-480.webp":33314},
     "later": {"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-vero.webp":70008}
   },
   "/build (film)": {
-    "page": {"pages/build-film.html":14610,"the styles in it":42229},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"pages/build-film.html":15318,"the styles in it":42942},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"film-spysocial-330.webp":6228,"film-vero-330.webp":9370,"film-what-helped-330.webp":9264,"film-salon-330.webp":19852,"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"spysocial.svg":7322,"i-spy.svg":16272,"i-vero.svg":680},
-    "later": {"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery-960.webp":53790,"va-gallery-480.webp":36526,"film-what-helped.webp":15540,"film-salon.webp":38548,"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-spysocial.webp":121742}
+    "later": {"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery2-960.webp":26672,"va-gallery2-480.webp":33314,"film-what-helped.webp":15540,"film-salon.webp":38548,"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-spysocial.webp":121742}
   },
   "/build (general)": {
-    "page": {"pages/build.html":12245,"the styles in it":40873},
-    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":1614,"Arrow.js":280,"track.js":2991,"pull.js":2412,"reach.js":800,"main.js":69724},
+    "page": {"pages/build.html":12884,"the styles in it":41597},
+    "scripts": {"modulepreload-polyfill.js":365,"preload-helper.js":553,"react-vendor.js":45524,"Logo.js":591,"pricing.js":1061,"Arrow.js":279,"contact.js":436,"Ways.js":2026,"channels.js":270,"track.js":3433,"typed.js":2003,"pull.js":3463,"reach.js":799,"shine.js":411,"main.js":75848},
     "letters": {"archivo-phone.woff2":37808},
-    "first": {"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery-960.webp":53790,"va-gallery-480.webp":36526,"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"spysocial.svg":7322,"i-vero.svg":680,"i-spy.svg":16272},
+    "first": {"vero-4-1000.webp":52722,"vero-small.svg":4557,"vw-gallery2-960.webp":26672,"va-gallery2-480.webp":33314,"agent-cyan.svg":2326,"agent-lilac.svg":2723,"agent-spy.svg":3007,"agent-lime.svg":2908,"agent-orange.svg":2451,"b-table-480.webp":20086,"card-back-480.webp":41462,"card-spy-480.webp":15006,"a-table-480.webp":18754,"card-local-480.webp":23630,"spysocial.svg":7322,"i-vero.svg":680,"i-spy.svg":16272},
     "later": {"proof-vero.webp":57756,"proof-spysocial.webp":35532,"p1.webp":24092,"alex-640.webp":14394,"alex-smile-640.webp":16340,"alex-laugh-640.webp":17120,"sap.webp":4228,"optics.webp":21514,"pvh.webp":2270,"rutgers.webp":7170,"s-vero.webp":70008}
   },
   "/examples/salon": {
-    "page": {"pages/salon.html":5586,"the styles in it":8695},
-    "scripts": {"salon.js":18574,"modulepreload-polyfill.js":365,"react-vendor.js":45524,"Logo.js":1614,"track.js":2991},
+    "page": {"pages/salon.html":5610,"the styles in it":8695},
+    "scripts": {"salon.js":18617,"modulepreload-polyfill.js":365,"react-vendor.js":45524,"Logo.js":591,"channels.js":270,"track.js":3433,"pricing.js":1061},
     "letters": {"caprasimo.woff2":20888,"hanken-500.woff2":13796},
     "first": {},
     "later": {}
   },
   "/booking": {
-    "page": {"booking/index.html":11764,"the styles in it":14024},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"booking/index.html":12253,"the styles in it":14367},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
     "later": {"vw-portal-960.webp":19876,"va-contract-480.webp":31270}
   },
   "/prices": {
-    "page": {"prices/index.html":8921,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"prices/index.html":9475,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
-    "later": {"vw-gallery-960.webp":53790,"va-gallery-480.webp":36526}
+    "later": {"vw-gallery2-960.webp":26672,"va-gallery2-480.webp":33314}
   },
   "/photographers": {
-    "page": {"photographers/index.html":8886,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"photographers/index.html":9603,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"vcam-p-960.webp":103036,"va-portal-480.webp":25236},
-    "later": {"vero-photography-camera.webp":34618,"vw-portal-960.webp":19876,"va-contract-480.webp":31270,"vw-inbox-960.webp":22888,"vw-clients-960.webp":21792}
+    "later": {"vw-home-960.webp":28980,"vw-portal-960.webp":19876,"va-contract-480.webp":31270,"vw-inbox-960.webp":22888,"vw-clients-960.webp":21792}
   },
   "/work/spysocial": {
-    "page": {"work/spysocial/index.html":8457,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"work/spysocial/index.html":8943,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"a-talk-480.webp":53168,"b-fake-480.webp":22458},
     "later": {"a-lobby-480.webp":56140,"a-vote-480.webp":40578,"a-win-480.webp":42248,"spysocial-drawing-game.webp":54422,"a-es-480.webp":24302}
   },
   "/yours": {
-    "page": {"yours/index.html":7873,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"yours/index.html":8367,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
     "later": {}
   },
   "/apps": {
-    "page": {"apps/index.html":8189,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"apps/index.html":8751,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {"a-online-480.webp":29504,"b-item-480.webp":32714},
     "later": {"a-lobby-480.webp":56140,"b-lobby-480.webp":54008,"a-shop-480.webp":22188}
   },
   "/seo": {
-    "page": {"seo/index.html":7389,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"seo/index.html":7885,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
     "later": {}
   },
   "/leave-wix": {
-    "page": {"leave-wix/index.html":9085,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"leave-wix/index.html":9553,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
-    "later": {"vw-gallery-960.webp":53790,"va-photos-480.webp":78372}
+    "later": {"vw-gallery2-960.webp":26672,"va-photos-480.webp":78372}
   },
   "/designer-gone": {
-    "page": {"designer-gone/index.html":8765,"the styles in it":11730},
-    "scripts": {"page.js":661,"modulepreload-polyfill.js":365,"pull.js":2412,"inbox.js":1318,"track.js":2991,"reach.js":800},
+    "page": {"designer-gone/index.html":9247,"the styles in it":11875},
+    "scripts": {"page.js":963,"modulepreload-polyfill.js":365,"preload-helper.js":553,"pull.js":3463,"inbox.js":1317,"channels.js":270,"track.js":3433,"reach.js":799,"shine.js":411},
     "letters": {"archivo-phone.woff2":37808},
     "first": {},
     "later": {}
