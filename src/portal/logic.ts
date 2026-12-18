@@ -68,6 +68,10 @@ export const STATUS: Record<PortalRequest['status'], { name: string; step: numbe
   declined: { name: 'Not possible', step: -1, text: "I can't do this one. The reason is below." },
 };
 export const TRACK = (['new', 'working', 'ready', 'live'] as const).map((k) => STATUS[k].name);
+/** A project nobody can see yet: not live, and never was. A change in it can be done, but not live (the rehearsal of December 18, 2026). */
+export const unseen = (p: Proj | null) => !!p && p.phase !== 'live' && !p.live_on;
+/** What a change's state says, in its project: before launch, "live" is "Done", and it shows when the site does. */
+export const statusOf = (status: PortalRequest['status'], p: Proj | null) => (status === 'live' && unseen(p) ? { name: 'Done', step: 3, text: `It's done. You'll see it when the ${p!.kind === 'app' ? 'app' : p!.kind === 'other' ? 'project' : 'site'} goes live.` } : STATUS[status]);
 export const isOpen = (r: PortalRequest) => ['new', 'working', 'ready'].includes(r.status);
 
 export { splitPictures, titleOf, withPictures } from '../shared/change';

@@ -427,6 +427,8 @@ const request = async (id: number) => (await one(`SELECT ${REQUEST} FROM request
  * Once a change is published. Tells the client, and only once. With a preview, only the version Alex approved may count as live;
  * without one, it is a change made by hand, and the request says so.
  */
+/** 'site', 'app' or 'project' while a project was never live, so a change in it is done but nobody sees it yet. Empty once it is live. */
+export const notLive = async (project: number): Promise<string> => { const p = await one(`SELECT kind FROM projects WHERE id = $1 AND phase <> 'live' AND live_on IS NULL`, [project]); return !p ? '' : p.kind === 'app' ? 'app' : p.kind === 'other' ? 'project' : 'site'; };
 export async function goLive(id: number): Promise<boolean> {
   const r = await one(`UPDATE requests SET status = 'live', done_at = now(), updated_at = now() WHERE id = $1 AND status <> 'live'
     AND ((commit IS NULL AND preview_url IS NULL) OR (approved_at IS NOT NULL AND approved_commit IS NOT DISTINCT FROM commit)) RETURNING title, project_id, "by", commit IS NULL AND preview_url IS NULL AS hand`, [id]);
@@ -434,7 +436,7 @@ export async function goLive(id: number): Promise<boolean> {
   if (r.hand) await insert('request_notes', { request_id: id, who: 'system', text: 'Done by hand, without a preview.', visible: false });
   if (r.by !== 'client') return false;
   const h = (await personOf(Number(r.project_id)))!;
-  return tellClient(h.email, liveLetter(h.name, r.title, id));
+  return tellClient(h.email, liveLetter(h.name, r.title, id, await notLive(Number(r.project_id))));
 }
 /**
  * A change that came in an email, or on the phone, written down by Alex. It belongs to the client like one from their page (`ask` in portal.ts), so it is judged, shown and answered the same way.
