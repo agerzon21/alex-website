@@ -18,7 +18,7 @@ const HI = encodeURIComponent('Hi, I have an idea: ');
 
 export type Way = 'whatsapp' | 'instagram' | 'mail' | 'form' | 'call';
 /** The order people see. Move 'whatsapp' to change where it stands. The form comes last, because a button leads to it everywhere. */
-export const ORDER: Way[] = ['whatsapp', 'instagram', 'mail', 'form'];
+export const ORDER: Way[] = ['instagram', 'mail', 'whatsapp', 'form'];
 export const WAY: Record<Way, { name: string; shown: string; href: string }> = {
   whatsapp: { name: 'WhatsApp', shown: TEL === WHATSAPP ? TEL_SHOWN : 'Write there', href: WHATSAPP && `https://wa.me/${WHATSAPP.replace(/\D/g, '')}?text=${HI}` },
   instagram: { name: 'Instagram', shown: `@${INSTAGRAM}`, href: INSTAGRAM && `https://www.instagram.com/${INSTAGRAM}/` },
