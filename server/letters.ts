@@ -183,11 +183,12 @@ export function notice(o: { name: string; email: string; phone: string; idea: st
   // The address goes to their page in the admin, the number to the phone. The address itself was checked on the way in (typed.ts), and is escaped here all the same.
   const email = o.email && (o.profile ? `<a class="k" href="${esc(o.profile)}" style="color:#2b4fd8;text-decoration:underline">${esc(o.email)}</a>` : esc(o.email));
   const phone = o.phone && (tel ? `<a class="k" href="tel:${tel}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${esc(shown)}</a>` : esc(shown));
-  const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}${o.profile ? ` (their page: ${o.profile})` : ''}\n` : ''}${o.phone ? `Phone: ${shown}` : ''}`.trim();
+  // The link to their page comes after the one to answer in the plain text, and without a colon before it: programs that take the first link after a colon find the conversation.
+  const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}\n` : ''}${o.phone ? `Phone: ${shown}` : ''}`.trim(), page2 = o.profile ? `\n\nTheir page in the admin is ${o.profile}` : '';
   return {
     subject: `New idea from ${line(name || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`,
     html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
-    text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+    text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}${page2}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
   };
 }
 /** Reminds Alex of everybody who still waits, the one who waits longest first. `what` is the line from Today. */
