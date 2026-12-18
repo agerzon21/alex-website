@@ -266,7 +266,7 @@ export function reply(text: string, before?: Row, portal = false): { html: strin
 }
 
 /* ---------- The client platform ---------- */
-const LOGIN = `${SITE}/login`, FILES = `${LOGIN}#files`, WHY = 'You get this email because of your project with Alex Gerzon at gerz.dev. Questions? Just reply.';
+const LOGIN = `${SITE}/login`, FILES = `${LOGIN}#files`, WHY = 'You get this email because of your project with Gerz.dev LLC at gerz.dev. Questions? Just reply.';
 /** One line, for subjects and headings. */
 const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button. `at` is the page it opens once they are signed in. */
