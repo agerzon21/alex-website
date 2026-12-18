@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Marked } from '../shared/Marked';
 import type { PortalHome } from '../shared/platform';
 import { PHASES } from '../shared/platform';
 import { LARGEST } from '../shared/files';
@@ -121,10 +122,9 @@ export function Pick({ children, onFiles, images, amber, icon = 'plus', multiple
     <input ref={r} type="file" hidden multiple={multiple} accept={images ? 'image/*' : undefined} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f); }} /></>;
 }
 
-/** Text as Alex typed it: paragraphs, "- " lists, and web addresses that can be tapped. */
+/** Text as Alex typed it: paragraphs, lists that keep their numbers, **bold**, *italic*, and links that can be tapped (src/shared/markup.ts). Never HTML from the text. */
 export function Words({ text }: { text: string }) {
-  const link = (s: string) => s.split(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g).map((x, i) => (i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer">{x.replace(/^https?:\/\/(www\.)?/, '')}</a> : x));
-  return <div className="words">{text.trim().split(/\n{2,}/).map((s, i) => { const l = s.split('\n'), num = l.every((x) => /^\d+[.)] /.test(x)); if (num || l.every((x) => /^[-•] /.test(x))) { const li = l.map((x, j) => <li key={j}>{link(x.replace(/^(\d+[.)]|[-•]) /, ''))}</li>); return num ? <ol key={i}>{li}</ol> : <ul key={i}>{li}</ul>; } return <p key={i}>{l.map((x, j) => <span key={j}>{j > 0 && <br />}{link(x)}</span>)}</p>; })}</div>;
+  return <Marked text={text} className="words" />;
 }
 export const Empty = ({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) => <div className="empty"><Icon n={icon} /><div><h3>{title}</h3>{children}</div></div>;
 /** A row that leads somewhere. */

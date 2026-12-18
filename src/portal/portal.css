@@ -143,3 +143,4 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .upd>div{width:100%;max-width:100%}.upd .words :is(b,strong){font-weight:700}.upd .acts{margin-top:1rem}.upd .ask{margin-top:1rem}.upd .ask label{display:block;margin-bottom:.375rem;font-weight:650}.upd .err:empty{display:none}
 .upd-done{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;margin-top:.875rem;padding-top:.75rem;border-top:1px solid var(--line);color:var(--mut)}.upd-done>span{display:inline-flex;align-items:center;gap:.375rem}.upd-done .i{width:1.25rem;height:1.25rem;color:var(--good)}
 @media (max-width:559px){.upd{margin-right:0}.upd .acts>:is(.go,.calm){flex:1 1 100%}}
+.words>.tight{margin-top:.25rem}.words em{font-style:italic}.words strong{font-weight:700}

@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { toPlain, toWhatsApp } from '../src/shared/markup.js';
 import { CHATS, type Chat } from '../src/shared/chats.js';
 import { one, q, tx, type Row } from './db.js';
 import { chatLetter } from './letters.js';
@@ -185,7 +186,9 @@ export async function chatOf(c: Channel, thread: number, person: number) {
 /** Only ever called when Alex presses Send. `ask` sends the prepared sentence instead of a text, for after the 24 hours. */
 export async function sendChat(c: Channel, threadId: number, text: string, o: { ask?: boolean; photo?: Photo; /** The last message Alex had on the screen. */ seen?: number } = {}): Promise<number> {
   if (!c.on()) throw new Fail(503, `${CHATS[c.key]} isn't connected.`);
-  c.fits(text);
+  // What is stored is what Alex typed; what goes out is the channel's own version of its formatting (src/shared/markup.ts).
+  const said = c.key === 'whatsapp' ? toWhatsApp(text) : toPlain(text);
+  c.fits(said);
   const ours = await c.ours();
   // As with emails: the conversation is held for a moment, the message is written down first, and sending comes after that.
   const { to, m, ready } = await tx(async () => {
@@ -202,7 +205,7 @@ export async function sendChat(c: Channel, threadId: number, text: string, o: { 
     return { to, m: { ...m, person: t.person_id } as Row, ready };
   });
   try {
-    const id = await c.out(to, Number(m.id), { text, photo: o.photo, ready }), full = id ? `${c.mark}:${id}` : null;
+    const id = await c.out(to, Number(m.id), { text: said, photo: o.photo, ready }), full = id ? `${c.mark}:${id}` : null;
     if (full) await q(`DELETE FROM messages WHERE message_id = $1 AND id <> $2 AND headers ? 'app'`, [full, m.id]); // Meta's own note about this message was faster and looked like one from the app.
     // A state can be faster than this line, and it knows more.
     await q(`UPDATE messages SET status = CASE WHEN status = 'sending' THEN 'sent' ELSE status END, message_id = COALESCE(message_id, $2) WHERE id = $1`, [m.id, full]);

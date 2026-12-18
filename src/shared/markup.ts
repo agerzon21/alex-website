@@ -1,0 +1,152 @@
+/**
+ * Light formatting in messages to clients, as Alex asked on December 18, 2026 (ALEX-WORDS #138): **bold**, *italic*, lists and links, in plain text.
+ * The text is stored as typed. Each channel gets its own version from here: HTML for an email (with its plain twin), WhatsApp's own marks, plain text for Instagram,
+ * and the same pieces for the admin and the client's page. Nothing in the text ever becomes a tag: every letter is escaped, and a link opens only https: or mailto:.
+ */
+
+export type Inline = string | { b: Inline[] } | { i: Inline[] } | { a: string; c: Inline[] };
+/** A paragraph (its lines), or a list (its items). `gap`: a blank line stood before it. */
+export type Block = { gap: boolean } & ({ p: Inline[][] } | { ul: Inline[][] } | { ol: Inline[][]; start: number });
+
+const LONGEST = 20_000;
+/** An address that may become a link: https with a host, or mailto with one plain address. Anything else, javascript: and data: too, stays text. */
+export function safeHref(raw: string): string | null {
+  const u = raw.trim();
+  if (/^mailto:/i.test(u)) return /^mailto:[\w.!#$%+\-=^~]{1,64}@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/iu.test(u) ? `mailto:${u.slice(7)}` : null;
+  if (!/^https:\/\/[^\s<>"'`\\\u0000-\u001f\u007f-\u009f]+$/i.test(u) || u.length > 2000) return null;
+  try { const x = new URL(u); return x.protocol === 'https:' && x.hostname && !x.username && !x.password ? x.href : null; } catch { return null; }
+}
+
+/** A bare address ends before the punctuation of the sentence around it. Every pattern has a bounded length, so a long line costs little. */
+const BARE = /\bhttps?:\/\/[^\s<>"]{0,2000}[^\s<>"'\u2019\u201D.,;:!?)\]*_]/g;
+const LINK = /\[([^\]\n]{1,300})\]\(([^()\s]{1,2000})\)/g;
+const BOLD = /\*\*(?=\S)([^\n]{0,600}?\S)\*\*(?!\*)/g;
+const STAR = /(^|[^*\p{L}\p{N}\\])\*(?=[^\s*])([^\n]{0,600}?(?:[^\s*\\]|\*\*))\*(?![*\p{L}\p{N}])/gu;
+const UNDER = /(^|[^\p{L}\p{N}_\\])_(?=[^\s_])([^_\n]{0,600}?[^\s_\\])_(?![\p{L}\p{N}_])/gu;
+const KINDS = [[LINK, 'link'], [BARE, 'bare'], [BOLD, 'b'], [STAR, 'i'], [UNDER, 'i']] as const;
+
+/** Italic marks take the letter before them along (group 1), because older iPhones know no look-behind in patterns. */
+const start = (m: RegExpExecArray, kind: string) => m.index + (kind === 'i' ? m[1].length : 0);
+/** The words of one line, with their marks. `links`: false inside a link's own words. */
+export function inline(s: string, links = true, depth = 0): Inline[] {
+  const out: Inline[] = [], next: (RegExpExecArray | null | undefined)[] = [];
+  const push = (x: string) => { if (!x) return; if (typeof out.at(-1) === 'string') out[out.length - 1] += x; else out.push(x); };
+  for (let at = 0; at < s.length;) {
+    // The earliest mark wins; at the same place a link comes first, so marks inside an address stay as they are. A match is looked for again only once it lies behind.
+    let best = -1;
+    KINDS.forEach(([re, kind], k) => {
+      if ((!links && (kind === 'link' || kind === 'bare')) || depth > 5) return;
+      if (next[k] === undefined || (next[k] && start(next[k]!, kind) < at)) { re.lastIndex = Math.max(0, kind === 'i' ? at - 1 : at); next[k] = re.exec(s); if (next[k] && start(next[k]!, kind) < at) { re.lastIndex = at; next[k] = re.exec(s); } }
+      if (next[k] && (best < 0 || start(next[k]!, kind) < start(next[best]!, KINDS[best][1]))) best = k;
+    });
+    if (best < 0) { push(s.slice(at)); break; }
+    const m = next[best]!, kind = KINDS[best][1];
+    push(s.slice(at, start(m, kind)));
+    if (kind === 'link') { const href = safeHref(m[2]); if (href) out.push({ a: href, c: inline(m[1], false, depth + 1) }); else push(m[0]); }
+    else if (kind === 'bare') { const href = safeHref(m[0]); if (href) out.push({ a: href, c: [m[0].replace(/^https:\/\//i, '')] }); else push(m[0]); }
+    else out.push(kind === 'b' ? { b: inline(m[1], links, depth + 1) } : { i: inline(m[2], links, depth + 1) });
+    at = m.index + m[0].length;
+  }
+  return out;
+}
+
+const OL = /^ {0,3}(\d{1,3})[.)][ \t]+(?=\S)/, UL = /^ {0,3}[-*•][ \t]+(?=\S)/;
+/** Paragraphs and lists. A list may follow a line of text directly ("My questions:" and then "1. ..."), and keeps the number it starts with. */
+export function parse(text: string): Block[] {
+  const blocks: Block[] = [];
+  String(text ?? '').slice(0, LONGEST).replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n\s*/).forEach((chunk, n) => {
+    let gap = n > 0;
+    for (const raw of chunk.split('\n')) {
+      const line = raw.replace(/\s+$/, ''), o = line.match(OL), u = !o && line.match(UL), last = blocks.at(-1), here = !gap && last;
+      if (o) { const item = inline(line.slice(o[0].length)); if (here && 'ol' in last) last.ol.push(item); else blocks.push({ gap, ol: [item], start: Number(o[1]) }); }
+      else if (u) { const item = inline(line.slice(u[0].length)); if (here && 'ul' in last) last.ul.push(item); else blocks.push({ gap, ul: [item] }); }
+      else if (here && !('p' in last) && /^\s{2,}\S/.test(line)) { const l = 'ol' in last ? last.ol : last.ul; l[l.length - 1] = [...l[l.length - 1], ' ', ...inline(line.trim())]; } // An indented line goes on with the item above it.
+      else if (here && 'p' in last) last.p.push(inline(line));
+      else blocks.push({ gap, p: [inline(line)] });
+      gap = false;
+    }
+  });
+  return blocks;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** Inline styles for each tag, for mail programs that ignore style sheets. */
+export type Looks = Partial<Record<'p' | 'ul' | 'ol' | 'li' | 'a' | 'strong' | 'em', string>>;
+const tag = (name: keyof Looks, look: Looks, more = '') => `<${name}${more}${look[name] ? ` style="${esc(look[name]!)}"` : ''}>`;
+function inlineHtml(l: Inline[], look: Looks): string {
+  return l.map((x) => (typeof x === 'string' ? esc(x) : 'b' in x ? `${tag('strong', look)}${inlineHtml(x.b, look)}</strong>` : 'i' in x ? `${tag('em', look)}${inlineHtml(x.i, look)}</em>` : `${tag('a', look, ` href="${esc(x.a)}"`)}${inlineHtml(x.c, look)}</a>`)).join('');
+}
+/** For an email: p, strong, em, ol, ul, li and a, nothing else. */
+export function toHtml(text: string, look: Looks = {}): string {
+  return parse(text).map((b) => ('p' in b ? `${tag('p', look)}${b.p.map((l) => inlineHtml(l, look)).join('<br>')}</p>`
+    : 'ol' in b ? `${tag('ol', look, b.start !== 1 ? ` start="${b.start}"` : '')}${b.ol.map((l) => `${tag('li', look)}${inlineHtml(l, look)}</li>`).join('')}</ol>`
+    : `${tag('ul', look)}${b.ul.map((l) => `${tag('li', look)}${inlineHtml(l, look)}</li>`).join('')}</ul>`)).join('');
+}
+
+/** How an address is written out where nothing can be tapped: the address alone when the words are the address. */
+const bare = (s: string) => s.trim().replace(/^(https?:\/\/|mailto:)/i, '').replace(/^www\./i, '').replace(/\/$/, '').toLowerCase();
+const spelled = (a: string, words: string) => { const shown = a.replace(/^mailto:/, ''); return !words.trim() || bare(words) === bare(a) ? shown : `${words} (${shown})`; };
+function inlineText(l: Inline[], bold: (s: string) => string, italic: (s: string) => string): string {
+  return l.map((x) => (typeof x === 'string' ? x : 'b' in x ? bold(inlineText(x.b, bold, italic)) : 'i' in x ? italic(inlineText(x.i, bold, italic)) : spelled(x.a, inlineText(x.c, (s) => s, (s) => s)))).join('');
+}
+function asText(text: string, bold: (s: string) => string, italic: (s: string) => string): string {
+  return parse(text).map((b) => `${b.gap ? '\n\n' : '\n'}${'p' in b ? b.p.map((l) => inlineText(l, bold, italic)).join('\n')
+    : 'ol' in b ? b.ol.map((l, i) => `${b.start + i}. ${inlineText(l, bold, italic)}`).join('\n') : b.ul.map((l) => `• ${inlineText(l, bold, italic)}`).join('\n')}`).join('').trim();
+}
+/** Plain text: the twin of an email, and Instagram, which shows no marks. Numbers and bullets stay. */
+export const toPlain = (text: string) => asText(text, (s) => s, (s) => s);
+/** WhatsApp's own marks: *bold* and _italic_. A mark only works next to a letter, so spaces stay outside it. */
+const wrap = (m: string) => (s: string) => { const x = s.match(/^(\s*)([^]*?)(\s*)$/)!; return x[2] ? `${x[1]}${m}${x[2]}${m}${x[3]}` : s; };
+export const toWhatsApp = (text: string) => asText(text, wrap('*'), wrap('_'));
+/** One line without any marks, for titles and summaries. */
+export const flat = (text: string) => toPlain(text).replace(/\s*\n+\s*/g, ' ');
+/** Whether a text uses any formatting at all. */
+export const formatted = (text: string) => parse(text).some((b) => !('p' in b) || b.p.some((l) => l.some((x) => typeof x !== 'string')));
+
+/* ---------- Pasting ---------- */
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const decode = (s: string) => s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6}|#39);/gi, (all, e: string) => { const l = e.toLowerCase(); if (ENTITY[l]) return ENTITY[l]; const n = l.startsWith('#x') ? parseInt(l.slice(2), 16) : l.startsWith('#') ? Number(l.slice(1)) : NaN; return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : all; });
+const attr = (raw: string, name: string) => decode(raw.match(new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(2).find((x) => x !== undefined) ?? '');
+
+/**
+ * What was copied from a page, a mail, Google Docs or Word, as the same light formatting: lists keep their numbers or bullets, bold and italic stay, links stay as addresses.
+ * Only the clipboard's own HTML comes in here, and what comes out is text again, shown only through `parse`.
+ */
+export function fromPaste(html: string): string {
+  let out = '';
+  const lists: { ol: boolean; n: number }[] = [], marks: { mark: string; at: number; tag: string }[] = [], links: { href: string | null; at: number }[] = [];
+  let skip = '', fresh = true; // `fresh`: nothing written since a line began.
+  const nl = (n = 1) => { out = out.replace(/[ \t]+$/, ''); const have = out.match(/\n*$/)![0].length; if (out && have < n) out += '\n'.repeat(n - have); fresh = true; };
+  const text = (s: string) => { const t = decode(s).replace(/[\s ]+/g, ' '); if (!t.trim() && fresh) return; out += fresh ? t.replace(/^ /, '') : t; if (t.trim()) fresh = false; };
+  const close = (m: { mark: string; at: number }) => {
+    const seg = out.slice(m.at), x = seg.match(/^(\s*)([^]*?)(\s*)$/)!;
+    if (x[2]) out = out.slice(0, m.at) + x[1] + x[2].split('\n').map((l) => (l.trim() ? `${m.mark}${l.trim()}${m.mark}` : l)).join('\n') + x[3];
+  };
+  const body = html.slice(0, 2_000_000).replace(/<!--[^]*?-->/g, '');
+  const parts = body.split(/(<\/?[a-z][a-z0-9]*\b[^>]*>)/i);
+  for (const p of parts) {
+    const t = p.match(/^<(\/?)([a-z][a-z0-9]*)\b([^>]*)>$/i);
+    if (!t) { if (!skip) text(p); continue; }
+    const end = !!t[1], name = t[2].toLowerCase(), raw = t[3], style = attr(raw, 'style').toLowerCase();
+    if (skip) { if (end && name === skip) skip = ''; continue; }
+    if (!end && /^(style|script|head|title|noscript|template|svg|button|select)$/.test(name)) { skip = name; continue; }
+    if (name === 'ol' || name === 'ul') { if (end) { lists.pop(); if (!lists.length) nl(2); } else { nl(lists.length ? 1 : 2); lists.push({ ol: name === 'ol', n: Number(attr(raw, 'start')) || 1 }); } continue; }
+    if (name === 'li' && !end) { const l = lists.at(-1) ?? { ol: false, n: 1 }; nl(); out += `${'   '.repeat(Math.max(0, lists.length - 1))}${l.ol ? `${l.n++}. ` : '- '}`; fresh = true; continue; }
+    if (name === 'li') { nl(); continue; }
+    if (name === 'br') { nl(); continue; }
+    if (/^(p|h[1-6]|blockquote|table|pre|div|tr|section|article|header|footer)$/.test(name)) { if (lists.length) { if (!fresh) nl(); } else nl(/^(p|h[1-6]|blockquote|table|pre)$/.test(name) ? 2 : 1); continue; }
+    if (/^(td|th)$/.test(name)) { if (end) out += ' '; continue; }
+    const bold = name === 'b' || name === 'strong' ? !/font-weight\s*:\s*(normal|[1-5]00)\b/.test(style) : name === 'span' && /font-weight\s*:\s*(bold|[6-9]00)\b/.test(style);
+    const italic = name === 'i' || name === 'em' ? !/font-style\s*:\s*normal/.test(style) : name === 'span' && /font-style\s*:\s*italic/.test(style);
+    if (name === 'a') { if (end) { const l = links.pop(); if (l?.href) { const words = out.slice(l.at).trim(); out = out.slice(0, l.at) + (words && words.replace(/^https?:\/\//, '').replace(/\/$/, '') !== l.href.replace(/^https:\/\//, '').replace(/\/$/, '') ? `[${words.replace(/[[\]]/g, '')}](${l.href})` : l.href); fresh = false; } } else links.push({ href: safeHref(attr(raw, 'href')), at: out.length }); continue; }
+    if (/^(b|strong|i|em|span)$/.test(name)) {
+      if (!end) marks.push({ mark: bold ? '**' : italic ? '*' : '', at: out.length, tag: name });
+      else { const i = marks.map((m) => m.tag).lastIndexOf(name); if (i >= 0) { const [m] = marks.splice(i, 1); if (m.mark && !marks.some((x) => x.mark === m.mark)) close(m); } }
+    }
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/\*{4}/g, '').trim();
+}
+/** What a plain-text copy of a list looks like in some programs: a tab after the number, or round bullets. It becomes "1. " and "- ". */
+export const fromPastedText = (s: string) => s.replace(/\r\n?/g, '\n').replace(/^([ \t]*)(\d{1,3}[.)])\t+/gm, '$1$2 ').replace(/^([ \t]*)[•◦▪●‣∙·–—*-][ \t]+(?=\S)/gm, '$1- ');
+/** Whether pasted HTML holds anything that a plain paste would lose. */
+export const richPaste = (html: string) => /<(ol|ul|li)\b/i.test(html) || /<(b|strong)\b(?![^>]*font-weight\s*:\s*(normal|[1-5]00))[^>]*>/i.test(html) || /<(i|em)\b/i.test(html) || /font-weight\s*:\s*(bold|[6-9]00)|font-style\s*:\s*italic/i.test(html) || /<a\b[^>]*href\s*=\s*["']?(https:|mailto:)/i.test(html);

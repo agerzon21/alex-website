@@ -23,6 +23,8 @@ import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { SampleSheet } from './Samples';
 import { go } from './where';
+import { useFormat } from './Format';
+import { Marked } from '../shared/Marked';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -57,9 +59,9 @@ function Rich({ id, sized }: { id: number; sized: () => void }) {
 }
 
 /** An email without a layout. What was taken for an older email can be opened, in case it wasn't one. A very long one shows its beginning until Alex opens it; an idea from the form (at most 5,000 letters) always shows whole. */
-function Plain({ text, whole, full }: { text: string; whole?: string | null; full?: boolean }) {
+function Plain({ text, whole, full, marked }: { text: string; whole?: string | null; full?: boolean; /** Alex's own: shown with its formatting, as the client sees it. */ marked?: boolean }) {
   const [all, setAll] = useState(false), [open, setOpen] = useState(false), long = !all && !full && text.length > 1400;
-  return <>{(text || whole) && <p className={`ib-plain${long && !open ? ' ib-fold' : ''}`}>{all ? whole : text}</p>}{long && <button className="ib-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read all of it'}</button>}{whole && <button className="ib-link" onClick={() => setAll(!all)}>{all ? 'Show only what is new' : 'Show the whole email'}</button>}</>;
+  return <>{(text || whole) && (marked && !all ? <Marked text={text} className={`ib-marked${long && !open ? ' ib-fold' : ''}`} /> : <p className={`ib-plain${long && !open ? ' ib-fold' : ''}`}>{all ? whole : text}</p>)}{long && <button className="ib-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read all of it'}</button>}{whole && <button className="ib-link" onClick={() => setAll(!all)}>{all ? 'Show only what is new' : 'Show the whole email'}</button>}</>;
 }
 
 /** One tick when it left, two when it arrived, two blue ones when it was read, as in WhatsApp. The words stay for screen readers and for emails. */
@@ -268,7 +270,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
   // On a phone the question what to remember stands below the email that was just sent. It comes into view, unless Alex is typing or looking at something else by then.
-  const asked = useRef<HTMLDivElement>(null), phone = useMedia(PHONE);
+  const asked = useRef<HTMLDivElement>(null), phone = useMedia(PHONE), format = useFormat(box, { channel: t.channel, who: nameless(p) ? 'they' : name.split(' ')[0], off: busy === 'write' || busy === 'send' });
   useEffect(() => { const e = asked.current; if (!e || !phone || document.activeElement === box.current || document.querySelector('dialog[open]')) return; e.scrollIntoView({ block: 'center' }); }, [learned.length > 0, phone]); // eslint-disable-line
   const question = () => { const q = ask.trim(); setAsk(''); if (q) askHelper(q); else setDesk({ open: true }); };
   const review = () => { if (!full || busy || !sending || closed) return; shown.current = Date.now(); setFail(''); setCheck(true); };
@@ -309,7 +311,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.email && <span><Mail to={p.email} /></span>}</p>{drafty && <em className="ib-drafty">Draft, not sent</em>}{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
-        <textarea data-saves="" ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={keys} placeholder={busy === 'write' ? '' : `Write to ${nameless(p) ? 'them' : name.split(' ')[0]}`} aria-label="Your reply" rows={phone ? 1 : 3} />
+        <textarea data-saves="" ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={(e) => { if (!format.keys(e)) keys(e); }} onPaste={format.paste} hidden={!format.editing} placeholder={busy === 'write' ? '' : `Write to ${nameless(p) ? 'them' : name.split(' ')[0]}`} aria-label="Your reply" rows={phone ? 1 : 3} />
+        {format.view(text)}{format.bar}
         {photo && <div className="ib-photo"><img src={photo.url} alt="The photo you send" />{!check && <button className="ib-link" onClick={() => setPhoto(null)}>Remove the photo</button>}</div>}
         {text.trim() && !check && <div className="ib-changes" role="group" aria-label="Change the text">{CHANGES.map(([l, how]) => <button key={l} disabled={off} onClick={() => write(how)}>{l}</button>)}</div>}
         {chat && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />}
@@ -398,7 +401,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
                 {letter && <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>}
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
                 {pics.length > 0 && <div className={`ib-pics ib-n${Math.min(pics.length, 3)}`}>{pics.map((f: Any) => <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" onLoad={show} /></a>)}</div>}
-                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} full={t.channel === 'site' && m.direction === 'in' && !m.whole} />}{m.note && !(chat && files.length) && <p className="ib-soft">{m.note}</p>}
+                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} full={t.channel === 'site' && m.direction === 'in' && !m.whole} marked={m.direction === 'out'} />}{m.note && !(chat && files.length) && <p className="ib-soft">{m.note}</p>}
                 {rest.map((f: Any) => f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {foot}

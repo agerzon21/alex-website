@@ -5,6 +5,7 @@ import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
 import { phoneOf, shownPhone } from '../src/shared/typed.js';
+import { toHtml, toPlain } from '../src/shared/markup.js';
 
 /**
  * Every email gerz.dev sends, in one look: a dark bar with the name, the projects' colors, then plain words on white.
@@ -245,13 +246,10 @@ export function codeLetter(code: string): Letter {
   };
 }
 
-/** Found before anything is escaped: a quote or bracket right after an address must not become part of it. */
-const linked = (s: string) => s.split(/(\bhttps?:\/\/[^\s<>"]+[^\s<>"'\u2019\u201D.,;:!?)])/).map((x, i) => (i % 2 ? `<a href="${esc(x)}" style="color:#2b4fd8">${esc(x.replace(/^https?:\/\//, ''))}</a>` : esc(x))).join('');
-/** Plain writing in, a tidy letter out. Lines that start with "- " become a list. */
-const letter = (text: string) => text.trim().split(/\n{2,}/).map((s) => {
-  const l = s.split('\n');
-  return l.every((x) => /^[-•] /.test(x)) ? `<ul style="margin:0 0 16px;padding-left:22px">${l.map((x) => `<li style="margin:0 0 6px">${linked(x.slice(2))}</li>`).join('')}</ul>` : `<p style="margin:0 0 16px">${l.map(linked).join('<br>')}</p>`;
-}).join('');
+/** What Alex typed, with its light formatting (src/shared/markup.ts): paragraphs, **bold**, *italic*, lists that keep their numbers, and https or mailto links. Everything else is escaped. */
+/** Alex's words inside a grey box, with their formatting; the plain twin with numbers and bullets. */
+const quoted = (text: string) => (text.trim() ? { quote: toPlain(text), drawn: box(toHtml(text, { p: 'margin:0 0 10px', ul: 'margin:0 0 10px;padding-left:22px', ol: 'margin:0 0 10px;padding-left:26px', li: 'margin:0 0 4px', a: 'color:#2b4fd8' })) } : {});
+const letter = (text: string) => toHtml(text, { p: 'margin:0 0 16px', ul: 'margin:0 0 16px;padding-left:22px', ol: 'margin:0 0 16px;padding-left:26px', li: 'margin:0 0 6px', a: 'color:#2b4fd8' });
 const day = (m: Row) => new Date(m.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' });
 /**
  * A reply Alex wrote. It looks like a letter from a person, because it is one: white, no box, and a signature with a face.
@@ -262,7 +260,7 @@ export function reply(text: string, before?: Row, portal = false): { html: strin
   const old = before ? `<div class="gmail_quote m" style="margin-top:28px;color:#5b6374;font-size:14px;line-height:21px">On ${day(before)}, ${esc(before.from_name || before.from_email || 'They')} wrote:<blockquote style="margin:8px 0 0;padding-left:14px;border-left:2px solid #c9ced7">${lines(cut(String(before.body), 6000))}</blockquote></div>` : '';
   return {
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>${APPLE}@media (prefers-color-scheme:dark){.m{color:#aeb6c7!important}a{color:#9db1ff!important}${DARK}}</style>${MSO}</head><body style="margin:0;padding:20px 16px"><!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:600px;${WRAP};font-family:${SANS};font-size:16px;line-height:26px">${letter(text)}${portal ? button('Answer on your page', `${LOGIN}#messages`) : ''}${sign}${old}</div><!--[if mso]></td></tr></table><![endif]--></body></html>`,
-    text: `${text.trim()}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email || 'They'} wrote:\n${cut(String(before.body), 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
+    text: `${toPlain(text)}${portal ? `\n\nAnswer on your page: ${LOGIN}#messages` : ''}\n\nAlex Gerzon\nApps, games and websites, from idea to launch\n${SITE}${before ? `\n\nOn ${day(before)}, ${before.from_name || before.from_email || 'They'} wrote:\n${cut(String(before.body), 6000).split('\n').map((l) => `> ${l}`).join('\n')}` : ''}`,
   };
 }
 
@@ -300,15 +298,15 @@ export const acceptedLetter = (name: string, o: { id: number; number: string; ti
 };
 /** Something to look at. `again`: they asked for changes, and this is the new version. */
 export const deliverableLetter = (name: string, d: { id: number; title: string; note: string; kind: string }, again = false): Letter => toClient({ subject: `${again ? 'Changed for you' : 'Ready for you'}: ${line(d.title)}`, label: 'Your project', name, title: line(d.title),
-  say: d.kind === 'guide' ? ['I wrote this down for you. It stays on your page, so you can look it up any time.'] : [again ? 'I changed what you asked for.' : 'This is ready for you to try.', "Open it on your phone, and then tell me: it looks good, or what you'd like changed."], quote: d.kind === 'guide' ? '' : cut(d.note.trim(), 1500), button: d.kind === 'guide' ? 'Read it' : 'Have a look', at: `yours/${d.id}` });
+  say: d.kind === 'guide' ? ['I wrote this down for you. It stays on your page, so you can look it up any time.'] : [again ? 'I changed what you asked for.' : 'This is ready for you to try.', "Open it on your phone, and then tell me: it looks good, or what you'd like changed."], ...(d.kind === 'guide' ? {} : quoted(cut(d.note.trim(), 1500))), button: d.kind === 'guide' ? 'Read it' : 'Have a look', at: `yours/${d.id}` });
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */
 export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; due: string; /** Only when nothing else is open. */ link?: string } | null, cards: boolean, choice: boolean): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: 'Your project', name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and I'll fix it.",
   ...(owed ? [`The ${owed.label.toLowerCase()}, ${usd(owed.amount)}, is due by ${owed.due}, as we agreed. ${cards ? `You can pay it by card, ${owed.link && !choice ? 'without signing in' : 'on your page'}.` : 'Just reply if you need the payment details again.'}`] : []), ...(choice ? [`${owed && cards ? 'There you also tell me' : 'On your page you tell me'} who looks after it from now on, you or me. Both are fine.`] : []), 'Thank you for trusting me with it.'],
   quote: p.url || what(p.name), drawn: box(`<b style="font-size:19px">${esc(p.url ? bare(p.url) : what(p.name))}</b>`), button: owed && cards ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '', pay: owed && cards && !choice ? owed.link : '' });
-export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], quote: text, button: 'Read and answer', at: id ? `changes/${id}` : 'changes' });
+export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], button: 'Read and answer', at: id ? `changes/${id}` : 'changes', ...quoted(text) });
 /** An update on one change, from the loop with Claude Code. The link to try it stays on their page, beside Looks good and I'd like a change. */
-export const updateLetter = (name: string, title: string, text: string, id: number, link: boolean): Letter => toClient({ subject: `${link ? 'Ready to try' : 'News about your request'}: ${line(title)}`, label: 'Your change', name, title: link ? 'Ready for you to try.' : 'News about your change.', say: [`It is about "${line(title)}":`, link ? "Open it on your phone, and then tell me: it looks good, or what you'd like changed." : 'Answer on your page, so that it stays with your change.'], quote: text, button: link ? 'Have a look' : 'Read it', at: `changes/${id}` });
+export const updateLetter = (name: string, title: string, text: string, id: number, link: boolean): Letter => toClient({ subject: `${link ? 'Ready to try' : 'News about your request'}: ${line(title)}`, label: 'Your change', name, title: link ? 'Ready for you to try.' : 'News about your change.', say: [`It is about "${line(title)}":`, link ? "Open it on your phone, and then tell me: it looks good, or what you'd like changed." : 'Answer on your page, so that it stays with your change.'], button: link ? 'Have a look' : 'Read it', at: `changes/${id}`, ...quoted(text) });
 export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your change', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
 export function clientCode(code: string): Letter {
   if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/login. I will never ask you for a code.', LOGIN);
