@@ -25,6 +25,7 @@ import { SampleSheet } from './Samples';
 import { go } from './where';
 import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
+import { closed as signedOut } from './wipe';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -244,7 +245,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
     setNow(v); setBack(b); setFwd(f); setCheck(false); offer(Number(t.id), '');
-    stored.current = v.text; try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
+    stored.current = v.text; if (signedOut()) return; try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
   };
   // A draft written for a newer message never replaces what Alex typed or changed. An untouched box, or one that still holds the last arrival draft as it came, takes it (Undo brings the old one back); otherwise it waits beside the box.
   const newer: Any = t.fresh ?? (t.draft?.used?.auto ? t.draft : null), came = useRef<string | null>(t.draft?.used?.auto && !stored.current ? t.draft.text : null);
@@ -254,7 +255,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const meet = useRef<() => void>(() => {}); meet.current = () => {
     let there: string | null; try { there = localStorage.getItem(key); } catch { return; } if ((there ?? '') === (stored.current ?? '') || busy) return;
     const mine = now.text.trim() && now.text !== there && now.text !== stored.current, b = mine ? [...back, now].slice(-12) : back, kept = stored.current !== null; stored.current = there; if (now.text === (there ?? '')) return;
-    setNow({ text: there ?? '', used: null }); setBack(b); setCheck(false); try { sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd })); } catch { /* as above */ }
+    setNow({ text: there ?? '', used: null }); setBack(b); setCheck(false); if (!signedOut()) try { sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd })); } catch { /* as above */ }
     if (mine && kept) note('This reply was changed in another tab. Undo brings back what stood here.'); else if (there === null) reload();
   };
   useEffect(() => { const look = () => { meet.current(); }, told = (e: StorageEvent) => { if (e.key === key) look(); }, back = () => { if (!document.hidden) look(); }; addEventListener('storage', told); document.addEventListener('visibilitychange', back); return () => { removeEventListener('storage', told); document.removeEventListener('visibilitychange', back); }; }, [key]);

@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import '../site/archivo.css';
 import './admin.css';
 import '../forced.css';
@@ -11,7 +12,7 @@ import { api, ApiError } from './api';
 import { Adding, openAdd } from './Add';
 import { Account, LeaveHere } from './SignOut';
 import { dropJots, sendJots } from './jot';
-import { lost, unsent, wipe } from './wipe';
+import { lost, reopen, unsent, wipe } from './wipe';
 import { useDesk } from './desk';
 import Helper, { HelperButton } from './Helper';
 import Palette from './Palette';
@@ -125,11 +126,11 @@ function App() {
   // First everything that can still reach the server: Undo notes, notes from a call. Then this device stops getting notifications.
   const leave = useCallback((all: boolean) => settled().then(() => sendJots()).then(quiet).then(() => api(all ? 'admin/sign-out-everywhere' : 'admin/sign-out', {})).then(out, oops), [out]);
   const [asking, setAsking] = useState(''), signOut = useCallback(() => { settled().then(() => sendJots()).then(() => { const l = lost(unsent()); if (l) setAsking(l); else leave(false); }, oops); }, [leave]);
-  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram && String(o?.emails) === String(m.emails) ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
+  const check = useCallback(() => api('admin/me').then((m) => { reopen(); setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram && String(o?.emails) === String(m.emails) ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
   useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
-  // Signed out in another tab, or this page comes back from the browser's memory (Back, Forward) after a sign-out somewhere: the admin goes at once, before the server is asked.
+  // Signed out in another tab, or this page comes back from the browser's memory (Back, Forward) after a sign-out somewhere: the admin goes at once, before the server is asked, and before the page is painted again.
   useEffect(() => {
-    const away = () => { try { if (localStorage.getItem(READY) === null) gone(); } catch { /* private mode: the server decides */ } };
+    const away = () => { try { if (localStorage.getItem(READY) === null) flushSync(gone); } catch { /* private mode: the server decides */ } };
     const back = (e: PageTransitionEvent) => { if (e.persisted) { away(); check(); } }, other = (e: StorageEvent) => { if (e.key === READY || e.key === null) away(); };
     addEventListener('pageshow', back); addEventListener('storage', other); return () => { removeEventListener('pageshow', back); removeEventListener('storage', other); };
   }, [check, gone]);

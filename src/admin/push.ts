@@ -58,9 +58,13 @@ export async function turnOff(): Promise<PushPage> {
   try { localStorage.removeItem(SENT); } catch { /* private mode */ }
   return api<PushPage>('admin/push/remove', { device: deviceId() });
 }
-/** Signing out on this device: it stops getting notifications, which name clients, until Alex turns them on here again. Never in the way of signing out. */
+/** Signing out on this device: it stops getting notifications, which name clients, until Alex turns them on here again, and those still shown go. Never in the way of signing out. */
 export async function quiet() {
-  try { if (!(await (await registration())?.pushManager.getSubscription())) return; await turnOff(); } catch { /* signing out goes on */ }
+  try {
+    const reg = await registration(); if (!reg) return;
+    for (const n of await reg.getNotifications().catch(() => [])) n.close();
+    if (await reg.pushManager.getSubscription()) await turnOff();
+  } catch { /* signing out goes on */ }
 }
 export const BLOCKED = IOS ? 'Notifications are blocked for this app. Turn them on in Settings, Notifications, gerz.dev.' : 'Notifications are blocked for this site. Allow them in the browser\'s site settings (the icon left of the address), then come back.';
 

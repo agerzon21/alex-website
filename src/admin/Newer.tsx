@@ -3,6 +3,7 @@ import type { Clash } from './api';
 import { money } from './api';
 import { change, note } from './store';
 import { shortDay } from './time';
+import { closed } from './wipe';
 import { same } from '../shared/same';
 
 /**
@@ -47,5 +48,5 @@ export function Choose({ clash, keep, take, children, mine = 'Keep mine' }: { cl
 const KEY = 'gerz.typed.';
 export const typed = {
   get: <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(KEY + key) ?? 'null'); } catch { return null; } },
-  set: (key: string, v: unknown) => { try { if (v) localStorage.setItem(KEY + key, JSON.stringify(v)); else localStorage.removeItem(KEY + key); } catch { /* private mode: it is still on the page */ } },
+  set: (key: string, v: unknown) => { try { if (v && closed()) return; if (v) localStorage.setItem(KEY + key, JSON.stringify(v)); else localStorage.removeItem(KEY + key); } catch { /* private mode: it is still on the page */ } },
 };

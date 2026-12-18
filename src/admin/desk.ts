@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { go, type Page } from './where';
+import { closed } from './wipe';
 
 /**
  * What the assistant's panel and the pages tell each other: whether it is open, what Alex has open when the address doesn't say so,
@@ -32,6 +33,7 @@ export const offered = (thread: number) => waiting.get(thread) ?? '';
 /** Puts a text into the reply of a conversation. What was there before comes back with Undo. */
 export function putReply(thread: number, text: string) {
   if (desk.reply?.thread === thread) { desk.reply.put(text); return; }
+  if (closed()) return;
   try {
     const old = localStorage.getItem(boxKey(thread)) ?? '';
     if (old.trim() && old !== text) { const u = JSON.parse(sessionStorage.getItem(undoKey(thread)) ?? '{}'); sessionStorage.setItem(undoKey(thread), JSON.stringify({ back: [...(u.back ?? []), { text: old, used: null }].slice(-12), fwd: [] })); }
