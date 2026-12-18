@@ -37,6 +37,9 @@ async function readPages(): Promise<string[]> {
   const prices = '/prices', pay = part(prices, 'How paying works'), yours = part('/yours', 'Nine questions to ask'), apps = part('/apps', /^What \$[\d,]+ buys$/), need1 = part('/apps', 'Do you need an app at all?'), book = part('/booking', 'The short answer'), seo = part('/seo', 'What you can add');
   const about = plainText(need(fs.readFileSync(path.join(ROOT, 'src/site/About.tsx'), 'utf8').match(/<p>(Ten years in software[^<]*)<\/p>/)?.[1], 'the sentence about Alex'));
   const privacy = need(plainText(fs.readFileSync(path.join(ROOT, 'public/privacy/index.html'), 'utf8')).match(/An AI service[^.]*\.[^.]*\./)?.[0], 'the sentence about AI on the privacy page');
+  /** What a project is, beyond its line, in the portfolio's own words: Vero's first sentence, NeptoLab's whole story, and for the two small ones what they are made of and Alex's part in it, since their stories open with a joke. */
+  const work = (p: (typeof PROJECTS)[number]) => p.id === 'vero' ? ` ${p.about.split(/\.\s/)[0].replace(/\.$/, '')}.` : p.id === 'neptolab' ? ` ${p.about.replace(/\n/g, ' ')}`
+    : ['duotrackr', 'grumpyshib'].includes(p.id) ? ` ${need(p.parts, `the parts of ${p.name}`).map(([n, t]) => `${n} (${t.replace(/\.$/, '')})`).join(', ')}.${p.end ? ` ${p.end}` : ''}` : '';
   return [
     `How it goes: ${all(pay, 'li').map(plainText).join(' ')}`,
     `What comes after (gerz.dev/prices): ${said(part(prices, 'What comes after'), 'A website runs on')}`,
@@ -52,7 +55,7 @@ async function readPages(): Promise<string[]> {
     `Google: ${said(part('/seo', 'What nobody can promise'), "We can't promise you")}`,
     `Leaving Wix or Squarespace (gerz.dev/leave-wix): ${said(part('/leave-wix', 'What it costs with us'), 'Redirects and Search Console')} ${said(part('/leave-wix', 'Your place on Google'), 'Will your place stay').replace(/ Google itself.*$/, '')}`,
     `About Alex: ${about}`,
-    `Work Alex may be asked about: ${PROJECTS.map((p) => `${p.name} (${p.host}): ${p.line}${['vero', 'grumpyshib', 'duotrackr', 'neptolab'].includes(p.id) ? ` ${p.about.split(/\.\s/)[0].replace(/\.$/, '')}.` : ''}`).join(' | ')}`,
+    `Work Alex may be asked about: ${PROJECTS.map((p) => `${p.name} (${p.host}): ${p.line}${work(p)}`).join(' | ')}`,
     `Privacy page: ${privacy}`,
     `Pages a reply may link to: ${PAGES.map((p) => `gerz.dev${p.path} (${p.teaser})`).join(', ')}`,
   ];
