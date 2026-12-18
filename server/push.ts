@@ -70,7 +70,8 @@ const quietAt = (h: number, s: Settings['quiet']) => s.on && s.from !== s.to && 
 /* ---------- What happened ---------- */
 interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean }
 const WINDOW = 16 * 3600_000, BURST = '3 minutes';
-const CHANNEL: Record<string, string> = { email: 'Email', site: 'Website form', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client area' };
+/** The inbox's own names for each channel (CHAN in src/admin/chan.tsx). */
+const CHANNEL: Record<string, string> = { email: 'Email', site: 'The form on your site', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client portal', care: 'Care' };
 const NAME = `COALESCE(NULLIF(h.name, ''), h.email, h.phone, 'Somebody')`, flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 const firstOf = (r: Row) => (r.real ? String(r.real).trim().split(/\s+/)[0] : '');
 /** Cut at a word. */
@@ -101,7 +102,7 @@ async function happened(since: Date): Promise<Thing[]> {
   // A client writing in the client area about a request.
   for (const n of await q(`SELECT n.id::int, n.request_id::int AS request, left(n.text, 600) AS text, n.created_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM request_notes n JOIN requests r ON r.id = n.request_id ${who} WHERE n.who = 'client' AND n.created_at > $1 ORDER BY n.id DESC LIMIT 100`, [at])) {
     const first = firstOf(n);
-    out.push({ key: `n:${n.id}`, kind: 'messages', tag: `request-${n.request}`, go: `#requests/${n.request}`, at: n.at, title: `${n.name} · Client area`, body: short(n.text), chat: true, first, bare: first ? `New message from ${first}` : 'New message · Client area' });
+    out.push({ key: `n:${n.id}`, kind: 'messages', tag: `request-${n.request}`, go: `#requests/${n.request}`, at: n.at, title: `${n.name} · Client portal`, body: short(n.text), chat: true, first, bare: first ? `New message from ${first}` : 'New message · Client portal' });
   }
   for (const o of await q(`SELECT o.id::int, o.title, o.status, o.answered_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM proposals o JOIN people h ON h.id = o.person_id WHERE o.status IN ('accepted','declined') AND o.answered_at > $1 ORDER BY o.id DESC LIMIT 50`, [at])) {
     const t = o.status === 'accepted' ? `${o.name} accepted and signed` : `${o.name} said no to the proposal`;
@@ -212,9 +213,13 @@ export function pushes(): Promise<void> {
   return busy;
 }
 const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
-/** For app.ts, after every call: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours. */
-export function pushAfter(req: Request, path: string): Promise<void> {
-  if (!keys()) return Promise.resolve();
+/**
+ * For app.ts, after every call that was let in: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours.
+ * A stranger's POST that was turned away (a wrong signature or key) starts nothing.
+ */
+export function pushAfter(req: Request, status: number): Promise<void> {
+  if (!keys() || status >= 400) return Promise.resolve();
+  const url = new URL(req.url), path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/|\/$/g, ''); // As in app.ts.
   if (req.method === 'POST' && ARRIVES.test(path)) return pushes();
   if (LOOKS.test(path) && Date.now() - looked > 600_000) { looked = Date.now(); return pushes(); }
   return Promise.resolve();

@@ -8,7 +8,7 @@ import { BLOCKED, deviceId, here, HERE_NAME, pushPath, turnOff, turnOn, type Her
 
 /** Every control for notifications lives here: this device, what tells Alex, the lock screen, quiet hours, and all devices. More on a phone, the search, the Assistant page and Today lead here. */
 const KINDS: [Kind, string, string][] = [
-  ['messages', 'New messages', 'Email, the form on the site, WhatsApp, Instagram, Google lead forms and the client area.'],
+  ['messages', 'New messages', 'Email, the form on the site, WhatsApp, Instagram, Google lead forms and the client portal.'],
   ['leads', 'New leads', 'Somebody writes for the first time.'],
   ['requests', 'Requests that need you', 'A client asks for a change, or a change waits for your OK.'],
   ['deals', 'Proposals and signatures', 'A proposal accepted and signed or turned down, a design approved.'],

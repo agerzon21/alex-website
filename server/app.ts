@@ -214,6 +214,12 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 }
 
 export async function handle(req: Request): Promise<Response> {
+  const r = await answer(req);
+  // Alex's devices hear what just came in (push.ts), only after a call that was let in. Nobody waits for it, and without its keys it does nothing.
+  await later(pushAfter(req, r.status));
+  return r;
+}
+async function answer(req: Request): Promise<Response> {
   const url = new URL(req.url), path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/|\/$/g, '');
   if (wasDark()) await later(light());
   try {
@@ -229,8 +235,5 @@ export async function handle(req: Request): Promise<Response> {
     console.error(e);
     await later(noticed(e, path), 2000);
     return json({ error: 'Something went wrong on our side. Try again.' }, 500);
-  } finally {
-    // Alex's devices hear what just came in (push.ts). Nobody waits for it, and without its keys it does nothing.
-    await later(pushAfter(req, path));
   }
 }
