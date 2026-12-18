@@ -34,6 +34,10 @@ h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-we
 .reviews{display:flex;flex-wrap:wrap;gap:0 28px;width:100%;margin:-12px 0 -16px;font-size:15px;color:var(--soft)}.reviews a{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:inherit;text-decoration:none}.reviews svg{flex:none;width:18px;height:18px}@media(hover:hover){.reviews a:hover{color:var(--text);text-decoration:underline;text-underline-offset:3px}}
 @media(max-width:560px){.links{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px;padding-top:40px}/* A last group on its own has the whole width. */.links>:last-child:nth-child(odd){grid-column:1/-1}.links a{padding:9px 0;font-size:16.5px}.links ul{margin-top:4px}}
 @media(max-width:300px){.links{grid-template-columns:1fr}.big-name{font-size:20vw}}
+/* Text set larger without zoom (Android's text size): the name in the footer gets smaller in steps until all of it fits its row. The row is counted in its own lines
+   (lh: Chrome grows those with the text, but not em), so at normal size none of this applies. "Support · Terms · Privacy" stays together while it fits, and folds when it doesn't. */
+.foot-row{container-type:inline-size}.foot-row small>span:last-child{display:inline-block;max-width:100%;white-space:normal!important}
+@media(min-width:301px) and (max-width:900px){@container (max-width:7.5lh){.big-name{font-size:46px}}@container (max-width:6.65lh){.big-name{font-size:41px}}@container (max-width:5.95lh){.big-name{font-size:36px}}@container (max-width:5.2lh){.big-name{font-size:31px}}@container (max-width:4.5lh){.big-name{font-size:26px}}@container (max-width:3.75lh){.big-name{font-size:21px}}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 /* early.js turns this on once the page has loaded */
 @media(prefers-reduced-motion:no-preference){.glide{scroll-behavior:smooth}}

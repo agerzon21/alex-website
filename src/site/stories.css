@@ -20,6 +20,9 @@
 [data-p=grumpyshib] .parts{margin-top:6px}[data-p=grumpyshib] .parts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 [data-p=grumpyshib] .parts dl>div{display:block;padding:.45em .65em .55em;background:#ffe07a}[data-p=grumpyshib] :is(.parts dl>div,.story>p:first-child){border:2.5px solid #1d1450;border-radius:10px}
 [data-p=grumpyshib] .parts div:nth-child(2){background:#ffc9b3}[data-p=grumpyshib] .parts div:nth-child(3){background:#ddd2ff}[data-p=grumpyshib] .parts div:nth-child(4){background:#bfeedd}[data-p=grumpyshib] .parts dd{color:#3d3268}
+/* Safari's bigger text makes the window narrower (195 px at 200 percent, 160 on the smallest iPhone): the drawn sides of DuoTrackr's Discord and NeptoLab's rings step aside, so the names of the parts are whole. */
+@media(max-width:300px){[data-p=duotrackr] .parts{padding-left:.4em;background:#1f272f}[data-p=duotrackr] :is(.parts,.parts dl)::before,[data-p=duotrackr] .parts::after{display:none}[data-p=duotrackr] .parts dt{overflow-wrap:anywhere}}
+@media(max-width:240px){[data-p=neptolab] .parts::before,[data-p=neptolab] .parts dl>div::before{display:none}[data-p=neptolab] .parts dl>div{padding-left:.6em}[data-p=neptolab] .parts dt{overflow-wrap:anywhere}}
 @media(max-width:374px){[data-p=grumpyshib] .parts dl{display:block}[data-p=grumpyshib] .parts div+div{margin-top:6px}[data-p=grumpyshib] .story>p:first-child{--d:6.9em;padding-right:4.9em}}
 
 /* Beside the projects on a computer, as in story.css. */

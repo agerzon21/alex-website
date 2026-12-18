@@ -11,6 +11,8 @@
 [data-p=spysocial] .parts dl{display:grid;gap:.28em;align-content:center;padding:.45em .75em .5em;line-height:1.24}
 
 @media(max-width:374px){[data-p=spysocial] .parts{font-size:.94em}[data-p=spysocial] .parts dl{padding-inline:.6em .3em}}
+/* Safari's bigger text makes the window narrower, down to 195 px at 200 percent: each colored label lies above its list, so the names keep the whole width of the card. */
+@media(max-width:300px){[data-p=spysocial] .parts li{grid-template-columns:minmax(0,1fr)}[data-p=spysocial] .parts li>p{flex-direction:row;gap:.3em;border-right:0;border-bottom:2.5px solid #0a0a0a}[data-p=spysocial] .parts li>p b{font-size:1.5em}[data-p=spysocial] .parts dt{overflow-wrap:anywhere}}
 
 /* Vero: one wedding along a thin line of gold. */
 [data-p=vero] .story>p:first-child{font:500 1.32em/1.2 var(--ff);letter-spacing:0}

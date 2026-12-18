@@ -45,6 +45,8 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
     phone.current!.querySelectorAll('.edge').forEach((el, i) => { const k = within(Math.min(1, v - i)); set(el, '--part', k); set(el, '--cut', +(k > 0.01 && k < 0.99)); });
     face.current!.querySelectorAll('img').forEach((img, i) => { if (i) set(img, 'opacity', Math.max(0, Math.min(1, (v - i) * 2.5 + 1.75))); });
     [ring, range, box].forEach((el) => set(el.current, '--v', v / 2));
+    // The steps' words too: each takes the color of what lies under it, dark on the white box (site.css).
+    set(box.current!.parentElement, '--v', v / 2);
     range.current!.value = String(v);
     setStep(Math.min(2, Math.round(v)));
   };
