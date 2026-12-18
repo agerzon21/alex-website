@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { shownPhone } from '../shared/typed';
+import { RECORD } from '../shared/slots';
 import { after, afterLaunch, AWKWARD, callOf, EVERYTHING, isClient, letter, likely, toAsk, type Step } from '../shared/call';
 import { begin, kindOf, starts } from '../shared/kit';
 import { QUOTE, type CalEvent, type Kind, type PersonPage, type Proposal } from '../shared/platform';
@@ -51,6 +52,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
     <Sheet title={`Call with ${first(p)}`} close={() => close(d)}><div className="call-sheet">
       <div className="call-who" tabIndex={-1} data-first><p className="soft">{[p.name && p.name !== first(p) && p.name, p.company, call && `${nameDay(dayOf(call.starts_at))}, ${hours(call)}`].filter(Boolean).join('\u00a0· ')}</p>
         {noPhone && <Field label="Their number" hint={call?.link ? undefined : 'None is noted yet.'}><input data-saves="" type="tel" autoComplete="off" value={answer('phone').text} maxLength={40} onChange={(e) => put('phone', { on: [], text: e.target.value })} /></Field>}
+        {call && /Recording:/.test(call.note) && <p className="call-record"><b>{/Recording: they agreed/.test(call.note) ? 'They agreed to recording when booking.' : 'They did not agree to recording. Take notes instead.'}</b> {RECORD.say}</p>}
         {(phone.length > 5 || call?.link) && <div className="actions">{phone.length > 5 && <a className="go" href={`tel:${phone}`} onClick={ring}><Icon n="phone" s={19} />Call {shownPhone(now.person.phone)}</a>}{call?.link && <a className={phone.length > 5 ? 'btn' : 'go'} href={call.link} target="_blank" rel="noreferrer"><Icon n="video" s={19} />Join</a>}</div>}</div>
       {prep && !settled && prep.unknown.length > 0 && <section className="call-open" aria-label="Still to find out for an estimate"><h3>Still to find out</h3><ul>{prep.unknown.map((u) => <li key={u.key} title={u.ask}>{u.name}</li>)}</ul></section>}
       {offer && offer.warn.length > 0 && <p className="doubts"><b>Name no price in this call.</b> {offer.warn.join(' ')}</p>}

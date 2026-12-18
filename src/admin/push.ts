@@ -3,7 +3,7 @@ import { go } from './where';
 
 /** Notifications on this device (server/push.ts, public/admin-sw.js). The server says whether they exist at all: GET admin/push answers 404 until the keys are in Vercel. */
 export interface PushDevice { id: number; name: string; created_at: string; used_at: string | null; failed: number; this: boolean; old: boolean }
-export type Kind = 'messages' | 'leads' | 'requests' | 'deals' | 'money' | 'alarm';
+export type Kind = 'messages' | 'leads' | 'requests' | 'deals' | 'money' | 'alarm' | 'calls';
 export interface PushSettings { kinds: Record<Kind, boolean>; text: boolean; amounts: boolean; quiet: { on: boolean; from: number; to: number; alarm: boolean } }
 export interface PushPage { ready: true; key: string; most: number; settings: PushSettings; devices: PushDevice[] }
 

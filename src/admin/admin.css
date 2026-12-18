@@ -205,3 +205,9 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 .offerstate{flex:none;padding:1px 9px;border-radius:6px;font-size:13px;font-style:normal;font-weight:650;line-height:20px;background:#eceef3;color:#3a4250;white-space:nowrap}
 .offerstate.s-sent{background:#ffe9c2;color:#6d4300}.offerstate.s-accepted{background:#d2f0de;color:#0b5a32}.offerstate.s-declined{background:#f6dcd9;color:#8a2a1e}
 @media(max-width:560px){.offerrow{flex-wrap:wrap}.offerrow>span{flex:1 1 100%}}
+
+/* Booking a free call (#193): Alex's busy times in the calendar, the hours for booking, and the week to fill in (Busy.tsx). */
+.chip.busy,.slot.busy{--c:#5d6472;--t:#39414f;background:repeating-linear-gradient(135deg,#eceef2 0 6px,#e2e5eb 6px 12px)}
+.weekbanner{flex:1 0 100%;margin:4px 0 0;padding:10px 14px;border-radius:10px;background:#fdf0d3;color:#6a4300;font-size:15px;line-height:1.4}.weekbanner .txt{color:inherit;font-weight:650}
+.weeknudge{display:flex;align-items:flex-start;gap:8px}.weeknudge .i{flex:none;margin-top:2px}
+.bookdays{display:grid;gap:12px;margin:0;padding:0;list-style:none}.bookday{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:44px}.bookday>button{min-width:150px}.bookday .times{display:flex;flex-wrap:wrap;gap:8px}

@@ -5,6 +5,7 @@ import { Agenda, byDay, hours, inOrder, key, lastDay, openEvent, startMin, tone 
 import type { Talk } from '../shared/talk';
 import { api, type ApiError, type Clash } from './api';
 import { Newer, told } from './Newer';
+import { BookLine, BusyHost, openBusy, WeekBanner } from './Busy';
 import { change, note, oops, refresh, useData } from './store';
 import { addDays, addMonths, between, clock, dayOf, local, longDay, moment, monthName, shortDay, today, weekday } from './time';
 import { Block, Bones, Icon, PHONE, Pop, Seg, Sheet, TimeField, Trouble, useDrag, useMedia, usePop } from './ui';
@@ -15,13 +16,15 @@ const weekOf = (d: string) => addDays(d, -weekday(d));
 /** The same time of day, on another day. */
 const shifted = (e: CalEvent, by: number): Partial<CalEvent> => { const s = local(e.starts_at), n = e.ends_at ? local(e.ends_at) : null; return { starts_at: moment(addDays(dayOf(e.starts_at), by), e.all_day ? 0 : s.min), ends_at: n && moment(addDays(dayOf(e.ends_at!), by), e.all_day ? 0 : n.min) }; };
 
-export default function Calendar({ open }: { open: number | null }) {
+export default function Calendar({ open, week = false }: { open: number | null; /** From the Sunday push or Today: the coming days (#193). */ week?: boolean }) {
   const phone = useMedia(PHONE), wide = useMedia('(min-width:1700px)'), [day, setDay] = useState(today()), [view, setV] = useState<View>(() => { try { return localStorage.getItem('gerz.cal') === 'week' ? 'week' : 'month'; } catch { return 'month'; } });
   const setView = (v: View) => { setV(v); try { localStorage.setItem('gerz.cal', v); } catch { /* private mode */ } };
   const first = `${day.slice(0, 7)}-01`, start = !phone && view === 'week' ? weekOf(day) : weekOf(first), weeks = Math.ceil((weekday(first) + between(first, addMonths(first, 1))) / 7), count = !phone && view === 'week' ? 7 : weeks * 7;
   const { data, fail, again } = useData<{ events: CalEvent[] }>(`admin/events?from=${start}&to=${phone ? addDays(start, count + 31) : addDays(start, count - 1)}`), kept = useRef<CalEvent[]>([]), events = data?.events ?? kept.current;
   useEffect(() => { if (data) kept.current = data.events; }, [data]);
   const now = today(), soon = useData<{ events: CalEvent[] }>(wide || open ? `admin/events?from=${addDays(now, open ? -120 : 0)}&to=${addDays(now, open ? 400 : 45)}` : null).data?.events;
+  // The Sunday push and Today lead to the week from today on.
+  useEffect(() => { if (week) { setDay(today()); if (!phone) setV('week'); history.replaceState(null, '', '#calendar'); } }, [week]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = useRef<number | null>(null);
   useEffect(() => { if (!open || !soon || done.current === open) return; done.current = open; const e = soon.find((x) => x.id === open && !x.from); history.replaceState(null, '', '#calendar'); if (e) { setDay(dayOf(e.starts_at)); openEvent(e); } else note('That event is gone.', { bad: true }); }, [open, soon]);
   const move = (n: number) => setDay(view === 'week' && !phone ? addDays(day, 7 * n) : addMonths(day, n));
@@ -29,7 +32,7 @@ export default function Calendar({ open }: { open: number | null }) {
   if (fail && !data) return <Trouble text={fail} again={again} />;
   const title = phone || view === 'month' ? monthName(day, phone) : start.slice(0, 7) === addDays(start, 6).slice(0, 7) ? monthName(start) : `${shortDay(start)} – ${shortDay(addDays(start, 6))}`;
   const add = (d = day, min?: number, end?: number) => openAdd({ what: 'event', day: d, min, end });
-  const head = <header className="head calhead"><div className="calnav"><h1 aria-live="polite">{title}</h1><button className="ico" aria-label={view === 'week' && !phone ? 'Week before' : 'Month before'} onClick={() => move(-1)}><Icon n="left" /></button><button className="ico" aria-label={view === 'week' && !phone ? 'Week after' : 'Month after'} onClick={() => move(1)}><Icon n="right" /></button><button className="btn" onClick={() => setDay(now)}>Today</button></div>{!phone && <Seg label="View" value={view} items={[['month', 'Month'], ['week', 'Week']]} set={setView} />}<button className="go" onClick={() => add(view === 'week' || phone || day.slice(0, 7) !== now.slice(0, 7) ? day : now)}><Icon n="plus" s={18} />New event</button><Hours /></header>;
+  const head = <header className="head calhead"><div className="calnav"><h1 aria-live="polite">{title}</h1><button className="ico" aria-label={view === 'week' && !phone ? 'Week before' : 'Month before'} onClick={() => move(-1)}><Icon n="left" /></button><button className="ico" aria-label={view === 'week' && !phone ? 'Week after' : 'Month after'} onClick={() => move(1)}><Icon n="right" /></button><button className="btn" onClick={() => setDay(now)}>Today</button></div>{!phone && <Seg label="View" value={view} items={[['month', 'Month'], ['week', 'Week']]} set={setView} />}<button className="go" onClick={() => add(view === 'week' || phone || day.slice(0, 7) !== now.slice(0, 7) ? day : now)}><Icon n="plus" s={18} />New event</button><button className="btn" onClick={() => openBusy({ day: view === 'week' || phone || day.slice(0, 7) !== now.slice(0, 7) ? (day < now ? now : day) : now })}><Icon n="minus" s={18} />Busy time</button><Hours /><BookLine /><WeekBanner week={phone || view === 'week'} /><BusyHost /></header>;
   if (phone) return <main className="pg">{head}<Small day={day} start={start} weeks={weeks} events={events} set={setDay} />{data ? <List events={events} day={day} add={add} /> : <Bones n={4} h={56} />}</main>;
   return (
     <main className={`pg wide cal${wide ? ' beside' : ''}`}>{head}

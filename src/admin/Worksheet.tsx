@@ -13,6 +13,7 @@ import { addDays, shortDay, since, today } from './time';
 import { Area, Bones, DateField, Icon, Loading, Menu, Seg, Trouble } from './ui';
 import { go } from './where';
 import './worksheet.css';
+import Transcript from './Transcript';
 
 /**
  * "I'm on a call now" (Alex, December 18, 2026, #170): the estimate, made together with the client, on a screen Alex may share.
@@ -186,6 +187,7 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
             {list.length > 1 && <p className="soft">Other estimates: {list.filter((e) => e.id !== eid).map((e, i) => <span key={e.id}>{i ? ', ' : ''}<a className="txt" href={`#client/${p.id}/estimate/${e.id}`} onClick={() => { const v = e.versions[0]; if (v) { setEid(e.id); setS(sheetOf(v)); } }}>{e.number}</a></span>)}</p>}
             <p className="soft">Keys: W for what they said, F for another wish, D for a discount on the whole project, N for this part. Or the “…” at the top.</p></section>}
         </aside>
+        <Transcript person={p.id} estimate={eid} />
       </div>
       <div className="ws-bar"><p><span>Total</span><b>{cents(t.total)}</b></p>{same ? <button type="button" className="btn" onClick={() => document.querySelector('.ws-sum')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>Send or turn into a proposal</button> : <button type="button" className="go" disabled={!!busy} onClick={compile}>{busy === 'compile' ? 'Compiling…' : 'Compile'}</button>}</div>
     </main>

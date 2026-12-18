@@ -1,13 +1,14 @@
 import type { CalEvent } from '../shared/platform';
 import { openAdd } from './Add';
+import { openBusy } from './Busy';
 import { addDays, clock, dayOf, local, nameDay, shortDay } from './time';
 import { Icon } from './ui';
 import { eventHome, go } from './where';
 
-export const tone = (e: CalEvent) => (e.from === 'payment' ? 'pay' : e.from ? `from ${e.kind}` : e.kind);
+export const tone = (e: CalEvent) => (e.from === 'payment' ? 'pay' : e.from === 'busy' ? 'busy' : e.from ? `from ${e.kind}` : e.kind);
 export const key = (e: CalEvent) => `${e.from ?? ''}${e.id}`;
 /** An event is opened to change it; a date that belongs to a project leads there. */
-export const openEvent = (e: CalEvent) => (e.from ? go(eventHome(e).slice(1)) : openAdd({ what: 'event', event: e }));
+export const openEvent = (e: CalEvent) => (e.from === 'busy' ? openBusy({ event: e }) : e.from ? go(eventHome(e).slice(1)) : openAdd({ what: 'event', event: e }));
 export const hours = (e: CalEvent) => {
   if (e.all_day) return 'All day'; const a = clock(local(e.starts_at).min); if (!e.ends_at) return a; const b = clock(local(e.ends_at).min);
   return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b}`.replace(/ /g, '\u00a0'); // Where it is narrow, it breaks after the dash.

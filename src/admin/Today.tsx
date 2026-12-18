@@ -17,6 +17,7 @@ import { Badge, NotifyNudge } from './NotifyBits';
 import { OwedLine } from './Owed';
 import { DueTodo } from './Deadlines';
 import { answered, AwayLine, LateClocks, sameClock } from './Clock';
+import { WeekNudge } from './Busy';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
@@ -57,6 +58,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
           {!!c.spam && <p className="quiet-line"><a className="txt" href="#inbox/spam">The assistant moved {c.spam} to Spam</a></p>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
           <AwayLine away={d.away} />
+          <WeekNudge />
           <NotifyNudge />
           <Setup ready={ready} />
         </div>

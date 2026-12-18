@@ -36,3 +36,5 @@
 .ws-back{display:grid;gap:6px;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff6e3;font-size:15px;line-height:1.4}.ws-backday{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-weight:600}.ws-back small{font-size:14px}
 @media(max-width:420px){.ws-freeline{grid-template-columns:minmax(0,1fr) auto}.ws-freeline>input{grid-column:1/-1}}
 .ws-end{display:grid;gap:4px;padding-top:12px;border-top:1px solid var(--hair)}.ws-end>.btn{width:100%;min-height:48px}.ws-end small{font-size:14px}
+/* The transcript of the call (#193, Transcript.tsx): across the whole width under the sheet, closed until opened. */
+.ws-transcript{grid-column:1/-1}.ws-transcript header{display:flex;align-items:center;justify-content:space-between;gap:12px}.ws-transcript .soft{margin-top:6px}.ws-transcript textarea{width:100%;margin-top:12px;max-height:60vh;font-size:15px;line-height:1.5}.ws-transcript .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.ws-transcript label.btn{position:relative;cursor:pointer}.ws-transcript label.btn:focus-within{outline:3px solid #3b6fd4;outline-offset:2px}
