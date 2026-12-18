@@ -17,7 +17,7 @@ const andList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).
 
 /** The proposal, made to be read like a letter and understood without asking. */
 export default function Offer({ o }: { o: Proposal }) {
-  const { home, reload, say } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState<boolean | null>(null);
+  const { home, reload, say, pick } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState<boolean | null>(null);
   // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
@@ -33,7 +33,7 @@ export default function Offer({ o }: { o: Proposal }) {
     if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
     if (a === 'accepted' && deal?.id !== known) { setKnown(deal?.id); return setErr('I changed the agreement while you had this open. Please read it once more, then accept.'); }
     setBusy(true); setErr('');
-    try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); setTimeout(() => scrollTo({ top: 0, behavior: 'instant' }), 60); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /has changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
+    try { const r = await call<Proposal>(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); if (a === 'accepted' && r?.project_id) pick(r.project_id); /* The project with the payments, also when one yes made several. */ setTimeout(() => scrollTo({ top: 0, behavior: 'instant' }), 60); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /has changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
   };
   // One proposal for several projects (src/shared/groups.ts): each with its parts. The price and the payments stay one set.
   const gs = groupsOf(o), split = gs.length > 1, gotLine = (x: Proposal['items'][number], i: number) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{priced && x.price !== 0 && <b>{partPrice(x.price, money)}</b>}</li>;

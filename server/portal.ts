@@ -74,7 +74,7 @@ const SHARED = `(f."by" = 'client' OR EXISTS (SELECT 1 FROM deliverables d WHERE
 async function home(me: Me) {
   const mine = [me.id];
   const [projects, steps, deliverables, files, asked, notes, payments, events, proposals, messages] = await Promise.all([
-    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), p.id DESC`, mine),
+    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), COALESCE((SELECT o.project_id FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id), p.id) DESC, p.paid_with IS NOT NULL, p.id`, mine), // The projects of one yes stand together, the one with the payments first: their page opens on it (the rehearsal of December 18, 2026).
     q(`SELECT s.project_id::int, s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.visible ORDER BY s.sort, s.id`, mine),
     q(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND d.status <> 'draft' ORDER BY d.id DESC`, mine),
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),

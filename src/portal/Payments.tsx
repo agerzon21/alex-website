@@ -21,10 +21,15 @@ export default function Payments() {
   const top = wait && open.length ? SOON : left && !soon ? `Nothing to pay right now. ${money(left)} ${isLive(p) ? 'is still to come' : 'when it goes live'}.` : left ? (!late.length ? said(cards ? soonCard : soon, soon, 'is open', 'Open', others) : sum(late, whole) < soon ? said(cards ? soonCard : soon, soon, 'is open, and some of it is late', 'Open, and some of it is late', others) : said(cards ? soonCard : soon, soon, 'is late', 'Late', others)) : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.';
   // A project that another one's proposal pays for (src/shared/groups.ts) has no payments of its own. It says where they are.
   const payer = p.paid_with ? home.proposals.find((o) => o.id === p.paid_with) : undefined, with1 = payer && home.projects.find((x) => x.id === payer.project_id);
-  if (payer && !p.payments.length && !p.plan) return <>
-    <Top title="Payments" sub={`Paid with proposal ${payer.number}${with1 ? `, together with ${with1.name}` : ''}.`} />
-    <div className="wide body two even"><div><section className="sheet"><h2>No payments of its own.</h2><p>Proposal {payer.number} has one price for {with1 ? <>“{with1.name}” and “{p.name}”</> : 'all its projects'}. Its payments are {with1 ? <>with “{with1.name}”</> : 'with the first project'}.</p>{with1 && <div className="acts"><Go onClick={() => { pick(with1.id); scrollTo({ top: 0 }); }}>See those payments</Go></div>}</section></div><div>{notes}</div></div>
-  </>;
+  if (payer && !p.payments.length && !p.plan) {
+    // What is open there, as that page says it: by card first, the lower price beside it only when another way is set up.
+    const there = with1?.payments.filter((x) => !x.paid_on) ?? [], card = sum(there, byCard), keep = sum(there, whole), first = there.find((x) => x.due_on);
+    const owed = !there.length ? (with1?.payments.length ? 'Everything there is paid.' : 'Nothing is open there yet.') : wait ? SOON : `Open there: ${Math.abs(card - keep) < 0.005 ? money(keep) : others ? `${money(card)} by card, or ${money(keep)} paid another way (${others})` : `${money(card)} by card`}${first ? `, ${daysTo(first.due_on!) < 0 ? 'was due' : 'due'} ${near(first.due_on!)}` : ''}.`;
+    return <>
+      <Top title="Payments" sub={`Paid with proposal ${payer.number}${with1 ? `, together with ${with1.name}` : ''}.`} />
+      <div className="wide body two even"><div><section className="sheet"><h2>The payments are with {with1 ? `“${with1.name}”` : 'the first project'}.</h2><p>Proposal {payer.number} has one price for {with1 ? <>“{with1.name}” and “{p.name}”</> : 'all its projects'}, so “{p.name}” has no payments of its own.</p>{with1 && <p><b>{owed}</b></p>}{with1 && <div className="acts"><Go onClick={() => { pick(with1.id); scrollTo({ top: 0 }); }}>{there.length && !wait ? 'Go to the payments' : 'See those payments'}</Go></div>}</section></div><div>{notes}</div></div>
+    </>;
+  }
   return <>
     <Top title="Payments" sub={top} />
     <div className="wide body two even"><div>
