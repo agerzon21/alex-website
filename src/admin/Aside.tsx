@@ -91,7 +91,7 @@ export default function Aside({ thread, name, text, busy, put }: Props) {
   return (
     <section className={`as${shown ? ' as-open' : ''}`} aria-label="Assistant for this conversation">
       <button type="button" className="as-fold" aria-expanded={shown} onClick={() => { setOpen(!shown); if (!shown) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-aside]')?.focus({ preventScroll: true })); }}>
-        <Icon n="assistant" s={18} /><b>Assistant</b><span className="as-what">{shown ? `Knows ${first}, this conversation and your prices. Never sends.` : talk?.length ? `${talk.length} ${talk.length === 1 ? 'message' : 'messages'}` : 'Ask, or say what to change'}</span><Icon n={shown ? 'down' : 'up'} s={18} />
+        <Icon n="assistant" s={18} /><b>Assistant</b><span className="as-what">{shown ? `Knows ${first} and your prices. Never sends.` : talk?.length ? `${talk.length} ${talk.length === 1 ? 'message' : 'messages'}` : 'Ask, or say what to change'}</span><Icon n={shown ? 'down' : 'up'} s={18} />
       </button>
       {shown && <>
         {(talk?.length || asking || fail) ? <div className="as-log" ref={log} role="log" aria-label={`Your conversation with the assistant about ${first}`}>

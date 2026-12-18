@@ -3,7 +3,7 @@
 .ib .as-fold{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 12px 4px 14px;border-radius:14px;text-align:left;color:var(--soft)}.ib .as-fold:hover{color:var(--ink)}
 .as-fold b{flex:none;color:var(--ink);font-weight:650}.as-what{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .as-open .as-fold{border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
-.as-log{display:flex;flex-direction:column;gap:12px;max-height:min(340px,38vh);overflow:auto;overscroll-behavior:contain;padding:12px 14px}
+.as-log{display:flex;flex-direction:column;gap:12px;max-height:min(300px,30vh);overflow:auto;overscroll-behavior:contain;padding:12px 14px}
 .as-line{display:flex;flex-direction:column;gap:8px;min-width:0}.as-line>p{white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;line-height:1.45}
 .as-me{align-items:flex-end}.as-me>p{max-width:85%;padding:7px 12px;border-radius:14px 14px 4px 14px;background:var(--ink);color:#fff}
 .as-it>p{max-width:94%}
@@ -13,9 +13,10 @@
 .as-card .as-two{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100%}
 .as-mail{white-space:pre-wrap;line-height:1.45}.as-fold-text{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
 .as-done{background:none}.as-done .as-mail{color:var(--soft);max-height:4.4em;overflow:hidden}
-.ib .as-link{min-height:32px;font-weight:650;text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
+.ib .as-link{min-height:36px;font-weight:650;text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
 .as-hints{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}.ib .as-hints button{min-height:34px;padding:0 11px;border-radius:17px;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px var(--edge);background:#fff}.ib .as-hints button:hover{background:var(--bg)}
 .as-say{display:flex;align-items:flex-end;gap:6px;margin:10px 12px 12px;padding:3px 4px 3px 0;border:1px solid var(--edge);border-radius:12px;background:#fff}.as-say:focus-within{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
-.as-say textarea{flex:1;min-width:0;max-height:24vh;padding:9px 12px;border:0;outline:0;background:none;resize:none;overflow:auto;line-height:1.4}
+.as-say textarea:focus-visible{outline:none}.as-say textarea{flex:1;min-width:0;max-height:24vh;padding:9px 12px;border:0;outline:0;background:none;resize:none;overflow:auto;line-height:1.4}
 .ib .as-say button{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:9px}.ib .as-mic{color:var(--soft)}.ib .as-mic:hover{background:var(--bg);color:var(--ink)}.ib .as-mic.as-on{background:#fde8e5;color:var(--bad)}.ib .as-send{background:var(--ink);color:#fff}.ib .as-send:disabled{background:#e4e7ed;color:#7b8494}
-@media(max-width:800px),(pointer:coarse){.ib .as-fold{min-height:44px}.as-log{max-height:34vh;padding:10px 12px}.as-say{margin:8px 10px 10px}.ib .as-say button{width:44px;height:44px}.as-card .btn.small{min-height:44px}.ib .as-hints button{min-height:40px}.as-what{font-size:13px}}
+@media(max-width:800px),(pointer:coarse){.ib .as-fold{min-height:44px}.as-log{max-height:30vh;padding:10px 12px}.as-say{margin:8px 10px 10px}.ib .as-say button{width:44px;height:44px}.as-card .btn.small{min-height:44px}.ib .as-hints button{min-height:40px}.as-what{font-size:13px}}
+@media(max-width:800px){.as-hints{display:none}}
