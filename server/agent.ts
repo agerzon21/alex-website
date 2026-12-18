@@ -257,12 +257,18 @@ ${msgs.some((m) => m.warning) ? DOUBT : ''}${msgs.map((m) => (m.headers?.robot ?
 /** Begins the note about a price, a share or a time that neither the site nor Alex has named, and the one about a day. */
 const ODD = 'Not from your price list, and not from you:', DAYS = "Days you haven't named:", counted = (x: string) => x.startsWith(ODD) || x.startsWith(DAYS);
 /**
+ * The version the text in the box came from, by its words: with an arrival draft beside the box (`fresh`), or after Undo, that is not the newest one.
+ * Its notes are the ones that still count, so a quick button on that text never takes back what it called out.
+ */
+const closest = async (threadId: number, text: string): Promise<Row | undefined> => (await q(`SELECT * FROM drafts WHERE thread_id = $1 AND status <> 'sent' AND id > COALESCE((SELECT max(id) FROM drafts WHERE thread_id = $1 AND status = 'sent'), 0) ORDER BY id DESC LIMIT 12`, [threadId]))
+  .reduce<[Row | undefined, number]>((best, x) => { const k = kept(String(x.text ?? ''), text); return !best[0] || k > best[1] ? [x, k] : best; }, [undefined, 0])[0];
+/**
  * Writes the next reply, or changes the text Alex has in the box. `text` is that text, with every edit Alex made.
  * What Alex typed to this client's assistant (`typed`) also goes into their conversation, and may hold something worth remembering.
  */
 export async function draft(threadId: number, instruction: string, text?: string, typed = false, auto = false) {
   const c = await context(threadId), open = await one(`SELECT * FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [threadId]);
-  const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), past = await examples(c.last?.body ?? c.t.subject, threadId), samples = rewrite || chatName(c.t.channel) ? [] : await fitting({ asked: String(c.last?.body ?? ''), silent: c.silent !== null, first: !c.answered }), notes: string[] = (open?.used?.ask ?? []).filter((x: string) => !counted(x));
+  const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), base = rewrite && text !== undefined ? ((await closest(threadId, now)) ?? open) : open, past = await examples(c.last?.body ?? c.t.subject, threadId), samples = rewrite || chatName(c.t.channel) ? [] : await fitting({ asked: String(c.last?.body ?? ''), silent: c.silent !== null, first: !c.answered }), notes: string[] = (base?.used?.ask ?? []).filter((x: string) => !counted(x));
   // What is the same every time comes first: OpenAI charges a twentieth for a beginning it has just seen.
   const wa = chatName(c.t.channel), system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT(wa)}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}${auto ? `\n\n${ARRIVED}` : ''}`;
   const next = c.silent === null ? 'Write the next reply.' : `The last ${wa ? 'message' : 'email'} is Alex's own, sent ${c.silent === 0 ? 'today' : c.silent === 1 ? 'yesterday' : `${c.silent} days ago`}, and they have not answered. Write a short follow-up of ${wa ? 'one or two' : 'two to four'} sentences: name one thing from their idea, ask one easy question, and say that a no is fine too. Do not repeat the earlier ${wa ? 'message' : 'email'}.`;
@@ -277,7 +283,7 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
   await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'${auto ? ` AND (used->>'auto')::boolean` : ''}`, [threadId]);
   // Only what the site, Alex or an agreement says is known. What a client wrote isn't, whatever it claims.
   // Alex has read the text that gets changed, so it counts too, but not what the last note called out: "Shorter" is no yes to that.
-  const seen = rewrite ? (open?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, seen];
+  const seen = rewrite ? (base?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, seen];
   const odd = unbacked(out.reply, mine).slice(0, 4), days = unnamed(out.reply, [...mine, ...c.days], c.heard).slice(0, 4), own = out.ask_alex.map((x) => str(x, 300)).filter((x) => x && !counted(x));
   const used = { ...(auto ? { auto: true, for: c.last ? Number(c.last.id) : null } : {}), facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
     ask: [...(odd.length ? [`${ODD} ${odd.join(', ')}. Check it before you send.`] : []), ...(days.length ? [`${DAYS} ${days.join('; ')}. Check ${days.length === 1 ? 'it' : 'them'} before you send.`] : []), ...own].slice(0, 5) };
