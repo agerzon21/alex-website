@@ -48,7 +48,8 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   /** The mouse is over a strip. Once a project is in focus, the next one waits for a short rest, so a fast move doesn't skip past it. */
   const hover = (id: ProjectId, e: PointerEvent) => {
     // On the page for ads a form stands above the strips. It must never slide away under somebody's hands, so there only a click opens a project.
-    if (e.pointerType === 'touch' || open || ADS) return;
+    // On a phone's layout the headline stands above the strips too: a mouse there (a narrow window, Chrome's phone view) must not fade it away.
+    if (e.pointerType === 'touch' || open || ADS || isPhone()) return;
     mouse.current = { x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY };
     if (id === active) { still.current = null; return forget(); }
     // An arrow key moves the strips under a resting mouse. Until the mouse clearly moves, it isn't pointing at another one.
@@ -68,6 +69,12 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
   }, [open, active, setOpen, focus]);
   useEffect(() => { if (open ?? (deep && active)) onLook((open ?? active)!); }, [open, deep, active, onLook]);
   useEffect(() => () => { clearTimeout(dwell.current); forget(); }, []);
+  useEffect(() => {
+    // A window that becomes as narrow as a phone lets go of the project the mouse rested on, so the headline comes back.
+    const phone = matchMedia(PHONE), narrow = () => { if (phone.matches) { still.current = null; focus(null); } };
+    phone.addEventListener('change', narrow);
+    return () => phone.removeEventListener('change', narrow);
+  }, [focus]);
   useEffect(() => {
     // Phones skip the worlds that are off the screen (site.css). Laying each one out once in a quiet moment keeps the first scroll smooth.
     stage.current!.querySelectorAll<HTMLElement>('.world > div').forEach((w) => inQuiet(() => sizeOf(w)));
