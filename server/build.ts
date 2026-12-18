@@ -22,12 +22,12 @@ import { Fail, limit, str } from './util.js';
 
 /* ---------- Words from outside ---------- */
 /** Nothing invisible in it, no tags, no headings, nothing that opens a file (@), a picture or a command when it is pasted. An email address stays as it is. */
-const clean = (v: unknown, max: number) => quoted(safe(String(v ?? '').replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')).replace(/[\u{E0100}-\u{E01EF}\uFE00-\uFE0E\u3164\u115F\u1160\uFFA0\u2800\u034F]/gu, ''), max)
+export const clean = (v: unknown, max: number) => quoted(safe(String(v ?? '').replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')).replace(/[\u{E0100}-\u{E01EF}\uFE00-\uFE0E\u3164\u115F\u1160\uFFA0\u2800\u034F]/gu, ''), max)
   .replace(/(?<![\w+-])@|@(?![\w-]+(?:\.[\w-]+)+)/g, '(at)').replace(/!(?=[`[])/g, '! ').replace(/\S{300,}/g, CUT).replace(/\n{3,}/g, '\n\n').replace(/[\uD800-\uDBFF]$/, '');
-const flat = (v: unknown, max: number) => clean(v, max).replace(/\s*\n\s*/g, ' / ');
+export const flat = (v: unknown, max: number) => clean(v, max).replace(/\s*\n\s*/g, ' / ');
 
 /** 'Thursday, December 18', with the year when it isn't this one. */
-const nice = (d: unknown) => { if (!d) return ''; const k = typeof d === 'string' && d.length === 10 ? d : dayOf(d as string); return `${dayName(k)}${k.slice(0, 4) === dayOf().slice(0, 4) ? '' : `, ${k.slice(0, 4)}`}`; };
+export const nice = (d: unknown) => { if (!d) return ''; const k = typeof d === 'string' && d.length === 10 ? d : dayOf(d as string); return `${dayName(k)}${k.slice(0, 4) === dayOf().slice(0, 4) ? '' : `, ${k.slice(0, 4)}`}`; };
 const points = (l: string[]) => l.map((x) => `- ${x}`).join('\n');
 const ROOM = 26_000, EACH = 3_000, SHOWN = 40;
 

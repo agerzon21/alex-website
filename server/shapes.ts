@@ -18,7 +18,9 @@ export const PAYMENT = `y.id::int, y.project_id::int, y.label, y.amount, y.tax_c
 /** What payment `y` comes to with its tax, as text. */
 export const SUM = `CASE WHEN y.tax_cents % 100 = 0 THEN to_char(y.amount + y.tax_cents / 100, 'FM$999,999,999') ELSE to_char(y.amount + y.tax_cents / 100.0, 'FM$999,999,990.00') END`;
 /** Needs projects p and people h beside requests r. */
-export const REQUEST = `r.id::int, r.project_id::int, p.name AS project, COALESCE(h.name, h.email) AS person, r.title, r.body, r."by", r.status, r.level, r.reason, r.plan, r.changes, r.preview_url, r.commit, r.approved_at, r.created_at, r.updated_at, r.done_at, (SELECT m.thread_id::int FROM messages m WHERE m.id = r.message_id) AS thread`;
+export const REQUEST = `r.id::int, r.project_id::int, p.name AS project, COALESCE(h.name, h.email) AS person, r.title, r.body, r."by", r.status, r.level, r.reason, r.plan, r.changes, r.preview_url, r.commit, r.approved_at, r.created_at, r.updated_at, r.done_at, r.follows::int AS follows, (SELECT m.thread_id::int FROM messages m WHERE m.id = r.message_id) AS thread`;
+/** A note of a request, as the admin sees it. `draft`: an update that waits for Alex (loop.ts). */
+export const NOTE = `id::int, who, text, visible, draft, is_update AS update, url, answer, answered_at, answer_request::int, created_at`;
 export const requests = (where: string, params: unknown[], limit = 300) => q(`SELECT ${REQUEST} FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE ${where} ORDER BY (r.status IN ('new','working','ready')) DESC, r.created_at DESC LIMIT ${limit}`, params);
 
 export const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;

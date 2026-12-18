@@ -45,7 +45,7 @@ async function record(h: Row): Promise<string> {
     q(`SELECT s.project_id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 ORDER BY s.sort, s.id LIMIT 200`, [id]),
     q(`SELECT d.project_id::int, d.title, d.status, d.answer FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 ORDER BY d.id LIMIT 60`, [id]),
     q(`SELECT r.id::int, r.title, r.body, r.status, r.level, r.reason, r.created_at, p.name AS project FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 ORDER BY r.id DESC LIMIT 25`, [id]),
-    q(`SELECT n.request_id::int, n.who, n.text FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND n.who IN ('client','me') ORDER BY n.id DESC LIMIT 60`, [id]),
+    q(`SELECT n.request_id::int, n.who, n.text FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND n.who IN ('client','me') AND NOT n.draft ORDER BY n.id DESC LIMIT 60`, [id]),
     q(`SELECT title, status, one_time, monthly, deposit, tax, weeks, valid_until::text, sent_at, answered_at, items FROM proposals WHERE person_id = $1 ORDER BY id DESC LIMIT 8`, [id]),
     q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text, y.monthly, p.name AS project FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.due_on NULLS LAST, y.id LIMIT 60`, [id]),
     q(`SELECT f.name, f."by", f.created_at FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 ORDER BY f.id DESC LIMIT 30`, [id]),

@@ -26,7 +26,8 @@ const recent = (t: string) => daysTo(t) > -14;
 /** What Alex said last about a change, as long as the client hasn't seen it, or owes an answer to a question. */
 export function said(r: PortalRequest): { text: string; asks: boolean } | null {
   const n = r.notes.filter((x) => x.who !== 'system').at(-1), q = !!n && n.who !== 'client' && asks(n.text) && (isOpen(r) || (r.status === 'answered' && recent(n.created_at)));
-  return n && n.who !== 'client' && (q || (recent(n.created_at) && newNotes(r))) ? { text: n.text, asks: q } : null;
+  // An update (server/loop.ts) is light formatting; here it is a short preview, so without the stars.
+  return n && n.who !== 'client' && (q || (recent(n.created_at) && newNotes(r))) ? { text: n.update ? n.text.replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, '$1').replace(/(^|[^*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])/g, '$1$2') : n.text, asks: q } : null;
 }
 export function turns(home: PortalHome, p: Proj | null): Turn[] {
   const t: (Turn & { rank: number })[] = [];

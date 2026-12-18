@@ -13,7 +13,7 @@ import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, pr
 import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
@@ -475,7 +475,7 @@ async function read(a: string, id: number, url: URL, req: Request): Promise<unkn
   if (a === 'projects') return id ? projectPage(id) : { projects: await q(`SELECT ${PROJECT}, COALESCE(h.name, h.email) AS person FROM projects p JOIN people h ON h.id = p.person_id ORDER BY (p.phase IN ${ACTIVE}) DESC, (p.phase = 'live') DESC, p.due_on, p.id DESC LIMIT 500`) };
   if (a === 'proposals') return id ? proposal(id) : { proposals: await q(`SELECT ${PROPOSAL} FROM proposals o ORDER BY o.id DESC LIMIT 300`) };
   if (a === 'requests') {
-    if (id) return { request: await request(id), notes: await q(`SELECT id::int, who, text, visible, created_at FROM request_notes WHERE request_id = $1 ORDER BY id`, [id]) };
+    if (id) return { request: await request(id), notes: await q(`SELECT ${NOTE} FROM request_notes WHERE request_id = $1 ORDER BY id`, [id]) };
     const s = url.searchParams.get('status') ?? '';
     return { requests: await requests(`$1 = '' OR r.status = $1`, [STATUSES.includes(s) ? s : '']) };
   }

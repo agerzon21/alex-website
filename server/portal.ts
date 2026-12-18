@@ -11,6 +11,7 @@ import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { jar, live, MAY, newCode, remember, useCode } from './door.js';
 import { acceptedLetter, alert, clientCode } from './letters.js';
 import { codeOut, later } from './later.js';
+import { titleOf } from '../src/shared/change.js';
 import { sendCodeMail, tellAlex, tellClient } from './mail.js';
 import { dayOf, inDays, named } from './next.js';
 import { backOn, follows, onlyOpen, syncMoney } from './platform.js';
@@ -71,8 +72,9 @@ async function home(me: Me) {
     q(`SELECT s.project_id::int, s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.visible ORDER BY s.sort, s.id`, mine),
     q(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND d.status <> 'draft' ORDER BY d.id DESC`, mine),
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
-    q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at, r.read_note::int AS read FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
-    q(`SELECT n.request_id::int, n.id::int, n.who, n.text, n.created_at FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' AND n.visible ORDER BY n.id`, mine),
+    q(`SELECT r.project_id::int, r.id::int, r.title, r.body, r.status, r.created_at, r.done_at, r.read_note::int AS read, r.follows::int AS follows FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' ORDER BY r.id DESC`, mine),
+    // An update to try (loop.ts) has its link and their answer. Drafts are never visible.
+    q(`SELECT n.request_id::int, n.id::int, n.who, n.text, n.created_at, n.is_update AS update, n.url, n.answer, n.answer_request::int FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r."by" = 'client' AND n.visible AND NOT n.draft ORDER BY n.id`, mine),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND (y.paid_on IS NOT NULL OR y.due_on IS NOT NULL OR p.phase <> 'ended') ORDER BY y.paid_on IS NOT NULL, y.due_on, y.label, y.id`, mine),
     // A call that isn't about one project shows with the newest one that is still going on.
     q(`SELECT COALESCE(e.project_id, (SELECT id FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC LIMIT 1))::int AS project_id, e.id::int, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link FROM events e LEFT JOIN projects p ON p.id = e.project_id WHERE e.visible AND e.person_id = $1 AND (e.project_id IS NULL OR p.person_id = $1) ORDER BY e.starts_at`, mine),
@@ -172,6 +174,34 @@ async function note(me: Me, id: number, b: Row) {
   });
   if (title !== null) await tell(me, `Note from ${called(me)}: ${title}`, 'A client added a note.', `${title}\n\n${text}`, admin(`#requests/${id}`), false, true);
   return { id: n.id, who: n.who, text: n.text, created_at: n.created_at };
+}
+/**
+ * Their answer to an update Alex showed them on a change (loop.ts): it looks good, or what they would like changed.
+ * A change becomes a request of its own that follows this one, so the assistant judges it and Alex can copy a prompt for it, like for any other. Pressed twice, it gives back the first answer.
+ */
+async function answerUpdate(me: Me, id: number, b: Row) {
+  const answer = b.answer, words = str(b.note, 6000), n = idOf(String(b.update ?? ''));
+  if (answer !== 'good' && answer !== 'change') no('Choose whether it looks good or needs a change.');
+  if (answer === 'change' && !words) no('Write down what you would like to change.');
+  await pace(me, 'answer', 20, 60); if (answer === 'change') await pace(me, 'request', 10, 20);
+  const out = await inTurn(me, async () => {
+    const u = (await one(`SELECT n.id::int, n.answer, n.answer_request::int AS made, r.title, r.project_id::int AS project FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id
+      WHERE n.id = $1 AND r.id = $2 AND p.person_id = $3 AND r."by" = 'client' AND n.visible AND NOT n.draft AND n.is_update`, [n, id, me.id])) ?? missing();
+    if (u.answer) {
+      if (u.answer !== answer) throw new Fail(409, 'You answered this already. Write below if something changed.');
+      return { again: true, title: u.title as string, made: u.made ? await one(`SELECT id::int, title, body, status, created_at, done_at, follows::int FROM requests WHERE id = $1`, [u.made]) : null };
+    }
+    const made = answer === 'change' ? await one(`INSERT INTO requests (project_id, title, body, "by", follows) VALUES ($1, $2, $3, 'client', $4) RETURNING id::int, title, body, status, created_at, done_at, follows::int`, [u.project, titleOf(words) || 'A change', words, id]) : null;
+    await q(`UPDATE request_notes SET answer = $2, answered_at = now(), answer_request = $3 WHERE id = $1`, [n, answer, made?.id ?? null]);
+    await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, $2, $3, true)`, [id, made ? 'system' : 'client', made ? `Asked for a change: ${made.title}` : 'Looks good.']);
+    await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
+    return { again: false, title: u.title as string, made };
+  });
+  const made: Row | null = out.made ? { ...out.made, notes: [] } : null;
+  if (out.again) return { answer, request: made };
+  if (made) { const m = made.id as number; await later(look(m).then(() => autoStart(m)), 20_000); }
+  await tell(me, made ? `${called(me)} would like a change: ${out.title}` : `${called(me)} says it looks good: ${out.title}`, made ? 'A client asks for a change.' : 'A client approved an update.', made ? `${out.title}\n\n${words}` : `${out.title}\n\nIt can go live now.`, admin(`#requests/${made?.id ?? id}`), false, !!made);
+  return { answer, request: made };
 }
 async function stepDone(me: Me, id: number) {
   await pace(me, 'step', 60, 200);
@@ -313,6 +343,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (!id) return missing();
   if (a === 'requests' && c === 'read') return json(await seen(me, id, idOf(String(body.id ?? ''))));
   if (a === 'requests' && c === 'note') return json(await note(me, id, body));
+  if (a === 'requests' && c === 'answer') return json(await answerUpdate(me, id, body));
   if (a === 'steps' && c === 'done') return json(await stepDone(me, id));
   if (a === 'deliverables' && !c) return json(await judge(me, id, body));
   if (a === 'proposals' && !c) return json(await answerProposal(me, id, body));

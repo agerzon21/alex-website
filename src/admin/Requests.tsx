@@ -3,6 +3,7 @@ import type { ProjectPage, Proposal, Request, RequestNote } from '../shared/plat
 import { openAdd } from './Add';
 import { api, ApiError } from './api';
 import { useAbout } from './desk';
+import { Loop, Shown } from './Loop';
 import { Work } from './Work';
 import { change, mailed, note, oops, refresh, useData } from './store';
 import { addDays, due as dueText, since, today } from './time';
@@ -43,7 +44,7 @@ export default function Requests({ open: id }: { open: number | null }) {
   );
 }
 
-const WHO: Record<RequestNote['who'], string> = { client: '', me: 'You', agent: 'Assistant', system: 'gerz.dev' };
+const WHO: Record<RequestNote['who'], string> = { client: '', me: 'You', agent: 'Agent', system: 'gerz.dev' };
 /**
  * What the checker wrote down, in any of the ways it may arrive: pairs of before and after, warnings, or plain lines.
  * Warnings are repeated in the second look, because a wrong price or phone number is easy to miss.
@@ -74,7 +75,7 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   const other = seen !== undefined && !!r && seen !== r.commit, ready = seen !== undefined && !other, stale = other ? 'This changed since you looked at it.' : moved;
   useEffect(() => { if (mode || check) panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [mode, check, stale]);
   if (!r) return <article className="one" aria-busy={!fail}>{fail ? <Nothing title="This didn't load" act={<button className="btn" onClick={again}>Try again</button>}>{fail}</Nothing> : <Bones n={3} h={130} />}</article>;
-  const H = phone ? 'h1' : 'h2', S = phone ? 'h2' : 'h3', name = r.person.split(' ')[0], notes = data!.notes, live = open(r) && !quick;
+  const H = phone ? 'h1' : 'h2', S = phone ? 'h2' : 'h3', name = r.person.split(' ')[0], notes = data!.notes.filter((n) => !n.draft), live = open(r) && !quick;
   const forget = () => { looked.delete(id); setSeen(undefined); }, look = () => { looked.set(id, r.commit); setSeen(r.commit); setMoved(''); };
   const start = (m: Mode) => { setCheck(false); setMode(m); setText(m === 'no' ? 'Thank you for the idea. I would leave this one out for now, because \n\nIf it matters a lot to you, tell me more and we find a way.' : m === 'offer' ? "I can build that. It is more than a small change, so I'm writing you a proposal with one fixed price. You get an email when it's ready, and nothing starts before you say yes." : ''); }; // The email adds the greeting and the name.
   // The proposal belongs to the same project, so a yes adds to it instead of starting a second one.
@@ -100,20 +101,21 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   return (
     <article className="one">
       <button className="backlink onlyphone" onClick={() => go('requests')}><Icon n="left" s={16} />Requests</button>
-      <header><div><H className="asktitle">{r.title}</H><p className="reach"><a href={`#project/${r.project_id}`}>{r.project}</a><span>{r.person}, {since(r.created_at)}</span></p></div><Status r={r} /></header>
+      <header><div><H className="asktitle">{r.title}</H><p className="reach"><a href={`#project/${r.project_id}`}>{r.project}</a><span>{r.person}, {since(r.created_at)}</span>{r.follows && <a href={`#requests/${r.follows}`}>A change to an earlier request</a>}</p></div><Status r={r} /></header>
       <Work r={r} />
       {quick && <div className="going" role="status"><p><b>Approved.</b> It goes live next, and then {name} gets an email.</p><button className="btn small" disabled={busy} onClick={live1}>It is live already</button></div>}
       <div className="onebody"><div className="oneparts">
         <section><S>What {r.by === 'client' ? name : 'you'} asked for</S><p className="pre asked">{r.body || r.title}</p>{r.thread && <a className="txt" href={`#${r.thread}`}>See their message</a>}</section>
         <section className={bad ? 'careful' : ''}><S>{verdict}</S>{r.reason && <p>{r.reason}</p>}{r.plan && !changed && <p><b>The plan:</b> {r.plan}</p>}
           </section>
+        <Loop r={r} notes={data!.notes} name={name} />
         {(changed || (r.status === 'ready' && r.preview_url)) && <section className="did"><S>What was changed</S>
           {did.warnings.length > 0 && <ul className="warnings">{did.warnings.map((c, i) => <li key={i}>{c}</li>)}</ul>}
           {did.pairs.length > 0 && <ul className="pairs">{did.pairs.map((c, i) => <li key={i}>{c.file && <small>{c.file}</small>}<del>{c.before || 'Nothing'}</del><ins>{c.after || 'Nothing'}</ins></li>)}</ul>}
           {did.lines.length > 0 && <ul className="changelist">{did.lines.map((c, i) => <li key={i}>{c}</li>)}</ul>}
           {r.preview_url && r.status === 'ready' && !quick && <a className="btn" href={r.preview_url} target="_blank" rel="noreferrer" onClick={look} onAuxClick={look}><Icon n="out" s={18} />Open the preview</a>}</section>}
       </div>
-      {notes.length > 0 && <section className="noteslist"><S>So far</S><ul>{notes.map((n) => <li key={n.id} className={n.who}><p><b>{WHO[n.who] || name}</b><time>{since(n.created_at)}</time>{!n.visible && <span>only you see this</span>}</p><p className="pre">{n.text}</p></li>)}</ul></section>}</div>
+      {notes.length > 0 && <section className="noteslist"><S>So far</S><ul>{notes.map((n) => <li key={n.id} className={n.who}><p><b>{n.update ? `Update for ${name}` : WHO[n.who] || name}</b><time>{since(n.created_at)}</time>{!n.visible && <span>only you see this</span>}</p>{n.who === 'agent' && n.text.length > 280 ? <details><summary>{n.text.split('\n')[0].slice(0, 90) || 'The handoff'}</summary><p className="pre">{n.text}</p></details> : <p className="pre">{n.text}</p>}{n.update && <Shown n={n} name={name} />}</li>)}</ul></section>}</div>
       <div ref={panel} className="foot">
         {check ? <div className="second" role="group" aria-label="Before it goes live" onKeyDown={(e) => { if (e.key === 'Escape') setCheck(false); }}><div><h2>{r.status === 'working' ? `Tell ${name} it is live?` : `Publish this to ${r.project}?`}</h2><p>{r.status === 'working' ? `This closes the request and emails ${r.person}.` : `It replaces what visitors see now. ${r.person} gets an email when it is live.`}</p>{bad && <p className="warn">The assistant marked this as risky: {r.reason}</p>}{did.warnings.map((w) => <p key={w} className="warn">{w}</p>)}{r.status === 'ready' && (stale ? <p className="warn" role="alert">{stale} Look again, then publish.</p> : !ready && r.preview_url && <p>You haven't opened the preview yet.</p>)}</div><div className="actions"><button className="btn" onClick={() => setCheck(false)}>Not yet</button>{r.status === 'ready' && !ready && r.preview_url ? <a className="go" href={r.preview_url} target="_blank" rel="noreferrer" onClick={look} onAuxClick={look}>Open the preview</a> : <button className="go" disabled={busy} onClick={r.status === 'working' ? live1 : publish}>{busy ? 'One moment…' : r.status === 'working' ? `Yes, tell ${name}` : 'Yes, publish it'}</button>}</div></div>
           : mode ? <div className="second write"><h2>{mode === 'ask' ? `Ask ${name} a question` : mode === 'no' ? 'Say no kindly' : mode === 'answer' ? `Answer ${name}` : mode === 'offer' ? `Tell ${name} a proposal is coming` : 'A note for yourself'}</h2><Area autoFocus value={text} min={3} onChange={(e) => setText(e.target.value)} aria-label="Your text" />{mode !== 'note' && <p className="soft">{name} gets this as an email, with a greeting and your name around it{mode === 'no' ? ', and the request is closed' : mode === 'answer' ? ', and the request is done' : mode === 'offer' ? '. Then you write the proposal' : ''}.{gap && <b className="warn"> Finish the sentence after “because”.</b>}</p>}<div className="actions"><button className="btn" onClick={() => setMode(null)}>Cancel</button><button className="go" disabled={busy || !text.trim() || empty || gap} onClick={send}>{busy ? 'Sending…' : mode === 'note' ? 'Save note' : `Send to ${name}`}</button></div></div>

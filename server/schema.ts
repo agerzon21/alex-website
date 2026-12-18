@@ -126,6 +126,13 @@ CREATE TABLE IF NOT EXISTS request_notes (
 CREATE INDEX IF NOT EXISTS request_notes_request ON request_notes (request_id);
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS key text /* the browser's own name for one try, so the same thing sent twice is kept once */;
 ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS key text;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS draft boolean NOT NULL DEFAULT false /* the loop with Claude Code (server/loop.ts): an update made from a handoff waits here until Alex shows it, then the client answers it */;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS is_update boolean NOT NULL DEFAULT false;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS url text;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS answer text CHECK (answer IN ('good','change'));
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS answered_at timestamptz;
+ALTER TABLE request_notes ADD COLUMN IF NOT EXISTS answer_request bigint REFERENCES requests ON DELETE SET NULL;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS follows bigint REFERENCES requests ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS events (
   id bigserial PRIMARY KEY, person_id bigint REFERENCES people ON DELETE CASCADE, project_id bigint REFERENCES projects ON DELETE CASCADE, kind text NOT NULL DEFAULT 'call' CHECK (kind IN ('call','due','launch','other')), title text NOT NULL,
   starts_at timestamptz NOT NULL, ends_at timestamptz, all_day boolean NOT NULL DEFAULT false, link text, note text NOT NULL DEFAULT '', visible boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());

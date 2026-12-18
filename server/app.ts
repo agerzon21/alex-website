@@ -3,6 +3,7 @@ import { newest, publish } from './agreement.js';
 import { keepOwner, rememberOwner, requireOwner, sendCode, signIn, signOut, signOutEverywhere } from './auth.js';
 import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
+import { handoff, prompt, saveUpdate } from './loop.js';
 import { careRoute } from './care.js';
 import { reword } from './clash.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
@@ -120,6 +121,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
   if (a === 'projects' && idOf(id) && b === 'files' && !post) return projectZip(idOf(id), url.searchParams.get('name'));
   if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
+  // The loop with Claude Code on one request (loop.ts): the prompt to take there, the handoff that comes back, and the update made from it.
+  if (a === 'requests' && idOf(id) && (post ? b === 'handoff' || b === 'update' : b === 'prompt')) return json(await (!post ? prompt(n) : b === 'handoff' ? handoff(n, body) : saveUpdate(n, body)));
   if (a === 'people' && n && !post && b === 'same') return json(await sameAs(n));
   if (a === 'people' && n && !post && b === 'timeline') return json(await timeline(n, idOf(url.searchParams.get('before') ?? '')));
   if (a === 'people' && n && !post && b === 'mind') return json(await mind(n));
