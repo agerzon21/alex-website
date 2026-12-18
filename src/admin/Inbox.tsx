@@ -40,7 +40,9 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   useEffect(() => { const on = () => { if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   // Back in the list, the focus is on the conversation they come from.
   const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
-  const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
+  // Back in the list on a phone, it stands where it stood: the list only hides behind the conversation, and the place is kept in case the page lost it.
+  const spot = useRef(0), go = (id: number | null) => { if (id) { if (!open) spot.current = scrollY; location.hash = String(id); } else location.hash = 'inbox'; };
+  useLayoutEffect(() => { if (!open && spot.current && Math.abs(scrollY - spot.current) > 2) scrollTo(0, spot.current); }, [open]);
   /** After an answer: who has waited longest, one tap away. */
   const told = useRef(0); useEffect(() => { drop(told.current); }, [open]); // It would cover Send in the next one.
   const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${first(w)}`, to: `#${w.id}` } } : {}); };
@@ -52,8 +54,8 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     const px = { top: e.getBoundingClientRect().top + scrollY, bar: bar('.phonetop'), foot: Math.max(0, bar('.tabs') - kept) };
     for (const [k, v] of Object.entries(px)) e.style.setProperty(`--ib-${k}`, `${Math.round(v)}px`);
     setWide(e.clientWidth >= 1180 && innerHeight > 500);
-  }; // On a phone a conversation fills the screen above the tabs, and while typing what the keyboard leaves free, so the answer stays in view.
-  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; const tabs = document.querySelector<HTMLElement>('nav.tabs'), foot = tabs && getComputedStyle(tabs).position === 'fixed' && innerHeight - vv.height < 120 ? tabs.offsetHeight : 0; e.style.setProperty('--ib-vh', `${Math.round(vv.height - foot)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); };
+  }; // On a phone a conversation fills the whole screen, over the tabs, and while typing what the keyboard leaves free, so the answer stays in view. With the keyboard open the bottom needs no room for the home bar.
+  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; e.style.setProperty('--ib-vh', `${Math.round(vv.height)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); e.classList.toggle('ib-keys', innerHeight - vv.height >= 120); };
   fit(); keys(); const w = new ResizeObserver(fit); w.observe(root.current!); addEventListener('resize', fit); vv?.addEventListener('resize', keys); vv?.addEventListener('scroll', keys); return () => { w.disconnect(); removeEventListener('resize', fit); vv?.removeEventListener('resize', keys); vv?.removeEventListener('scroll', keys); }; }, []);
   const said = Object.entries(CHATS).filter(([k]) => ready[k]).map(([, l]) => `, ${l} messages`).join('');
   return (
