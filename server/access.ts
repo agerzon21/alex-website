@@ -5,7 +5,7 @@ import { alert } from './letters.js';
 import { tellAlex } from './mail.js';
 import { dayOf } from './next.js';
 import { idOf, isDay, no } from './shapes.js';
-import { Fail, isEmail, limit, str } from './util.js';
+import { Fail, isEmail, limit, str, tally } from './util.js';
 
 /**
  * The access list of a project: which invites we asked the client for, which arrived, and which were given back at the handoff.
@@ -49,7 +49,9 @@ const steps = (l: Row, a: Accounts, project: string) => (l.step.trim() ? l.step.
 const forAdmin = (l: Row, a: Accounts, project: string): AdminLine => { const { project_id: _, ...x } = l; return { ...x, state: stateOf(l as any), how: steps(l, a, project) } as AdminLine; };
 const forClient = (l: Row, a: Accounts, project: string): AccessLine => { const { project_id: _, note: _n, step: _s, ...x } = l; return { ...x, state: stateOf(l as any), how: steps(l, a, project) } as AccessLine; };
 const lines = (project: number) => q(`SELECT ${COLS} FROM access_lines l WHERE l.project_id = $1 ORDER BY l.sort, l.id`, [project]);
-/** A handoff only stands while every line is still given back or explained. */
+/** One change to a project's list at a time: the handoff, Undo, a new line and an edit wait for each other, so a handoff never stands on a line that was just opened again. */
+const locked = <T>(project: number, work: () => Promise<T>) => tx(async () => { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`access:${project}`]); return work(); });
+/** A handoff only stands while every line is still given back or explained. Called inside `locked`. */
 const recheck = (project: number) => q(`DELETE FROM access_handoffs WHERE project_id = $1 AND EXISTS (SELECT 1 FROM access_lines WHERE project_id = $1 AND removed_on IS NULL AND btrim(why) = '')`, [project]);
 
 async function page(p: Row): Promise<AccessPage> {
@@ -60,23 +62,23 @@ async function page(p: Row): Promise<AccessPage> {
 /** One line, or a whole template. A template adds only the services that aren't on the list yet, also when pressed twice at once. */
 async function add(p: Row, b: Row) {
   const today = dayOf();
-  await tx(async () => {
-    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`access:${p.id}`]);
+  await locked(p.id, async () => {
     const had = new Set((await q(`SELECT service FROM access_lines WHERE project_id = $1`, [p.id])).map((r) => r.service)), next = async () => Number((await one(`SELECT COALESCE(max(sort), 0)::int + 1 AS n FROM access_lines WHERE project_id = $1`, [p.id]))!.n);
     const put = async (service: Service, name: string, role: string, note = '', step = '') => q(`INSERT INTO access_lines (project_id, service, name, role, note, step, asked_on, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [p.id, service, name, role, note, step, today, await next()]);
     if (b.template !== undefined) {
       const t = TEMPLATES.find((x) => x.key === b.template) ?? no('There is no such template.');
       for (const s of t.services) if (s === 'other' ? !had.has('other') : !had.has(s) && !(s === 'host' && ['netlify', 'vercel'].some((h) => had.has(h)))) { const d = serviceOf(s); await put(s, d.name, d.role); }
-      return;
+    } else {
+      const service = serviceIn(b.service), d = serviceOf(service), name = clean(b.name, 80) || d.name, role = clean(b.role, 160) || d.role;
+      await put(service, name, role, clean(b.note, 1000), clean(b.step, 2000));
     }
-    const service = serviceIn(b.service), d = serviceOf(service), name = clean(b.name, 80) || d.name, role = clean(b.role, 160) || d.role;
-    await put(service, name, role, clean(b.note, 1000), clean(b.step, 2000));
+    await recheck(p.id);
   });
-  await recheck(p.id);
 }
 
 /** Alex moves a line on (Got it, Removed) or back, fixes a date, or changes its words. The dates that come after the new state go. */
-async function edit(p: Row, id: number, b: Row) {
+async function edit(p: Row, id: number, b: Row) { await locked(p.id, () => change(p, id, b)); }
+async function change(p: Row, id: number, b: Row) {
   const l = (await one(`SELECT ${COLS} FROM access_lines l WHERE l.id = $1 AND l.project_id = $2`, [id, p.id])) ?? (() => { throw new Fail(404, 'That line is gone. Reload the page.'); })();
   const set: Row = {}, today = dayOf();
   if ('state' in b) {
@@ -91,7 +93,8 @@ async function edit(p: Row, id: number, b: Row) {
   if ('role' in b) set.role = clean(b.role, 160);
   if ('note' in b) set.note = clean(b.note, 1000);
   if ('step' in b) set.step = clean(b.step, 2000);
-  if ('why' in b) set.why = clean(b.why, 300);
+  // A reason is words: only dots or an invisible character explain nothing.
+  if ('why' in b) { const why = clean(b.why, 300); set.why = /[\p{L}\p{N}]/u.test(why) ? why : ''; }
   const keys = Object.keys(set);
   if (keys.length) await q(`UPDATE access_lines SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...keys.map((k) => set[k])]);
   await recheck(p.id);
@@ -105,8 +108,7 @@ export function checklist(project: string, list: Row[], on: string) {
 }
 async function handoff(p: Row, b: Row) {
   if (b.undo === true) { await q(`DELETE FROM access_handoffs WHERE project_id = $1`, [p.id]); return; }
-  await tx(async () => {
-    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`access:${p.id}`]);
+  await locked(p.id, async () => {
     const list = await lines(p.id), open = list.filter((l) => !settled(l as any));
     if (!list.length) no('There is nothing on the access list of this project.');
     if (open.length) throw new Fail(409, `Not removed yet, and no reason why it stays: ${open.map((l) => l.name).join(', ')}. Mark each one Removed, or say why it stays.`, { open: open.map((l) => l.id) });
@@ -125,7 +127,7 @@ export async function accessAdmin(path: string, post: boolean, b: Row): Promise<
   if (y === undefined) { if (post) await add(p, b); return page(p); }
   if (y === 'handoff' && z === undefined) { await handoff(p, b); return page(p); }
   if (y === 'lines' && line && w === undefined) { await edit(p, line, b); return page(p); }
-  if (y === 'lines' && line && w === 'remove') { if (!(await one(`DELETE FROM access_lines WHERE id = $1 AND project_id = $2 RETURNING 1`, [line, pid]))) throw new Fail(404, 'That line is gone. Reload the page.'); return page(p); }
+  if (y === 'lines' && line && w === 'remove') { await locked(pid, async () => { if (!(await one(`DELETE FROM access_lines WHERE id = $1 AND project_id = $2 RETURNING 1`, [line, pid]))) throw new Fail(404, 'That line is gone. Reload the page.'); }); return page(p); }
   throw new Fail(404, 'Not found.');
 }
 
@@ -143,11 +145,12 @@ async function mine(person: number): Promise<ClientAccess> {
 async function sent(me: Me, id: number, b: Row) {
   if (typeof b.sent !== 'boolean') no('Say whether you sent it.');
   try { await limit(`portal:access:${me.id}`, 60, 3600); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
-  const l = (await one(`SELECT l.id::int, l.name, l.role, l.sent_on::text, l.got_on::text, l.removed_on::text, p.id::int AS project, p.name AS project_name FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE l.id = $1 AND p.person_id = $2`, [id, me.id])) ?? (() => { throw new Fail(404, LOST); })();
-  if (l.got_on || l.removed_on) throw new Fail(409, l.removed_on ? 'That access was already given back.' : 'Alex already has this one. Nothing more to do.');
+  const l = (await one(`SELECT l.id::int, l.name, l.role, l.sent_on::text, l.got_on::text, l.removed_on::text, p.id::int AS project, p.name AS project_name, EXISTS (SELECT 1 FROM access_handoffs h WHERE h.project_id = p.id) AS done FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE l.id = $1 AND p.person_id = $2`, [id, me.id])) ?? (() => { throw new Fail(404, LOST); })();
+  if (l.got_on || l.removed_on || l.done) throw new Fail(409, l.removed_on || l.done ? 'That access was already given back.' : 'Alex already has this one. Nothing more to do.');
   // Only the tap that really marks it sent tells Alex, also when two arrive at once.
   const fresh = b.sent ? !!(await one(`UPDATE access_lines SET sent_on = $2::date WHERE id = $1 AND sent_on IS NULL AND got_on IS NULL AND removed_on IS NULL RETURNING 1`, [id, dayOf()])) : (await q(`UPDATE access_lines SET sent_on = NULL WHERE id = $1 AND got_on IS NULL AND removed_on IS NULL`, [id]), false);
-  if (fresh) {
+  // Sent, not sent, sent again: Alex hears about a line once a day, however often it is tapped.
+  if (fresh && (await tally(`access:told:${id}`, 86_400)) === 1) {
     const who = me.name || me.company || me.email;
     await later(tellAlex(alert({ subject: `Invite sent: ${l.name}, from ${who}`, title: 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
   }

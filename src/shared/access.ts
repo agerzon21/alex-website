@@ -58,37 +58,62 @@ export function howTo(service: Service, a: Accounts, app: string): string[] {
   }
 }
 
+/** A name for a secret, also inside a longer one (DB_PASSWORD, aws_secret_access_key) or in quotes ("api_key": ...), then : or = and what follows. Every repeat has a limit, so a long text can't keep the check busy. */
+const named = (names: string, least: number) => new RegExp(`(?:^|[^A-Za-z])(?:${names})(?:[_-][A-Za-z0-9]{1,30}){0,4}["']?\\s{0,9}[:=]\\s{0,9}["']?[^\\s"']{${least}}`, 'i');
 const PATTERNS: [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
+  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/, 'a private key'],
   [/\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/, 'a Stripe key'],
   [/\bwhsec_[A-Za-z0-9+/=]{16,}/, 'a webhook secret'],
   [/\bsk-[A-Za-z0-9_-]{20,}/, 'an API key'],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/, 'a GitHub token'],
   [/\bglpat-[A-Za-z0-9_-]{16,}/, 'a GitLab token'],
   [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'a Slack token'],
-  [/\bAKIA[0-9A-Z]{16}\b/, 'an AWS key'],
+  [/\b(?:hooks\.slack\.com\/services|discord(?:app)?\.com\/api\/webhooks)\/[A-Za-z0-9_/-]{10,}/i, 'a webhook address'],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, 'an AWS key'],
   [/\bAIza[0-9A-Za-z_-]{30,}/, 'a Google API key'],
+  [/\b(?:ya29\.[A-Za-z0-9_-]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|1\/\/0[A-Za-z0-9_-]{20,})/, 'a Google token'],
+  [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/, 'a SendGrid key'],
+  [/\b(?:shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}|sbp_[a-f0-9]{40}|key-[a-f0-9]{32})\b/, 'a token'],
   [/\bre_[A-Za-z0-9]{6,}_[A-Za-z0-9]{6,}/, 'a Resend key'],
   [/\b(?:npm|nfp)_[A-Za-z0-9]{30,}/, 'a token'],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/, 'a sign-in token'],
   [/\b[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}\b/, 'an app-specific password'],
-  [/[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]{3,}@/i, 'an address with a password in it'],
-  [/\b(?:pass(?:word|wd|code|phrase)?|pwd|pw)\b\s*[:=]\s*["']?[^\s"']{4,}/i, 'a password'],
+  [/[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]{0,200}:[^\s/@]{3,200}@/i, 'an address with a password in it'],
+  [named('pass(?:word|wd|code|phrase)?|pwd|pw', 4), 'a password'],
   // "The password is stored in Bitwarden" is fine; "the password is Summer2026!" isn't.
   [/\b(?:password|passwd|passcode|passphrase)\s+is\s+["']?(?=[^\s"']*[^\sA-Za-z"'.,;])[^\s"']{4,}/i, 'a password'],
-  [/\b(?:api[\s_-]?key|secret|token|access[\s_-]?key|client[\s_-]?secret|private[\s_-]?key|auth)\b\s*[:=]\s*["']?[^\s"']{8,}/i, 'a key or a token'],
+  [named('api[\\s_-]?key|secret|token|access[\\s_-]?key|client[\\s_-]?secret|private[\\s_-]?key|auth', 8), 'a key or a token'],
 ];
+/** Cyrillic and Greek letters that look like Latin ones. */
+const PAIRS = 'аaеeоoрpсcхxуyѕsіiјjԁdһhӏlАAВBЕEКKМMНHОOРPСCТTХXЅSІIЈJοoαaνvρpΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧX', LOOK: Record<string, string> = {};
+for (let i = 0; i < PAIRS.length; i += 2) LOOK[PAIRS[i]] = PAIRS[i + 1];
+/** The text as it reads: wide letters made narrow, invisible characters taken out, look-alike letters made Latin. */
+const plain = (s: string) => s.normalize('NFKC').replace(/[\p{Cf}͏ᅟᅠㅤﾠ]/gu, '').replace(/[Ͱ-ӿ]/g, (c) => LOOK[c] ?? c);
+/** What base64 hides, when it is readable text. */
+function unpacked(s: string): string[] {
+  const out: string[] = [];
+  for (const m of s.match(/[A-Za-z0-9+/_-]{16,}={0,2}/g) ?? []) {
+    try {
+      const b = m.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''), t = atob(b + '='.repeat((4 - (b.length % 4)) % 4));
+      if ([...t].filter((c) => c >= ' ' && c <= '~').length >= t.length * 0.9) out.push(t);
+    } catch { /* not base64 */ }
+  }
+  return out;
+}
 /**
  * What in a text looks like a password or a key, or null. A long run of letters and digits in both cases counts too,
- * unless it is part of a web address; a commit hash (lowercase hex) doesn't.
+ * unless it is part of a web address, an email or a path; a commit hash (lowercase hex) doesn't. Base64 is read as well.
  */
-export function secretIn(text: string): string | null {
-  if (!text) return null;
-  for (const [re, what] of PATTERNS) if (re.test(text)) return what;
+export function secretIn(raw: string): string | null {
+  if (!raw) return null;
+  const text = plain(raw);
+  for (const t of [text, ...unpacked(text)]) for (const [re, what] of PATTERNS) if (re.test(t)) return what;
   for (const w of text.split(/\s+/)) {
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(w) || /[/@]/.test(w)) continue;
-    const t = w.replace(/^["'(<[]+|["')>\].,;:!?]+$/g, '');
-    if (t.length >= 32 && /^[A-Za-z0-9_+=-]+$/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t) && /\d/.test(t)) return 'a key or a token';
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(w) || w.includes('@')) continue;
+    const t = w.replace(/^[^A-Za-z0-9]+/, '').replace(/[^A-Za-z0-9=]+$/, ''), slash = t.includes('/');
+    // A path has slashes too: one with a slash counts only at the length of a 30-byte key, and never one that starts like a path.
+    if (slash && (/^[/~.]/.test(w) || t.length < 40)) continue;
+    if (t.length >= 32 && /^[A-Za-z0-9_+=/-]+$/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t) && /\d/.test(t)) return 'a key or a token';
   }
   return null;
 }
