@@ -43,7 +43,7 @@ export function inline(s: string, links = true, depth = 0): Inline[] {
     const m = next[best]!, kind = KINDS[best][1];
     push(s.slice(at, start(m, kind)));
     if (kind === 'link') { const href = safeHref(m[2]); if (href) out.push({ a: href, c: inline(m[1], false, depth + 1) }); else push(m[0]); }
-    else if (kind === 'bare') { const href = safeHref(m[0]); if (href) out.push({ a: href, c: [m[0].replace(/^https:\/\//i, '')] }); else push(m[0]); }
+    else if (kind === 'bare') { const href = safeHref(m[0]); if (href) out.push({ a: href, c: [m[0].replace(/^https:\/\//i, '').replace(/\/$/, '')] }); else push(m[0]); }
     else out.push(kind === 'b' ? { b: inline(m[1], links, depth + 1) } : { i: inline(m[2], links, depth + 1) });
     at = m.index + m[0].length;
   }
