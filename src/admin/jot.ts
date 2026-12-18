@@ -4,7 +4,9 @@ import { api, ApiError } from './api';
 import { oops, patch } from './store';
 
 /**
- * What Alex types during a call. It is kept on this device with every letter, and leaves it only once the server has it. So a dead spot, a closed page or a new sign-in loses nothing.
+ * What Alex types during a call. It is kept on this device with every letter, and leaves it once the server has it. So a dead spot or a closed page loses nothing: it goes out on the next try, when the connection is back, or when the admin opens again.
+ * Signing out is the other way it leaves, unsent, with everything else about clients (main.tsx `gone`, wipe.ts). Sign out here sends it first and names what still could not go (SignOut.tsx).
+ * A session that ended asks nothing (Sign out everywhere on another device, 60 days unused, or a year after its code): it goes as soon as this page learns of it, from the first 401 or a sign-out in another tab. So a lost phone keeps none of it.
  * Each entry is `person/question`; `note` and `phone` are fields of the person, everything else is an answer for "What we know".
  */
 type Open = Record<string, string>;
@@ -25,7 +27,7 @@ async function run(): Promise<boolean> {
       patch((d: PersonPage, p) => (p !== path ? d : own ? { ...d, person: { ...d.person, [key]: r[key] } } : { ...d, facts: r.facts }));
     } catch (e) {
       const s = (e as ApiError).status;
-      if (![400, 404, 409].includes(s)) { state = 'waiting'; tell(); if (s !== 401) soon(4000); return false; }
+      if (![400, 404, 409].includes(s)) { state = Object.keys(open).length ? 'waiting' : ''; tell(); if (s !== 401) soon(4000); return false; } // A 401 has signed out and taken it all (dropJots): then nothing waits here.
       oops(e); // The server will never take this one, for example because the person is gone.
     }
     if (open[at] === text) { const { [at]: _, ...rest } = open; open = rest; tell(); }
