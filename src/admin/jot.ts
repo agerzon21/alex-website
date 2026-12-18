@@ -34,6 +34,8 @@ async function run(): Promise<boolean> {
 }
 /** Sends what is still here. Says whether everything arrived. */
 export function sendJots(): Promise<boolean> { clearTimeout(timer); return (busy ??= run().finally(() => { busy = null; })); }
+/** Signed out: what was not sent goes with the rest (wipe.ts), also from memory, so nothing writes it back. */
+export function dropJots() { clearTimeout(timer); open = {}; state = ''; tell(); }
 /** The person's page as it will be once everything arrived. */
 export function withJots(d: PersonPage, open: Open): PersonPage {
   const mine = Object.entries(open).filter(([k]) => k.startsWith(`${d.person.id}/`)).map(([k, v]) => [k.split('/')[1], v] as const); if (!mine.length) return d;

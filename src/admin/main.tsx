@@ -9,7 +9,9 @@ import Logo from '../site/Logo';
 import { pull } from '../site/pull';
 import { api, ApiError } from './api';
 import { Adding, openAdd } from './Add';
-import { Account } from './SignOut';
+import { Account, LeaveHere } from './SignOut';
+import { dropJots, sendJots } from './jot';
+import { lost, unsent, wipe } from './wipe';
 import { useDesk } from './desk';
 import Helper, { HelperButton } from './Helper';
 import Palette from './Palette';
@@ -19,7 +21,7 @@ import { unsaved, uploads } from './unsaved';
 import Today from './Today';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
 import { go, read, useWhere, waits, type Page, type Where } from './where';
-import { listen, pushPath, stayOn, type PushPage } from './push';
+import { listen, pushPath, quiet, stayOn, type PushPage } from './push';
 
 const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome)), WriteHome = split(() => import('./Client').then((m) => m.WriteHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
@@ -116,9 +118,13 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
 const READY = 'gerz.ready', remembered = () => { try { return JSON.parse(localStorage.getItem(READY) ?? 'null') ?? undefined; } catch { return undefined; } };
 function App() {
   const [me, setMe] = useState<any>(remembered), [fail, setFail] = useState('');
-  const gone = useCallback(() => { forget(); try { localStorage.removeItem(READY); } catch { /* private mode */ } setMe(null); }, []);
+  // Signed out, here, in another tab or everywhere: nothing about clients stays in this browser, in its storage (wipe.ts) or in memory.
+  const gone = useCallback(() => { forget(); dropJots(); wipe(); setMe(null); }, []);
   // Signed out on purpose: the page loads again from nothing, in place of this one, so nothing it held is left in memory, and Back finds no admin behind it.
-  const out = useCallback(() => { gone(); signedAs(''); location.replace(location.pathname); }, [gone]);
+  const out = useCallback(() => { gone(); location.replace(location.pathname); }, [gone]);
+  // First everything that can still reach the server: Undo notes, notes from a call. Then this device stops getting notifications.
+  const leave = useCallback((all: boolean) => settled().then(() => sendJots()).then(quiet).then(() => api(all ? 'admin/sign-out-everywhere' : 'admin/sign-out', {})).then(out, oops), [out]);
+  const [asking, setAsking] = useState(''), signOut = useCallback(() => { settled().then(() => sendJots()).then(() => { const l = lost(unsent()); if (l) setAsking(l); else leave(false); }, oops); }, [leave]);
   const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram && String(o?.emails) === String(m.emails) ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
   useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
   // Signed out in another tab, or this page comes back from the browser's memory (Back, Forward) after a sign-out somewhere: the admin goes at once, before the server is asked.
@@ -129,7 +135,7 @@ function App() {
   }, [check, gone]);
   if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
   if (me === null) return <SignIn done={check} />;
-  return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(out, oops)} signOutAll={() => settled().then(() => api('admin/sign-out-everywhere', {})).then(out, oops)} />;
+  return <><Desk me={me} signOut={signOut} signOutAll={() => leave(true)} />{asking && <LeaveHere words={asking} go={() => leave(false)} close={() => setAsking('')} />}</>;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 // The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, like on the public pages (src/site/pull.ts).
