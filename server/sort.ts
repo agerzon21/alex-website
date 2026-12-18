@@ -65,8 +65,8 @@ export function ruleKind(m: Seen, phones: string[] = []): Kind | null {
   if (m.mass) return service ? 'accounts' : 'spam';
   return null;
 }
-/** For push.ts: a code from an automatic sender or a service, not from a person who happens to write "your code is broken". */
-export const codeMail = (from: string | null | undefined, name: string | null | undefined, subject: string | null | undefined) => { const f = (from ?? '').toLowerCase(), s = subject ?? ''; return !/^\s*(re|aw|sv)\s*:/i.test(s) && CODE.test(s) && (NOBODY.test(f) || DESK.test(f) || NO_NAME.test(name ?? '') || SERVICES.test(f) || GOV.test(f)); };
+/** For push.ts: a code from an automatic sender or a service, or one that carries its number ("Your verification code is 482913"); not a person who writes "your code is broken" or "your sign-in code doesn't arrive". */
+export const codeMail = (from: string | null | undefined, name: string | null | undefined, subject: string | null | undefined) => { const f = (from ?? '').toLowerCase(), s = subject ?? ''; return !/^\s*(re|aw|sv)\s*:/i.test(s) && CODE.test(s) && (NOBODY.test(f) || DESK.test(f) || NO_NAME.test(name ?? '') || SERVICES.test(f) || GOV.test(f) || (SURE_CODE.test(s) && /\d{4}/.test(s))); };
 /** Alex himself, by what a stranger can't fake on his own channels: his own address, his own number (OWN_PHONES). Only this counts for somebody Alex knows. */
 export function self(m: Seen, phones: string[] = []): boolean {
   if (m.channel === 'whatsapp' || m.channel === 'instagram') return !!m.phone && samePhone(m.phone, phones);
