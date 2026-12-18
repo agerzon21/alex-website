@@ -125,7 +125,7 @@ export function Mic({ disabled = false, className = '' }: { disabled?: boolean; 
   const left = st.s === 'rec' ? MOST - st.t : MOST;
   return (
     <span className={`mic mic-${st.s}${className ? ` ${className}` : ''}`} ref={ring}>
-      <button ref={btn} type="button" className="mic-b" aria-label={label} title={label} aria-pressed={st.s === 'rec'} disabled={disabled || st.s === 'send'} onClick={press}>
+      <button ref={btn} type="button" className="mic-b" aria-label={label} title={label} aria-pressed={st.s === 'rec'} disabled={(disabled && st.s !== 'rec') || st.s === 'send'} onClick={press}>
         {st.s === 'rec' ? <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
           : st.s === 'send' || st.s === 'start' ? <i className="mic-spin" aria-hidden />
           : st.s === 'done' ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
