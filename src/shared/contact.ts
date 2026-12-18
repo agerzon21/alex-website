@@ -14,7 +14,7 @@ export const INSTAGRAM = INSTAGRAM_ON ? 'gerz.dev' : '';
 export const LINKEDIN: string = 'gerz-dev';
 
 /** Where people leave a review, in the footer. Empty: the line is not there. Stars and a count come only once there are reviews (Reviews.tsx). */
-export const TRUSTPILOT_REVIEW: string = '';
+export const TRUSTPILOT_REVIEW: string = 'https://www.trustpilot.com/evaluate/gerz.dev';
 /** Google's "write a review" address of the Business Profile, such as https://g.page/r/.../review. */
 export const GOOGLE_REVIEW: string = '';
 
