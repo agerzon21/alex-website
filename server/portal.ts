@@ -88,7 +88,7 @@ async function home(me: Me) {
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   return {
     me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}),
-    projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map((r) => ({ ...r, notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, ...n }) => n) })) })),
+    projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })) })),
   };
 }
 
@@ -193,7 +193,7 @@ async function answerUpdate(me: Me, id: number, b: Row) {
     }
     const made = answer === 'change' ? await one(`INSERT INTO requests (project_id, title, body, "by", follows) VALUES ($1, $2, $3, 'client', $4) RETURNING id::int, title, body, status, created_at, done_at, follows::int`, [u.project, titleOf(words) || 'A change', words, id]) : null;
     await q(`UPDATE request_notes SET answer = $2, answered_at = now(), answer_request = $3 WHERE id = $1`, [n, answer, made?.id ?? null]);
-    await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, $2, $3, true)`, [id, made ? 'system' : 'client', made ? `Asked for a change: ${made.title}` : 'Looks good.']);
+    await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, $2, $3, true)`, [id, made ? 'system' : 'client', made ? 'A change was asked for' : 'Looks good.']);
     await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
     return { again: false, title: u.title as string, made };
   });

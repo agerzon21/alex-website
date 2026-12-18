@@ -61,7 +61,7 @@ function Update({ r, n }: { r: Proj['requests'][number]; n: Note }) {
     <div className="say upd"><Face /><span>Alex, {near(n.created_at)}</span>
       <div>
         <Rich text={n.text} />
-        {n.answer ? <p className="upd-done">{n.answer === 'good' ? <><Icon n="check" />You said it looks good.</> : <>You asked for a change{n.answer_request ? <>: <a className="link" href={`#changes/${n.answer_request}`}>follow it here</a></> : ''}.</>}{link && <> <a className="link" href={link} target="_blank" rel="noreferrer">Open it again</a></>}</p>
+        {n.answer ? <p className="upd-done">{n.answer === 'good' ? <span><Icon n="check" />You said it looks good.</span> : <span>You asked for a change.</span>}{n.answer === 'change' && n.answer_request && <a className="link" href={`#changes/${n.answer_request}`}>Follow it</a>}{link && <a className="link" href={link} target="_blank" rel="noreferrer">Open it again</a>}</p>
           : asking ? <form className="ask" onSubmit={(e) => { e.preventDefault(); send('change'); }}>
             <label htmlFor={`u${n.id}`}>What should be different?</label>
             <Grow id={`u${n.id}`} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={() => send('change')} placeholder="For example: the photo at the top should be brighter." autoFocus aria-invalid={!!err} aria-describedby={`ue${n.id}`} />
