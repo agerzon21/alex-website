@@ -150,3 +150,7 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 .samplewait{padding:22px 0 26px}.samples b i{margin-left:8px;padding:1px 8px;border-radius:6px;background:var(--bg);font-style:normal;font-size:14px;font-weight:600;color:var(--soft)}.quiet-line+.samples{margin-top:6px}.form p.wide{overflow-wrap:anywhere;text-wrap:pretty}
 /* Today: one line on where the last week's ideas came from (Channels.tsx). */
 :is(.tdy-from,.tdy-ads){margin-top:4px;color:var(--soft);text-wrap:pretty}:is(.tdy-from,.tdy-ads) a{color:inherit;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}:is(.tdy-from,.tdy-ads) a:hover{color:var(--text);text-decoration-color:currentColor}
+/* Clients: the signs of every channel somebody wrote on, and a quiet hint when two could be one person. */
+.pways{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px}.pways em{margin-left:4px;font-size:13px;font-style:normal;font-weight:650;color:#1e3cb0}
+.same-ways{display:inline-flex;gap:4px;vertical-align:-3px}.joined{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px}.same-link{margin:-4px 0 14px}.rowlist a.with-chan{gap:12px}.rowlist a.with-chan>span:not(.chan){flex:1;min-width:0}
+.rowlist li>a.with-chan>span.chan{flex:none;display:inline-flex;width:auto}

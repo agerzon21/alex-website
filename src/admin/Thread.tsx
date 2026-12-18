@@ -85,7 +85,6 @@ function fate(m: Any, channel: string): [string, boolean] {
 
 const PROJECTS: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 type Hint<T> = { value: T; why: string; from?: string } | null;
-export interface Same { channels: { channel: string; handle: string | null; threads: { id: number }[] }[]; matches: { id: number; name: string | null; email: string | null; why: string }[] }
 /** An amount is not a bare box: what is set, and what the assistant suggests, which one tap takes. Typing stays possible behind Edit. */
 function Amount({ name, value, hint, save }: { name: string; value: number; hint: Hint<number>; save: (n: number) => void }) {
   const [edit, setEdit] = useState(false), [fail, setFail] = useState(''), other = hint && hint.value !== value ? hint : null;
@@ -95,7 +94,7 @@ function Amount({ name, value, hint, save }: { name: string; value: number; hint
     {fail && <p className="ib-warn" role="alert">{fail}</p>}
     {other && !edit && <p className="ib-hint"><span>Suggested <b>{money(other.value)}</b>{other.why && <small>{other.why}</small>}</span><button onClick={() => save(other.value)} aria-label={`Use ${money(other.value)} for ${name.toLowerCase()}`}>Use</button></p>}</div>;
 }
-function Person({ t, wide, changed, same }: { t: Any; wide: boolean; changed: () => void; same?: Same }) {
+function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => void }) {
   const p = t.person, visit = t.visit, [open, setOpen] = useState(false), [fail, setFail] = useState(''), kept = useJots().open[`${Number(p.id)}/note`];
   // The client's assistant suggests status and amounts (people/:id/suggest). An older server has none: then the package they asked for on the form is the suggestion.
   const tip = useData<{ stage: Hint<string>; one_time: Hint<number>; monthly: Hint<number> }>(`admin/people/${p.id}/suggest`);
@@ -104,7 +103,7 @@ function Person({ t, wide, changed, same }: { t: Any; wide: boolean; changed: ()
   const idea = t.channel === 'site' ? t.messages.find((m: Any) => m.direction === 'in')?.body ?? '' : '', pack = idea.match(/^Package: (.+)$/m)?.[1], soon = idea.match(/^When: (.+)$/m)?.[1], known = [...PACKAGES, RUNS].find((x) => x.name === pack);
   const hint = tip.data ?? (known && !tip.data ? { stage: null, one_time: { value: known.from, why: `They chose ${known.name} on the form` }, monthly: { value: known.care, why: 'Care for that package' } } : null);
   const stage = hint?.stage && hint.stage.value !== p.stage ? hint.stage : null, name = (k: string) => STAGES.find(([x]) => x === k)?.[1] ?? k;
-  const chip = <span className={`ib-stage ib-${p.stage}`}>{name(p.stage)}</span>, digits = (x: unknown) => String(x ?? '').replace(/\D/g, '').slice(-10), ways = (same?.channels ?? []).filter((c) => c.channel !== 'email' && c.channel !== 'site' && c.channel !== 'google' && c.handle && !(c.channel === 'whatsapp' && p.phone && digits(c.handle) === digits(p.phone))), match = (same?.matches ?? [])[0] ?? (t.loose && t.same?.[0]);
+  const chip = <span className={`ib-stage ib-${p.stage}`}>{name(p.stage)}</span>, match = t.loose && t.same?.[0];
   return (
     <div className="ib-person">
       {wide ? <h3>{called(p)}</h3>
@@ -120,8 +119,8 @@ function Person({ t, wide, changed, same }: { t: Any; wide: boolean; changed: ()
         <dl>
           <div><dt>Email</dt><dd>{p.email ? <Mail to={p.email} /> : <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: Number(p.id) } })}>Add it</button>}</dd></div>
           {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{p.phone}</a></dd></div>}
-          {(same ? ways : t.chat?.username ? [{ channel: t.channel, handle: t.chat.username }] : []).map((c) => <div key={c.channel}><dt><Chan of={c.channel} size="s" label={false} />{chatName(c.channel)}</dt><dd>{c.channel === 'instagram' ? <a href={atInsta(String(c.handle).replace(/^@/, ''))} target="_blank" rel="noreferrer">@{String(c.handle).replace(/^@/, '')}</a> : c.handle}</dd></div>)}
-          {match && <div><dt>Same person?</dt><dd><a href={`#client/${p.id}`}>Could be {called(match)}</a></dd></div>}
+          {t.chat?.username && <div><dt><Chan of={t.channel} size="s" label={false} />{chatName(t.channel)}</dt><dd>{t.channel === 'instagram' ? <a href={atInsta(t.chat.username)} target="_blank" rel="noreferrer">@{t.chat.username}</a> : t.chat.username}</dd></div>}
+          {(match || p.same > 0) && <div><dt>Same person?</dt><dd><a href={`#client/${p.id}`}>{match ? `Could be ${called(match)}` : 'Maybe, see their page'}</a></dd></div>}
           {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
           {soon && <div><dt>When</dt><dd>{soon}</dd></div>}
           <div><dt>Came from</dt><dd>{visit?.landing === GOOGLE_FORM ? fromGoogleForm(visit.campaign && campaign(visit.campaign)) : visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
@@ -333,9 +332,9 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
 
 export default function Thread({ id, back, changed, sent, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
   const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState(''), [example, setExample] = useState(0);
-  const phone = useMedia(PHONE), same = useData<Same>(t ? `admin/people/${t.person.id}/same` : null).data, top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
-  // Opens at the end, as a chat does. A newest message that is taller than the window is read from its start.
-  const show = useCallback(() => { const l = last.current, box = l?.closest<HTMLElement>('.ib-mails'); if (!pinned.current || !l || !box) return; const tall = l.offsetHeight + (top.current?.offsetHeight ?? 0) > box.clientHeight * 0.8; if (!tall) box.scrollTop = box.scrollHeight; else if (l.matches('.ib-mail ~ .ib-mail')) (top.current ?? l).scrollIntoView({ block: 'start' }); }, []);
+  const phone = useMedia(PHONE), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
+  // Opens at the end, as a chat does. A newest email that is taller than the window is read from its start, with the summary above it.
+  const show = useCallback(() => { const l = last.current, box = l?.closest<HTMLElement>('.ib-mails'); if (!pinned.current || !l || !box) return; const tall = !box.closest('.ib-is-chat') && l.offsetHeight + (top.current?.offsetHeight ?? 0) > box.clientHeight * 0.8; if (!tall) box.scrollTop = box.scrollHeight; else if (l.matches('.ib-mail ~ .ib-mail')) (top.current ?? l).scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
     const n = String(x.messages.filter((m: Any) => m.direction === 'in').at(-1)?.id ?? '');
     if (newest.current !== null && n !== newest.current) setNews(true);
@@ -362,8 +361,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
-  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Times t={t} /><Moves t={t} agent={ready.agent} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} same={same} />, subject = subjectOf(t.subject);
-  const chat = !!t.chat, others = (same?.channels ?? []).filter((c) => c.channel !== t.channel && c.threads.length).map((c) => ({ channel: c.channel, thread: c.threads[0].id }));
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Times t={t} /><Moves t={t} agent={ready.agent} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
+  const chat = !!t.chat, others = ((t.channels ?? []) as { channel: string; thread: number }[]).filter((c, i, all) => c.channel !== t.channel && all.findIndex((x) => x.channel === c.channel) === i); // The newest conversation of each other channel.
   return (
     <section className={`ib-thread${chat ? ' ib-is-chat' : ''}`}>
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>

@@ -15,6 +15,7 @@ import Editor, { pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Same } from './Same';
 import { chatName } from '../shared/chats';
+import { Chan } from './chan';
 import { ClientTax } from './Tax';
 import { Unreached } from './Unreached';
 import { Lead, RequestRow } from './Requests';
@@ -93,7 +94,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           {!d.projects.length && projects}{!d.projects.length && proposals}
         </div>
         <div className="col">
-          <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={t.unread ? 'fresh' : ''}><span><b>{subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
+          <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
           {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}</Block>}

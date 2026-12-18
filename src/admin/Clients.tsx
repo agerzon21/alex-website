@@ -4,6 +4,7 @@ import { money, STAGES, subjectOf } from './api';
 import { called, openAdd } from './Add';
 import { change, useData } from './store';
 import { due, since, until } from './time';
+import { Chan } from './chan';
 import { Bones, Icon, Loading, Menu, Nothing, PHONE, STAGE_DOT, Trouble, useDrag, useMedia } from './ui';
 
 const NAME = Object.fromEntries(STAGES) as Record<Stage, string>;
@@ -13,6 +14,8 @@ export const worth = (p: { one_time: number; monthly: number }) => [p.one_time >
 export const moveTo = (p: Person, stage: Stage) => { setTimeout(() => { if (document.activeElement?.matches('body,[tabindex="-1"]')) document.querySelector<HTMLElement>(`.view a[href="#client/${p.id}"]`)?.focus({ preventScroll: true }); }, 250); return change('people', p, { stage }, stage === 'won' ? `${called(p)} is a client now` : `${called(p)} moved to ${NAME[stage]}`); };
 const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const idea = (s?: string) => (!s ? '' : s === 'Your idea' ? 'Asked what it would cost' : subjectOf(s).replace(/^(Re: )+/i, ''));
+/** The signs of every channel they wrote on, the form and a Google lead form as one. */
+const Ways = ({ p }: { p: Person }) => { const l = [...new Set((p.channels ?? (p.email ? ['email'] : [])).map((c) => (c === 'google' ? 'site' : c)))]; return l.length ? <span className="pways">{l.map((c) => <Chan key={c} of={c} size="s" />)}{(p.same ?? 0) > 0 && <em>Same person?</em>}</span> : null; };
 const sortKey = (p: Person) => (p.next?.urgent ? '1' : '0') + (p.last_at ?? p.created_at);
 
 export default function Clients() {
@@ -32,7 +35,7 @@ export default function Clients() {
     const groups = STAGES.map(([k]) => k as Stage).filter((k) => !only || k === only).map((k) => [k, people.filter((p) => p.stage === k)] as const).filter(([, l]) => l.length);
     return <main className="pg">{head}
       <div className="chips" role="group" aria-label="Stage"><button aria-pressed={!only} onClick={() => setOnly('')}>All</button>{STAGES.map(([k, l]) => { const n = people.filter((p) => p.stage === k).length; return <button key={k} aria-pressed={only === k} onClick={() => setOnly(only === k ? '' : k as Stage)}>{l} {n > 0 && <span>{n}</span>}</button>; })}</div>
-      {groups.map(([k, l]) => <section key={k} className="plist"><h2><i className={`dot ${STAGE_DOT[k]}`} />{NAME[k]}<span>{l.length}</span></h2><ul>{l.map((p) => <li key={p.id}><a href={`#client/${p.id}`}><span className="pname"><b>{called(p)}</b>{p.last_at && <time>{since(p.last_at)}</time>}</span>{about(p) && <span className="pabout">{about(p)}</span>}{step(p)}<span className={`pworth${worth(p) ? '' : ' none'}`}>{worth(p) || 'No price yet'}</span></a><Menu className="stagebtn" label={`Move ${called(p)}`} items={STAGES.filter(([s]) => s !== p.stage).map(([v, label]) => ({ v, label: `Move to ${label}`, dot: STAGE_DOT[v] }))} choose={(s) => moveTo(p, s as Stage)}>Move</Menu></li>)}</ul></section>)}
+      {groups.map(([k, l]) => <section key={k} className="plist"><h2><i className={`dot ${STAGE_DOT[k]}`} />{NAME[k]}<span>{l.length}</span></h2><ul>{l.map((p) => <li key={p.id}><a href={`#client/${p.id}`}><span className="pname"><b>{called(p)}</b>{p.last_at && <time>{since(p.last_at)}</time>}</span><Ways p={p} />{about(p) && <span className="pabout">{about(p)}</span>}{step(p)}<span className={`pworth${worth(p) ? '' : ' none'}`}>{worth(p) || 'No price yet'}</span></a><Menu className="stagebtn" label={`Move ${called(p)}`} items={STAGES.filter(([s]) => s !== p.stage).map(([v, label]) => ({ v, label: `Move to ${label}`, dot: STAGE_DOT[v] }))} choose={(s) => moveTo(p, s as Stage)}>Move</Menu></li>)}</ul></section>)}
       {!groups.length && <p className="quiet-line">{find ? 'Nobody matches that.' : 'Nobody in this stage.'}</p>}</main>;
   }
   const showLost = roomy || lost || (!!find && people.some((p) => p.stage === 'lost'));
@@ -43,7 +46,7 @@ export default function Clients() {
         if (stage === 'lost' && !showLost) return <button key={k} data-drop={k} className="lane slim" onClick={() => setLost(true)} aria-label={`Show ${l}, ${list.length}`}><span><i className={`dot ${STAGE_DOT[k]}`} />{l} {list.length > 0 && <b>{list.length}</b>}</span></button>;
         return <section key={k} data-drop={k} className="lane" aria-label={l}><header><h2><i className={`dot ${STAGE_DOT[k]}`} />{l}<span>{list.length}</span></h2>{stage === 'lost' && !roomy ? <button className="txt" onClick={() => setLost(false)}>Hide</button> : sum > 0 && <em>{money(sum)}</em>}</header>
           <ul>{list.map((p) => { const then = AFTER[stage]; return <li key={p.id}><article className="pcard" {...drag(p.id)}>
-            <a href={`#client/${p.id}`} draggable={false}><span className="pname"><b>{called(p)}</b>{p.last_at && <time title="Last contact">{since(p.last_at)}</time>}</span>{(p.company && p.company !== p.name) && <span className="pco">{p.company}</span>}{about(p) && about(p) !== p.company && <span className="pabout">{about(p)}</span>}{step(p)}</a>
+            <a href={`#client/${p.id}`} draggable={false}><span className="pname"><b>{called(p)}</b>{p.last_at && <time title="Last contact">{since(p.last_at)}</time>}</span><Ways p={p} />{(p.company && p.company !== p.name) && <span className="pco">{p.company}</span>}{about(p) && about(p) !== p.company && <span className="pabout">{about(p)}</span>}{step(p)}</a>
             <footer><span>{worth(p) || <i>No price yet</i>}</span>{then && <button data-still onClick={() => moveTo(p, then)} title={`Move to ${NAME[then]}`} aria-label={`Move ${called(p)} to ${NAME[then]}`}>{NAME[then]}<Icon n="right" s={15} /></button>}</footer>
           </article></li>; })}</ul>
           {!list.length && <p className="laneempty">{find ? 'No match' : { new: 'New ideas land here', talking: 'You are finding out what they need', quoted: 'They have your proposal', won: 'They said yes', lost: 'Maybe later' }[stage]}</p>}</section>;
