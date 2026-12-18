@@ -6,6 +6,7 @@ import '../forced.css';
 import { keepFocus } from '../shared/focus';
 import type { Request } from '../shared/platform';
 import Logo from '../site/Logo';
+import { pull } from '../site/pull';
 import { api, ApiError } from './api';
 import { Adding, openAdd } from './Add';
 import { useDesk } from './desk';
@@ -27,6 +28,8 @@ PAGES[read().page]?.load().catch(() => {});
 /** Integrations and Channels have no place of their own in the rail: they sit behind Costs and Visitors, with a switch on both pages, so the rail fits a laptop. */
 const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
+/** Opened from the Home Screen, like an app (admin.webmanifest). There the site opens in Safari or Chrome, so the admin stays where it was. */
+const APP = matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone, out = APP ? { target: '_blank', rel: 'noreferrer' } : {};
 const Ribbon = () => <div className="ribbon" aria-hidden />;
 
 /** Going to the mail app for the code and coming back must not start over: for as long as a code works, this page knows where it was. */
@@ -75,13 +78,13 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
     <div className={`desk${helper ? ' helped' : ''}`}>
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); const m = document.querySelector<HTMLElement>('.view h1, .view h2'); if (m) { m.tabIndex = -1; m.focus(); } }}>Skip to the page</a>
       <aside className="rail">
-        <a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a>
+        <a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a>
         <button className="railfind" onClick={() => setFind(true)} title="Search"><Icon n="search" s={22} /><span>Search</span><kbd>{mac ? '⌘' : 'Ctrl '}K</kbd></button>
         <nav aria-label="Admin">{TABS.map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><Icon n={i} s={22} /><span>{l}</span>{badge(k)}</a>)}</nav>
         <div className="railadd"><HelperButton className="railbtn" /><Menu items={adds} choose={add} label="Add" className="railbtn" right={false}><Icon n="plus" s={22} /><span>Add</span></Menu></div>
         <Ribbon />
       </aside>
-      <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site"><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
+      <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
       <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
         {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
@@ -110,6 +113,8 @@ function App() {
   return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(gone, oops)} />;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
+// The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, as on the site. Never while something is typed.
+if (APP) pull();
 addEventListener('touchstart', () => {}, { passive: true });
 const root = document.getElementById('root')!;
 keepFocus(root);
