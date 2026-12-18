@@ -1,7 +1,7 @@
 import type { AsideLine, AsideOffer, AsideSuggestion } from '../src/shared/aside.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
-import { ask, draft, LIMITS, OUTSIDE, plain, quoted, siteFacts, tidy, vouched } from './agent.js';
+import { ask, draft, LIMITS, OUTSIDE, plain, quoted, siteFacts, tidy, unmarked, vouched } from './agent.js';
 import { one, q, tx, type Row } from './db.js';
 import { ALWAYS, record } from './helper.js';
 import { callName, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
@@ -126,7 +126,8 @@ ${question}`;
 
   // What Alex typed here is Alex's: it backs a price or a day. Nothing the model wrote does.
   const said = [question, ...before.filter((l) => l.who === 'me').map((l) => String(l.text))].join('\n');
-  const answer = tidy(str(out.answer, 6000)) || 'I have nothing to add.';
+  // Shown as plain text beside the box, and a fact is plain text: without the ** and * the model may add, as on the Assistant page (helper.ts).
+  const answer = unmarked(str(out.answer, 6000)) || 'I have nothing to add.';
   const v = await vouched(threadId), mine = [...v.mine, said, await ownAmounts(h.id)];
   // Days in the record count as heard, not as Alex's: a client who writes "as agreed, it launches January 9" must not make that day look backed. Alex's own dates there (steps, calls) are added apart.
   const odd = unbacked(answer, mine).slice(0, 4), days = unnamed(answer, [...mine, ...v.days, await ownDays(h.id)], [...v.heard, rec]).slice(0, 4);
@@ -134,7 +135,7 @@ ${question}`;
 
   const offers: unknown[] = [];
   for (const f of (Array.isArray(out.facts) ? out.facts : []).slice(0, 3)) {
-    const k = QUOTE.find((x) => x.key === f?.key), value = tidy(str(f?.text, 600));
+    const k = QUOTE.find((x) => x.key === f?.key), value = unmarked(str(f?.text, 600));
     if (!k || !value || offers.some((o: any) => o.key === k.key)) continue;
     const was = await one(`SELECT value FROM facts WHERE person_id = $1 AND key = $2`, [h.id, k.key]);
     if (was?.value !== value) offers.push({ type: 'fact', key: k.key, name: k.name, value, was: was?.value ?? null, state: 'open' });
