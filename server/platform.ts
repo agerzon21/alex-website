@@ -179,8 +179,9 @@ async function savePerson(id: number, b: Row) {
     }
   }
   if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
-  if (set.pay_soon && !old.pay_soon) await beforeSoon(id); // Pages at Stripe that are open now close first.
   await update('people', id, set);
+  // Their payments open soon: the switch first, so no new card page can begin, then every page at Stripe that is still open closes. Saying it again closes what a failed try left open.
+  if (set.pay_soon === true) await beforeSoon(id);
   if (set.email) await renamed(id, old.email, String(set.email));
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;

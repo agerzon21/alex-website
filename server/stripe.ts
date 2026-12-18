@@ -155,8 +155,15 @@ async function checkout(d: Due): Promise<string> {
   const kept = await one(`INSERT INTO checkouts (id, target, what, payment_id, project_id, cents, url, via, first_on) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id`, [s.id, d.target, d.what, d.payment, d.project, d.cents, s.url, d.via, first]);
   const now = kept ? undefined : await one(`SELECT id, url FROM checkouts WHERE target = $1 AND status = 'open'`, [d.target]);
   if (!kept && !now) throw new StripeFail('The new checkout page was already closed', 0);
-  if (now && now.id !== s.id) { await stripe(`checkout/sessions/${s.id}/expire`, {}).catch(() => {}); return now.url; }
+  if (now && now.id !== s.id) { await stripe(`checkout/sessions/${s.id}/expire`, {}).catch(() => {}); await soonAfter(d, now); return now.url; }
+  await soonAfter(d, { id: s.id });
   return s.url as string;
+}
+/** Alex may turn on "opens soon" while Stripe makes the page: `beforeSoon` closes only the pages already written down, so a page written down after it is closed here. */
+async function soonAfter(d: Due, page: Row): Promise<void> {
+  if (!(await one(`SELECT pay_soon FROM people WHERE id = $1`, [d.person.id]))?.pay_soon) return;
+  if ((await close(page).catch((e) => { console.error('checkout stays open:', e.message); return 'closed'; })) === 'complete') throw new Fail(409, WAIT);
+  throw new Fail(409, SOON);
 }
 /** One open payment, by its number and owner, or by its link. */
 const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${CARD_TOTAL} AS cents, ${TOTAL} AS kept, ${GOT} AS got, y.dual AND NOT y.monthly AS dual, h.pay_soon AS soon, y.due_on::text, y.paid_on, y.monthly, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
