@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { runs } from '../shared/after';
-import { halves, letterOf, monthly } from '../shared/parts';
+import { halves, letterOf, monthly, showPartPrices } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { cardsOf, SOON } from '../shared/pay';
 import { groupsOf } from '../shared/groups';
@@ -27,7 +27,7 @@ export default function Offer({ o }: { o: Proposal }) {
   // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
   const told = useRef(false);
   useEffect(() => { if (told.current) { told.current = false; setRead(o.sent_at); setKnown(deal?.id); } }, [o.sent_at, deal?.id]);
-  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.filter((x) => x.price !== 0).length > 1, pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
+  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = showPartPrices(o), pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted';
   const answer = async (a: 'accepted' | 'declined') => {
     if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
     if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
@@ -53,8 +53,8 @@ export default function Offer({ o }: { o: Proposal }) {
       {o.status === 'declined' && <section className="sheet"><h2>You said no to this one.</h2><p>That's fine. If you change your mind, or want something smaller, write to me.</p><div className="acts"><Go href="#messages">Write to me</Go></div></section>}</div>}
       <div className="first">{l.intro.trim() && <section className="letter"><Words text={l.intro} /><div className="by"><Face /><div><b>Alex Gerzon</b><span>I build your project, and I answer your messages</span></div></div></section>}
       {o.items.length > 0 && (split ? <section className="group"><h2>What you get</h2><p className="soft">{gs.length === 2 ? 'Two projects' : `${gs.length} projects`}, with one price. {yes ? 'Each has its own steps on your page.' : 'Once you accept, each has its own steps on your page.'}</p>
-        {gs.map((g, gi) => <div key={gi} className="project-part"><h3 className="ptitle">{g.name}</h3><ul className="items">{g.items.map((x, i) => gotLine(x, i))}</ul></div>)}{priced && sum === o.one_time && <ul className="items"><li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li></ul>}</section>
-        : <section className="group"><h2>What you get</h2><ul className="items">{o.items.map((x, i) => gotLine(x, i))}{priced && sum === o.one_time && <li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li>}</ul></section>)}
+        {gs.map((g, gi) => <div key={gi} className="project-part"><h3 className="ptitle">{g.name}</h3><ul className="items">{g.items.map((x, i) => gotLine(x, i))}</ul></div>)}{priced && <ul className="items"><li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li></ul>}</section>
+        : <section className="group"><h2>What you get</h2><ul className="items">{o.items.map((x, i) => gotLine(x, i))}{priced && <li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li>}</ul></section>)}
       <section className="group"><h2>What it costs</h2><dl className="costs">
         {c ? <div><dt>The whole project, by card<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(c.price.total)}</dd></div>
           : <div><dt>The whole project<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(o.one_time)}</dd></div>}

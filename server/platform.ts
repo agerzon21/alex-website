@@ -1,6 +1,6 @@
 import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
-import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
+import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, priceClash, type Letter } from '../src/shared/parts.js';
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE } from '../src/shared/platform.js';
@@ -400,6 +400,8 @@ async function sendProposal(id: number, shown: unknown) {
   if (!h.email) no(NO_EMAIL);
   if (!o.items.length) no('Add at least one line that says what the client gets.');
   if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
+  const parts = priceClash(o as { items: { price: number }[]; one_time: number }); // Never a client reading part prices that don't add up to what they agree to.
+  if (parts) no(`The parts add up to $${parts.toLocaleString('en-US')}, but the total says $${Number(o.one_time).toLocaleString('en-US')}. Make them agree, then send it.`);
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
   const tax = offerTax(await taxOn(), h as { tax_rate: number | null }, o as any);
   // Milliseconds only: the client sends this moment back when accepting, as proof of which version they read.

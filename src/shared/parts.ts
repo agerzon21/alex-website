@@ -22,6 +22,19 @@ export function letterOf(p: Partial<Letter>): Letter {
 }
 
 /**
+ * The parts' own prices against the total (the rehearsal of December 18, 2026: "A website $490" and "QiQ Social published $560" above a total of $2,050).
+ * `partsSum`: what the parts add up to. `priceClash`: that sum when it isn't the total although two or more parts have an amount (a discount's is negative), else 0; sending is refused then (platform.ts).
+ *   A single priced part is never shown beside the total, so it can't disagree with it.
+ * `showPartPrices`: a part's price is shown only when at least two have one and together they are the total. One part with the whole price and the others "included" shows only the total.
+ */
+type Priced = { items: { price: number }[]; one_time: number };
+export const partsSum = (o: Priced) => o.items.reduce((t, x) => t + (Number(x.price) || 0), 0);
+/** Parts with an amount of their own. A discount is a part with a negative one, so a package and its discount add up to the total and both show (the call sheet, December 18, 2026). */
+const priced = (o: Priced) => o.items.filter((x) => (Number(x.price) || 0) !== 0).length;
+export const priceClash = (o: Priced) => { const s = partsSum(o); return priced(o) > 1 && s !== o.one_time ? s : 0; };
+export const showPartPrices = (o: Priced) => priced(o) > 1 && partsSum(o) === o.one_time;
+
+/**
  * What a proposal says about the time after launch. Accepting never includes any of it.
  * `care`: the monthly price if Alex looks after it, 0 when there is none. `line`: what it costs a month to leave out the gerz.dev line, only for clients who asked for that;
  * the care price then includes it. A proposal can also leave the line out for nothing, when there is no site to put it on.
