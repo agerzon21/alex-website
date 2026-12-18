@@ -3,6 +3,7 @@ import { PHASES, type Deliverable, type Payment, type Phase, type Plan, type Pro
 import { LAUNCH, readyBy } from '../shared/parts';
 import { careCents, kindRate, plusTax, rateFor, taxCents, whole } from '../shared/tax';
 import { api, money } from './api';
+import { uploading } from './unsaved';
 import { called, first, openAdd, writeTo } from './Add';
 import Build from './Build';
 import { Payments, Private } from './Client';
@@ -164,7 +165,7 @@ function GiveForm({ give, guide, d, name, close }: { give: Deliverable | null; g
 }
 function Files({ d, name }: { d: ProjectPage; name: string }) {
   const [busy, setBusy] = useState(0), [over, setOver] = useState(false), pick = useRef<HTMLInputElement>(null);
-  const send = async (list: FileList | null) => {
+  const send = (list: FileList | null) => uploading(async () => {
     const files = [...(list ?? [])]; if (!files.length) return; setBusy(files.length);
     for (const f of files) {
       if (f.size > 3e6) { note(`${f.name} is larger than 3 MB. Share it as a link instead.`, { bad: true }); setBusy((n) => n - 1); continue; }
@@ -172,7 +173,7 @@ function Files({ d, name }: { d: ProjectPage; name: string }) {
       setBusy((n) => n - 1);
     }
     if (pick.current) pick.current.value = ''; refresh();
-  };
+  });
   const drag = { onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false), onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); send(e.dataTransfer.files); } };
   return <div {...drag} className={over ? 'dropfile' : ''}><Block title="Files" count={d.files.length} act={<span className="both">{d.files.length > 0 && <a className="txt" href={`/api/admin/projects/${d.project.id}/files`} title="Everything in one zip, also what came by email">Download</a>}<button className="txt" disabled={!!busy} onClick={() => pick.current!.click()}>{busy ? 'Adding…' : 'Add'}</button></span>}><input ref={pick} type="file" multiple hidden onChange={(e) => send(e.target.files)} />{d.files.length ? <ul className="rowlist">{d.files.map((f) => <li key={f.id}><a href={`/api/admin/project-files/${f.id}`} download={f.name}><Icon n="file" s={19} /><span><b>{f.name}</b><small>{size(f.size)}, from {f.by === 'me' ? 'you' : name}, {shortDay(dayOf(f.created_at))}</small></span></a></li>)}</ul> : <p className="quiet-line">Drop files here, up to 3 MB each. {name} sees one once it is part of what they get.</p>}</Block></div>;
 }

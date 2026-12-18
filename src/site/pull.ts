@@ -12,11 +12,22 @@ const band = (d: number) => 220 * (1 - Math.exp(-1.4 * d / 220)), REST = band(PO
  * Pulled down at the very top of the page, the g comes down and turns; let go past the point, it spins and the page loads again (touch screens only).
  * Nothing else changes: the page doesn't move, and anything that scrolls or drags by itself, an open project or card, a field with the keyboard, zoom and selected text keep the browser's ways.
  * Words in a field are never lost: then the g comes, but it doesn't load. Chrome's own pull stays away (overscroll-behavior); Safari's gives way where ours runs, because the page takes the finger (preventDefault).
+ * A page can say more (the admin, src/admin/unsaved.ts): which words are not saved yet, which uploads are still on their way, and how to tell. Then it says why it didn't load,
+ * a second pull right after loads all the same, and while something uploads the g keeps turning and the page loads once it is done.
  */
-export function pull() {
+export interface Pull {
+  /** Words that a reload would lose. Without it, any field with words in it. */
+  unsaved?: () => boolean;
+  /** Null when nothing uploads; otherwise it settles once everything did, true when all of it arrived. */
+  uploads?: () => Promise<boolean> | null;
+  /** A short note for whoever pulled. */
+  say?: (text: string) => void;
+}
+const TYPED = "Not reloaded: something you typed isn't saved yet. Pull again to reload anyway.", AGAIN = 10_000;
+export function pull(ask: Pull = {}) {
   if (!navigator.maxTouchPoints) return;
   const less = matchMedia('(prefers-reduced-motion: reduce)'), calm = () => hold.on || less.matches;
-  let at: { x: number; y: number; t: number; on: boolean; words: boolean; d: number } | null = null, badge: HTMLElement | null = null, going = false, armed = false, tall = 0, wide = 0;
+  let at: { x: number; y: number; t: number; on: boolean; words: boolean; d: number } | null = null, badge: HTMLElement | null = null, going = false, armed = false, tall = 0, wide = 0, told = -Infinity, turning: Animation | null = null;
   /** The keyboard is open: the visible part is much shorter than the page's window, or than it has been at this width. A field focused by the page alone (the sign-in) may have none yet. */
   const keys = () => {
     const v = window.visualViewport;
@@ -38,7 +49,7 @@ export function pull() {
     }
     return false;
   };
-  const typed = () => [...document.querySelectorAll<HTMLInputElement>('textarea,input')].some((f) => !f.disabled && !f.readOnly && /^(text|textarea|email|tel|search|url|number)$/.test(f.type) && f.value.trim() !== '');
+  const typed = ask.unsaved ?? (() => [...document.querySelectorAll<HTMLInputElement>('textarea,input')].some((f) => !f.disabled && !f.readOnly && /^(text|textarea|email|tel|search|url|number)$/.test(f.type) && f.value.trim() !== ''));
   const draw = (y: number, turn: number, o: number, ease = '') => {
     if (!badge) {
       badge = document.createElement('div');
@@ -60,11 +71,24 @@ export function pull() {
     if (!calm()) badge.style.transform = 'translate3d(0,0,0) scale(.7)';
     badge.style.opacity = '0';
   };
-  const go = (turn: number) => {
+  const spin = (turn: number) => {
     going = true;
     draw(REST, turn, 1, 'transform .2s cubic-bezier(.2,.8,.2,1)');
-    if (!calm()) badge!.firstElementChild!.animate([{ transform: `rotate(${turn}deg)` }, { transform: `rotate(${turn + 360}deg)` }], { duration: 650, iterations: Infinity });
-    setTimeout(() => location.reload(), calm() ? 200 : 600);
+    if (!calm()) turning = badge!.firstElementChild!.animate([{ transform: `rotate(${turn}deg)` }, { transform: `rotate(${turn + 360}deg)` }], { duration: 650, iterations: Infinity });
+  };
+  const go = (turn: number) => { spin(turn); setTimeout(() => location.reload(), calm() ? 200 : 600); };
+  /** Let go past the point. Words not saved: a note, and the next pull loads anyway. An upload: the g turns until it is done, then the page loads, unless it failed (its note stays) or words came meanwhile. */
+  const pulled = (turn: number, words: boolean, now: number) => {
+    const sure = !!ask.say && now - told < AGAIN;
+    if (words && !sure) { if (ask.say) { told = now; ask.say(TYPED); } back(); return; }
+    const wait = ask.uploads?.();
+    if (!wait) { go(turn); return; }
+    spin(turn); ask.say?.('Still uploading. It reloads once that is done.');
+    wait.then((fine) => {
+      if (fine && (sure || !typed())) { location.reload(); return; }
+      turning?.cancel(); turning = null; going = false; back();
+      if (fine) { told = performance.now(); ask.say?.(TYPED); }
+    });
   };
 
   addEventListener('touchstart', (e) => {
@@ -92,7 +116,7 @@ export function pull() {
   const end = () => {
     const a = at; at = null;
     if (!a?.on) return;
-    if (a.d >= POINT && !a.words) go(a.d * 1.6); else back();
+    if (a.d < POINT) back(); else if (ask.say || ask.uploads) pulled(a.d * 1.6, a.words || typed(), performance.now()); else if (!a.words) go(a.d * 1.6); else back();
   };
   addEventListener('touchend', end, { passive: true });
   addEventListener('touchcancel', () => { at = null; back(); }, { passive: true });

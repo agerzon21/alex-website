@@ -1,5 +1,5 @@
 import { one, q } from './db.js';
-import { jar, live, newCode, remember, useCode } from './door.js';
+import { forget, jar, live, newCode, remember, useCode } from './door.js';
 import { codeOut } from './later.js';
 import { codeLetter } from './letters.js';
 import { sendCodeMail } from './mail.js';
@@ -56,5 +56,15 @@ export async function requireOwner(req: Request) {
 export async function signOut(req: Request) {
   const t = read(req);
   if (t) await q(`DELETE FROM sessions WHERE token_hash = $1`, [sha(t)]);
+  return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
+}
+/**
+ * Sign out everywhere: every admin session ends, this one too, on every phone, laptop and Home Screen app. Only a new code from the mailbox lets anybody in again.
+ * The browsers that were signed in lose their lasting token as well (door.ts), so a copied cookie jar is worth nothing afterwards. Clients' sessions are a table of their own and stay.
+ * Reached only through requireOwner, like every admin route: a valid session and our own origin.
+ */
+export async function signOutEverywhere() {
+  await q(`DELETE FROM sessions`);
+  await forget('gerz', OWNER);
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 }
