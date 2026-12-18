@@ -317,6 +317,10 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   if (!at) return receive(m); // Another one under this ID was written down at the same moment. Now it is there, and it shows whether it is the same email.
   const said = fresh(text, m.subject) || text, files = m.files.filter((f) => !f.cid).length;
   if (at && !auto) await later(m.light && hadFiles(m.headers, m.html) ? half(at, m, said, warning) : heard(at, m, said, files, warning), 4000);
+  // The code a link from the site put in the subject (src/site/track.ts): somebody new gets the visit it came from, as from the form, so their Details and the inbox name the ad too.
+  const code = at && !auto ? `${m.subject} ${text}`.match(/\(ref ([A-Z2-7]{8})\)/)?.[1]?.toLowerCase() : undefined;
+  if (code) await q(`UPDATE people h SET visit_id = v.id FROM (SELECT id FROM visits WHERE left(id, 8) = $2 OR (id LIKE 'early%' AND substr(id, 6, 8) = $2) ORDER BY started_at DESC LIMIT 1) v
+    WHERE h.id = (SELECT person_id FROM threads WHERE id = $1) AND h.visit_id IS NULL AND NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id)`, [at!.thread, code]);
   return at?.thread;
 }
 const attach = async (message: unknown, m: Incoming, whole: boolean) => { for (const [i, f] of m.files.slice(0, 100).entries()) await q(`INSERT INTO attachments (message_id, name, type, size, cid, data) VALUES ($1,$2,$3,$4,$5,$6)`, [message, honest(f.name), f.type, f.data.length, f.cid, i < FILES && whole && f.data.length && f.data.length <= 4_000_000 ? f.data : null]); };
@@ -381,6 +385,8 @@ export interface FromGoogle { id: string; campaignId: string; click: string; tes
  */
 async function fromAd(visit: string, campaign: string, came: Came) {
   if (campaign) await q(`INSERT INTO visits (id, landing, source, medium, campaign, ad) VALUES ($1, '/build', $3, 'cpc', $2, true) ON CONFLICT (id) DO NOTHING`, [visit, campaign, adSource('', came.source, came.click)]);
+  // Pages other than the ones for ads (/, /yours, /seo) send no campaign. Google's, Microsoft's or Reddit's click number alone still says which ad place it was (the rehearsal of December 18, 2026).
+  else if (['gclid', 'msclkid', 'rdt_cid'].includes(came.click)) await q(`INSERT INTO visits (id, landing, source, medium, ad) VALUES ($1, '/', $2, 'cpc', true) ON CONFLICT (id) DO NOTHING`, [visit, adSource('', came.source, came.click)]);
   else await q(`INSERT INTO visits (id, source) VALUES ($1, '?') ON CONFLICT (id) DO NOTHING`, [visit]);
   await q(`UPDATE visits SET lead = true, form_started = true WHERE id = $1`, [visit]);
   await q(`UPDATE visits v SET source = a.source, medium = a.medium, campaign = a.campaign, term = a.term, ad = true
