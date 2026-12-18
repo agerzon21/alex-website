@@ -189,7 +189,8 @@ interface Said { answer: string; estimate: Estimate | null; actions: Row[]; memo
 async function possible(list: Row[], at: Place): Promise<Action[]> {
   const out: Action[] = [], h = at.person, day = (v: unknown) => (isDay(v) ? v : null), time = (v: unknown) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v ?? '')) ? String(v) : null);
   const projects = h ? await q(`SELECT id::int, name FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC`, [h.id]) : [];
-  for (const a of list.slice(0, 3)) {
+  // The schema asks for a list of objects; anything else is nothing to offer, never an error for Alex.
+  for (const a of (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').slice(0, 3)) {
     const title = unmarked(str(a.title, 200)), words = tidy(str(a.text, 6000)), p = projects.find((x) => x.id === a.project_id) ?? (projects.length === 1 ? projects[0] : undefined);
     if (a.do === 'event' && title && day(a.day)) out.push({ do: 'event', project_id: p?.id ?? null, title, kind: a.kind === 'call' && time(a.time) ? 'call' : 'other', day: day(a.day)!, time: time(a.time) });
     else if (!h) { if (a.do === 'open') { const x = await one(`SELECT id::int, name, email FROM people WHERE id = $1`, [a.person_id]); if (x) out.push({ do: 'open', person_id: x.id, name: callName(x) }); } }
@@ -229,7 +230,7 @@ ${question}`;
   const out = await ask<Said>('helper', system, input, shape(h ? ['fact', 'step', 'event', 'proposal', 'reply'] : ['open', 'event']), weigh ? 'medium' : 'low');
   const e = h && out.estimate, lines = (l: unknown) => (Array.isArray(l) ? l.map((x) => unmarked(str(x, 300))).filter(Boolean).slice(0, 6) : []);
   const estimate: Estimate | null = e ? { size: unmarked(str(e.size, 200)), cost: unmarked(str(e.cost, 200)), time: unmarked(str(e.time, 200)), worth: unmarked(str(e.worth, 400)), reasons: lines(e.reasons), unknown: lines(e.unknown) } : null;
-  const offers = [...(await possible(out.actions, at)).map((action) => ({ type: 'action', action, done: false })), ...(await keep(id, out.memory, question))];
+  const offers = [...(await possible(out.actions, at)).map((action) => ({ type: 'action', action, done: false })), ...(await keep(id, Array.isArray(out.memory) ? out.memory : [], question))];
   // A number without its reasons is only a number, so it isn't passed on.
   const whole = estimate && estimate.reasons.length && estimate.unknown.length ? estimate : null, answer = unmarked(str(out.answer, 6000)) || (whole ? 'Here is my estimate.' : 'I have nothing to add.');
   return { person: h && { id: h.id, name: callName(h) }, talk: [await addLine(id, 'me', question), await addLine(id, 'assistant', answer, offers, whole)] };

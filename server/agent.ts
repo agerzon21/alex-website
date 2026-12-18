@@ -184,13 +184,22 @@ async function examples(text: string, threadId: number): Promise<Row[]> {
 }
 
 /**
+ * A link the model wrote with words over it shows where it goes, unless it goes to gerz.dev: words a client's email slipped into a draft can't hide another address (review of December 18, 2026).
+ * Alex still sees the draft before it goes; this only keeps "[your invoice](https://somewhere.else)" from reading as something it isn't, in the box and for the client.
+ */
+const shownLink = (all: string, words: string, href: string) => {
+  if (/^https:\/\/(www\.)?gerz\.dev(\/|$)/i.test(href)) return all;
+  const to = href.replace(/^mailto:/i, ''), b = (s: string) => s.trim().replace(/^(https?:\/\/|mailto:)/i, '').replace(/^www\./i, '').replace(/\/$/, '').toLowerCase();
+  return b(words) === b(href) ? to : `${words} (${to})`;
+};
+/**
  * A message as the model wrote it, in the light formatting a client may see (src/shared/markup.ts): **bold**, *italic*, lists and plain addresses stay. Headings, tables and long dashes go, however the model felt that day.
  * For a title, a summary or a fact, which show no formatting, use `unmarked`.
  */
 export const tidy = (s: string) => s.replace(/\r\n?/g, '\n')
-  .replace(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$\n?/gm, '') // The line under a table's head.
+  .replace(/^[ \t]*(?:\|[ \t]*)?:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$\n?/gm, '') // The line under a table's head. Each run of spaces can be read one way only, so a long line of them costs nothing.
   .replace(/^[ \t]*\|(.*\|)[ \t]*$/gm, (_, row: string) => row.split('|').map((c) => c.trim()).filter(Boolean).join(', ')) // A table's row, as words.
-  .replace(/^#{1,6}\s+/gm, '').replace(/__(\S(?:[^_\n]*\S)?)__/g, '**$1**').replace(/^([ \t]*)[*+][ \t]+(?=\S)/gm, '$1- ')
+  .replace(/\[([^\]\n]{1,300})\]\(([^()\s]{1,2000})\)/g, shownLink).replace(/^#{1,6}\s+/gm, '').replace(/__(\S(?:[^_\n]*\S)?)__/g, '**$1**').replace(/^([ \t]*)[*+][ \t]+(?=\S)/gm, '$1- ')
   .replace(/[ \t]*\u2014[ \t]*|[ \t]+\u2013[ \t]+(?!\d)/g, /\p{Script=Cyrillic}/u.test(s) ? ' - ' : ', ').replace(/\n{3,}/g, '\n\n').trim(); // In Russian the dash stands for "is", so a comma would break the sentence.
 /** The same without bold and italic, for what shows no formatting: titles, summaries, facts, notes for Alex. */
 export const unmarked = (s: string) => tidy(s).replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, '$1').replace(/(?<![*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu, '$1');
