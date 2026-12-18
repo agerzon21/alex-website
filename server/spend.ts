@@ -1,6 +1,7 @@
 import { q } from './db.js';
 import { CHANNELS, BY_HAND } from '../src/shared/channels.js';
 import { Fail } from './util.js';
+import { bingSpent } from './bing.js';
 
 /**
  * What ads outside Google cost, written down by Alex once a week for each place (Instagram, Facebook, Microsoft, Reddit, others). Google sends its own (money.ts).
@@ -16,7 +17,10 @@ const monday = (day?: string) => `(${day ? '$1::date' : TODAY} - (extract(isodow
 export async function spent(from: string, to = TODAY): Promise<Map<string, number>> {
   const rows = await q(`SELECT s.channel, round(sum(s.cents::numeric / (LEAST(s.week + 6, ${TODAY}) - s.week + 1)))::int AS cents FROM ad_spend s, generate_series(s.week, LEAST(s.week + 6, ${TODAY}), interval '1 day') d
     WHERE d::date >= ${from} AND d::date <= ${to} GROUP BY s.channel`);
-  return new Map(rows.map((r) => [r.channel, r.cents]));
+  const m = new Map<string, number>(rows.map((r) => [r.channel, r.cents]));
+  // Once Microsoft's script sends its costs, they replace what was written down by hand, day by day as Google's.
+  const bing = await bingSpent(from, to); if (bing !== null) { if (bing) m.set('microsoft-ads', bing); else m.delete('microsoft-ads'); }
+  return m;
 }
 /** GET: the places and what one week cost, this week by default. POST { channel, week, amount }: writes it down; an empty amount takes it away. */
 export async function spend(week: string | null, b: Record<string, any> | null) {
@@ -33,5 +37,7 @@ export async function spend(week: string | null, b: Record<string, any> | null) 
   const w = real(week) ? week : null;
   const [r] = await q(`SELECT to_char(LEAST(${monday(w ?? undefined)}, ${monday()}), 'YYYY-MM-DD') AS week, to_char(${monday()}, 'YYYY-MM-DD') AS now`, w ? [w] : []);
   const have = new Map((await q(`SELECT channel, cents FROM ad_spend WHERE week = $1::date`, [r.week])).map((x) => [x.channel, x.cents]));
-  return { week: r.week, current: r.week === r.now, places: BY_HAND.map((c) => ({ channel: c, name: CHANNELS[c], cents: have.get(c) ?? 0 })) };
+  const sent = !!(await q(`SELECT 1 FROM settings WHERE key = 'bing_seen'`)).length;
+  /** auto: sent by a script, so nothing is written down by hand. */
+  return { week: r.week, current: r.week === r.now, places: BY_HAND.map((c) => ({ channel: c, name: CHANNELS[c], cents: have.get(c) ?? 0, auto: c === 'microsoft-ads' && sent })) };
 }

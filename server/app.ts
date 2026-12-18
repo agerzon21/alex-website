@@ -30,6 +30,7 @@ import { asClient, portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { mine } from './checks.js';
+import { bing, takeBing } from './bing.js';
 import { readSearch, searches } from './search-console.js';
 import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
@@ -70,6 +71,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
+  if (path === 'ads/bing') return takeBing(req, url); // Once a day from the script in Microsoft Advertising (bing.ts).
   if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(sortOld().catch((e) => console.error('inbox sort:', e.message)).then(() => autoDrafts())); /* A fault in the sorting never stops the hour's draft. */ /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
     const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
@@ -127,6 +129,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'landing' && !id) return json(await landing(post, body));
   if (a === 'google') return json(await google(post ? body : null));
   if (a === 'search') { if (post) { await limit('search:now', 6, 3600); await readSearch({ now: true }); } return json(await searches(Number(url.searchParams.get('days')))); } // Google Search Console (search-console.ts).
+  if (a === 'bing') return json(await bing(post ? body : null)); // Microsoft Ads: its numbers and the free credit (bing.ts).
   if (a === 'mine' && post) return json(await mine(body.visitor)); // This browser opened the admin: its visits are Alex's own (checks.ts).
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));

@@ -23,11 +23,12 @@ const QUICK = (v: string) => `(${v}.seconds < 4 AND ${v}.pages <= 1 AND NOT ${v}
   AND NOT EXISTS (SELECT 1 FROM visit_pages g LEFT JOIN LATERAL jsonb_array_elements(g.steps) e ON true WHERE g.visit_id = ${v}.id AND (g.n > 1 OR COALESCE(e->>0, 'stage') NOT IN ('stage', 'page'))))`;
 
 /**
- * The countries the ads of one network are shown in, from what its script says about each campaign (ads_camps.countries: empty is everywhere, nothing is not known).
+ * The countries the ads of one network are shown in, from what its script says about each campaign (ads_camps or ads_other_camps, countries: empty is everywhere, nothing is not known).
  * null: somewhere it shows everywhere, so no country is out of place.
  */
-export async function shownIn(): Promise<string[] | null> {
-  const rows = await q(`SELECT countries FROM ads_camps`).catch(() => []);
+export async function shownIn(net = 'Google'): Promise<string[] | null> {
+  // Only campaigns that are switched on: a paused one shows nowhere.
+  const on = `COALESCE(status, 'ENABLED') = 'ENABLED'`, rows = await (net === 'Google' ? q(`SELECT countries FROM ads_camps WHERE ${on}`) : q(`SELECT countries FROM ads_other_camps WHERE net = $1 AND ${on}`, [net])).catch(() => []);
   if (rows.some((r) => Array.isArray(r.countries) && !r.countries.length)) return null;
   const known = rows.flatMap((r) => (Array.isArray(r.countries) ? r.countries : []));
   return [...new Set([...known, ...(!known.length || rows.some((r) => !Array.isArray(r.countries)) ? HOME : [])])];
@@ -53,7 +54,7 @@ export function markChecks(now = false): Promise<void> {
   return (busy = mark().catch((e) => console.error('checks:', e.message)).finally(() => { busy = null; }));
 }
 async function mark() {
-  const done = await one(`SELECT 1 FROM settings WHERE key = 'checks_marked'`), from = done ? `now() - interval '3 days'` : `'-infinity'::timestamptz`, places = await shownIn();
+  const done = await one(`SELECT 1 FROM settings WHERE key = 'checks_marked'`), from = done ? `now() - interval '3 days'` : `'-infinity'::timestamptz`, google = await shownIn('Google'), bing = await shownIn('Bing');
   // Each visit with what it is now; a burst is a window of 2 minutes from one of its visits that holds 3 or more.
   await q(`WITH w AS (SELECT v.id, v.started_at, v.landing, lower(COALESCE(v.ad_from, v.campaign, '')) AS camp, COALESCE(v.clicked, v.ad) AS paid, COALESCE(v.ad_source, v.source) AS net, v.country, v.system, v.device, v.robot, ${QUICK('v')} AS quick
         FROM visits v WHERE v.started_at >= ${from} - interval '2 minutes' AND v.last_at < now() - ${SETTLED} AND (v.robot IS NULL OR v.robot IN ${CHECKS})),
@@ -61,9 +62,9 @@ async function mark() {
       b AS (SELECT DISTINCT y.id FROM c x JOIN c y ON y.landing IS NOT DISTINCT FROM x.landing AND y.camp = x.camp AND y.started_at >= x.started_at AND y.started_at <= x.started_at + interval '2 minutes'
         WHERE (SELECT count(*) FROM c z WHERE z.landing IS NOT DISTINCT FROM x.landing AND z.camp = x.camp AND z.started_at >= x.started_at AND z.started_at <= x.started_at + interval '2 minutes') >= 3),
       n AS (SELECT w.id, w.robot AS was, CASE WHEN w.id IN (SELECT id FROM b) THEN 'burst'
-          WHEN w.paid AND w.net IN ('Google', 'Bing') AND w.country IS NOT NULL AND $1::text[] IS NOT NULL AND NOT (w.country = ANY($1::text[])) THEN 'place'
+          WHEN w.paid AND w.country IS NOT NULL AND ((w.net = 'Google' AND $1::text[] IS NOT NULL AND NOT (w.country = ANY($1::text[]))) OR (w.net = 'Bing' AND $2::text[] IS NOT NULL AND NOT (w.country = ANY($2::text[])))) THEN 'place'
           WHEN w.paid AND w.net IN ('Google', 'Bing') AND w.system IS NULL AND w.device IS NOT NULL THEN 'bot' END AS robot FROM w WHERE w.started_at >= ${from})
-    UPDATE visits v SET robot = n.robot FROM n WHERE v.id = n.id AND n.robot IS DISTINCT FROM n.was`, [places]);
+    UPDATE visits v SET robot = n.robot FROM n WHERE v.id = n.id AND n.robot IS DISTINCT FROM n.was`, [google, bing]);
   if (!done) await q(`INSERT INTO settings VALUES ('checks_marked', to_jsonb(now())) ON CONFLICT (key) DO NOTHING`);
 }
 

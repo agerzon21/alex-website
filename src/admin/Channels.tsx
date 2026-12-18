@@ -8,6 +8,7 @@ import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import { and, most, type Data, type Row, type Sum } from './sources';
 import { planLine } from '../shared/channels';
 import GoogleAds, { type Report } from './Ads';
+import MicrosoftAds from './Bing';
 import { differ } from './adwords';
 import './channels.css';
 
@@ -83,7 +84,7 @@ function Compare({ d, days, touch }: { d: Data; days: string; touch: string }) {
   </Block>;
 }
 
-interface Week { week: string; current: boolean; places: { channel: string; name: string; cents: number }[] }
+interface Week { week: string; current: boolean; places: { channel: string; name: string; cents: number; /** Sent by a script (Microsoft's, server/bing.ts), not written down. */ auto?: boolean }[] }
 /** What a week of ads outside Google cost, written down by Alex for each place (server/spend.ts). Saved when a field is left. */
 function Spend() {
   const [week, setWeek] = useState(''), { data } = useData<Week>(`admin/spend?week=${week}`), [fail, setFail] = useState(''), [saved, setSaved] = useState('');
@@ -94,7 +95,7 @@ function Spend() {
   return <Block title="What ads elsewhere cost" act={data && <div className="ch-week" role="group" aria-label="Week"><button type="button" className="ico" aria-label="Week before" onClick={() => setWeek(addDays(data.week, -7))}><Icon n="left" s={20} /></button><span>{data.current ? 'This week' : `Week of ${shortDay(data.week)}`}</span><button type="button" className="ico" aria-label="Week after" disabled={data.current} onClick={() => setWeek(addDays(data.week, 7))}><Icon n="right" s={20} /></button></div>}>
     <p className="ch-say">Google sends its own costs, YouTube’s too: they run in Google Ads. For the others, write down once a week what the week cost, from their billing page. It counts toward cost per idea, per call and per client.</p>
     {data ? <ul className="ch-spend">{data.places.map((p) => <li key={p.channel}><label htmlFor={`spend-${p.channel}`}>{p.name}</label><span className="dollars"><i aria-hidden>$</i>
-      <input data-saves="" id={`spend-${p.channel}`} key={`${data.week}${p.channel}`} defaultValue={p.cents ? String(p.cents / 100) : ''} inputMode="decimal" placeholder="0" aria-describedby={saved === p.channel ? 'spend-saved' : undefined} onBlur={(e) => save(p.channel, e.target.value, p.cents)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></span>{saved === p.channel && <small id="spend-saved" role="status">Saved</small>}</li>)}</ul> : <Bones n={3} h={46} />}
+      <input data-saves="" id={`spend-${p.channel}`} key={`${data.week}${p.channel}${p.auto ? 'a' : ''}`} disabled={p.auto} title={p.auto ? 'Sent by Microsoft\'s script' : undefined} defaultValue={p.auto ? '' : p.cents ? String(p.cents / 100) : ''} inputMode="decimal" placeholder="0" aria-describedby={saved === p.channel ? 'spend-saved' : undefined} onBlur={(e) => save(p.channel, e.target.value, p.cents)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></span>{saved === p.channel && <small id="spend-saved" role="status">Saved</small>}{p.auto && <small>Sent by its script</small>}</li>)}</ul> : <Bones n={3} h={46} />}
     {fail && <p className="warn" role="alert">{fail}</p>}
   </Block>;
 }
@@ -128,7 +129,7 @@ export default function Channels() {
       </Block>
       <GoogleAds days={days} touch={touch} />
       <div className="two ch-notes">
-        <Spend />
+        <div className="ch-col"><Spend /><MicrosoftAds /></div>
         <div className="ch-col"><Block title="Messages without the form">{w.all ? <>
           <p><b>{many(w.all, 'person', 'people')}</b> first wrote by email, WhatsApp or Instagram {when(d.days, d.month)}.</p>
           <ul className="ch-link"><li><b>{num(w.code + w.form)}</b><span>linked to the visit they came from{w.code ? `, ${num(w.code)} by the code in the link they tapped on the site` : ''}{w.form ? `, ${num(w.form)} because they sent the form too` : ''}.</span></li>

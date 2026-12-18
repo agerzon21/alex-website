@@ -11,6 +11,7 @@ import { Block, Bones, Loading, Trouble } from './ui';
 import { Alarm, Checked } from './Watch';
 import { offer } from './desk';
 import { notShown } from './adwords';
+import { BING, creditLine, type Bing } from './Bing';
 import { linkTo, step, VERB } from './where';
 import { Badge, NotifyNudge } from './NotifyBits';
 import { OwedLine } from './Owed';
@@ -28,7 +29,7 @@ export function Todo({ n, main = false }: { n: Row; main?: boolean }) {
 const whole = (t: string) => { const said = t.match(/^(.{1,120}? wrote: )(.{88,})$/); return said && !/[.!?]$/.test(said[2]) ? `${said[1]}${said[2].replace(/\s+\S*$/, '')}…` : t; };
 const hello = () => { const h = local(Date.now()).min / 60; return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 export default function Today({ ready }: { ready: { agent: boolean } }) {
-  const { data: d, fail, again } = useData<Data>('admin/today', 60_000), now = today(), [all, setAll] = useState(false), sources = useData<Sources>('admin/channels?days=7&touch=first', 300_000).data, ads = useData<Yesterday>('admin/adsreport/yesterday', 300_000).data;
+  const { data: d, fail, again } = useData<Data>('admin/today', 60_000), now = today(), [all, setAll] = useState(false), sources = useData<Sources>('admin/channels?days=7&touch=first', 300_000).data, ads = useData<Yesterday>('admin/adsreport/yesterday', 300_000).data, ms = useData<Bing>(BING, 300_000).data?.credit;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}.</p></div></header><div className="day3"><Bones n={4} h={84} /><Bones n={5} h={52} /></div></Loading>;
   // What waits comes as "Name: what to do"; the name gets its own line here.
   const named = (n: Next): Row => { const who = d.next.find((x) => x.person && n.what.startsWith(`${x.person}: `))?.person ?? d.next.find((x) => same(x, n))?.person ?? null, what = who && n.what.startsWith(`${who}: `) ? n.what.slice(who.length + 2) : n.what; return { ...n, person: who, what: what[0].toUpperCase() + what.slice(1) }; };
@@ -41,7 +42,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
   return (
     <main className="pg">
       <Alarm />
-      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {need === 0 ? (after.length + dlLater.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : need === 1 ? 'One thing needs you.' : `${need} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}{ads?.dark && <p className="tdy-ads tdy-dark"><a href="#channels/ads">Your Google ads aren’t being shown{notShown(ads.dark.camps) ? `: ${notShown(ads.dark.camps)}` : '. Google gives no reason here: open Campaigns in Google Ads'}.</a></p>}<OwedLine o={d.owed} /></div>
+      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {need === 0 ? (after.length + dlLater.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : need === 1 ? 'One thing needs you.' : `${need} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}{ms && (ms.done || ms.days <= 3 || ms.used >= 0.9 * ms.cents) && <p className="tdy-ads tdy-dark"><a href="#channels">{creditLine(ms)}.{ms.done ? ' From here on Microsoft’s ads cost real money.' : ''}</a></p>}{ads?.dark && <p className="tdy-ads tdy-dark"><a href="#channels/ads">Your Google ads aren’t being shown{notShown(ads.dark.camps) ? `: ${notShown(ads.dark.camps)}` : '. Google gives no reason here: open Campaigns in Google Ads'}.</a></p>}<OwedLine o={d.owed} /></div>
         <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}{c.monthly > 0 && <li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li>}</ul></header>
       <div className="day3">
         <div className="col">

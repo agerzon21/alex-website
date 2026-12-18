@@ -8,6 +8,7 @@ import { shortDay, since } from './time';
 import Told from './Told';
 import { differ } from './adwords';
 import type { Data as Sources } from './sources';
+import { BING, creditLine, type Bing } from './Bing';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import './visitors.css';
 
@@ -39,6 +40,7 @@ function Now({ d }: { d: Live | undefined }) {
  * which counts everybody who wrote in the period, by the form, email, WhatsApp or Instagram. The parts below go into each of them.
  */
 function Overview({ d, live, ch }: { d: Stats; live: Live | undefined; ch: Sources | undefined }) {
+  const credit = useData<Bing>(BING, 300_000).data?.credit;
   const n = d.now, all = scope(d, 'all'), before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`, t = ch?.total, paid = (ch?.rows ?? []).filter((r) => r.paid && (r.cost ?? 0) > 0).sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0));
   const each = (k: number) => (!t?.cost ? '–' : k ? usd(Math.round(t.cost / k)) : 'none yet'), top = <T,>(l: T[], f: (x: T) => string) => (l.length ? l.slice(0, 3).map(f).join(', ') : '–');
   const tiles: [string, string, string][] = [
@@ -55,6 +57,7 @@ function Overview({ d, live, ch }: { d: Stats; live: Live | undefined; ch: Sourc
     ['Devices', top(d.devices, (x) => `${x.device === '?' ? 'Unknown' : x.device} ${share(x.people, n.people)}`)],
     ['Countries', top(d.countries ?? [], (x) => `${land(x.country)} ${num(x.people)}`)],
     ['Typical visit', n.visits ? span(n.seconds) : '–'],
+    ...(credit ? [['Microsoft credit', creditLine(credit)] as [string, string]] : []),
     ...(t ? [['Calls and clients', `${many(t.calls, 'booked call')}, ${many(t.won, 'new client')} from ${many(t.ideas, 'person', 'people')} who wrote`] as [string, string]] : []),
   ];
   return <section className="block vz-over" aria-label="At a glance">
