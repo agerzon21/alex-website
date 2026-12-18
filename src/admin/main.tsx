@@ -113,7 +113,7 @@ function App() {
   return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(gone, oops)} />;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
-// The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, as on the site. Never while something is typed.
+// The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, like on the public pages (src/site/pull.ts). Never while something is typed.
 if (APP) pull();
 addEventListener('touchstart', () => {}, { passive: true });
 const root = document.getElementById('root')!;
