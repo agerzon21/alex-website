@@ -273,12 +273,13 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
     type: 'object', additionalProperties: false, required: ['reply', 'ask_alex', ...(typed ? ['memory'] : [])],
     properties: { ...(typed ? { memory: WISHES } : {}), reply: { type: 'string', description: 'The reply, ready to send, without a signature.' }, ask_alex: { type: 'array', items: { type: 'string' }, description: 'Short notes for Alex in English: what only Alex can answer or decide, and anything suspicious. Empty if none.' } },
   }, 'medium');
-  await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'`, [threadId]);
+  // A draft written on arrival never takes the place of one Alex asked for: it waits beside it (`fresh` in the conversation). It only replaces an older one of its own kind.
+  await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'${auto ? ` AND (used->>'auto')::boolean` : ''}`, [threadId]);
   // Only what the site, Alex or an agreement says is known. What a client wrote isn't, whatever it claims.
   // Alex has read the text that gets changed, so it counts too, but not what the last note called out: "Shorter" is no yes to that.
   const seen = rewrite ? (open?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, seen];
   const odd = unbacked(out.reply, mine).slice(0, 4), days = unnamed(out.reply, [...mine, ...c.days], c.heard).slice(0, 4), own = out.ask_alex.map((x) => str(x, 300)).filter((x) => x && !counted(x));
-  const used = { ...(auto ? { auto: true } : {}), facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
+  const used = { ...(auto ? { auto: true, for: c.last ? Number(c.last.id) : null } : {}), facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
     ask: [...(odd.length ? [`${ODD} ${odd.join(', ')}. Check it before you send.`] : []), ...(days.length ? [`${DAYS} ${days.join('; ')}. Check ${days.length === 1 ? 'it' : 'them'} before you send.`] : []), ...own].slice(0, 5) };
   const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used) VALUES ($1,$2,$3,$4) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used)]))!;
   if (!typed) return saved;

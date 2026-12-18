@@ -165,11 +165,13 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
     const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
     const suggest = await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
-    const draft = (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null;
+    // The draft Alex works with: one Alex asked for comes before one written on arrival. A newer arrival draft beside it is `fresh`, offered and never put in its place.
+    const opens = await q(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 6`, [n]), asked = opens.find((d) => !d.used?.auto), arrived = opens.find((d) => d.used?.auto);
+    const draft = asked ?? arrived ?? null, fresh = asked && arrived && Number(arrived.id) > Number(asked.id) ? arrived : null;
     // After WhatsApp's or Instagram's 24 hours only the prepared message can go. The draft says so, also when it was written in time.
-    if (draft && 'chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) draft.used = { ...draft.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(draft.used?.ask ?? [])] };
+    if ('chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) for (const d of [draft, fresh]) if (d) d.used = { ...d.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(d.used?.ask ?? [])] };
     const channels = await q(`SELECT ${CHANNEL_OF('t')} AS channel, t.id::int AS thread FROM threads t WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC, t.id DESC`, [t.person_id]); // The person's other conversations, for the header.
-    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, channels });
+    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, fresh, channels });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {

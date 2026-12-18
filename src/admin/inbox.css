@@ -78,3 +78,4 @@
 .ib .ib-junk .i{display:none}
 @media(max-width:420px){.ib .ib-junk{width:44px;padding:0!important;display:grid;place-items:center}.ib .ib-junk .i{display:block}.ib .ib-junk span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media(max-height:500px){.ib .ib-letter textarea{max-height:24dvh}.ib-reply{max-height:70%}}.ib-more b{white-space:nowrap}@media(max-width:360px){.ib-more b+b{display:none}}
+.ib-fresh{margin:0 0 8px;padding:10px 14px;border-radius:12px;background:#eef3ff}

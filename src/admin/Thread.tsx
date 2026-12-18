@@ -239,6 +239,10 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
     setNow(v); setBack(b); setFwd(f); setCheck(false); offer(Number(t.id), '');
     stored.current = v.text; try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
   };
+  // A draft written for a newer message never replaces what Alex typed or changed. An untouched box, or one that still holds the last arrival draft as it came, takes it (Undo brings the old one back); otherwise it waits beside the box.
+  const newer: Any = t.fresh ?? (t.draft?.used?.auto ? t.draft : null), came = useRef<string | null>(t.draft?.used?.auto && !stored.current ? t.draft.text : null);
+  const untouched = !text.trim() || text === came.current, offerNew = !!newer && !busy && text.trim() !== newer.text.trim() && !untouched;
+  useEffect(() => { if (!newer || busy || text === newer.text || !untouched) return; came.current = newer.text; put({ text: newer.text, used: newer.used }, text.trim() ? [...back, now].slice(-12) : back, []); }, [newer?.id]); // eslint-disable-line
   // Two tabs with the same conversation share one reply. What the other one wrote shows here too, and what was only here comes back with Undo, so the older tab never writes over the newer text.
   const meet = useRef<() => void>(() => {}); meet.current = () => {
     let there: string | null; try { there = localStorage.getItem(key); } catch { return; } if ((there ?? '') === (stored.current ?? '') || busy) return;
@@ -296,6 +300,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
+      {offerNew && <p className="ib-fresh" role="status">New draft for the latest message. <button className="ib-link" onClick={() => { came.current = newer.text; put({ text: newer.text, used: newer.used }, [...back, now].slice(-12), []); }}>Use it</button></p>}
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.email && <span><Mail to={p.email} /></span>}</p>{drafty && <em className="ib-drafty">Draft, not sent</em>}{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
