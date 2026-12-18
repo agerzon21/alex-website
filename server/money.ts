@@ -11,8 +11,9 @@ const TZ = 'America/New_York';
 /** Numbers from Google Ads, sent by the small script that runs inside the ads account (docs/ads-script.js). Only kept for the admin to read: nothing else trusts them. */
 export async function takeAds(req: Request, url: URL) {
   const want = process.env.ADS_TOKEN;
+  // Google's scripts share their addresses with everybody else's: wrong tries count apart, so a stranger's script can't use up the hour of Alex's.
+  if (!want || !same(url.searchParams.get('token') ?? '', want)) { await limit(`ads:no:${who(req)}`, 30, 3600); throw new Fail(401, 'Not allowed.'); }
   await limit(`ads:${who(req)}`, 30, 3600);
-  if (!want || !same(url.searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
   const b = await readJson(req, 1_500_000), day = (v: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(v)) && String(v) >= '2000' && new Date(`${v}T12:00:00Z`).toJSON()?.startsWith(String(v)) === true, n = (v: unknown) => Math.min(2e9, Math.max(0, Math.round(Number(v) || 0)));
   // Google's count of inquiries has decimals (a share of one). Nothing from an older script.
   const conv = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(1e6, Math.max(0, Math.round(Number(v) * 100) / 100)));
