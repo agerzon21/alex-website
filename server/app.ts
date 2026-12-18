@@ -27,6 +27,7 @@ import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
+import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { CHANNEL as CHANNEL_OF, likely, loose, sameAs, timeline } from './same.js';
 import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
@@ -60,9 +61,13 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
     const trap = !!str(b.website, 200), thanks = { ok: true, mail: null, refused: false };
     if (!(typeof b.took === 'number' && b.took >= 2500) || (trap && !isEmail(email))) return json(thanks);
     const card = b.source === 'card'; // The small card asks for no name. What it sends as one is the start of the address.
-    if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
+    // The same checks as on the page (src/shared/typed.ts), for pages that are older or not a browser. An empty phone is fine: it is optional.
+    const wrong = email && emailProblem(email), tel = phoneOf(str(b.phone, 40));
+    if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, wrong || 'Please add your idea, your name and a working email.');
+    if (wrong) throw new Fail(400, wrong);
+    if (tel.error) throw new Fail(400, `Your phone number: ${tel.error}`);
     const note = [card ? `Sent from the small card: wants to know what it would cost.${idea ? '' : ' No idea written yet. Ask what they have in mind.'}` : '', trap ? 'It is in Junk and got no confirmation, because a hidden field was filled in. Robots do that, and some password managers.' : ''].filter(Boolean).join(' ');
-    const r = json({ ok: true, ...(await leadAnyway(who(req), { name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', was: /^[\w-]{16,64}$/.test(b.was?.key ?? '') && isEmail(str(b.was?.email, 254).toLowerCase()) ? { key: String(b.was.key), email: str(b.was.email, 254).toLowerCase() } : undefined, campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null }, (e) => noticed(e, path))) });
+    const r = json({ ok: true, ...(await leadAnyway(who(req), { name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', was: /^[\w-]{16,64}$/.test(b.was?.key ?? '') && isEmail(str(b.was?.email, 254).toLowerCase()) ? { key: String(b.was.key), email: str(b.was.email, 254).toLowerCase() } : undefined, campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: tel.phone, visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null }, (e) => noticed(e, path))) });
     await later(autoDrafts());
     return r;
   }

@@ -1,5 +1,6 @@
 import { one } from './db.js';
 import { lead } from './mail.js';
+import { phoneOf } from '../src/shared/typed.js';
 import { isEmail, json, readJson, same, sha, str, tally } from './util.js';
 
 /**
@@ -20,12 +21,12 @@ const NAME = ['FULL_NAME'], FIRST = ['FIRST_NAME'], LAST = ['LAST_NAME'], EMAIL 
 const label = (id: string, name: string) => name || (id.charAt(0) + id.slice(1).toLowerCase()).replace(/_/g, ' ');
 const number = (v: unknown) => (/^\d{1,20}$/.test(String(v ?? '')) ? String(v) : '');
 
-/** What the person typed, column by column. Anything but name, address and phone (their answers to Alex's questions, their city) becomes the idea, one line each. */
+/** What the person typed, column by column. Anything but name, address and phone (their answers to Alex's questions, their city) becomes the idea, one line each. A phone number that is one is kept as +12248226090, like one from the site; anything else as Google sent it, so no lead is lost. */
 export function read(columns: unknown) {
   const all = (Array.isArray(columns) ? columns : []).slice(0, 60).filter((c) => c && typeof c === 'object').map((c: any) => ({ id: str(c.column_id, 100).toUpperCase(), name: str(c.column_name, 200), value: str(c.string_value, 2000) })).filter((c) => c.value);
   const first = (ids: string[], ok: (v: string) => boolean = () => true) => all.find((c) => ids.includes(c.id) && ok(c.value)), used = [first(NAME), first(FIRST), first(LAST), first(EMAIL, (v) => isEmail(v.toLowerCase())), first(PHONE)];
   const [full, given, family, mail, tel] = used, rest = all.filter((c) => !used.includes(c));
-  return { name: str(full?.value || [given?.value, family?.value].filter(Boolean).join(' '), 100), email: mail?.value.toLowerCase() ?? '', phone: str(tel?.value ?? '', 40), said: str(rest.map((c) => `${label(c.id, c.name)}: ${c.value}`).join('\n'), 5000) };
+  return { name: str(full?.value || [given?.value, family?.value].filter(Boolean).join(' '), 100), email: mail?.value.toLowerCase() ?? '', phone: phoneOf(str(tel?.value ?? '', 40)).phone || str(tel?.value ?? '', 40), said: str(rest.map((c) => `${label(c.id, c.name)}: ${c.value}`).join('\n'), 5000) };
 }
 
 /** `trouble` hears that something went wrong, never what the lead said. */

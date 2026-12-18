@@ -1,0 +1,94 @@
+/**
+ * What somebody typed into the form as their phone number and email address: whether it can be one, and in which shape it is kept.
+ * The page and the server both use it, so the page says exactly what the server would refuse.
+ */
+
+/** A US or Canadian number: area code and exchange never start with 0 or 1. */
+const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;
+
+/**
+ * A phone number with its country code, such as +12248226090, or an error in plain words. Empty stays empty: the phone is optional.
+ * Ten digits, or eleven with a 1 first, are a US number in any common way of writing it: (224) 822-6090, 224.822.6090, 1-224-822-6090.
+ * Anything else needs a + (or 00) and the country code: 8 to 15 digits in all, as phone companies count them.
+ */
+export function phoneOf(typed: string): { phone: string; error: string } {
+  const s = typed.trim();
+  if (!s) return { phone: '', error: '' };
+  if (s.length > 40 || /[^\d\s().+\-/]/.test(s.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, ''))) return { phone: '', error: 'A phone number has only digits, spaces, dashes and ( ).' };
+  if (/\s*(?:ext\.?|x)\s*\d{1,6}$/i.test(s)) return { phone: '', error: 'Please leave out the extension, just the number.' };
+  if (/\+/.test(s.slice(1))) return { phone: '', error: 'Only one + please, at the very beginning.' };
+  const digits = s.replace(/\D/g, ''), abroad = s.startsWith('+') || (s.startsWith('00') && digits.length > 11);
+  if (abroad) {
+    const d = s.startsWith('+') ? digits : digits.slice(2);
+    if (d.startsWith('1')) return NANP.test(d.slice(1)) ? { phone: `+${d}`, error: '' } : { phone: '', error: "That isn't a US number. Check the area code and the number after +1." };
+    if (d.length < 8 || d.length > 15 || d.startsWith('0')) return { phone: '', error: 'Check the number: after the + come the country code and the number, 8 to 15 digits in all.' };
+    return { phone: `+${d}`, error: '' };
+  }
+  const us = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (us.length < 10) return { phone: '', error: 'That is too short. Add the area code, like (215) 555-0142.' };
+  if (us.length > 10) return { phone: '', error: 'For a number outside the US, start with + and the country code.' };
+  if (!NANP.test(us)) return { phone: '', error: "That isn't a US number. Check the area code, or start with + and the country code." };
+  return { phone: `+1${us}`, error: '' };
+}
+
+/** A number as people here read it: (224) 822-6090 for the US, +44 7700900124 for anywhere else. What isn't a number stays as it was typed. */
+export function shownPhone(typed: string | null | undefined): string {
+  const s = String(typed ?? '').trim(), { phone } = phoneOf(s);
+  if (!phone) return s;
+  return phone.startsWith('+1') ? `(${phone.slice(2, 5)}) ${phone.slice(5, 8)}-${phone.slice(8)}` : phone;
+}
+
+/** One label of a domain: letters, digits and dashes, not at either end. */
+const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/i;
+/** The part before the @, as mail servers really accept it. Dots, but not two in a row, and not at either end. */
+const USER = /^(?!\.)(?!.*\.\.)[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}(?<!\.)$/i;
+
+/** What is wrong with an email address, in plain words, or '' when it can be one. */
+export function emailProblem(typed: string): string {
+  const s = typed.trim();
+  if (!s) return 'Please add your email, so you get an answer.';
+  if (/\s/.test(s)) return 'An email address has no spaces.';
+  const at = s.split('@');
+  if (at.length < 2) return 'An email address needs an @, like name@gmail.com.';
+  if (at.length > 2) return 'An email address has only one @.';
+  const [user, host] = at;
+  if (!user) return 'Something is missing before the @.';
+  if (!host) return 'Something is missing after the @, like gmail.com.';
+  if (s.length > 254 || !USER.test(user)) return "The part before the @ doesn't look right. Check it once more.";
+  const labels = host.split('.');
+  if (labels.length < 2) return 'Check the part after the @. It ends with something like .com.';
+  if (!labels.every((l) => LABEL.test(l))) return "The part after the @ doesn't look right. Check it once more.";
+  if (!/^(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})$/i.test(labels.at(-1)!)) return 'Check the ending after the last dot, like .com.';
+  return '';
+}
+
+/** The mail services most people here use. A domain close to one of these is most likely a typo. */
+const COMMON = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'aol.com', 'live.com', 'msn.com', 'me.com', 'mac.com', 'comcast.net', 'att.net', 'verizon.net', 'sbcglobal.net', 'protonmail.com', 'proton.me', 'ymail.com', 'googlemail.com', 'yahoo.ca', 'hotmail.ca'];
+/** Real services whose names are close to one above. */
+const KNOWN = ['mail.com', 'gmx.com', 'gmx.net', 'zoho.com', 'fastmail.com', 'hey.com', 'pm.me', 'live.ca', 'aim.com', 'yandex.com', 'qq.com', 'mail.ru'];
+/** Endings that are a slip of the finger on ".com". */
+const SLIPS: Record<string, string> = { con: 'com', cmo: 'com', ocm: 'com', vom: 'com', xom: 'com', comm: 'com', coom: 'com', cpm: 'com', clm: 'com', om: 'com', nte: 'net', ent: 'net', nett: 'net' };
+/** How many letters to change, add, remove or swap to get from one word to the other. */
+function distance(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+/** The address they most likely meant, such as name@gmail.com for name@gmial.com, or ''. Only a hint: the address as typed may be right. */
+export function emailGuess(typed: string): string {
+  const s = typed.trim().toLowerCase(), i = s.lastIndexOf('@');
+  if (i < 1 || s.length > 254) return '';
+  const user = s.slice(0, i), host = s.slice(i + 1);
+  if (!host || COMMON.includes(host) || KNOWN.includes(host)) return '';
+  if (!host.includes('.') && COMMON.includes(`${host}.com`)) return `${user}@${host}.com`;
+  let best = '', far = Infinity;
+  for (const c of COMMON) { const n = distance(host, c); if (n < far) { far = n; best = c; } }
+  if (best && far <= (best.length > 8 ? 2 : 1)) return `${user}@${best}`;
+  const end = host.match(/\.([a-z]+)$/)?.[1];
+  if (end && SLIPS[end]) return `${user}@${host.slice(0, -end.length)}${SLIPS[end]}`;
+  return '';
+}
