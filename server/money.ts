@@ -8,22 +8,47 @@ import { how } from '../src/shared/platform.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
 
 const TZ = 'America/New_York';
-/** Numbers from Google Ads, sent by the small script that runs inside the ads account (docs/ads-script.js). */
+/** Numbers from Google Ads, sent by the small script that runs inside the ads account (docs/ads-script.js). Only kept for the admin to read: nothing else trusts them. */
 export async function takeAds(req: Request, url: URL) {
   const want = process.env.ADS_TOKEN;
   await limit(`ads:${who(req)}`, 30, 3600);
   if (!want || !same(url.searchParams.get('token') ?? '', want)) throw new Fail(401, 'Not allowed.');
-  const b = await readJson(req, 1_500_000), day = (v: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(v)) && !Number.isNaN(Date.parse(String(v))), n = (v: unknown) => Math.min(2e9, Math.max(0, Math.round(Number(v) || 0)));
+  const b = await readJson(req, 1_500_000), day = (v: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(v)) && String(v) >= '2000' && new Date(`${v}T12:00:00Z`).toJSON()?.startsWith(String(v)) === true, n = (v: unknown) => Math.min(2e9, Math.max(0, Math.round(Number(v) || 0)));
+  // Google's count of inquiries has decimals (a share of one). Nothing from an older script.
+  const conv = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(1e6, Math.max(0, Math.round(Number(v) * 100) / 100)));
+  // A day that exists: Date.parse takes February 30, which the database refuses with an error.
   // Two weeks at a time, in two statements instead of thousands. A row that comes twice counts once.
   const rows = (v: unknown, max: number, key: (r: Row) => string) => [...new Map((Array.isArray(v) ? v : []).filter((r) => r && day(r.day) && key(r)).slice(0, max).map((r: Row) => [`${r.day}|${key(r)}`, r])).values()];
+  const net = (r: Row) => (/^[A-Z_]{2,40}$/.test(String(r.net)) ? String(r.net) : '');
   const days = rows(b.days, 2000, (r) => str(r.campaign, 120)), words = rows(b.words, 3000, (r) => str(r.words, 200) && `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`), of = (l: Row[], f: (r: Row) => unknown) => l.map(f);
+  const nets = rows(b.nets, 3000, (r) => str(r.campaign, 120) && net(r) && `${str(r.campaign, 120)}|${net(r)}`), missing = new Set(Array.isArray(b.missing) ? b.missing.map(String) : []);
   // After a campaign got a new name, Google says everything again under that name. So what it no longer says about these days goes, or the money would count twice.
   const old = (table: string, key: string, l: Row[], v: unknown[]) => q(`DELETE FROM ${table} a WHERE day BETWEEN (SELECT min(x) FROM unnest($1::date[]) x) AND (SELECT max(x) FROM unnest($1::date[]) x) AND NOT EXISTS (SELECT 1 FROM unnest($1::date[], $2::text[]) n(day, key) WHERE n.day = a.day AND n.key = ${key})`, [of(l, (r) => r.day), v]);
   await tx(async () => {
-    if (days.length) await q(`INSERT INTO ads_days SELECT * FROM unnest($1::date[], $2::text[], $3::int[], $4::int[], $5::int[]) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents`, [of(days, (r) => r.day), of(days, (r) => str(r.campaign, 120)), of(days, (r) => n(r.clicks)), of(days, (r) => n(r.views)), of(days, (r) => n(r.cents))]);
-    if (words.length) await q(`INSERT INTO ads_words SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[]) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents`, [of(words, (r) => r.day), of(words, (r) => str(r.campaign, 120) || '-'), of(words, (r) => str(r.words, 200)), of(words, (r) => n(r.clicks)), of(words, (r) => n(r.cents))]);
+    if (days.length) await q(`INSERT INTO ads_days (day, campaign, clicks, views, cents, conv) SELECT * FROM unnest($1::date[], $2::text[], $3::int[], $4::int[], $5::int[], $6::real[]) ON CONFLICT (day, campaign) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents, conv = EXCLUDED.conv`, [of(days, (r) => r.day), of(days, (r) => str(r.campaign, 120)), of(days, (r) => n(r.clicks)), of(days, (r) => n(r.views)), of(days, (r) => n(r.cents)), of(days, (r) => conv(r.conv))]);
+    if (words.length) await q(`INSERT INTO ads_words (day, campaign, words, clicks, cents, views, conv) SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[], $6::int[], $7::real[]) ON CONFLICT (day, campaign, words) DO UPDATE SET clicks = EXCLUDED.clicks, cents = EXCLUDED.cents, views = EXCLUDED.views, conv = EXCLUDED.conv`, [of(words, (r) => r.day), of(words, (r) => str(r.campaign, 120) || '-'), of(words, (r) => str(r.words, 200)), of(words, (r) => n(r.clicks)), of(words, (r) => n(r.cents)), of(words, (r) => (r.views == null ? null : n(r.views))), of(words, (r) => conv(r.conv))]);
     if (days.length && b.days.length <= 2000) await old('ads_days', 'a.campaign', days, of(days, (r) => str(r.campaign, 120)));
-    if (words.length && b.words.length <= 3000) await old('ads_words', `a.campaign || '|' || a.words`, words, of(words, (r) => `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`));
+    // A list Google refused halfway is no reason to forget what was there.
+    if (words.length && b.words.length <= 3000 && !missing.has('words') && !missing.has('pmax words')) await old('ads_words', `a.campaign || '|' || a.words`, words, of(words, (r) => `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`));
+    if (nets.length) {
+      await q(`INSERT INTO ads_nets SELECT * FROM unnest($1::date[], $2::text[], $3::text[], $4::int[], $5::int[], $6::int[], $7::real[]) ON CONFLICT (day, campaign, net) DO UPDATE SET clicks = EXCLUDED.clicks, views = EXCLUDED.views, cents = EXCLUDED.cents, conv = EXCLUDED.conv`, [of(nets, (r) => r.day), of(nets, (r) => str(r.campaign, 120)), of(nets, net), of(nets, (r) => n(r.clicks)), of(nets, (r) => n(r.views)), of(nets, (r) => n(r.cents)), of(nets, (r) => conv(r.conv))]);
+      if (b.nets.length <= 3000) await old('ads_nets', `a.campaign || '|' || a.net`, nets, of(nets, (r) => `${str(r.campaign, 120)}|${net(r)}`));
+    }
+    // What each campaign is now. Only a whole list replaces the one before.
+    if (Array.isArray(b.camps) && b.camps.length <= 200) {
+      const camps = [...new Map(b.camps.filter((r: Row) => r && str(r.campaign, 120)).map((r: Row) => [str(r.campaign, 120), r])).values()] as Row[], word = (v: unknown) => (/^[A-Z_]{2,40}$/.test(String(v)) ? String(v) : null);
+      const part = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(1, Math.max(0, Number(v))));
+      await q('DELETE FROM ads_camps');
+      if (camps.length) await q(`INSERT INTO ads_camps (campaign, kind, status, state, reasons, budget, share, lost_budget, lost_rank) SELECT c, k, s, st, ARRAY(SELECT jsonb_array_elements_text(r)), bu, sh, lb, lr FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::jsonb[], $6::int[], $7::real[], $8::real[], $9::real[]) x(c, k, s, st, r, bu, sh, lb, lr)`,
+        [of(camps, (r) => str(r.campaign, 120)), of(camps, (r) => word(r.kind)), of(camps, (r) => word(r.status)), of(camps, (r) => word(r.state)), of(camps, (r) => JSON.stringify((Array.isArray(r.reasons) ? r.reasons : []).map(word).filter(Boolean).slice(0, 12))), of(camps, (r) => (r.budget == null ? null : n(r.budget))), of(camps, (r) => part(r.share)), of(camps, (r) => part(r.lostBudget)), of(camps, (r) => part(r.lostRank))]);
+    }
+    // Where Performance Max showed: the whole list of the last 7 days, or nothing changes.
+    if (Array.isArray(b.places) && b.places.length <= 500) {
+      const places = [...new Map(b.places.filter((r: Row) => r && str(r.place, 300)).map((r: Row) => [str(r.place, 300), r])).values()] as Row[], link = (v: unknown) => (/^https?:\/\/[^\s"<>]+$/i.test(str(v, 500)) ? str(v, 500) : null);
+      await q('DELETE FROM ads_places');
+      if (places.length) await q(`INSERT INTO ads_places (place, name, type, url, views) SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::int[])`, [of(places, (r) => str(r.place, 300)), of(places, (r) => str(r.name, 200)), of(places, (r) => (['WEBSITE', 'MOBILE_APPLICATION', 'YOUTUBE_VIDEO'].includes(r.type) ? r.type : null)), of(places, (r) => link(r.url)), of(places, (r) => n(r.views))]);
+    }
+    if (Number(b.v) >= 2) await q(`INSERT INTO settings VALUES ('ads_missing', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify([...missing].filter((m) => ['nets', 'words', 'pmax words', 'camps', 'share', 'places'].includes(m)))]);
   });
   // Which name belongs to which campaign number: a lead from the form inside a Google ad only knows the number (leadform.ts).
   const names = Object.fromEntries(days.filter((r) => /^\d{1,20}$/.test(String(r.id ?? ''))).map((r) => [String(r.id), str(r.campaign, 120)]).slice(-200));

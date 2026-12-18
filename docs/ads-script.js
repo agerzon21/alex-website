@@ -1,5 +1,5 @@
 /**
- * Google Ads, Tools, Bulk actions, Scripts. Runs hourly. It sends the last 14 days to gerz.dev/admin, and it looks from outside whether the pages for ads open.
+ * Google Ads, Tools, Bulk actions, Scripts. Runs hourly. It sends the last 14 days to gerz.dev/admin (costs, clicks, networks, search terms, budgets), and it looks from outside whether the pages for ads open.
  * If they don't, or if gerz.dev can't send emails itself, Google writes to Alex from here: at most once a day, and once when it works again.
  * Replace PASTE_TOKEN with the value of ADS_TOKEN from Vercel. It changes nothing in the account, unless PAUSE is true.
  */
@@ -45,17 +45,46 @@ function open(campaign) {
   } catch (e) { return 'does not open'; }
 }
 
+/**
+ * The numbers for the admin, in one POST. Version 2 adds what an older gerz.dev leaves alone: Google's own count of inquiries, each campaign by network
+ * (Performance Max too, from June 2025 on), its search terms, its budget and status, and where Performance Max showed. Only `days` has to work: a report Google refuses is left out and named,
+ * so the costs and the check above go through. AdsApp.search reads the newest version of the Google Ads API; nothing here changes the account.
+ */
 function send() {
   var tz = AdsApp.currentAccount().getTimeZone(), ago = function (n) { return Utilities.formatDate(new Date(Date.now() - n * 864e5), tz, 'yyyy-MM-dd'); };
-  var range = " WHERE segments.date BETWEEN '" + ago(14) + "' AND '" + ago(0) + "'", days = [], words = [];
-  var a = AdsApp.search('SELECT segments.date, campaign.id, campaign.name, metrics.clicks, metrics.impressions, metrics.cost_micros FROM campaign' + range);
-  while (a.hasNext()) { var r = a.next(); days.push({ day: r.segments.date, campaign: r.campaign.name, id: String(r.campaign.id || ''), clicks: Number(r.metrics.clicks), views: Number(r.metrics.impressions), cents: Math.round(Number(r.metrics.costMicros) / 1e4) }); }
-  var b = AdsApp.search('SELECT segments.date, campaign.name, search_term_view.search_term, metrics.clicks, metrics.cost_micros FROM search_term_view' + range + ' AND metrics.clicks > 0');
-  while (b.hasNext()) { var s = b.next(); words.push({ day: s.segments.date, campaign: s.campaign.name, words: s.searchTermView.searchTerm, clicks: Number(s.metrics.clicks), cents: Math.round(Number(s.metrics.costMicros) / 1e4) }); }
-  var res = UrlFetchApp.fetch('https://www.gerz.dev/api/ads?token=PASTE_TOKEN&mail=1', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ days: days, words: words }), muteHttpExceptions: true });
-  Logger.log(res.getResponseCode() + ', ' + days.length + ' campaign days, ' + words.length + ' searches');
+  var range = " WHERE segments.date BETWEEN '" + ago(14) + "' AND '" + ago(0) + "'", got = { v: 2, days: [], words: [] }, missing = [];
+  var cents = function (m) { return Math.round(Number(m) / 1e4) || 0; }, of = function (r) { var m = r.metrics || {}; return { clicks: Number(m.clicks) || 0, views: Number(m.impressions) || 0, cents: cents(m.costMicros), conv: Math.round(Number(m.conversions || 0) * 100) / 100 }; };
+  var M = ', metrics.clicks, metrics.impressions, metrics.cost_micros, metrics.conversions';
+  read('SELECT segments.date, campaign.id, campaign.name' + M + ' FROM campaign' + range, function (r) { got.days.push(join({ day: r.segments.date, campaign: r.campaign.name, id: String(r.campaign.id || '') }, of(r))); }, true);
+  // Each campaign by network: Search, Search partners, YouTube, Display, Gmail, Discover, Maps.
+  var nets = [];
+  if (read('SELECT segments.date, segments.ad_network_type, campaign.name' + M + ' FROM campaign' + range + ' AND metrics.impressions > 0', function (r) { if (r.segments.adNetworkType) nets.push(join({ day: r.segments.date, campaign: r.campaign.name, net: r.segments.adNetworkType }, of(r))); })) got.nets = nets; else missing.push('nets');
+  // Search terms that cost a click: of Search campaigns at the ad group, of Performance Max at the campaign (search_term_view has no Performance Max).
+  var words = {}, term = function (text) { return function (r) { var w = join({ day: r.segments.date, campaign: r.campaign.name, words: text(r) }, of(r)), k = w.day + '|' + w.campaign + '|' + w.words, was = words[k]; if (!w.words) return; if (!was) words[k] = w; else ['clicks', 'views', 'cents', 'conv'].forEach(function (x) { was[x] += w[x]; }); }; };
+  if (!read('SELECT segments.date, campaign.name, search_term_view.search_term' + M + ' FROM search_term_view' + range + ' AND metrics.clicks > 0', term(function (r) { return r.searchTermView.searchTerm; }))) missing.push('words');
+  if (!read('SELECT segments.date, campaign.name, campaign_search_term_view.search_term' + M + ' FROM campaign_search_term_view' + range + " AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND metrics.clicks > 0", term(function (r) { return r.campaignSearchTermView.searchTerm; }))) missing.push('pmax words');
+  // The most expensive first, so a long list loses only the cheapest.
+  got.words = Object.keys(words).map(function (k) { return words[k]; }).sort(function (a, b) { return b.cents - a.cents; }).slice(0, 2500);
+  // Budget and status now; for Search also how often it could have shown in the last 7 days, and why not.
+  var camps = [], by = {};
+  if (read("SELECT campaign.name, campaign.status, campaign.advertising_channel_type, campaign.primary_status, campaign.primary_status_reasons, campaign_budget.amount_micros FROM campaign WHERE campaign.status != 'REMOVED'", function (r) { var c = r.campaign; by[c.name] = { campaign: c.name, kind: c.advertisingChannelType, status: c.status, state: c.primaryStatus, reasons: c.primaryStatusReasons || [], budget: cents((r.campaignBudget || {}).amountMicros) }; camps.push(by[c.name]); })) {
+    if (!read("SELECT campaign.name, metrics.search_impression_share, metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.advertising_channel_type = 'SEARCH'", function (r) { var c = by[r.campaign.name], m = r.metrics || {}; if (c) { c.share = m.searchImpressionShare; c.lostBudget = m.searchBudgetLostImpressionShare; c.lostRank = m.searchRankLostImpressionShare; } })) missing.push('share');
+    got.camps = camps;
+  } else missing.push('camps');
+  // Where Performance Max showed in the last 7 days: sites, apps and YouTube videos. Google gives only how often, no clicks or cost.
+  var places = [];
+  if (read("SELECT performance_max_placement_view.display_name, performance_max_placement_view.placement, performance_max_placement_view.placement_type, performance_max_placement_view.target_url, metrics.impressions FROM performance_max_placement_view WHERE segments.date DURING LAST_7_DAYS AND metrics.impressions > 0", function (r) { var v = r.performanceMaxPlacementView || {}; if (v.placement) places.push({ name: v.displayName || '', place: v.placement, type: v.placementType, url: v.targetUrl || '', views: Number((r.metrics || {}).impressions) || 0 }); }))
+    got.places = places.sort(function (a, b) { return b.views - a.views; }).slice(0, 200); else missing.push('places');
+  got.missing = missing;
+  var body = JSON.stringify(got), res = UrlFetchApp.fetch('https://www.gerz.dev/api/ads?token=PASTE_TOKEN&mail=1', { method: 'post', contentType: 'application/json', payload: body, muteHttpExceptions: true });
+  Logger.log(res.getResponseCode() + ', ' + got.days.length + ' campaign days, ' + (got.nets || []).length + ' by network, ' + got.words.length + ' searches, ' + (got.places || []).length + ' places, ' + Math.round(body.length / 1024) + ' KB' + (missing.length ? ', not read: ' + missing.join(', ') : ''));
   return res;
 }
+/** Calls `row` for each row of a report. A report Google refuses: false, or with `must` an error, as before version 2. */
+function read(query, row, must) {
+  try { var it = AdsApp.search(query); while (it.hasNext()) row(it.next()); return true; } catch (e) { if (must) throw e; Logger.log('Not read: ' + String(e).slice(0, 300)); return false; }
+}
+function join(a, b) { Object.keys(b).forEach(function (k) { a[k] = b[k]; }); return a; }
 
 /** Writes once a day while something is wrong, and once when it is over. Without Google's small memory for scripts: every sixth hour, and nothing when it is over. */
 function alarm(wrong, allDown) {

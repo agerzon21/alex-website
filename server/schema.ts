@@ -9,6 +9,7 @@ import { WHATSAPP } from './whatsapp-tables.js';
 import { REACH } from './reach-tables.js';
 import { LINE } from './line-tables.js';
 import { LEADFORM } from './leadform-tables.js';
+import { ADS } from './ads-tables.js';
 
 /** Safe to run on every start. */
 export const SCHEMA = `
@@ -134,4 +135,4 @@ CREATE INDEX IF NOT EXISTS payments_project ON payments (project_id);
 ALTER TABLE people ADD COLUMN IF NOT EXISTS read_message bigint NOT NULL DEFAULT 0 /* the last message this client has read in the portal, on whatever device */;
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS read_note bigint NOT NULL DEFAULT 0 /* the same for the notes of a request */;
 CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
-${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}`;
+${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}`;
