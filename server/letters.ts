@@ -306,9 +306,9 @@ export const proposalLetter = (name: string, email: string, o: { id: number; tit
  * An estimate after a call (server/estimates.ts), with its PDF attached. Only what the client may see: the lines with their prices, a discount, the tax and the total.
  * No button: nothing of it is on their page until it becomes a proposal.
  */
-export const estimateLetter = (name: string, o: { number: string; version: number; day: string; until: string; rows: [string, string][] }): Letter => {
+export const estimateLetter = (name: string, o: { number: string; version: number; day: string; until: string; rows: [string, string][]; /** Lines without a price yet, and the day we come back on them. */ open?: number; back?: string }): Letter => {
   const title = `Estimate ${o.number}${o.version > 1 ? `, version ${o.version}` : ''}, ${o.day}`, end = `From Gerz.dev LLC. Good for ${VALID_DAYS} days, until ${o.until}.`;
-  return toClient({ subject: `Your estimate from gerz.dev (${o.number})`, label: 'Your estimate', name, title: 'Your estimate.', say: ['Here is the estimate we talked about, with the prices. The PDF is attached, to keep or to share.', `It is good for ${VALID_DAYS} days, until ${o.until}. When you are happy with it, we turn it into a proposal that you read and accept on your own page at gerz.dev.`, 'Something you would like different? Just reply.'],
+  return toClient({ subject: `Your estimate from gerz.dev (${o.number})`, label: 'Your estimate', name, title: 'Your estimate.', say: ['Here is the estimate we talked about, with the prices. The PDF is attached, to keep or to share.', ...(o.open ? [`${o.open === 1 ? 'One part has' : `${o.open} parts have`} no price yet: we come back to you on ${o.open === 1 ? 'it' : 'them'}${o.back ? ` by ${o.back}` : ''}. The total is without ${o.open === 1 ? 'it' : 'them'} until then.`] : []), `It is good for ${VALID_DAYS} days, until ${o.until}. When you are happy with it, we turn it into a proposal that you read and accept on your own page at gerz.dev.`, 'Something you would like different? Just reply.'],
     quote: [title, ...o.rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, o.rows, end), button: '' });
 };
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */

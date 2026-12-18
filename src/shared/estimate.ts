@@ -13,14 +13,19 @@ import type { Kind } from './platform.js';
  * - Sales tax: `taxCents` in tax.ts, the same function the proposal uses, on the total after the discount.
  * For Alex only, like scope.ts: never import it from src/site, src/pages or src/portal.
  */
-export interface EstLine { /** 'pack' for the package, otherwise the key of an extra part in scope.ts. */ key: string; name: string; detail: string; /** How many: only more pages have more than one. */ qty: number; /** The guide price, and the one that counts, in cents. */ guide: number; price: number }
+export interface EstLine { /** 'pack' for the package, the key of an extra part in scope.ts, or 'own1', 'own2'… for something else they asked for. */ key: string; name: string; detail: string; /** How many: only more pages have more than one. */ qty: number; /** The guide price, and the one that counts, in cents. */ guide: number; price: number;
+  /** Something else they asked for, in their words, that is on no list (Alex, December 18, 2026, #180). Its guide is its own price. */ own?: true; /** No price yet: we price it after the call, and it counts as $0 until then. */ open?: true }
+/** A line of "Something else they asked for": their words, and a price in cents, or null for "we price it after the call". */
+export interface FreeLine { text: string; price: number | null }
 /** `amount`: cents. `percent`: hundredths of a percent, so 1000 is 10% and 1250 is 12.5%. */
 export interface EstDiscount { kind: 'amount' | 'percent'; value: number }
 /** What Alex ticks on the worksheet. `prices`: Alex's own price for a line, in cents, by its key ('pack' for the package). `more`: pages beyond the ones in the price. */
-export interface Sheet { pack: Pack; keys: string[]; more: number; prices: Record<string, number>; discount: EstDiscount | null; note: string }
+export interface Sheet { pack: Pack; keys: string[]; more: number; prices: Record<string, number>; discount: EstDiscount | null; note: string;
+  /** Something else they asked for. Older sheets on a device have none. */ free?: FreeLine[]; /** "What they said": everything they said on the call, typed as it comes. Not in the email or the PDF, and not private like `note`. */ said?: string;
+  /** The day we come back to them on the lines without a price. */ back?: string | null }
 
 /** One version, as it was compiled. It never changes: a revision is a new version. `note` is Alex's and goes nowhere else. */
-export interface EstimateVersion { id: number; estimate_id: number; version: number; pack: Pack; lines: EstLine[]; included: { text: string; detail: string }[]; discount: EstDiscount | null; subtotal: number; discount_cents: number; tax_rate: number; tax: number; total: number; note: string; valid_until: string; created_at: string; sent_at: string | null; sent_to: string | null; proposal_id: number | null }
+export interface EstimateVersion { id: number; estimate_id: number; version: number; pack: Pack; lines: EstLine[]; included: { text: string; detail: string }[]; discount: EstDiscount | null; subtotal: number; discount_cents: number; tax_rate: number; tax: number; total: number; note: string; /** What they said on the call. Older versions have ''. */ said?: string; /** The day we come back on the lines without a price, when there are any. */ back_by?: string | null; valid_until: string; created_at: string; sent_at: string | null; sent_to: string | null; proposal_id: number | null }
 /** An estimate for one client: its number, and every version, newest first. */
 export interface Estimate { id: number; person_id: number; number: string; created_at: string; versions: EstimateVersion[] }
 
@@ -53,15 +58,34 @@ export function totalsOf(lines: Pick<EstLine, 'price'>[], d: EstDiscount | null 
 
 /** A package as the price list (rates.ts) has it. rates.ts is only for the admin and the server, so they hand its LIST and MOST in, and this file never imports it. */
 export type PackRow = readonly [string, { name: string; line: string; from: number }];
-/** The lines of a sheet: the package, then the chosen parts, each with its guide price from scope.ts and the price that counts. Unknown parts drop out. */
-export function linesOfSheet(s: Pick<Sheet, 'pack' | 'keys' | 'more' | 'prices'>, packs: readonly PackRow[], most: number): EstLine[] {
+/** The lines of a sheet: the package, then the chosen parts, each with its guide price from scope.ts and the price that counts, then what else they asked for. Unknown parts drop out. */
+export function linesOfSheet(s: Pick<Sheet, 'pack' | 'keys' | 'more' | 'prices' | 'free'>, packs: readonly PackRow[], most: number): EstLine[] {
   const of = packs.find(([k]) => k === s.pack)![1], more = Math.min(most, Math.max(0, Math.round(s.more) || 0)), l = linesOf(s.pack, s.keys, PAGES + more), own = (k: string) => (Object.prototype.hasOwnProperty.call(s.prices, k) ? s.prices[k] : null);
   const part = (x: Extra, guide: number, qty = 1): EstLine => ({ key: x.key, name: x.name, detail: x.detail, qty, guide: guide * 100, price: linePrice(guide * 100, own(x.key)) });
   return [
     { key: 'pack', name: of.name, detail: of.line, qty: 1, guide: of.from * 100, price: linePrice(of.from * 100, own('pack')) },
     ...(l.free ? [part(l.free, 0)] : []),
     ...l.paid.map((x) => (x.key === 'pages' ? part(x, x.price, more) : part(x, x.price))),
+    ...ownLines(s.free),
   ];
 }
+/** The most lines of "Something else they asked for", and the longest one. */
+export const MOST_FREE = 30, FREE_LENGTH = 300;
+/** A line of their words as it stands in the estimate: one line, no runs of spaces. */
+export const freeText = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, FREE_LENGTH);
+/** The free lines as lines of the estimate, after the parts: 'own1', 'own2'… Empty ones drop out. A price is in whole dollars like any other. */
+export function ownLines(free: FreeLine[] | undefined): EstLine[] {
+  return (free ?? []).map((f) => ({ ...f, text: freeText(f.text) })).filter((f) => f.text).slice(0, MOST_FREE).map((f, i): EstLine => {
+    const price = f.price == null || !Number.isFinite(f.price) ? null : linePrice(0, f.price);
+    return { key: `own${i + 1}`, name: f.text, detail: '', qty: 1, guide: price ?? 0, price: price ?? 0, own: true, ...(price == null ? { open: true as const } : {}) };
+  });
+}
+/** Lines that still need a price. */
+export const openLines = (lines: Pick<EstLine, 'open'>[]) => lines.filter((l) => l.open);
+/** What the client reads in place of a price: "We'll come back to you on this by December 21, 2026." */
+export const backOn = (day: string) => `We'll come back to you on this by ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`;
+/** How many days after the call we come back with the open prices, unless Alex picks another day. */
+export const BACK_DAYS = 3;
+
 /** What is in the first version of the package, as the proposal says it. */
 export const includedIn = (pack: Pack) => SCOPE[pack].first.map((x) => ({ text: x.text, detail: x.detail }));

@@ -1,4 +1,4 @@
-import { includedIn, linesOfSheet, MOST_CENTS, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from '../src/shared/estimate.js';
+import { backOn, BACK_DAYS, FREE_LENGTH, includedIn, linesOfSheet, MOST_CENTS, MOST_FREE, openLines, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type FreeLine, type Sheet } from '../src/shared/estimate.js';
 import { begin, starts, type Known } from '../src/shared/kit.js';
 import { LIST, MOST } from '../src/shared/rates.js';
 import { extrasOf, NO_CHARGE, type Pack } from '../src/shared/scope.js';
@@ -10,7 +10,7 @@ import { ansi, Doc, widthOf } from './pdf.js';
 import { withDiscount } from '../src/shared/discount.js';
 import { person, personPage, saveProposal } from './platform.js';
 import { sendTo } from './reach.js';
-import { idOf, insert, no, PROPOSAL } from './shapes.js';
+import { day, idOf, insert, no, PROPOSAL } from './shapes.js';
 import { taxOn } from './tax.js';
 import { Fail, limit, NO_EMAIL, str } from './util.js';
 
@@ -25,7 +25,7 @@ import { Fail, limit, NO_EMAIL, str } from './util.js';
  * All behind the owner's sign-in and origin check in app.ts, like every admin route.
  */
 const gone = (): never => { throw new Fail(404, 'That estimate is gone.'); };
-const V = `v.id::int, v.estimate_id::int, v.version, v.pack, v.lines, v.included, v.discount, v.subtotal, v.discount_cents, v.tax_rate::float8, v.tax, v.total, v.note, v.valid_until::text, v.created_at, v.sent_at, v.sent_to, v.proposal_id::int`;
+const V = `v.id::int, v.estimate_id::int, v.version, v.pack, v.lines, v.included, v.discount, v.subtotal, v.discount_cents, v.tax_rate::float8, v.tax, v.total, v.note, v.said, v.back_by::text, v.valid_until::text, v.created_at, v.sent_at, v.sent_to, v.proposal_id::int`;
 const E = `e.id::int, e.person_id::int, 'E-' || (100 + e.id) AS number, e.created_at`;
 const PACKS = LIST.map(([k]) => k);
 
@@ -66,7 +66,19 @@ function sheetOf(b: Row): Sheet {
     else no('A discount is in dollars or in percent.');
     if (!discount!.value) discount = null;
   }
-  return { pack, keys, more, prices, discount, note: str(b.note, 4000) };
+  // Something else they asked for: their words, each with a price or none yet. An empty line drops out.
+  if (b.free != null && !Array.isArray(b.free)) no('The other wishes could not be read.');
+  const free: FreeLine[] = [];
+  for (const f of (b.free ?? []) as Row[]) {
+    const text = str(f?.text, FREE_LENGTH * 2), price = f?.price;
+    if (!text) continue;
+    if (price != null && (typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > MOST_CENTS)) no('A price has to be an amount of dollars, from $0 to $10,000,000.');
+    if (free.length === MOST_FREE) no(`At most ${MOST_FREE} other wishes. Put several in one line.`);
+    free.push({ text, price: price ?? null });
+  }
+  const back = day(b.back) as string | null;
+  if (back && (back < inDays(0) || back > inDays(90))) no('Choose a day from today to three months ahead to come back with the prices.');
+  return { pack, keys, more, prices, discount, note: str(b.note, 4000), free, said: str(b.said, 20_000), back };
 }
 /** The same thing in any order of keys, for comparing what came back from jsonb. */
 const canon = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
@@ -75,7 +87,9 @@ const canon = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x
 async function compile(b: Row) {
   const s = sheetOf(b), who = await person(idOf(String(b.person_id ?? ''))), lines = linesOfSheet(s, LIST, MOST), t = totalsOf(lines, s.discount, rateOf(await taxOn(), who as { tax_rate: number | null }, s.pack));
   if (t.subtotal > MOST_CENTS) no('That is more than $10,000,000 together.');
-  const row = { pack: s.pack, lines, included: includedIn(s.pack), discount: s.discount, subtotal: t.subtotal, discount_cents: t.discount, tax_rate: t.rate, tax: t.tax, total: t.total, note: s.note };
+  // The day we come back on the lines without a price: Alex's, or three days from now. Without such lines there is none.
+  const back_by = openLines(lines).length ? s.back ?? inDays(BACK_DAYS) : null;
+  const row = { pack: s.pack, lines, included: includedIn(s.pack), discount: s.discount, subtotal: t.subtotal, discount_cents: t.discount, tax_rate: t.rate, tax: t.tax, total: t.total, note: s.note, said: s.said ?? '', back_by };
   return tx(async () => {
     let id: number;
     if (b.estimate_id == null) id = await insert('estimates', { person_id: who.id });
@@ -94,7 +108,7 @@ export const usd = (cents: number) => `$${(cents / 100).toLocaleString('en-US', 
 const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** What the client sees, line by line, and below: never a guide price, a note or anything else of Alex's. */
 function shown(v: EstimateVersion) {
-  const lines: [string, string][] = v.lines.map((l) => [l.name, l.price ? usd(l.price) : 'Included']), below: [string, string][] = [];
+  const lines: [string, string][] = v.lines.map((l) => [l.name, l.open ? backOn(v.back_by ?? inDays(BACK_DAYS)) : l.price ? usd(l.price) : 'Included']), below: [string, string][] = [];
   if (v.discount_cents || v.tax) below.push(['Subtotal', usd(v.subtotal)]);
   if (v.discount_cents) below.push([`Discount${v.discount?.kind === 'percent' ? ` (${percentOf(v.discount.value)})` : ''}`, `-${usd(v.discount_cents)}`]);
   if (v.tax) below.push([`Sales tax, ${v.tax_rate}%`, usd(v.tax)]);
@@ -123,9 +137,9 @@ export function pdfOf(e: Pick<Estimate, 'number'>, v: EstimateVersion, who: Who)
   d.text(L, d.y, 'WHAT YOU GET', { size: 8, font: 'B', color: soft }); d.text(R, d.y, 'PRICE', { size: 8, font: 'B', color: soft, align: 'right' }); d.y -= 8; d.rule(L, R, d.y, ink, 1);
   const col = W - 110;
   v.lines.forEach((l: EstLine, i) => {
-    const detail = d.wrap(l.detail, col, 9.5), inside = i === 0 ? v.included : [];
+    const detail = d.wrap(l.open ? `${s.lines[i][1]}.` : l.detail, col, 9.5), inside = i === 0 ? v.included : [];
     d.need(22 + detail.length * 13 + Math.min(2, inside.length) * 13); d.y -= 18;
-    d.text(L, d.y, d.wrap(l.name, col, 11, 'B')[0] ?? '', { size: 11, font: 'B', color: ink }); d.text(R, d.y, s.lines[i][1], { size: 11, font: 'B', color: l.price ? ink : soft, align: 'right' });
+    d.text(L, d.y, d.wrap(l.name, col, 11, 'B')[0] ?? '', { size: 11, font: 'B', color: ink }); d.text(R, d.y, l.open ? 'To come' : s.lines[i][1], { size: 11, font: 'B', color: l.price ? ink : soft, align: 'right' });
     for (const t of detail) { d.y -= 13; d.text(L, d.y, t, { size: 9.5, color: soft }); }
     if (inside.length) { d.y -= 6; for (const x of inside) d.wrap(x.text, col - 14, 9.5).forEach((t, k) => { d.need(13); d.y -= 13; if (!k) d.text(L + 2, d.y, '•', { size: 9.5, color: ink }); d.text(L + 14, d.y, t, { size: 9.5, color: '#2a3040' }); }); }
     d.y -= 10; d.rule(L, R, d.y);
@@ -136,7 +150,8 @@ export function pdfOf(e: Pick<Estimate, 'number'>, v: EstimateVersion, who: Who)
   d.y -= 28; const tw = widthOf(s.total, 18, 'B'); d.box(R - tw - 12, d.y - 7, tw + 12, 3, '#ffb938');
   d.text(R - tw - 24, d.y, 'Total', { size: 12, font: 'B', color: ink, align: 'right' }); d.text(R, d.y, s.total, { size: 18, font: 'B', color: ink, align: 'right' });
   d.y -= 34;
-  for (const t of [`This is an estimate, not a bill or a contract. Prices are in US dollars${v.tax ? ', and the total has the sales tax' : ''}. It is good for ${VALID_DAYS} days, until ${until}.`, 'When you are happy with it, it becomes a proposal that you read and accept on your own page at gerz.dev. Half of the price starts the work, the other half is due when it goes live.']) { d.para(L, t, W, { size: 9.5, color: soft }); d.y -= 6; }
+  const open = openLines(v.lines).length;
+  for (const t of [...(open ? [`The total is without ${open === 1 ? 'the part' : `the ${open} parts`} marked "To come". ${backOn(v.back_by ?? inDays(BACK_DAYS))}, with ${open === 1 ? 'its price' : 'their prices'}.`] : []), `This is an estimate, not a bill or a contract. Prices are in US dollars${v.tax ? ', and the total has the sales tax' : ''}. It is good for ${VALID_DAYS} days, until ${until}.`, 'When you are happy with it, it becomes a proposal that you read and accept on your own page at gerz.dev. Half of the price starts the work, the other half is due when it goes live.']) { d.para(L, t, W, { size: 9.5, color: soft }); d.y -= 6; }
   d.each((page, of) => { d.footText(L, 30, 'Gerz.dev LLC  ·  www.gerz.dev', { size: 8, color: soft }); d.footText(R, 30, `Estimate ${e.number}${of > 1 ? `  ·  page ${page} of ${of}` : ''}`, { size: 8, color: soft, align: 'right' }); });
   return d.bytes(`Estimate ${e.number}`, new Date(v.created_at));
 }
@@ -148,7 +163,7 @@ async function send(id: number, b: Row) {
   // As with proposals: one at a time, and not twice within a minute.
   const sent = await one(`UPDATE estimate_versions SET sent_at = date_trunc('milliseconds', now()), sent_to = $2 WHERE id = $1 AND (sent_at IS NULL OR sent_at < now() - interval '60 seconds') RETURNING sent_at`, [v.id, h.email]);
   if (!sent) throw new Fail(409, 'You sent this a moment ago.');
-  const s = shown(v), letter = estimateLetter(h.name ?? '', { number: e.number, version: v.version, day: longDay(dayOf(v.created_at)), until: longDay(v.valid_until), rows: [...s.lines, ...s.below, ['Total', s.total]] });
+  const s = shown(v), letter = estimateLetter(h.name ?? '', { number: e.number, version: v.version, day: longDay(dayOf(v.created_at)), until: longDay(v.valid_until), rows: [...s.lines, ...s.below, ['Total', s.total]], open: openLines(v.lines).length, back: v.back_by ? longDay(v.back_by) : '' });
   let emailed = true;
   try { await sendTo({ ...letter, to: h.email, attachments: [{ filename: `Estimate ${e.number}.pdf`, content: pdfOf(e, v, h as Who).toString('base64') }] }); }
   catch (err) {
@@ -171,8 +186,9 @@ async function toProposal(id: number, b: Row) {
     if (!(await one(`SELECT 1 FROM estimates WHERE id = $1 FOR UPDATE`, [id]))) gone();
     const e = await estimate(id), v = newest(e, b.version);
     if (v.proposal_id) { const o = await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [v.proposal_id]); if (o) return { proposal: o, unsure: [], existing: true }; }
+    if (openLines(v.lines).length) no(`${openLines(v.lines).length === 1 ? 'One part has' : `${openLines(v.lines).length} parts have`} no price yet. Give ${openLines(v.lines).length === 1 ? 'it one' : 'them one'} on the sheet, or let Claude price ${openLines(v.lines).length === 1 ? 'it' : 'them'} after the call.`);
     const extras = v.lines.filter((l) => l.key !== 'pack'), pack = v.lines.find((l) => l.key === 'pack')!, names = new Set(extrasOf(v.pack).map((x) => x.name));
-    const start = begin(starts(page).best, page, { pack: v.pack, keys: extras.filter((l) => l.key !== 'pages').map((l) => l.key), more: extras.find((l) => l.key === 'pages')?.qty ?? 0, free: [] });
+    const start = begin(starts(page).best, page, { pack: v.pack, keys: extras.filter((l) => l.key !== 'pages' && !l.own).map((l) => l.key), more: extras.find((l) => l.key === 'pages')?.qty ?? 0, free: [] });
     // What the package holds, as the ready-made proposal words it. The parts come from the estimate instead.
     const inside = start.form.items.slice(1).filter((i) => !i.price && !names.has(i.text) && !/^\d+ more pages?$/.test(i.text));
     const one_time = (v.subtotal - v.discount_cents) / 100;

@@ -27,3 +27,11 @@
   .ws-bar{position:sticky;z-index:3;bottom:calc(60px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;margin:0 -16px -32px;padding:10px 16px;border-top:1px solid var(--line);background:#fff}.ws-bar p{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}.ws-bar span{font-size:14px;color:var(--soft)}.ws-bar b{font-size:24px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ws-bar>:is(.go,.btn){flex:none;max-width:60%;white-space:normal;line-height:1.2;text-align:center}
 }
 @media(max-width:360px){.ws-packs{gap:6px}.ws-packs button{padding:9px 10px}.ws-under,.ws-mine{margin-left:0}}
+/* What they said, and what else they asked for (#180). */
+.ws-said textarea{display:block;width:100%;margin-top:10px;padding:12px 14px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);font:inherit;line-height:1.45;resize:vertical}.ws-said textarea:focus{background:#fff}
+.ws-free ul{margin-top:10px}.ws-freeline{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px 8px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.ws-freeline>input{min-width:0;min-height:44px;padding:6px 10px;border:1px solid var(--edge);border-radius:10px;font:inherit}.ws-freeline .ws-price{margin:0}.ws-freeline .ws-editing input{width:5.5em;min-height:44px}.ws-freeline .ico{width:40px;height:40px}
+.ws-later{grid-column:1/-1;margin-top:-2px;font-size:14px;color:#8a5a00}.ws-addfree{margin-top:12px}
+.ws-lines .ws-open em{font-weight:600;color:#8a5a00}
+.ws-back{display:grid;gap:6px;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fff6e3;font-size:15px;line-height:1.4}.ws-backday{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-weight:600}.ws-back small{font-size:14px}
+@media(max-width:420px){.ws-freeline{grid-template-columns:minmax(0,1fr) auto}.ws-freeline>input{grid-column:1/-1}}
