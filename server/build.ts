@@ -3,7 +3,7 @@ import { starts } from '../src/shared/kit.js';
 import { LAUNCH, letterOf, monthly } from '../src/shared/parts.js';
 import { PHASES, QUOTE, type BuildBrief, type Fact, type Person, type PersonPage, type Project, type Proposal } from '../src/shared/platform.js';
 import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
-import { agentReady, ask, LIMITS, nameLine, quoted, tidy, VOICE } from './agent.js';
+import { agentReady, ask, LIMITS, nameLine, quoted, tidy, unmarked, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, named, remembered } from './memory.js';
 import { dayOf, named as dayName } from './next.js';
@@ -200,13 +200,13 @@ ${said}
     type: 'object', additionalProperties: false, required: ['what', 'update', 'title', 'link', 'done', 'request', 'remember'],
     properties: { what: text, update: text, title: text, link: { type: ['string', 'null'] }, done: { type: 'array', items: { type: 'integer' } }, request: { type: ['integer', 'null'] }, remember: { type: 'array', items: text } },
   }, 'low');
-  const update = tidy(str(out.update, 3000)), link = shown(out.link, raw), title = tidy(str(out.title, 200)), r = asked.find((x) => x.id === out.request), acts: Action[] = [];
+  const update = tidy(str(out.update, 3000)), link = shown(out.link, raw), title = unmarked(str(out.title, 200)), r = asked.find((x) => x.id === out.request), acts: Action[] = [];
   const again = link ? await one(`SELECT id::int, title FROM deliverables WHERE project_id = $1 AND status = 'changes' AND kind = 'link' ORDER BY answered_at DESC LIMIT 1`, [id]) : undefined;
   if (update) acts.push(link && title ? { do: 'show', project_id: p.id, ...(again ? { again: again.id } : {}), title: again?.title ?? title, note: update.replace(/^(hi|hello|hey)\b[^\n]{0,60}\n+/i, ''), url: link } : { do: 'reply', thread: thread?.id ?? 0, text: update });
   for (const s of todo.filter((x) => out.done?.includes(x.id)).slice(0, 8)) acts.push({ do: 'done', step_id: s.id, title: s.title, seen: s.visible });
   if (r) acts.push({ do: 'request', request_id: r.id, title: r.title });
   // Nothing counts before Alex says yes, and it stays with this client unless Alex moves it. So no words of "Alex" go along as proof.
-  const learned = await keep(of, (out.remember ?? []).slice(0, 3).map((x) => ({ text: tidy(safe(str(x, 300))), scope: 'client' as const, kind: 'fact' as const, words: '' })), '');
-  const line = await addLine(of, 'assistant', `New in ${p.name}: ${tidy(str(out.what, 800)) || 'nothing I could make out.'}`, [...acts.map((action) => ({ type: 'action', action, done: false })), ...learned]);
+  const learned = await keep(of, (out.remember ?? []).slice(0, 3).map((x) => ({ text: unmarked(safe(str(x, 300))), scope: 'client' as const, kind: 'fact' as const, words: '' })), '');
+  const line = await addLine(of, 'assistant', `New in ${p.name}: ${unmarked(str(out.what, 800)) || 'nothing I could make out.'}`, [...acts.map((action) => ({ type: 'action', action, done: false })), ...learned]);
   return { person: { id: of, name: callName(h!) }, line };
 }

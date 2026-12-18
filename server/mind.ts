@@ -3,7 +3,7 @@ import { kindOf } from '../src/shared/kit.js';
 import { QUOTE, type PersonPage } from '../src/shared/platform.js';
 import * as scope from '../src/shared/scope.js';
 import { EXTRAS, packOf, SCOPE } from '../src/shared/scope.js';
-import { agentReady, ask, draft, OUTSIDE, priceFacts, quoted, tidy, writer } from './agent.js';
+import { agentReady, ask, draft, OUTSIDE, priceFacts, quoted, unmarked, writer } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { callName, known, named } from './memory.js';
 import { personPage } from './platform.js';
@@ -60,7 +60,7 @@ ${OUTSIDE}`, `# Already noted\n${mine.map((m) => `- ${m.text}`).join('\n') || '-
   }, 'low');
   const said = bare(sure.map((m) => m.body).join('\n')), alex = bare(sure.filter((m) => m.direction === 'out').map((m) => m.body).join('\n')), had = new Set(mine.map((m) => bare(m.text))), kept: Row[] = [];
   for (const f of (Array.isArray(out?.facts) ? out.facts : []).slice(0, 4)) {
-    const text = tidy(str(f.text, 200)), proof = bare(str(f.quote, 400));
+    const text = unmarked(str(f.text, 200)), proof = bare(str(f.quote, 400));
     if (!text || proof.trim().split(' ').length < 3 || !said.includes(proof) || had.has(bare(text))) continue;
     if ((await named(text)).some((p) => p.id !== t.person_id)) continue; // About somebody else: not theirs to keep.
     had.add(bare(text));

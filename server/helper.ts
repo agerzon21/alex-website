@@ -4,7 +4,7 @@ import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js
 import { type Proposal, QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
 import { plusTax, sums } from '../src/shared/tax.js';
-import { ask, LIMITS, nameLine, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE, writer } from './agent.js';
+import { ask, LIMITS, nameLine, OUTSIDE, plain, quoted, siteFacts, sure, tidy, unmarked, VOICE, writer } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, present, REMEMBER, remembered, saveMemory, settle, type Wish, WISHES } from './memory.js';
 import { month } from './money.js';
@@ -190,7 +190,7 @@ async function possible(list: Row[], at: Place): Promise<Action[]> {
   const out: Action[] = [], h = at.person, day = (v: unknown) => (isDay(v) ? v : null), time = (v: unknown) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v ?? '')) ? String(v) : null);
   const projects = h ? await q(`SELECT id::int, name FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC`, [h.id]) : [];
   for (const a of list.slice(0, 3)) {
-    const title = tidy(str(a.title, 200)), words = tidy(str(a.text, 6000)), p = projects.find((x) => x.id === a.project_id) ?? (projects.length === 1 ? projects[0] : undefined);
+    const title = unmarked(str(a.title, 200)), words = tidy(str(a.text, 6000)), p = projects.find((x) => x.id === a.project_id) ?? (projects.length === 1 ? projects[0] : undefined);
     if (a.do === 'event' && title && day(a.day)) out.push({ do: 'event', project_id: p?.id ?? null, title, kind: a.kind === 'call' && time(a.time) ? 'call' : 'other', day: day(a.day)!, time: time(a.time) });
     else if (!h) { if (a.do === 'open') { const x = await one(`SELECT id::int, name, email FROM people WHERE id = $1`, [a.person_id]); if (x) out.push({ do: 'open', person_id: x.id, name: callName(x) }); } }
     else if (a.do === 'fact') { const f = QUOTE.find((x) => x.key === a.key), was = f && (await one(`SELECT value FROM facts WHERE person_id = $1 AND key = $2`, [h.id, f.key])); if (f && words && was?.value !== words) out.push({ do: 'fact', key: f.key, name: f.name, value: words.slice(0, 600), was: was?.value ?? null }); }
@@ -227,11 +227,11 @@ Alex says:
 ${question}`;
   const weigh = !!h && /\b(how (big|large|long|much|hard)|cost|price|worth|estimate|budget|take (it|this|them)|size|weeks)\b/i.test(question);
   const out = await ask<Said>('helper', system, input, shape(h ? ['fact', 'step', 'event', 'proposal', 'reply'] : ['open', 'event']), weigh ? 'medium' : 'low');
-  const e = h && out.estimate, lines = (l: unknown) => (Array.isArray(l) ? l.map((x) => tidy(str(x, 300))).filter(Boolean).slice(0, 6) : []);
-  const estimate: Estimate | null = e ? { size: tidy(str(e.size, 200)), cost: tidy(str(e.cost, 200)), time: tidy(str(e.time, 200)), worth: tidy(str(e.worth, 400)), reasons: lines(e.reasons), unknown: lines(e.unknown) } : null;
+  const e = h && out.estimate, lines = (l: unknown) => (Array.isArray(l) ? l.map((x) => unmarked(str(x, 300))).filter(Boolean).slice(0, 6) : []);
+  const estimate: Estimate | null = e ? { size: unmarked(str(e.size, 200)), cost: unmarked(str(e.cost, 200)), time: unmarked(str(e.time, 200)), worth: unmarked(str(e.worth, 400)), reasons: lines(e.reasons), unknown: lines(e.unknown) } : null;
   const offers = [...(await possible(out.actions, at)).map((action) => ({ type: 'action', action, done: false })), ...(await keep(id, out.memory, question))];
   // A number without its reasons is only a number, so it isn't passed on.
-  const whole = estimate && estimate.reasons.length && estimate.unknown.length ? estimate : null, answer = tidy(str(out.answer, 6000)) || (whole ? 'Here is my estimate.' : 'I have nothing to add.');
+  const whole = estimate && estimate.reasons.length && estimate.unknown.length ? estimate : null, answer = unmarked(str(out.answer, 6000)) || (whole ? 'Here is my estimate.' : 'I have nothing to add.');
   return { person: h && { id: h.id, name: callName(h) }, talk: [await addLine(id, 'me', question), await addLine(id, 'assistant', answer, offers, whole)] };
 }
 
