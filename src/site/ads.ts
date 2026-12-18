@@ -42,3 +42,5 @@ const OPENINGS: Record<Campaign | 'any', Opening> = {
 /** The part of Vero's website that is on its devices first: the client's page for bookings, the galleries for everybody else. */
 export const FIRST_PART = AD === 'Booking-sites' ? 4 : AD ? 1 : 0;
 export const OPENING = AD && OPENINGS[AD];
+/** The film's words go on on its page: we, not I, wherever it promises an answer. */
+export const WE = AD === 'film';
