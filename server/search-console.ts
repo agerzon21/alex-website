@@ -25,14 +25,14 @@ const b64 = (v: string | Buffer) => Buffer.from(v).toString('base64url');
 async function token(f: Fetch, k: Key) {
   const now = Math.floor(Date.now() / 1000), body = `${b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64(JSON.stringify({ iss: k.email, scope: SCOPE, aud: TOKEN, iat: now, exp: now + 3600 }))}`;
   let signed: string; try { signed = `${body}.${createSign('RSA-SHA256').update(body).sign(k.key).toString('base64url')}`; } catch { throw new Fail(400, 'The key in GSC_SERVICE_ACCOUNT_JSON can\'t be read. Paste the whole JSON file again.'); }
-  const r = await f(TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: signed }).toString(), signal: AbortSignal.timeout(15_000) });
+  const r = await f(TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: signed }).toString(), signal: AbortSignal.timeout(10_000) });
   const j = await r.json().catch(() => ({})) as Record<string, any>;
   if (!r.ok || typeof j.access_token !== 'string') throw new Fail(502, `Google refused the key (${String(j.error ?? r.status).slice(0, 40)}). Check that the whole JSON file was pasted, and that the key wasn't deleted in Google Cloud.`);
   return j.access_token as string;
 }
 /** One report: rows of the given dimensions for the days, at most 25,000. */
 async function ask(f: Fetch, t: string, from: string, to: string, dimensions: string[]) {
-  const r = await f(`${API}/${encodeURIComponent(site())}/searchAnalytics/query`, { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ startDate: from, endDate: to, dimensions, type: 'web', dataState: 'all', rowLimit: 25_000 }), signal: AbortSignal.timeout(30_000) });
+  const r = await f(`${API}/${encodeURIComponent(site())}/searchAnalytics/query`, { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ startDate: from, endDate: to, dimensions, type: 'web', dataState: 'all', rowLimit: 25_000 }), signal: AbortSignal.timeout(25_000) });
   const j = await r.json().catch(() => ({})) as Record<string, any>, said = String(j.error?.message ?? '').slice(0, 300);
   if (r.status === 403 && /has not been used|disabled/i.test(said)) throw new Fail(502, 'The Google Search Console API is off in Google Cloud. Turn it on: APIs & Services, Library, Google Search Console API, Enable.');
   if (r.status === 403 || r.status === 404) throw new Fail(502, `Search Console doesn't let the service account read ${site()}. Add its email as a user of that property (Restricted), and check that GSC_SITE names the property exactly.`);
@@ -51,7 +51,8 @@ export async function readSearch(o: { fetch?: Fetch; now?: boolean } = {}) {
   if (!o.now && (await one(`SELECT 1 FROM settings WHERE key = 'search_seen' AND (value #>> '{}')::timestamptz > now() - interval '20 hours'`))) return { ok: true, set: true, skipped: true };
   const f = o.fetch ?? fetch, from = pacific(BACK), to = pacific(0);
   try {
-    const t = await token(f, key()!), [days, words, pages] = [await ask(f, t, from, to, ['date']), await ask(f, t, from, to, ['date', 'query']), await ask(f, t, from, to, ['date', 'page'])];
+    // The three at once: a function has 60 seconds in all (api/index.ts), and the daily check does more after this.
+    const t = await token(f, key()!), [days, words, pages] = await Promise.all([ask(f, t, from, to, ['date']), ask(f, t, from, to, ['date', 'query']), ask(f, t, from, to, ['date', 'page'])]);
     const day = (r: { keys: string[] }) => (/^\d{4}-\d\d-\d\d$/.test(r.keys?.[0] ?? '') ? r.keys[0] : null), of = <T,>(l: T[], g: (r: T) => unknown) => l.map(g);
     const d = days.filter(day), w = words.filter((r) => day(r) && r.keys[1]), p = pages.filter((r) => day(r) && r.keys[1]);
     await tx(async () => {
