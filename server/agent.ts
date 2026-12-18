@@ -202,8 +202,9 @@ Alex hasn't read their message yet. Write the reply Alex would most likely send.
 - Write as "we", for Alex and the small team behind gerz.dev, not as "I".
 - If something that matters for their project is still unknown, ask for it: at most two short questions, the most important first. Never ask for what the conversation already says.
 - Lead to the next step: the FREE consultation call. Say in a few words what it would cover, such as what they need, what it would take and what comes next. Say "Book your FREE consultation", never "the first call is free".
-- Name no price. If they asked what it costs, say at most where the fitting package starts, such as "from $490", and that the call settles the rest.
-- Never promise that somebody picks up the phone, calls back at a certain time or answers at once.`;
+- Name no price and no amount at all, also when they ask: say that the consultation settles it, because it depends on what they need.
+- Never promise that somebody picks up the phone, calls back at a certain time or answers at once.
+- On WhatsApp people can start with a ready button. If their message is only "I need a new website", "I have an idea for an app" or "I want online booking for my business", it is their first message: answer warmly and ask the first one or two questions that matter for that kind of project. If it is "Book a free consultation", offer the times under "When Alex can talk" and ask which one suits them.`;
 
 async function agreed(personId: number): Promise<string> {
   const [projects, offers, payments, facts] = await Promise.all([

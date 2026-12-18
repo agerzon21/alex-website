@@ -17,7 +17,7 @@ import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, m
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
-import { likely, loose, merge, apart, unmerge } from './same.js';
+import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
@@ -94,12 +94,12 @@ function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM thread
 async function people(where: string, params: unknown[]): Promise<Row[]> {
   const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
-      (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
+      (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, ARRAY(SELECT x.c FROM (SELECT ${CHANNEL('t')} AS c, max(t.last_at) AS at FROM threads t WHERE t.person_id = h.id GROUP BY 1 ORDER BY 2 DESC) x) AS channels, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
       COALESCE((SELECT status = 'declined' FROM proposals WHERE person_id = h.id AND status <> 'draft' ORDER BY id DESC LIMIT 1), false) AS said_no
     FROM people h LEFT JOIN visits v ON v.id = h.visit_id WHERE ${where} ORDER BY COALESCE(GREATEST(h.created_at, (SELECT max(last_at) FROM threads WHERE person_id = h.id)), h.created_at) DESC LIMIT 300`, params);
-  const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map();
-  return rows.map((r) => ({ ...r, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
+  const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map(), twins = rows.length ? await sameCounts(rows.map((r) => r.id)) : new Map<number, number>();
+  return rows.map((r) => ({ ...r, same: twins.get(r.id) ?? 0, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
 }
 export const person = async (id: number) => (await people('h.id = $1', [id]))[0] ?? gone('person');
 export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1 ORDER BY key`, [id]);

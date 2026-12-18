@@ -27,7 +27,7 @@ import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
-import { likely, loose, sameAs, timeline } from './same.js';
+import { CHANNEL as CHANNEL_OF, likely, loose, sameAs, timeline } from './same.js';
 import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
 import { line, lineAdmin } from './line.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
@@ -166,7 +166,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const draft = (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null;
     // After WhatsApp's or Instagram's 24 hours only the prepared message can go. The draft says so, also when it was written in time.
     if (draft && 'chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) draft.used = { ...draft.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(draft.used?.ask ?? [])] };
-    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft });
+    const channels = await q(`SELECT ${CHANNEL_OF('t')} AS channel, t.id::int AS thread FROM threads t WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC, t.id DESC`, [t.person_id]); // The person's other conversations, for the header.
+    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, channels });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {

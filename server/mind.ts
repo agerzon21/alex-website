@@ -1,6 +1,7 @@
 import * as call from '../src/shared/call.js';
 import { kindOf } from '../src/shared/kit.js';
 import { QUOTE, type PersonPage } from '../src/shared/platform.js';
+import * as scope from '../src/shared/scope.js';
 import { EXTRAS, packOf, SCOPE } from '../src/shared/scope.js';
 import { agentReady, ask, draft, OUTSIDE, priceFacts, quoted, tidy, writer } from './agent.js';
 import { one, q, type Row } from './db.js';
@@ -72,7 +73,8 @@ type S<T> = { value: T; why: string; from: 'proposal' | 'project' | 'package' | 
 const RANK: Record<Stage, number> = { new: 0, talking: 1, quoted: 2, won: 3, lost: -1 };
 const NO = /\b(no thanks?|no thank you|not interested|too (?:much|expensive|high)|can['’]?t afford|found someone|someone else|changed my mind|not (?:right )?now|maybe later|going (?:with|another)|decided (?:not|against))\b|(?<!\p{L})(?:no gracias|muy caro|no me interesa|дорого|не интересно|не надо)(?!\p{L})/iu;
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
-const short = (s: string) => { const x = s.replace(/\s+/g, ' ').trim(); return x.length > 80 ? `${x.slice(0, 77).replace(/\s+\S*$/, '')}…` : x; };
+/** The admin shows a reason on one short line. */
+const short = (s: string, max = 60) => { const x = s.replace(/\s+/g, ' ').trim(); return x.length > max ? `${x.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : x; };
 /** GET people/:id/suggest. By rules, without the model, from what is stored: free and the same every time. Null where nothing is better than what is set. */
 export async function suggest(personId: number) {
   const d = (await personPage(personId)) as unknown as PersonPage & Row, p = d.person as Row;
@@ -82,11 +84,11 @@ export async function suggest(personId: number) {
   const lastIn = [...msgs].reverse().find((m) => m.direction === 'in'), lastOut = [...msgs].reverse().find((m) => m.direction === 'out'), priced = msgs.find((m) => m.direction === 'out' && /\$\s?\d/.test(m.body));
   const called = d.events.some((e) => e.kind === 'call' && +new Date(e.starts_at) < Date.now());
   let stage: S<Stage> = null;
-  if (d.projects.length) stage = { value: 'won', why: `They have a project: ${d.projects[0].name}.`, from: 'project' };
-  else if (accepted) stage = { value: 'won', why: `They accepted "${accepted.title}".`, from: 'proposal' };
-  else if (last?.status === 'declined') stage = { value: 'lost', why: `They said no to "${last.title}".`, from: 'proposal' };
-  else if (lastIn && NO.test(lastIn.body) && (!lastOut || +new Date(lastIn.created_at) > +new Date(lastOut.created_at))) stage = { value: 'lost', why: `They wrote: "${short(lastIn.body)}"`, from: 'conversation' };
-  else if (last?.status === 'sent') stage = { value: 'quoted', why: `You sent "${last.title}".`, from: 'proposal' };
+  if (d.projects.length) stage = { value: 'won', why: short(`They have a project: ${d.projects[0].name}`), from: 'project' };
+  else if (accepted) stage = { value: 'won', why: short(`They accepted "${accepted.title}"`), from: 'proposal' };
+  else if (last?.status === 'declined') stage = { value: 'lost', why: short(`They said no to "${last.title}"`), from: 'proposal' };
+  else if (lastIn && NO.test(lastIn.body) && (!lastOut || +new Date(lastIn.created_at) > +new Date(lastOut.created_at))) stage = { value: 'lost', why: `They wrote: "${short(lastIn.body, 45)}"`, from: 'conversation' };
+  else if (last?.status === 'sent') stage = { value: 'quoted', why: short(`You sent "${last.title}"`), from: 'proposal' };
   else if (priced) stage = { value: 'quoted', why: 'You named a price in a message.', from: 'conversation' };
   else if (theyAnswered || called) stage = { value: 'talking', why: called ? 'You had a call with them.' : 'They answered you.', from: 'conversation' };
   // Only forward, except for a clear no; a client stays a client.
@@ -95,12 +97,12 @@ export async function suggest(personId: number) {
   let one_time: S<number> = null, monthly: S<number> = null;
   if (!d.projects.length) {
     const base = accepted ?? (last?.status === 'sent' ? last : undefined);
-    if (base) { one_time = { value: base.one_time, why: `From "${base.title}".`, from: 'proposal' }; monthly = { value: base.monthly, why: `From "${base.title}".`, from: 'proposal' }; }
+    if (base) { one_time = { value: base.one_time, why: short(`From "${base.title}"`), from: 'proposal' }; monthly = { value: base.monthly, why: short(`From "${base.title}"`), from: 'proposal' }; }
     else if (msgs.some((m) => m.direction === 'in')) {
       const kind = kindOf(d), o = call.likely(d, kind);
       if (o.pack) {
-        one_time = { value: o.sum, why: `Probably "${o.name}", from ${usd(o.price)}${o.paid.length ? `, plus ${o.paid.map((x) => x.short ?? x.name.toLowerCase()).join(', ')}` : ''}.`, from: 'package' };
-        if (o.pack.care) monthly = { value: o.pack.care, why: `Care for "${o.name}", if they choose it.`, from: 'package' };
+        one_time = { value: o.sum, why: short(`"${o.name}" from ${usd(o.price)}${o.paid.length ? `, with ${o.paid.length === 1 ? 'one extra' : `${o.paid.length} extras`}` : ''}`), from: 'package' };
+        if (o.pack.care) monthly = { value: o.pack.care, why: 'Care, if they choose it', from: 'package' };
       }
     }
     if (one_time && one_time.value === p.one_time) one_time = null;
@@ -130,8 +132,10 @@ export async function prep(personId: number) {
   ];
   const open = call.missing(d, kind).map((x) => x.key), missing = ESTIMATE.flatMap((k) => QUOTE.filter((x) => x.key === k && x.for.includes(kind) && !d.facts.some((f) => f.key === k && f.value.trim()) && (open.includes(k) || !call.needed(kind).includes(k))));
   const questions = [...call.toAsk(d, kind).map((x) => x.say), ...missing.map((x) => x.ask)].filter((x, i, l) => l.indexOf(x) === i).slice(0, 6);
-  const extra = (key: string, why: string) => { const x = EXTRAS.find((e) => e.key === key); return x && { key: x.key, name: x.name, price: x.price, why, usage: key === DRAFTS ? USAGE : null }; };
-  const extras = [extra(DRAFTS, 'Offer it in every call: it drafts their replies, and they send them.'), ...o.paid.map((x) => extra(x.key, 'They mentioned it.')), ...(is ? SCOPE[is].not.map((k) => extra(k, 'Fits this package, if they want it.')) : [])]
+  // What to say about the reply assistant is written once in scope.ts (offerSay, AI_COST), where the release has it. An older scope.ts gets the plain words.
+  const S = scope as Record<string, unknown>, say = (x: (typeof EXTRAS)[number]) => (typeof S.offerSay === 'function' ? String((S.offerSay as (x: unknown) => string)(x)) : 'Offer it in every call: it drafts their replies, and they send them.');
+  const extra = (key: string, why?: string) => { const x = EXTRAS.find((e) => e.key === key); return x && { key: x.key, name: x.name, price: x.price, why: why ?? say(x), usage: key === DRAFTS ? (typeof S.AI_COST === 'string' ? `The AI company charges them ${S.AI_COST}.` : USAGE) : null }; };
+  const extras = [extra(DRAFTS), ...o.paid.map((x) => extra(x.key, 'They mentioned it.')), ...(is ? SCOPE[is].not.map((k) => extra(k, 'Fits this package, if they want it.')) : [])]
     .filter((x, i, l): x is NonNullable<typeof x> => !!x && l.findIndex((y) => y?.key === x.key) === i).slice(0, 5);
   // What to show them on the phone comes from call.ts, where it is written once.
   const showThem = (call as Record<string, unknown>).showThem, show = typeof showThem === 'function' ? ((showThem as (pack: unknown) => string[])(is) ?? []) : [];

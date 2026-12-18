@@ -107,7 +107,7 @@ export async function unmerge(into: number, b: Row) {
 
 /* ---------- One person, all channels ---------- */
 /** The channel of a thread as Alex sees it: a site thread that came from a Google ad's form is "google". */
-const CHANNEL = (t: string) => `CASE WHEN ${t}.channel = 'site' AND EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = ${t}.id) THEN 'google' ELSE ${t}.channel END`;
+export const CHANNEL = (t: string) => `CASE WHEN ${t}.channel = 'site' AND EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = ${t}.id) THEN 'google' ELSE ${t}.channel END`;
 const tidyName = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 /** A number counts from ten digits on, and only its last ten: "+1 (555) 222-0000" and "5552220000" are the same. An empty one is nobody's. */
 const tel = (s: unknown) => { const d = String(s ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
@@ -128,24 +128,34 @@ async function channelsOf(id: number, email: string | null) {
  * GET people/:id/same: their channels, who else they could be, and who was joined into them. Only suggestions: nothing happens without Alex's press.
  * Somebody without a number or an address (a WhatsApp username) is only ever suggested by a full name, never by an empty number.
  */
+const PEOPLE = `SELECT h.id::int, h.name, h.email, h.company, h.phone, h.old_emails, h.mail_bad,
+      ARRAY(SELECT c.phone FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id AND c.phone IS NOT NULL) AS phones,
+      ARRAY(SELECT DISTINCT ${CHANNEL('t')} FROM threads t WHERE t.person_id = h.id) AS channels,
+      (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed FROM people h`;
+const mails = (p: Row) => [p.email, ...(p.old_emails ?? [])].filter(Boolean).map((e: string) => e.toLowerCase()), phones = (p: Row) => [p.phone, ...(p.phones ?? [])].map(tel).filter(Boolean);
+/** Why `y` could be `x`, by address, number or full name, or ''. "They wrote this address" needs their messages and is only in sameAs. */
+const alike = (x: Row, y: Row) => { const n = tidyName(x.name); return mails(y).some((e) => mails(x).includes(e)) ? WHY[1] : phones(y).some((p) => phones(x).includes(p)) ? WHY[2] : FULL(n) && tidyName(y.name) === n ? WHY[3] : ''; };
+const apartPairs = async () => { const m = new Map<number, Set<number>>(), put = (a: number, b: number) => { if (!m.has(a)) m.set(a, new Set()); m.get(a)!.add(b); };
+  for (const r of await q(`SELECT a::int, b::int FROM people_apart UNION SELECT t.person_id::int, unnest(c.apart)::int FROM contacts c JOIN threads t ON t.id = c.thread_id`)) { put(r.a, r.b); put(r.b, r.a); }
+  return m; };
+/** For the list of clients: how many "Same person?" suggestions each of these has, by address, number or name. */
+export async function sameCounts(ids: number[]): Promise<Map<number, number>> {
+  const all = await q(PEOPLE), off = await apartPairs(), out = new Map<number, number>();
+  for (const x of all.filter((p) => ids.includes(p.id))) out.set(x.id, all.filter((y) => y.id !== x.id && !off.get(x.id)?.has(y.id) && alike(x, y)).length);
+  return out;
+}
 export async function sameAs(id: number) {
   const me = await one(`SELECT id::int, name, email, phone, old_emails FROM people WHERE id = $1`, [id]);
   if (!me) throw new Fail(404, 'That person is gone.');
-  const all = await q(`SELECT h.id::int, h.name, h.email, h.company, h.phone, h.old_emails, h.mail_bad,
-      ARRAY(SELECT c.phone FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id AND c.phone IS NOT NULL) AS phones,
-      ARRAY(SELECT DISTINCT ${CHANNEL('t')} FROM threads t WHERE t.person_id = h.id) AS channels,
-      (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed FROM people h`);
-  const x = all.find((p) => p.id === id)!, apartOf = new Set((await q(`SELECT CASE WHEN a = $1 THEN b ELSE a END::int AS o FROM people_apart WHERE a = $1 OR b = $1 UNION SELECT unnest(c.apart)::int FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = $1
-      UNION SELECT t.person_id::int FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE $1 = ANY(c.apart)`, [id])).map((r) => r.o));
+  const all = await q(PEOPLE), x = all.find((p) => p.id === id)!, apartOf = (await apartPairs()).get(id) ?? new Set<number>();
   const said = ` ${String((await one(`SELECT lower(string_agg(body, ' ')) AS s FROM (SELECT m.body FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND m.direction = 'in' AND m.warning IS NULL ORDER BY m.created_at DESC LIMIT 50) x`, [id]))?.s ?? '').replace(/[^a-z0-9._%+@-]+/g, ' ')} `;
-  const mails = (p: Row) => [p.email, ...(p.old_emails ?? [])].filter(Boolean).map((e: string) => e.toLowerCase()), phones = (p: Row) => [p.phone, ...(p.phones ?? [])].map(tel).filter(Boolean);
-  const mine = { mails: mails(x), phones: phones(x), name: tidyName(x.name) };
+  const mine = { mails: mails(x) };
   // Somebody else's chat in which they wrote this person's address.
   const wrote = new Set(mine.mails.length ? (await q(`SELECT DISTINCT t.person_id::int AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND m.warning IS NULL AND t.person_id <> $1 AND t.channel IN ('whatsapp','instagram') AND lower(m.body) LIKE ANY($2::text[])`, [id, mine.mails.map((e) => `%${e.replace(/[%_\\]/g, '\\$&')}%`)])).map((r) => r.id) : []);
   const matches: Row[] = [];
   for (const y of all) {
     if (y.id === id || apartOf.has(y.id)) continue;
-    const theirs = mails(y), why = theirs.some((e) => said.includes(` ${e} `)) || wrote.has(y.id) ? WHY[0] : theirs.some((e) => mine.mails.includes(e)) ? WHY[1] : phones(y).some((p) => mine.phones.includes(p)) ? WHY[2] : FULL(mine.name) && tidyName(y.name) === mine.name ? WHY[3] : '';
+    const why = mails(y).some((e) => said.includes(` ${e} `)) || wrote.has(y.id) ? WHY[0] : alike(x, y);
     if (!why) continue;
     // Who stays: the one with a project, a proposal or the portal; else the one with an address; else the first.
     const [into, from] = x.fixed !== y.fixed ? (x.fixed ? [x, y] : [y, x]) : !!x.email !== !!y.email ? (x.email ? [x, y] : [y, x]) : x.id < y.id ? [x, y] : [y, x];
