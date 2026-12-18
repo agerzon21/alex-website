@@ -22,6 +22,7 @@ import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { channels } from './channels.js';
+import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
@@ -96,6 +97,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'spend') return json(await spend(url.searchParams.get('week'), post ? body : null));
+  if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
   if (a === 'channels') return json(await channels(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());

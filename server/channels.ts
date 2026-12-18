@@ -10,7 +10,7 @@ import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.
  * A message is linked to a visit only where that is certain: the code in a link from the site (src/shared/channels.ts), or the form, which made the person
  * (mail.ts keeps the visit only for somebody new, because anyone can type a known address there). Every other message stays where it began, and is counted as not linked.
  */
-const TZ = `'America/New_York'`, DAYS = [7, 30, 90];
+const TZ = `'America/New_York'`, DAYS = [1, 2, 7, 30, 90];
 /** The first moment of the day `back` days ago, in New York. */
 const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::timestamp AT TIME ZONE ${TZ})`;
 /** Only the code as the site writes it, in capitals and in brackets: "ref" before an ordinary word ("refurbished") would link a message to a visit that a stranger named after that word. */
@@ -48,10 +48,10 @@ export async function channels(days: number, touch: Touch) {
   const n = DAYS.includes(days) ? days : 0, from = n ? start(n - 1) : `'-infinity'::timestamptz`, day = n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
   const [people, links, seen, google, weeks] = await Promise.all([
     // Everybody who first wrote in this period, or was added by hand, and what came of them.
-    q(`WITH h AS (SELECT h.id, h.email, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
+    q(`WITH h AS (SELECT h.id, h.email, h.name, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
         (SELECT m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_in,
         (SELECT t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_way FROM people h)
-      SELECT h.id::int, h.email, h.by_hand, h.won, h.first_way, COALESCE(h.first_in, h.created_at) AS at,
+      SELECT h.id::int, h.email, h.name, h.by_hand, h.won, h.first_way, COALESCE(h.first_in, h.created_at) AS at,
         EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call') AS call, EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft') AS proposal,
         COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents
       FROM h WHERE (h.first_in IS NOT NULL OR h.by_hand) AND COALESCE(h.first_in, h.created_at) >= ${from}`),
@@ -84,12 +84,14 @@ export async function channels(days: number, touch: Touch) {
   // People.
   const visits = new Map<number, Row[]>(), how = new Map<number, Set<string>>();
   for (const l of links) { const v = visits.get(l.person_id); if (v) v.push(l); else visits.set(l.person_id, [l]); how.set(l.person_id, (how.get(l.person_id) ?? new Set()).add(l.how)); }
-  const wrote = { all: 0, code: 0, form: 0, none: 0 };
+  const wrote = { all: 0, code: 0, form: 0, none: 0 }, byAd: { id: number; name: string; at: string; campaign: string; call: boolean; won: boolean }[] = [];
   for (const h of people) {
     if (h.email && test(h.email)) continue;
     const mine = [...new Map((visits.get(h.id) ?? []).map((v) => [v.id, v])).values()], w = touchOf(mine, new Date(h.at), touch);
     const way: Way = w ?? { channel: WROTE[h.first_way] ?? (h.first_way ? 'unknown' : 'hand'), detail: null };
     if (WROTE[h.first_way]) { wrote.all++; if (!w) wrote.none++; else if (how.get(h.id)?.has('code')) wrote.code++; else wrote.form++; }
+    // Each person from a Google ad, for the page's list of who came from which campaign.
+    if (way.channel === 'google-ads') byAd.push({ id: h.id, name: h.name || h.email, at: new Date(h.at).toJSON(), campaign: way.detail ?? '', call: h.call, won: h.won });
     add(way, (s) => { s.ideas++; if (h.call) s.calls++; if (h.proposal) s.proposals++; if (h.won) s.won++; s.cents += h.cents; });
   }
 
@@ -107,5 +109,5 @@ export async function channels(days: number, touch: Touch) {
     return [...parts.slice(0, PARTS - 1), { name: `${rest.length.toLocaleString('en-US')} more`, ...out(sum) }];
   };
   const list = [...rows].map(([key, r]) => { const parts = [...r.parts].filter(([k]) => k || r.parts.size > 1).map(([k, p]) => ({ name: k, ...out(p) })).sort(order); return { key, name: CHANNELS[key], paid: PAID.includes(key), ...out(r), count: parts.length, parts: few(parts) }; }).sort(order);
-  return { days: n, touch, rows: list, total: out(total), wrote };
+  return { days: n, touch, rows: list, total: out(total), wrote, google: byAd.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) };
 }

@@ -146,4 +146,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* Examples for the assistant */
 .samplewait{padding:22px 0 26px}.samples b i{margin-left:8px;padding:1px 8px;border-radius:6px;background:var(--bg);font-style:normal;font-size:14px;font-weight:600;color:var(--soft)}.quiet-line+.samples{margin-top:6px}.form p.wide{overflow-wrap:anywhere;text-wrap:pretty}
 /* Today: one line on where the last week's ideas came from (Channels.tsx). */
-.tdy-from{margin-top:4px;color:var(--soft);text-wrap:pretty}.tdy-from a{color:inherit;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}.tdy-from a:hover{color:var(--text);text-decoration-color:currentColor}
+:is(.tdy-from,.tdy-ads){margin-top:4px;color:var(--soft);text-wrap:pretty}:is(.tdy-from,.tdy-ads) a{color:inherit;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}:is(.tdy-from,.tdy-ads) a:hover{color:var(--text);text-decoration-color:currentColor}

@@ -6,6 +6,7 @@ import { refresh, useData } from './store';
 import { addDays, shortDay } from './time';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import { and, most, type Data, type Sum } from './sources';
+import GoogleAds from './Ads';
 import './channels.css';
 
 const RANGE: [string, string][] = [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['0', 'All']];
@@ -71,6 +72,7 @@ export default function Channels() {
       <Block title="By channel" act={<span className="soft ch-hint">Tap a channel for its campaigns</span>}>
         {d.rows.length ? <Table d={d} /> : <p className="quiet-line">Once people visit or write, each channel shows up here with what it brought.</p>}
       </Block>
+      <GoogleAds days={days} touch={touch} />
       <div className="two ch-notes">
         <Spend />
         <div className="ch-col"><Block title="Messages without the form">{w.all ? <>
