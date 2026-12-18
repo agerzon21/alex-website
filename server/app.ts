@@ -22,6 +22,7 @@ import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
+import { estimates } from './estimates.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
@@ -145,6 +146,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'people' && n && !post && b === 'mind') return json(await mind(n));
   if (a === 'people' && n && !post && b === 'suggest') return json(await suggest(n));
   if (a === 'people' && n && !post && b === 'prep') return json(await prep(n));
+  if (a === 'estimates') { const r = await estimates(path.split('/').slice(1), post, body, url); return r instanceof Response ? r : json(r); } // The worksheet of a call (estimates.ts).
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 

@@ -2,6 +2,7 @@ import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { cardsOf } from '../src/shared/pay.js';
 import { sums, type OfferTax } from '../src/shared/tax.js';
+import { VALID_DAYS } from '../src/shared/estimate.js';
 import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
@@ -284,12 +285,12 @@ const LOGIN = `${SITE}/login`, FILES = `${LOGIN}#files`, WHY = 'You get this ema
 /** One line, for subjects and headings. */
 const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button. `at` is the page it opens once they are signed in. */
-function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; /** The same as `quote`, drawn. */ drawn?: string; button: string; at?: string; /** The link to pay one payment, which works without signing in. Their page is then a second, small link. */ pay?: string }): Letter {
+function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; /** The same as `quote`, drawn. */ drawn?: string; /** Empty: no button, as for an estimate, which has nothing on their page yet. */ button: string; at?: string; /** The link to pay one payment, which works without signing in. Their page is then a second, small link. */ pay?: string }): Letter {
   const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', to = o.pay ? `${SITE}/api/pay/${o.pay}` : `${LOGIN}${o.at ? `#${o.at}` : ''}`;
   return {
     subject: o.subject,
-    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + button(o.button, to) + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
-    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + (o.button ? button(o.button, to) : '') + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
+    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}${o.button ? `\n${o.button}: ${to}` : ''}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -299,6 +300,15 @@ const enter = (email: string) => `To sign in, type ${email}. There is no passwor
 const what = (title: string) => { const t = line(title.replace(/\s+/g, ' ').trim().replace(/^[^:]{2,60}: (?=\S)/, '')); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const invitation = (name: string, email: string, /** They have a project, so there is a place for files. */ files = false): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', ...(files ? [`Photos, texts and your logo go here, straight from your phone: ${FILES}`] : []), enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null; /** Whether it says what it costs after launch. */ later?: boolean }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? `, what it costs${o.later ? ', now and after launch,' : ''} and how long it takes` : ` and what it costs${o.later ? ', now and after launch' : ''}`}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
+/**
+ * An estimate after a call (server/estimates.ts), with its PDF attached. Only what the client may see: the lines with their prices, a discount, the tax and the total.
+ * No button: nothing of it is on their page until it becomes a proposal.
+ */
+export const estimateLetter = (name: string, o: { number: string; version: number; day: string; until: string; rows: [string, string][] }): Letter => {
+  const title = `Estimate ${o.number}${o.version > 1 ? `, version ${o.version}` : ''}, ${o.day}`, end = `From Gerz.dev LLC. Good for ${VALID_DAYS} days, until ${o.until}.`;
+  return toClient({ subject: `Your estimate from gerz.dev (${o.number})`, label: 'Your estimate', name, title: 'Your estimate.', say: ['Here is the estimate we talked about, with the prices. The PDF is attached, to keep or to share.', `It is good for ${VALID_DAYS} days, until ${o.until}. When you are happy with it, I turn it into a proposal that you read and accept on your own page at gerz.dev.`, 'Something you would like different? Just reply.'],
+    quote: [title, ...o.rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, o.rows, end), button: '' });
+};
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
 export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; monthly?: number; deposit: number; tax?: OfferTax | null; later?: boolean; card_pricing?: string | null; /** Their payments open soon: nothing to pay yet. */ soon?: boolean; /** The other ways to pay that are set up, by name (`waysNamed`). None: only the card price. */ others?: string } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = '', pay = ''): Letter => {
   const rest = o.one_time - o.deposit, t = sums(o), c = cardsOf(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = `Nothing monthly.${o.monthly ? ' You choose that after launch.' : o.later ? ' What other companies charge after launch stands in the proposal.' : ''}`; // The words of the proposal.

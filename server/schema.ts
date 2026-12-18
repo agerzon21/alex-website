@@ -15,6 +15,7 @@ import { PUSH } from './push-tables.js';
 import { ACCESS } from './access-tables.js';
 import { ASIDE } from './aside-tables.js';
 import { REVIEWS } from './review-tables.js';
+import { ESTIMATES } from './estimate-tables.js';
 
 /** Safe to run on every start. */
 export const SCHEMA = `
@@ -153,4 +154,4 @@ CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS kind text CHECK (kind IN ('inbox','spam','personal','accounts','other')) /* server/sort.ts: in Unrelated (folder 'junk') which kind, NULL there is spam; in the inbox 'inbox' means looked at, it stays */;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_by text DEFAULT 'before' CHECK (moved_by IN ('alex','assistant','before')) /* server/sort.ts: who last moved it between the folders. Every thread that was there before is 'before', because Alex may have moved it by hand; new ones start empty */;
 ALTER TABLE threads ALTER COLUMN moved_by DROP DEFAULT;
-${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}${REVIEWS}`;
+${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}`;

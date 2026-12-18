@@ -20,7 +20,7 @@ const hidden = (s: string) => s.replace(/[^\s<>"'`]+@[^\s<>"'`]+/g, '[address]')
 export const RESEND = () => process.env.RESEND_URL ?? 'https://api.resend.com';
 /** Codes and notices don't come from alex@gerz.dev: mail from an address to itself tends to end up in spam. */
 const ROBOTS = /^(login|site)@gerz\.dev$/i;
-export interface Outgoing { to: string; from?: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string>; key?: string; /** Nobody pressed a button for it. Then answering machines leave it alone. Always so from login@ and site@. */ auto?: boolean }
+export interface Outgoing { to: string; from?: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string>; key?: string; /** Files that go along, such as an estimate's PDF: base64, as Resend takes them. */ attachments?: { filename: string; content: string }[]; /** Nobody pressed a button for it. Then answering machines leave it alone. Always so from login@ and site@. */ auto?: boolean }
 /** `code` is Resend's answer (0: none at all). `refused` means it won't take this address, so asking for another one helps. */
 export class MailFail extends Fail { constructor(message: string, public code: number, public refused = false) { super(code ? 502 : 504, message); } }
 /** Resend calls many things a validation error, a bad key or sender too. Only a complaint about the recipient counts. */
@@ -39,7 +39,7 @@ export async function sendEmail(m: Outgoing): Promise<string> {
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Fail(503, "Sending isn't connected yet: the Resend key is missing.");
   const headers = { ...m.headers, ...(m.auto || ROBOTS.test(address(m.from ?? '').email) ? { 'Auto-Submitted': 'auto-generated' } : {}) };
-  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject.replace(/\s+/g, ' ').trim(), text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(Object.keys(headers).length ? { headers } : {}) }) }).catch(() => { throw new MailFail("The email service didn't answer in time. The email may still arrive, so check before you send it again.", 0); });
+  const r = await fetch(`${RESEND()}/emails`, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.key ? { 'idempotency-key': m.key } : {}) }, body: JSON.stringify({ from: m.from ?? FROM(), to: [m.to], subject: m.subject.replace(/\s+/g, ' ').trim(), text: m.text, html: m.html, ...(m.replyTo ? { reply_to: m.replyTo } : {}), ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(Object.keys(headers).length ? { headers } : {}) }) }).catch(() => { throw new MailFail("The email service didn't answer in time. The email may still arrive, so check before you send it again.", 0); });
   const body: any = await r.json().catch(() => ({}));
   if (r.ok) await tally(today(), 2 * 86_400).catch(() => {});
   if (!r.ok || !body.id) throw new MailFail(`The email service said: ${str(body.message, 200) || r.status}`, r.status, aboutThem(r.status, str(body.message, 500)));
