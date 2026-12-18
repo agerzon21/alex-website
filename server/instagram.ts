@@ -38,22 +38,24 @@ const meta = async (path: string, body?: unknown, key?: string) => ask(IG, `${HO
  * Meta's key for Instagram lasts 60 days. It can be exchanged for a new one of 60 days once it is a day old and as long as it works
  * (developers.facebook.com/docs/instagram-platform/reference/refresh_access_token). Nothing here can change what is in Vercel, so the newest one is in the
  * database, locked with the app's secret, which is only in Vercel. `of` says which key from Vercel it grew from: a new one there always wins. The backup leaves it out.
+ * `was` are the keys that stood in Vercel before: one of them never wins again, as after a rollback to an older deployment, which brings its old values back.
  * It is renewed when it is a week old, so 53 days are left for tries. One try a day at most, by one instance: `tried` is the lock. If Meta says no, the old key stays and Alex hears it (watch-checks.ts).
  */
-interface Held { of: string; lock: string; /** Until when it works, once Meta has said so. */ until: string | null; /** When it was last renewed. */ at: string | null; id: string; username: string; /** When this key from Vercel was first seen here. */ first?: string; /** The last try to renew it, while it hasn't worked. */ tried?: string; /** What Meta said to the last try. */ failed?: string }
+interface Held { of: string; /** Marks of older keys from Vercel. */ was?: string[]; lock: string; /** Until when it works, once Meta has said so. */ until: string | null; /** When it was last renewed. */ at: string | null; id: string; username: string; /** When this key from Vercel was first seen here. */ first?: string; /** The last try to renew it, while it hasn't worked. */ tried?: string; /** What Meta said to the last try. */ failed?: string }
 const NAME = 'instagram_token', KEEP = 7 * DAY, box = (secret: string) => createHash('sha256').update(`instagram:${secret}`).digest(), mark = () => sha(`instagram:${env('ACCESS_TOKEN')}`).slice(0, 32);
 function seal(s: string) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', box(secrets()[0] ?? ''), iv), x = Buffer.concat([c.update(s, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), x]).toString('base64'); }
 /** Tries both secrets, so taking one of them away later doesn't cost the key. */
 function unseal(s: string) { for (const secret of secrets()) try { const b = Buffer.from(s, 'base64'), d = createDecipheriv('aes-256-gcm', box(secret), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { /* the other one */ } return ''; }
 /** The key to use. `seen`: what stood in the database at that moment, even if it doesn't count any more. */
 async function held(): Promise<Partial<Held> & { key: string; seen: string | null }> {
-  const h = (await one(`SELECT value FROM settings WHERE key = $1`, [NAME]))?.value as Held | undefined, key = h?.of === mark() ? unseal(h.lock) : '', seen = h?.lock ?? null;
-  return key ? { ...h, key, seen } : { key: env('ACCESS_TOKEN'), seen };
+  const h = (await one(`SELECT value FROM settings WHERE key = $1`, [NAME]))?.value as Held | undefined, m = mark(), was = Array.isArray(h?.was) ? h.was : [];
+  const key = h && (h.of === m || was.includes(m)) ? unseal(h.lock) : '', seen = h?.lock ?? null;
+  return key ? { ...h, was, key, seen } : { key: env('ACCESS_TOKEN'), seen, of: m, was: [...new Set([...was, ...(h?.of ? [h.of] : [])])].filter((x) => x !== m).slice(-20) };
 }
 /** Replaces only what was `seen`: if another instance has put a newer key there meanwhile, that one stays. Gives what stands there now, or null. A try and its answer are left behind. */
-async function keep(key: string, h: Omit<Held, 'of' | 'lock' | 'tried' | 'failed'>, seen: string | null): Promise<string | null> {
+async function keep(key: string, h: Omit<Held, 'lock' | 'tried' | 'failed'>, seen: string | null): Promise<string | null> {
   const lock = seal(key);
-  return (await one(`INSERT INTO settings AS s VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE s.value->>'lock' = $3 RETURNING 1 AS ok`, [NAME, JSON.stringify({ of: mark(), lock, until: h.until, at: h.at, id: h.id, username: h.username, first: h.first }), seen])) ? lock : null;
+  return (await one(`INSERT INTO settings AS s VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE s.value->>'lock' = $3 RETURNING 1 AS ok`, [NAME, JSON.stringify({ of: h.of, was: h.was, lock, until: h.until, at: h.at, id: h.id, username: h.username, first: h.first }), seen])) ? lock : null;
 }
 /** Asks Meta whose key this is. Only that proves that it works. */
 async function whose(key: string) {
@@ -62,7 +64,7 @@ async function whose(key: string) {
   return { id, username: line(me.username, 60) };
 }
 async function account() {
-  const h = await held(), me = await whose(h.key), now = { until: h.until ?? null, at: h.at ?? null, first: h.first ?? new Date(h.lock ? 0 : Date.now()).toISOString(), ...me }; // A key kept from before `first` existed is old.
+  const h = await held(), me = await whose(h.key), now = { of: h.of ?? mark(), was: h.was ?? [], until: h.until ?? null, at: h.at ?? null, first: h.first ?? new Date(h.lock ? 0 : Date.now()).toISOString(), ...me }; // A key kept from before `first` existed is old.
   return { ...now, tried: h.tried, failed: h.failed, key: h.key, seen: me.id !== h.id || me.username !== h.username ? await keep(h.key, now, h.seen) : h.seen };
 }
 /** Our account's ID, as it stands in everything Meta sends. Asked for once for each key. */
