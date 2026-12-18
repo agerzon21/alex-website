@@ -13,7 +13,8 @@ import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.
 const TZ = `'America/New_York'`, DAYS = [7, 30, 90];
 /** The first moment of the day `back` days ago, in New York. */
 const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::timestamp AT TIME ZONE ${TZ})`;
-const CODE = '(?i)\\mref:?\\s*([a-z2-7]{8})\\M';
+/** Only the code as the site writes it, in capitals and in brackets: "ref" before an ordinary word ("refurbished") would link a message to a visit that a stranger named after that word. */
+const CODE = '\\(ref ([A-Z2-7]{8})\\)';
 
 export type Touch = 'first' | 'last';
 interface Way { channel: Channel; detail: string | null }

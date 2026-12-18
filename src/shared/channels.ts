@@ -60,5 +60,5 @@ export function channelOf(c: Came): { channel: Channel; detail: string | null } 
  * It is a piece of the visit's random number and says nothing else. Visits that early.js began start with "early".
  */
 export const refOf = (visit: string) => visit.replace(/^early/, '').slice(0, 8).toUpperCase();
-/** Finds the code in what somebody wrote. */
-export const REF = /\bref:?\s*([A-Za-z2-7]{8})\b/;
+/** Finds the code in what somebody wrote: only as the link wrote it, so that no ordinary word after "ref" counts as one (server/channels.ts). */
+export const REF = /\(ref ([A-Z2-7]{8})\)/;
