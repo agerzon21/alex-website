@@ -11,7 +11,7 @@
 .as-notes{padding:8px 12px;border-radius:10px;background:#fff2d6;color:#533600;font-size:14px}.as-notes li+li{margin-top:3px}
 .as-card{display:grid;gap:8px;justify-items:start;padding:11px 13px 12px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}.as-card>small{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--soft)}.as-card p{overflow-wrap:anywhere}
 .as-card .as-two{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100%}
-.as-mail{white-space:pre-wrap;line-height:1.45}.as-fold-text{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
+.as-mail{line-height:1.45}.as-fold-text{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
 .as-done{background:none}.as-done .as-mail{color:var(--soft);max-height:4.4em;overflow:hidden}
 .ib .as-link{min-height:36px;font-weight:650;text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
 .as-hints{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}.ib .as-hints button{min-height:34px;padding:0 11px;border-radius:17px;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px var(--edge);background:#fff}.ib .as-hints button:hover{background:var(--bg)}

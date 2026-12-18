@@ -4,6 +4,7 @@ import './aside.css';
 import { api } from './api';
 import { note, oops, refresh } from './store';
 import { Area, Icon } from './ui';
+import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
 
 /**
@@ -136,7 +137,8 @@ function Suggestion({ s, changed, working, use, drop, back }: { s: AsideSuggesti
   return (
     <div className={`as-card as-text${s.status === 'used' ? ' as-done' : ''}`}>
       <small role={s.status === 'used' ? 'status' : undefined}>{s.status === 'used' ? <><Icon n="check" s={16} />Put into the box</> : s.mode === 'new' ? 'A new text for the box' : 'The changed text for the box'}</small>
-      <p className={`as-mail${long && !all ? ' as-fold-text' : ''}`}>{s.text}</p>
+      {/* With its bold and italics, as the box and the sent messages show it: React elements from parse (Marked.tsx), never HTML. */}
+      <Marked text={s.text} className={`marked as-mail${long && !all ? ' as-fold-text' : ''}`} />
       {back && <button type="button" className="as-link" onClick={back}>Undo, bring back my text</button>}{long && <button type="button" className="as-link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all of it'}</button>}
       {s.status === 'waiting' && notes.length > 0 && <ul className="as-notes" aria-label="Check before sending">{notes.map((x) => <li key={x}>{x}</li>)}</ul>}
       {changed && <p className="as-soft as-small">You changed the box since you asked. This replaces your newer words; Undo brings them back.</p>}
