@@ -116,7 +116,7 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST admin/projects/:id/files         {name, type, data: base64}  up to 3 MB; GET admin/project-files/:id downloads. Clients see Alex's files only through a deliverable that isn't a draft
  *   POST admin/proposals, admin/proposals/:id ; admin/proposals/:id/send      changing one that was sent makes it a draft again, until it is sent again
  *   POST admin/people/:id/proposal        -> Proposal & {unsure: string[]}   the assistant writes a first draft from the facts; prices only from src/site/pricing.ts
- *   GET|POST admin/estimates, admin/estimates/:id/send|pdf|proposal   estimates from the worksheet of a call, in cents and with versions (server/estimates.ts, src/admin/estimate.ts)
+ *   GET|POST admin/estimates, admin/estimates/:id/send|pdf|proposal   estimates from the worksheet of a call, in cents and with versions (server/estimates.ts, src/shared/estimate.ts)
  *   GET  admin/requests                   {requests: Request[]}       ?status=
  *   POST admin/requests                   {project_id, body, title?, message_id?, pictures?: ids} -> Request   a change that came by email or by phone. Nobody gets an email; from here on it is like one from the portal
  *   GET  admin/requests/:id               {request: Request, notes: RequestNote[]}

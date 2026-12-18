@@ -2,7 +2,7 @@ import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { cardsOf } from '../src/shared/pay.js';
 import { sums, type OfferTax } from '../src/shared/tax.js';
-import { VALID_DAYS } from '../src/admin/estimate.js';
+import { VALID_DAYS } from '../src/shared/estimate.js';
 import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';

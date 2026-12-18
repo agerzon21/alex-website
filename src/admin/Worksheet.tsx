@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { includedIn, linesOfSheet, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from './estimate';
+import { includedIn, linesOfSheet, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from '../shared/estimate';
 import { starts } from '../shared/kit';
 import type { PersonPage, Proposal } from '../shared/platform';
 import { groupsOf, LIST, MOST } from '../shared/rates';
@@ -62,7 +62,7 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
   const [list, setList] = useState(given), [eid, setEid] = useState<number | null>(start.est), [s, setS] = useState<Sheet>(start.sheet);
   const [mine, setMine] = useState(false), [off, setOff] = useState(false), [offText, setOffText] = useState(() => (start.sheet.discount ? String(start.sheet.discount.value / 100) : '')); // Dollars or percent: both are stored in hundredths.
   const [busy, setBusy] = useState(''), [asking, setAsking] = useState(false), [editing, setEditing] = useState<string | null>(null), offInput = useRef<HTMLInputElement>(null);
-  const est = list.find((e) => e.id === eid) ?? null, last = est?.versions[0], lines = linesOfSheet(s), rate = rateOf(d.tax, p, s.pack), t = totalsOf(lines, s.discount, rate), same = sameAs(lines, s, last);
+  const est = list.find((e) => e.id === eid) ?? null, last = est?.versions[0], lines = linesOfSheet(s, LIST, MOST), rate = rateOf(d.tax, p, s.pack), t = totalsOf(lines, s.discount, rate), same = sameAs(lines, s, last);
   useEffect(() => { keep(p.id, { sheet: s, estimate: eid, base: last?.version ?? null }); }, [p.id, s, eid, last?.version]);
   const put = (b: Partial<Sheet>) => setS((o) => ({ ...o, ...b }));
   const tick = (k: string) => put({ keys: s.keys.includes(k) ? s.keys.filter((x) => x !== k) : [...s.keys, k], prices: Object.fromEntries(Object.entries(s.prices).filter(([x]) => x !== k)) });

@@ -1,7 +1,6 @@
-import { LIST, MOST } from '../shared/rates.js';
-import { linesOf, PAGES, SCOPE, type Extra, type Pack } from '../shared/scope.js';
-import { kindRate, taxCents, type TaxSetting } from '../shared/tax.js';
-import type { Kind } from '../shared/platform.js';
+import { linesOf, PAGES, SCOPE, type Extra, type Pack } from './scope.js';
+import { kindRate, taxCents, type TaxSetting } from './tax.js';
+import type { Kind } from './platform.js';
 
 /**
  * An estimate from a call (Alex, December 18, 2026, #170): the package, the extra parts that were ticked, each with its guide price or Alex's own, and a discount on the whole project.
@@ -52,11 +51,11 @@ export function totalsOf(lines: Pick<EstLine, 'price'>[], d: EstDiscount | null 
   return { subtotal, discount, net, rate: tax ? rate : 0, tax, total: net + tax };
 }
 
-/** The packages on the worksheet, in the order of the price list. */
-export const PACKS = LIST;
+/** A package as the price list (rates.ts) has it. rates.ts is only for the admin and the server, so they hand its LIST and MOST in, and this file never imports it. */
+export type PackRow = readonly [string, { name: string; line: string; from: number }];
 /** The lines of a sheet: the package, then the chosen parts, each with its guide price from scope.ts and the price that counts. Unknown parts drop out. */
-export function linesOfSheet(s: Pick<Sheet, 'pack' | 'keys' | 'more' | 'prices'>): EstLine[] {
-  const of = LIST.find(([k]) => k === s.pack)![1], more = Math.min(MOST, Math.max(0, Math.round(s.more) || 0)), l = linesOf(s.pack, s.keys, PAGES + more), own = (k: string) => (Object.prototype.hasOwnProperty.call(s.prices, k) ? s.prices[k] : null);
+export function linesOfSheet(s: Pick<Sheet, 'pack' | 'keys' | 'more' | 'prices'>, packs: readonly PackRow[], most: number): EstLine[] {
+  const of = packs.find(([k]) => k === s.pack)![1], more = Math.min(most, Math.max(0, Math.round(s.more) || 0)), l = linesOf(s.pack, s.keys, PAGES + more), own = (k: string) => (Object.prototype.hasOwnProperty.call(s.prices, k) ? s.prices[k] : null);
   const part = (x: Extra, guide: number, qty = 1): EstLine => ({ key: x.key, name: x.name, detail: x.detail, qty, guide: guide * 100, price: linePrice(guide * 100, own(x.key)) });
   return [
     { key: 'pack', name: of.name, detail: of.line, qty: 1, guide: of.from * 100, price: linePrice(of.from * 100, own('pack')) },

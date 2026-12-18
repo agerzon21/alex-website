@@ -1,4 +1,4 @@
-import { includedIn, linesOfSheet, MOST_CENTS, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from '../src/admin/estimate.js';
+import { includedIn, linesOfSheet, MOST_CENTS, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from '../src/shared/estimate.js';
 import { begin, starts, type Known } from '../src/shared/kit.js';
 import { LIST, MOST } from '../src/shared/rates.js';
 import { extrasOf, NO_CHARGE, type Pack } from '../src/shared/scope.js';
@@ -14,7 +14,7 @@ import { taxOn } from './tax.js';
 import { Fail, limit, NO_EMAIL, str } from './util.js';
 
 /**
- * Estimates from the worksheet of a call (src/admin/Worksheet.tsx; Alex, December 18, 2026, #170). The sums are in src/admin/estimate.ts.
+ * Estimates from the worksheet of a call (src/admin/Worksheet.tsx; Alex, December 18, 2026, #170). The sums are in src/shared/estimate.ts.
  * The server counts everything again from scope.ts and what Alex ticked: a price or a total sent along is never taken as it is.
  *   GET  admin/estimates?person=:id          {estimates: Estimate[]}, newest first
  *   POST admin/estimates                     {person_id, estimate_id?, pack, keys, more, prices, discount, note} -> {estimate, version, same?}   a new version; `same`: nothing changed, so none was made
@@ -72,7 +72,7 @@ const canon = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x
 
 /** Compiling: a new version, the first one of a new estimate, or nothing when it is the same as the newest. */
 async function compile(b: Row) {
-  const s = sheetOf(b), who = await person(idOf(String(b.person_id ?? ''))), lines = linesOfSheet(s), t = totalsOf(lines, s.discount, rateOf(await taxOn(), who as { tax_rate: number | null }, s.pack));
+  const s = sheetOf(b), who = await person(idOf(String(b.person_id ?? ''))), lines = linesOfSheet(s, LIST, MOST), t = totalsOf(lines, s.discount, rateOf(await taxOn(), who as { tax_rate: number | null }, s.pack));
   if (t.subtotal > MOST_CENTS) no('That is more than $10,000,000 together.');
   const row = { pack: s.pack, lines, included: includedIn(s.pack), discount: s.discount, subtotal: t.subtotal, discount_cents: t.discount, tax_rate: t.rate, tax: t.tax, total: t.total, note: s.note };
   return tx(async () => {
