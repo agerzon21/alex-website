@@ -114,7 +114,7 @@ export const INHALED: Page = {
   actions: <Go to="https://wellinhaled.com">See wellinhaled.com</Go>, sideKind: 'win',
   side: <><Window host="wellinhaled.com" src="/shots/well-inhaled-home.webp" first alt="The home page of Well Inhaled: low- and no-nicotine vapes, compared, with a search field" /><Phone src="/shots/well-inhaled-home-phone.webp" first alt="The same page on a phone" /></>,
   body: <>
-    <Facts list={[['7,009', 'products'], ['367', 'brands'], ['49', 'stores checked'], ['224', 'ingredients explained'], ['9', 'languages']]} />
+    <Facts list={[['7,009', 'products'], ['367', 'brands'], ['49', 'stores checked'], ['224', 'ingredients explained'], ['10', 'languages']]} />
     <Part h="The problem">
       <p>These products are surprisingly hard to compare. Stores mix weak ones with strong ones. "0%" can rest on nothing more than a store's word. A label can say "flavors" and stop there. Prices differ from store to store, and what may be shipped depends on the state.</p>
       <p>The site sells nothing, has no ads or sponsors, and earns no commissions today. It isn't there to encourage anybody. It is there so adults know what they are buying.</p>
@@ -135,7 +135,7 @@ export const INHALED: Page = {
         ['The same thing under many names.', 'Stores name one product in many ways. The matcher compares brand, model, flavor, strength, size and pack, and any doubt goes to a person. 8,482 of 9,092 store listings were matched.'],
         ['Reading stores politely.', 'The price reader says who it is, obeys each site\'s rules, waits at least ten seconds between requests and stops when a site says no.'],
         ['Not trusting a zero.', 'Some products sold as nicotine-free aren\'t, according to lab tests. So the site keeps track of who makes each claim.'],
-        ['Nine languages, no slower.', 'Every page is prepared in each language ahead of time.'],
+        ['Ten languages, no slower.', 'Every page is prepared in each language ahead of time.'],
       ]} />
     </Part>
     <Part h="What it does today">
