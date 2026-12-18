@@ -50,7 +50,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
-  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
+  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(autoDrafts()); /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
     const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
     const name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);

@@ -153,6 +153,11 @@ const waiting = () => q(`SELECT t.id::int, x.id::int AS last FROM threads t JOIN
  */
 export async function autoDrafts(): Promise<number[]> {
   if (!agentReady() || process.env.AUTO_DRAFTS === 'off' || !(await waiting()).length) return [];
+  // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
+  if ((await tally('drafts:run', 60)) > 1) return [];
+  try { return await sweep(); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); }
+}
+async function sweep(): Promise<number[]> {
   await new Promise((ok) => setTimeout(ok, WAIT()));
   for (const w of await waiting()) {
     if ((await tally(`draft:${w.id}:${w.last}`, 7 * 86_400)) > 1) continue; // Somebody else has it.
