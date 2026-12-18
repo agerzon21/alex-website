@@ -24,8 +24,8 @@ const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { inbox: 
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});
 
-/** Integrations has no place of its own in the rail: it sits behind Costs, with a switch on both pages. */
-const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['channels', 'Channels', 'channels'], ['assistant', 'Assistant', 'guide']];
+/** Integrations and Channels have no place of their own in the rail: they sit behind Costs and Visitors, with a switch on both pages, so the rail fits a laptop. */
+const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 const Ribbon = () => <div className="ribbon" aria-hidden />;
 
@@ -56,7 +56,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
   const [find, setFind] = useState(false), helper = useDesk().open;
   const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
   const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length };
-  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page === 'integrations' ? 'costs' : w.page, title = !priced && w.page === 'integrations' ? 'Integrations' : TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
+  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page === 'integrations' ? 'costs' : w.page === 'channels' ? 'visitors' : w.page, title = !priced && w.page === 'integrations' ? 'Integrations' : !priced && w.page === 'channels' ? 'Where clients come from' : TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
   const heard = useCallback((n: number) => patch((d, p) => (p === THREADS && d.unread !== n ? { ...d, unread: n } : d)), []);
   useEffect(() => { document.title = `${unread ? `(${unread}) ` : ''}${title} · gerz.dev`; }, [unread, title]);
   useEffect(() => { scrollTo(0, 0); }, [w]);
@@ -92,7 +92,7 @@ function Desk({ me, signOut }: { me: any; signOut: () => void }) {
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
         <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={TABS.slice(MAIN).map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
-      {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug']]} signOut={signOut} />}
+      {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels']]} signOut={signOut} />}
       <Adding /><Notes />
     </div>
   );

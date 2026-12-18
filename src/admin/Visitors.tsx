@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { advise, campaigns, contacts, scope, spots, usd, type Ad, type Stats, type Tip } from './advice';
 import { ago, gadget, lines, origin, pageName, place, PRODUCT, source, span, story, type Trip } from './journey';
+import { go } from './where';
 import { useData } from './store';
 import { shortDay, since } from './time';
 import Told from './Told';
@@ -100,10 +101,11 @@ function Ready({ live, days, set }: { live: Live | undefined; days: number; set:
     {live?.last && days < 30 && <button className="btn" onClick={() => set(30)}>Show the last 30 days</button>}</section>;
 }
 
+const Switch = ({ on }: { on: 'visitors' | 'channels' }) => <Seg className="cs-switch" label="Show" value={on} items={[['visitors', 'Visitors'], ['channels', 'Where clients come from']] as const} set={(v) => go(v)} />;
 export default function Visitors() {
   const [days, setDays] = useState(7), { data, fail, again } = useData<Stats>(`admin/stats?days=${days}`, 60_000), live = useData<Live>('admin/stats/now', 15_000).data, [kept, setKept] = useState<Stats | null>(null), [pick, setPick] = useState('');
   if (data && data !== kept) setKept(data); const d = data ?? kept;
-  const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></header>;
+  const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><div className="ch-pick"><Switch on="visitors" /><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={112} /><div className="two"><Bones n={1} h={420} /><Bones n={1} h={420} /></div></Loading>;
   const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
   const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.length > 1 ? list.map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];

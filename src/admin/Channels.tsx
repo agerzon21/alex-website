@@ -1,6 +1,7 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { usd } from './advice';
 import { api } from './api';
+import { go } from './where';
 import { refresh, useData } from './store';
 import { addDays, shortDay } from './time';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
@@ -56,10 +57,11 @@ function Table({ d }: { d: Data }) {
   </table>;
 }
 
+const Switch = ({ on }: { on: 'visitors' | 'channels' }) => <Seg className="cs-switch" label="Show" value={on} items={[['visitors', 'Visitors'], ['channels', 'Where clients come from']] as const} set={(v) => go(v)} />;
 export default function Channels() {
   const [days, setDays] = useState('30'), [touch, setTouch] = useState<'first' | 'last'>('first'), { data, fail, again } = useData<Data>(`admin/channels?days=${days}&touch=${touch}`, 60_000), [kept, setKept] = useState<Data | null>(null);
   if (data && data !== kept) setKept(data); const d = data ?? kept;
-  const head = (say: ReactNode) => <header className="head"><div><h1>Where clients come from</h1><p className="lead">{say}</p></div><div className="ch-pick"><Seg label="Period" value={days} items={RANGE} set={setDays} /><Seg label="Which visit counts" value={touch} items={[['first', 'First visit'], ['last', 'Last visit']] as const} set={setTouch} /></div></header>;
+  const head = (say: ReactNode) => <header className="head"><div><h1>Where clients come from</h1><p className="lead">{say}</p></div><div className="ch-pick"><Switch on="channels" /><Seg label="Period" value={days} items={RANGE} set={setDays} /><Seg label="Which visit counts" value={touch} items={[['first', 'First visit'], ['last', 'Last visit']] as const} set={setTouch} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={420} /></Loading>;
   const w = d.wrote;
   return (
