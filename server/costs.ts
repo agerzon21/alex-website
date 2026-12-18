@@ -93,7 +93,7 @@ export async function costs() {
     if (s.cost === 'plan') { const c = cell(s, next); return c ? [{ ...c, basis: c.basis.replace(/\. .*/, '') }] : []; }
     const cents = avg((m) => cell(s, m)?.cents ?? 0); return cents ? [{ key: s.key, name: s.name, cents, about: true, basis: `The average of ${whole.length === 1 ? 'the last month' : `the last ${whole.length} months`}` }] : [];
   }), ...others(next, false)];
-  const priced = new Set(lines.map((l) => ownerOf(l, used)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
+  const priced = new Set(lines.filter((l) => l.repeats !== 'once').map((l) => ownerOf(l, used)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
   const mailNow = M.get(now)?.n ?? 0;
   return {
     month: now, months, missing, fee: FEE,
@@ -104,18 +104,21 @@ export async function costs() {
   };
 }
 
-/** A service's price from a month on. The price before it ends the month before; one entered for the same months is replaced. 0 is a free plan. */
+/**
+ * A service's price from a month on, until the next price that is already entered. The price before it ends the month before;
+ * one that starts in the same month is replaced. Lines on the Money page that are paid once are never touched. 0 is a free plan.
+ */
 export async function setPrice(b: Record<string, any>) {
   const s = inUse().find((x) => x.key === b.service && x.cost === 'plan'), from = str(b.from, 7), dollars = Number(String(b.amount ?? '').replace(/[$,\s]/g, '')), cents = Math.round(dollars * 100), repeats = b.repeats === 'year' ? 'year' : 'month';
   if (!s) throw new Fail(400, 'That service has no price to enter.');
   if (String(b.amount ?? '').trim() === '' || !Number.isFinite(dollars) || cents < 0 || cents > 1e8) throw new Fail(400, 'Type what it costs. 0 is fine for a free plan.');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(from) || from < shift(thisMonth(), -36) || from > shift(thisMonth(), 12)) throw new Fail(400, 'Choose the month this price starts.');
   return tx(async () => {
-    const mine = (await q(`SELECT id::int, label, service, starts::text, ends FROM money WHERE kind = 'out' FOR UPDATE`)).filter((l) => ownerOf(l)?.key === s.key), day = `${from}-01`;
-    const later = mine.filter((l) => l.starts >= day).map((l) => l.id), before = mine.filter((l) => l.starts < day).map((l) => l.id);
-    if (later.length) await q(`DELETE FROM money WHERE id = ANY($1)`, [later]);
+    const mine = (await q(`SELECT id::int, label, service, repeats, starts::text, ends FROM money WHERE kind = 'out' AND repeats <> 'once' ORDER BY starts FOR UPDATE`)).filter((l) => ownerOf(l)?.key === s.key), day = `${from}-01`;
+    const same = mine.filter((l) => l.starts.slice(0, 7) === from).map((l) => l.id), before = mine.filter((l) => l.starts < day).map((l) => l.id), next = mine.find((l) => l.starts.slice(0, 7) > from);
+    if (same.length) await q(`DELETE FROM money WHERE id = ANY($1)`, [same]);
     if (before.length) await q(`UPDATE money SET ends = $2::date - 1 WHERE id = ANY($1) AND (ends IS NULL OR ends >= $2::date)`, [before, day]);
-    const row = (await q(`INSERT INTO money (kind, label, cents, repeats, starts, service) VALUES ('out', $1, $2, $3, $4::date, $5) RETURNING id::int`, [s.name, cents, repeats, day, s.key]))[0];
-    return { ok: true, id: row.id, replaced: later.length };
+    const row = (await q(`INSERT INTO money (kind, label, cents, repeats, starts, ends, service) VALUES ('out', $1, $2, $3, $4::date, $5::date - 1, $6) RETURNING id::int`, [s.name, cents, repeats, day, next ? `${next.starts.slice(0, 7)}-01` : null, s.key]))[0];
+    return { ok: true, id: row.id, replaced: same.length };
   });
 }

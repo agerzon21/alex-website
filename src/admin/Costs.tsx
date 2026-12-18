@@ -39,7 +39,7 @@ export default function Costs() {
       </div>
       <Block title="Prices" className="cs-prices">
         <p className="soft">Each plan's price, entered once. When a price changes, enter the new one with the month it starts; the months before keep the old one.</p>
-        <ul className="rowlist">{plans.map((s) => { const p = s.prices.filter((x) => !x.until || x.until >= d.month).at(-1), open = edit === s.key;
+        <ul className="rowlist">{plans.map((s) => { const p = s.prices.filter((x) => x.repeats !== 'once' && x.from <= d.month && (!x.until || x.until >= d.month)).at(-1) ?? s.prices.filter((x) => x.repeats !== 'once' && x.from > d.month)[0], open = edit === s.key;
           return <li key={s.key}><div><span><b>{s.name}</b><small>{p ? `${usd(p.cents)} ${p.repeats === 'year' ? 'a year' : p.repeats === 'once' ? 'once' : 'a month'}${p.cents === 0 ? ', free plan' : ''}, since ${name(p.from)}` : 'No price entered, so it is not counted'}</small></span><button className="btn small" aria-expanded={open} onClick={() => setEdit(open ? '' : s.key)}>{open ? 'Close' : p ? 'New price' : 'Enter its price'}</button></div>
             {open && <PriceForm s={s} now={d.month} done={() => setEdit('')} />}</li>; })}</ul>
         <p className="soft cs-foot">Google Ads comes from its own report. Card fees and the assistant are worked out by the site, so they say "about". Other things you pay for are written down on the <a href="#money">Money</a> page.</p>
