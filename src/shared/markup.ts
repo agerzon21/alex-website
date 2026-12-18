@@ -9,10 +9,16 @@ export type Inline = string | { b: Inline[] } | { i: Inline[] } | { a: string; c
 export type Block = { gap: boolean } & ({ p: Inline[][] } | { ul: Inline[][] } | { ol: Inline[][]; start: number });
 
 const LONGEST = 20_000;
-/** An address that may become a link: https with a host, or mailto with one plain address. Anything else, javascript: and data: too, stays text. */
+/** Letters nobody sees, or that turn the text around: in an address they would let it read as another one. */
+const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/;
+/**
+ * An address that may become a link: https with a host, or mailto with one plain address. Anything else, javascript: and data: too, stays text.
+ * No hidden or reversing letters, and no "%" in a mailto, where an encoded comma, line break or "?" would add a second address or a header.
+ */
 export function safeHref(raw: string): string | null {
   const u = raw.trim();
-  if (/^mailto:/i.test(u)) return /^mailto:[\w.!#$%+\-=^~]{1,64}@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/iu.test(u) ? `mailto:${u.slice(7)}` : null;
+  if (HIDDEN.test(u)) return null;
+  if (/^mailto:/i.test(u)) return /^mailto:[\w.!#$+\-=^~]{1,64}@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/iu.test(u) ? `mailto:${u.slice(7)}` : null;
   if (!/^https:\/\/[^\s<>"'`\\\u0000-\u001f\u007f-\u009f]+$/i.test(u) || u.length > 2000) return null;
   try { const x = new URL(u); return x.protocol === 'https:' && x.hostname && !x.username && !x.password ? x.href : null; } catch { return null; }
 }
@@ -116,22 +122,24 @@ export function fromPaste(html: string): string {
   let out = '';
   const lists: { ol: boolean; n: number }[] = [], marks: { mark: string; at: number; tag: string }[] = [], links: { href: string | null; at: number }[] = [];
   let skip = '', fresh = true; // `fresh`: nothing written since a line began.
-  const nl = (n = 1) => { out = out.replace(/[ \t]+$/, ''); const have = out.match(/\n*$/)![0].length; if (out && have < n) out += '\n'.repeat(n - have); fresh = true; };
+  // Only the end of what is written is looked at, so a long paste costs no more than a short one for each tag.
+  const nl = (n = 1) => { let e = out.length; while (e && (out[e - 1] === ' ' || out[e - 1] === '\t')) e--; if (e < out.length) out = out.slice(0, e); let have = 0; while (have < n && out[out.length - 1 - have] === '\n') have++; if (out && have < n) out += '\n'.repeat(n - have); fresh = true; };
   const text = (s: string) => { const t = decode(s).replace(/[\s ]+/g, ' '); if (!t.trim() && fresh) return; out += fresh ? t.replace(/^ /, '') : t; if (t.trim()) fresh = false; };
   const close = (m: { mark: string; at: number }) => {
     const seg = out.slice(m.at), x = seg.match(/^(\s*)([^]*?)(\s*)$/)!;
     if (x[2]) out = out.slice(0, m.at) + x[1] + x[2].split('\n').map((l) => (l.trim() ? `${m.mark}${l.trim()}${m.mark}` : l)).join('\n') + x[3];
   };
-  const body = html.slice(0, 2_000_000).replace(/<!--[^]*?-->/g, '');
-  const parts = body.split(/(<\/?[a-z][a-z0-9]*\b[^>]*>)/i);
+  // A tag ends before the next "<", and a comment that never closes runs to the end, as in a browser: each pattern looks at every letter about once.
+  const body = html.slice(0, PASTE).replace(/<!--[^]*?(?:-->|$)/g, ''), open: Record<string, number> = {};
+  const parts = body.split(/(<\/?[a-z][a-z0-9]*\b[^<>]*>)/i);
   for (const p of parts) {
-    const t = p.match(/^<(\/?)([a-z][a-z0-9]*)\b([^>]*)>$/i);
+    const t = p.match(/^<(\/?)([a-z][a-z0-9]*)\b([^<>]*)>$/i);
     if (!t) { if (!skip) text(p); continue; }
     const end = !!t[1], name = t[2].toLowerCase(), raw = t[3], style = attr(raw, 'style').toLowerCase();
     if (skip) { if (end && name === skip) skip = ''; continue; }
     if (!end && /^(style|script|head|title|noscript|template|svg|button|select)$/.test(name)) { skip = name; continue; }
     if (name === 'ol' || name === 'ul') { if (end) { lists.pop(); if (!lists.length) nl(2); } else { nl(lists.length ? 1 : 2); lists.push({ ol: name === 'ol', n: Number(attr(raw, 'start')) || 1 }); } continue; }
-    if (name === 'li' && !end) { const l = lists.at(-1) ?? { ol: false, n: 1 }; nl(); out += `${'   '.repeat(Math.max(0, lists.length - 1))}${l.ol ? `${l.n++}. ` : '- '}`; fresh = true; continue; }
+    if (name === 'li' && !end) { const l = lists.at(-1) ?? { ol: false, n: 1 }; nl(); out += `${'   '.repeat(Math.min(3, Math.max(0, lists.length - 1)))}${l.ol ? `${l.n++}. ` : '- '}`; fresh = true; continue; }
     if (name === 'li') { nl(); continue; }
     if (name === 'br') { nl(); continue; }
     if (/^(p|h[1-6]|blockquote|table|pre|div|tr|section|article|header|footer)$/.test(name)) { if (lists.length) { if (!fresh) nl(); } else nl(/^(p|h[1-6]|blockquote|table|pre)$/.test(name) ? 2 : 1); continue; }
@@ -140,13 +148,16 @@ export function fromPaste(html: string): string {
     const italic = name === 'i' || name === 'em' ? !/font-style\s*:\s*normal/.test(style) : name === 'span' && /font-style\s*:\s*italic/.test(style);
     if (name === 'a') { if (end) { const l = links.pop(); if (l?.href) { const words = out.slice(l.at).trim(); out = out.slice(0, l.at) + (words && words.replace(/^https?:\/\//, '').replace(/\/$/, '') !== l.href.replace(/^https:\/\//, '').replace(/\/$/, '') ? `[${words.replace(/[[\]]/g, '')}](${l.href})` : l.href); fresh = false; } } else links.push({ href: safeHref(attr(raw, 'href')), at: out.length }); continue; }
     if (/^(b|strong|i|em|span)$/.test(name)) {
-      if (!end) marks.push({ mark: bold ? '**' : italic ? '*' : '', at: out.length, tag: name });
-      else { const i = marks.map((m) => m.tag).lastIndexOf(name); if (i >= 0) { const [m] = marks.splice(i, 1); if (m.mark && !marks.some((x) => x.mark === m.mark)) close(m); } }
+      // Deep nesting counts, and only the outermost bold or italic is written; a tag that never closes is forgotten after 50.
+      if (!end) { if (marks.length < 50) { const mark = bold ? '**' : italic ? '*' : ''; marks.push({ mark, at: out.length, tag: name }); open[mark] = (open[mark] ?? 0) + 1; } }
+      else { let i = marks.length - 1; while (i >= 0 && marks[i].tag !== name) i--; if (i >= 0) { const [m] = marks.splice(i, 1); open[m.mark]--; if (m.mark && !open[m.mark]) close(m); } }
     }
   }
-  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/\*{4}/g, '').trim();
+  return out.split('\n').map((l) => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\*{4}/g, '').trim();
 }
+/** Clipboard HTML larger than this is pasted as its plain text: a page that big is no message, and the browser stays quick. */
+const PASTE = 100_000;
 /** What a plain-text copy of a list looks like in some programs: a tab after the number, or round bullets. It becomes "1. " and "- ". */
 export const fromPastedText = (s: string) => s.replace(/\r\n?/g, '\n').replace(/^([ \t]*)(\d{1,3}[.)])\t+/gm, '$1$2 ').replace(/^([ \t]*)[•◦▪●‣∙·–—*-][ \t]+(?=\S)/gm, '$1- ');
 /** Whether pasted HTML holds anything that a plain paste would lose. */
-export const richPaste = (html: string) => /<(ol|ul|li)\b/i.test(html) || /<(b|strong)\b(?![^>]*font-weight\s*:\s*(normal|[1-5]00))[^>]*>/i.test(html) || /<(i|em)\b/i.test(html) || /font-weight\s*:\s*(bold|[6-9]00)|font-style\s*:\s*italic/i.test(html) || /<a\b[^>]*href\s*=\s*["']?(https:|mailto:)/i.test(html);
+export const richPaste = (html: string) => html.length <= PASTE && (/<(ol|ul|li)\b/i.test(html) || /<(b|strong)\b(?![^<>]*font-weight\s*:\s*(normal|[1-5]00))[^<>]*>/i.test(html) || /<(i|em)\b/i.test(html) || /font-weight\s*:\s*(bold|[6-9]00)|font-style\s*:\s*italic/i.test(html) || /<a\b[^<>]*href\s*=\s*["']?(https:|mailto:)/i.test(html));
