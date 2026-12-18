@@ -4,6 +4,7 @@ import './aside.css';
 import { api } from './api';
 import { note, oops, refresh } from './store';
 import { Area, Icon } from './ui';
+import { closed as signedOut } from './wipe';
 
 /**
  * The assistant under the reply box (server/aside.ts): one conversation with it for each conversation with a client, the same on every device.
@@ -11,7 +12,8 @@ import { Area, Icon } from './ui';
  * It never sends. Its words are shown as text, never as HTML.
  */
 const FOLD = 'gerz.aside.open', unsent = (thread: number) => `gerz.aside.${thread}`;
-const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode: only the safety copy is lost */ } };
+// Signed out (wipe.ts), a question that comes back after a failed answer is not written back.
+const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write = (k: string, v: string | null) => { if (v !== null && signedOut()) return; try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode: only the safety copy is lost */ } };
 /** Open or folded, the same in every conversation. While it is open, its box takes the place of the one-line question beside Send. */
 let open = read(FOLD) !== '0';
 const heard = new Set<() => void>();

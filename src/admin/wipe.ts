@@ -2,10 +2,10 @@
  * What the admin keeps in this browser's storage, and what signing out takes away. A laptop that was shared keeps nothing of a client:
  * no reply that wasn't sent, no words that weren't saved, no notes from a call, nothing about who was open or read.
  * Kept: what says nothing about clients. The address used to sign in while its code is on its way (gerz.asked), that this browser is Alex's (gerz.me),
- * where the assistant panel and the calendar were (gerz.helper, gerz.cal), hidden hints (gerz.setup, gerz.push.nudge), and what the public site keeps for itself.
+ * where the assistant panel and the calendar were (gerz.helper, gerz.cal), whether the assistant under the reply box is open (gerz.aside.open; a question half typed there, gerz.aside.<thread>, is about a client and goes), hidden hints (gerz.setup, gerz.push.nudge), and what the public site keeps for itself.
  * A new key that holds anything about a client belongs in CLIENT, and whatever writes it asks `closed()` first when it can run after an answer or when a page closes.
  */
-const CLIENT = /^gerz\.(reply|desk|typed|jot|want|kind|read)(\.|$)/, SIGNED = /^gerz\.(ready|who|push\.device|push\.sent)$/;
+const CLIENT = /^gerz\.((reply|desk|typed|jot|want|kind|read)(\.|$)|aside\.\d)/, SIGNED = /^gerz\.(ready|who|push\.device|push\.sent)$/;
 const keys = (s: Storage) => Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k): k is string => !!k);
 
 /**
