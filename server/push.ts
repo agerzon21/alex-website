@@ -1,0 +1,271 @@
+import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomBytes, type ECDH } from 'node:crypto';
+import { one, q, tx, type Row } from './db.js';
+import { Fail, limit, sha, str } from './util.js';
+
+/**
+ * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
+ * Off and invisible until the keys are in Vercel (docs/redesign/push-keys.sh makes them): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
+ * Nothing is told from where things happen. After every call from outside (app.ts) and after the site's own check (watch.ts), `pushes` looks at what is new in the database,
+ * the way Today's "Lately" does, and tells what nobody told yet. So a webhook's answer never waits for it, and nothing that came in is missed when a push fails once.
+ * The push service gets only the encrypted words, the endpoint's own address and our public key. The log only ever says "a push failed", never who or what.
+ */
+
+/* ---------- Keys ---------- */
+const b64 = (b: Buffer) => b.toString('base64url'), raw = (s: string) => Buffer.from(s, 'base64url');
+/** A base64url text of exactly `n` bytes; `first` is the first byte, when it has to be one. */
+const bytes = (s: unknown, n: number, first?: number) => typeof s === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(s) && raw(s).length === n && (first === undefined || raw(s)[0] === first);
+export function keys() {
+  const pub = (process.env.VAPID_PUBLIC_KEY ?? '').trim(), priv = (process.env.VAPID_PRIVATE_KEY ?? '').trim(), sub = (process.env.VAPID_SUBJECT ?? '').trim();
+  if (!bytes(pub, 65, 4) || !bytes(priv, 32)) return null;
+  // Apple refuses a subject that is no real address or web address.
+  return { pub: b64(raw(pub)), p: raw(pub), d: raw(priv), subject: /^(mailto:[^\s@]+@[^\s@]+\.[a-z]{2,}|https:\/\/[^\s/]+\.[a-z]{2,}\S*)$/i.test(sub) ? sub : 'mailto:alex@gerz.dev' };
+}
+type Keys = NonNullable<ReturnType<typeof keys>>;
+
+/** RFC 8292: who sends, signed with ES256, for the push service's own origin only. Twelve hours, as the usual libraries do. */
+export function vapid(endpoint: string, k: Keys, now = Date.now()) {
+  const part = (o: object) => b64(Buffer.from(JSON.stringify(o))), head = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: k.subject })}`;
+  const key = createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: b64(k.d), x: b64(k.p.subarray(1, 33)), y: b64(k.p.subarray(33)) }, format: 'jwk' });
+  return `vapid t=${head}.${b64(sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }))}, k=${k.pub}`;
+}
+
+/** RFC 8291 with aes128gcm (RFC 8188), one record. `mine` and `salt` are only given by the test with the RFC's own example. */
+export function encrypt(text: Buffer, p256dh: Buffer, auth: Buffer, mine?: Buffer, salt = randomBytes(16)) {
+  const ecdh: ECDH = createECDH('prime256v1'); if (mine) ecdh.setPrivateKey(mine); else ecdh.generateKeys();
+  const ours = ecdh.getPublicKey(), mac = (k: Buffer, ...d: (Buffer | string)[]) => createHmac('sha256', k).update(Buffer.concat(d.map((x) => (typeof x === 'string' ? Buffer.from(x, 'binary') : x)))).digest();
+  const ikm = mac(mac(auth, ecdh.computeSecret(p256dh)), 'WebPush: info\0', p256dh, ours, '\x01'), prk = mac(salt, ikm);
+  const cek = mac(prk, 'Content-Encoding: aes128gcm\0\x01').subarray(0, 16), nonce = mac(prk, 'Content-Encoding: nonce\0\x01').subarray(0, 12);
+  const c = createCipheriv('aes-128-gcm', cek, nonce), sealed = Buffer.concat([c.update(Buffer.concat([text, Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const head = Buffer.alloc(21); salt.copy(head); head.writeUInt32BE(4096, 16); head[20] = ours.length;
+  return Buffer.concat([head, ours, sealed]);
+}
+
+/**
+ * Only the push services of Apple, Google, Mozilla and Microsoft, over https, on their usual port, with nothing odd in the address.
+ * So nobody can make this server send to any other address (SSRF), even with Alex's session.
+ */
+const HOSTS = [/^web\.push\.apple\.com$/, /^(fcm|android)\.googleapis\.com$/, /^([a-z0-9-]+\.)?push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
+export function pushHost(endpoint: unknown) {
+  if (typeof endpoint !== 'string' || endpoint.length > 1024) return false;
+  let u: URL; try { u = new URL(endpoint); } catch { return false; }
+  return u.protocol === 'https:' && !u.username && !u.password && !u.port && u.href === endpoint && HOSTS.some((h) => h.test(u.hostname));
+}
+
+/* ---------- What Alex chose ---------- */
+export const KINDS = ['messages', 'leads', 'requests', 'deals', 'money', 'alarm'] as const;
+type Kind = (typeof KINDS)[number];
+export interface Settings { kinds: Record<Kind, boolean>; /** Message text on the lock screen. */ text: boolean; /** Prices and amounts in what is shown. */ amounts: boolean; quiet: { on: boolean; from: number; to: number; /** The site alarm comes all the same. */ alarm: boolean }; since: string | null }
+const hourOr = (v: unknown, d: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23 ? (v as number) : d);
+const yes = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+function settingsOf(v: any): Settings {
+  v = v && typeof v === 'object' ? v : {}; const k = v.kinds ?? {}, s = v.quiet ?? {};
+  return { kinds: Object.fromEntries(KINDS.map((x) => [x, yes(k[x], true)])) as Settings['kinds'], text: yes(v.text, true), amounts: yes(v.amounts, false), quiet: { on: yes(s.on, false), from: hourOr(s.from, 22), to: hourOr(s.to, 8), alarm: yes(s.alarm, true) }, since: typeof v.since === 'string' ? v.since : null };
+}
+const settings = async () => settingsOf((await one(`SELECT value FROM settings WHERE key = 'push'`))?.value);
+const TZ = 'America/New_York', hourIn = (t: Date | number) => Number(new Date(t).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
+const quietAt = (h: number, s: Settings['quiet']) => s.on && s.from !== s.to && (s.from < s.to ? h >= s.from && h < s.to : h >= s.from || h < s.to);
+
+/* ---------- What happened ---------- */
+interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean }
+const WINDOW = 16 * 3600_000, BURST = '3 minutes';
+const CHANNEL: Record<string, string> = { email: 'Email', site: 'Website form', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client area' };
+const NAME = `COALESCE(NULLIF(h.name, ''), h.email, h.phone, 'Somebody')`, flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+const firstOf = (r: Row) => (r.real ? String(r.real).trim().split(/\s+/)[0] : '');
+/** Cut at a word. */
+export const short = (s: string, n = 140) => { const t = flat(s); return t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s.,;:!?-]+$/, '')}…`; };
+const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: n % 1 ? 2 : 0 })}`;
+/** Amounts out of what is shown: "$1,490", "$1.5k", "900 dollars", "USD 300". */
+const NUM = String.raw`\d(?:[\d,.]*\d)?`, PRICE = new RegExp(String.raw`(?:[$€£]\s?${NUM}(?:\s?k\b)?|\b(?:usd|eur)\s?${NUM}|\b${NUM}\s?k?\s?(?:dollars?|bucks|usd|eur(?:os?)?)\b)`, 'gi');
+export const unpriced = (s: string) => s.replace(PRICE, '$…');
+
+async function happened(since: Date): Promise<Thing[]> {
+  const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
+  // Words from anybody, on every channel. Never Junk, never what a robot or a newsletter sent. Somebody's very first message is a new lead.
+  for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, ${NAME} AS name, NULLIF(h.name, '') AS real, m.created_at AS at, left(m.body, 600) AS body, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
+      NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM messages o JOIN threads x ON x.id = o.thread_id WHERE x.person_id = h.id AND o.id < m.id) AS first
+      FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
+      WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
+    const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? 'Asked what it would cost' : 'Sent a photo or a file'), first = firstOf(m);
+    out.push({ key: `m:${m.id}`, kind: m.first ? 'leads' : 'messages', tag: `thread-${m.thread}`, go: `#${m.thread}`, at: m.at, title: `${m.first ? 'New lead: ' : ''}${m.name} · ${where}`, body: said, chat: true, first,
+      bare: m.first ? `New lead${first ? `: ${first}` : ''} · ${where}` : first ? `New message from ${first}` : `New message · ${where}` });
+  }
+  const who = `JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id`;
+  for (const r of await q(`SELECT r.id::int, r.title, r.status, r.level, r."by", r.message_id, r.approved_at, r.created_at, r.updated_at, COALESCE(r.commit, r.preview_url, '') AS version, ${NAME} AS name, NULLIF(h.name, '') AS real FROM requests r ${who} WHERE r.created_at > $1 OR r.updated_at > $1 ORDER BY r.id DESC LIMIT 100`, [at])) {
+    const base = { kind: 'requests' as const, tag: `request-${r.id}`, go: `#requests/${r.id}`, first: firstOf(r) };
+    if (r.by === 'client' && !r.message_id && +new Date(r.created_at) > +since) out.push({ ...base, key: `r:${r.id}`, at: r.created_at, title: `${r.name} asked for a change`, body: short(r.title), bare: `${r.name} asked for a change` });
+    if (r.status === 'new' && (r.level === 'alex' || r.level === 'flagged')) { const t = r.level === 'flagged' ? 'Be careful with this request' : 'A request needs you'; out.push({ ...base, key: `rl:${r.id}:${r.level}`, at: r.updated_at, title: t, body: short(`${r.name}: ${r.title}`), bare: t }); }
+    if (r.status === 'ready' && !r.approved_at) out.push({ ...base, key: `ra:${r.id}:${sha(String(r.version)).slice(0, 12)}`, at: r.updated_at, title: 'A change is ready for your OK', body: short(`${r.name}: ${r.title}`), bare: 'A change is ready for your OK' });
+  }
+  // A client writing in the client area about a request.
+  for (const n of await q(`SELECT n.id::int, n.request_id::int AS request, left(n.text, 600) AS text, n.created_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM request_notes n JOIN requests r ON r.id = n.request_id ${who} WHERE n.who = 'client' AND n.created_at > $1 ORDER BY n.id DESC LIMIT 100`, [at])) {
+    const first = firstOf(n);
+    out.push({ key: `n:${n.id}`, kind: 'messages', tag: `request-${n.request}`, go: `#requests/${n.request}`, at: n.at, title: `${n.name} · Client area`, body: short(n.text), chat: true, first, bare: first ? `New message from ${first}` : 'New message · Client area' });
+  }
+  for (const o of await q(`SELECT o.id::int, o.title, o.status, o.answered_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM proposals o JOIN people h ON h.id = o.person_id WHERE o.status IN ('accepted','declined') AND o.answered_at > $1 ORDER BY o.id DESC LIMIT 50`, [at])) {
+    const t = o.status === 'accepted' ? `${o.name} accepted and signed` : `${o.name} said no to the proposal`;
+    out.push({ key: `p:${o.id}:${o.status}`, kind: 'deals', tag: `proposal-${o.id}`, go: `#proposal/${o.id}`, at: o.at, title: t, body: short(o.title), bare: t, first: firstOf(o) });
+  }
+  for (const d of await q(`SELECT d.id::int, d.project_id::int AS project, d.title, d.status, d.answered_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM deliverables d JOIN projects p ON p.id = d.project_id JOIN people h ON h.id = p.person_id WHERE d.status IN ('accepted','changes') AND d.answered_at > $1 ORDER BY d.id DESC LIMIT 50`, [at])) {
+    const t = d.status === 'accepted' ? `${d.name} approved it` : `${d.name} asked for changes`;
+    out.push({ key: `d:${d.id}:${d.status}:${+new Date(d.at)}`, kind: 'deals', tag: `project-${d.project}`, go: `#project/${d.project}`, at: d.at, title: t, body: short(d.title), bare: t, first: firstOf(d) });
+  }
+  // Paid by card (a payment Alex notes himself needs no notice), or a card that was declined.
+  for (const y of await q(`SELECT y.id::int, y.project_id::int AS project, y.label, (y.amount + y.tax_cents / 100.0)::float8 AS total, y.paid_at, y.failed_at, y.paid_on, y.method, ${NAME} AS name, NULLIF(h.name, '') AS real FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
+      WHERE (y.paid_at > $1 AND y.method = 'Card') OR (y.failed_at > $1 AND y.paid_on IS NULL) ORDER BY y.id DESC LIMIT 50`, [at])) {
+    const base = { kind: 'money' as const, tag: `pay-${y.id}`, go: `#project/${y.project}`, first: firstOf(y), amount: y.total, label: short(y.label, 80) };
+    if (y.paid_on && y.paid_at && +new Date(y.paid_at) > +since) out.push({ ...base, key: `y:${y.id}:paid`, at: y.paid_at, title: `${y.name} paid`, body: '', bare: `${y.name} paid` });
+    else if (y.failed_at && !y.paid_on) out.push({ ...base, key: `y:${y.id}:failed:${+new Date(y.failed_at)}`, at: y.failed_at, title: `A card payment of ${y.name} didn't go through`, body: '', bare: `A card payment of ${y.name} didn't go through` });
+  }
+  for (const l of await q(`SELECT l.id, l.project_id::int AS project, l.cents, l.failed_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM plans l JOIN projects p ON p.id = l.project_id JOIN people h ON h.id = p.person_id WHERE l.failed_at > $1 ORDER BY l.failed_at DESC LIMIT 50`, [at])) {
+    out.push({ key: `pl:${sha(String(l.id)).slice(0, 16)}:${+new Date(l.at)}`, kind: 'money', tag: `plan-${l.project}`, go: `#project/${l.project}`, at: l.at, title: `The monthly payment of ${l.name} didn't go through`, body: '', bare: `The monthly payment of ${l.name} didn't go through`, first: firstOf(l), amount: l.cents / 100, label: 'Monthly payment' });
+  }
+  // The site's own check (watch.ts): something is broken, here or on a client's site in care.
+  for (const w of await q(`SELECT key, title, means, since AS at FROM watch_problems WHERE open AND bad AND since > $1 ORDER BY since DESC LIMIT 20`, [at])) {
+    out.push({ key: `w:${w.key}:${+new Date(w.at)}`, kind: 'alarm', tag: `alarm-${sha(w.key).slice(0, 12)}`, go: '#today', at: w.at, title: `Site alarm: ${short(w.title, 90)}`, body: short(w.means ?? ''), bare: `Site alarm: ${short(w.title, 90)}`, first: '' });
+  }
+  return out.sort((a, b) => +new Date(a.at) - +new Date(b.at));
+}
+
+/** The number on the app's icon: what Today calls "Needs you" (src/admin/Today.tsx counts it the same way). */
+async function needsYou(): Promise<number | undefined> {
+  try {
+    const { today } = await import('./platform.js'), d: any = await today(), same = (a: Row, b: Row) => a.where === b.where && a.id === b.id;
+    return d.waiting.length + d.next.filter((n: Row) => (n.card || !d.waiting.some((w: Row) => same(w, n))) && n.urgent).length;
+  } catch { return undefined; }
+}
+
+/* ---------- Sending ---------- */
+interface Note { title: string; body: string; tag: string; go: string; renotify: boolean; urgent: boolean; ttl: number }
+const MAX = 10;
+/** One message to one device. Apple and Google take 4 KB; ours stays far below. Gone (404, 410): the device is forgotten. Never says more than that a push failed. */
+async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys): Promise<boolean> {
+  try {
+    if (!pushHost(d.endpoint)) throw new Error('odd address');
+    const text = Buffer.from(JSON.stringify({ title: n.title.slice(0, 120), body: n.body.slice(0, 240), tag: n.tag, go: n.go, renotify: n.renotify, ...(badge !== undefined && { badge }) }));
+    if (text.length > 3000) throw new Error('too long');
+    const r = await fetch(d.endpoint, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000), body: encrypt(text, raw(d.p256dh), raw(d.auth)),
+      headers: { authorization: vapid(d.endpoint, k), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: String(n.ttl), urgency: n.urgent ? 'high' : 'normal', topic: sha(n.tag).slice(0, 32) } });
+    await r.body?.cancel().catch(() => {});
+    if (r.status === 404 || r.status === 410) { await q(`DELETE FROM push_devices WHERE id = $1`, [d.id]); console.error('a push failed: the device is gone'); return false; }
+    if (r.status < 200 || r.status > 299) throw new Error(String(r.status));
+    await q(`UPDATE push_devices SET used_at = now(), failed = 0 WHERE id = $1`, [d.id]);
+    return true;
+  } catch (e) {
+    console.error(`a push failed${/^\d{3}$/.test((e as Error).message) ? ` (${(e as Error).message})` : (e as Error).name === 'TimeoutError' ? ' (no answer)' : ''}`);
+    await q(`UPDATE push_devices SET failed = failed + 1 WHERE id = $1`, [d.id]).catch(() => {});
+    return false;
+  }
+}
+async function send(devices: Row[], notes: Note[], k: Keys) {
+  if (!notes.length || !devices.length) return 0;
+  const badge = await needsYou();
+  const done = await Promise.all(devices.map(async (d) => { let n = 0; for (const x of notes) if (await deliver(d, x, badge, k)) n++; return n; }));
+  return done.reduce((a, b) => a + b, 0);
+}
+
+const WORDS: Record<Kind, [string, string]> = { messages: ['message', 'messages'], leads: ['new lead', 'new leads'], requests: ['request', 'requests'], deals: ['answer from a client', 'answers from clients'], money: ['payment', 'payments'], alarm: ['site alarm', 'site alarms'] };
+/** One notification for all that came in one conversation: the newest, with how many there were in the last few minutes. */
+function compose(group: Thing[], before: { n: number; chats: number }, s: Settings): Note {
+  const t = group.at(-1)!, n = group.length + before.n, chats = group.filter((x) => x.chat).length + before.chats, many = t.chat && chats > 1;
+  let title = s.text ? t.title : t.bare, body = s.text ? t.body : '';
+  if (t.kind === 'money') body = [t.label, s.amounts && t.amount ? usd(t.amount) : ''].filter(Boolean).join(', ');
+  if (many) { if (s.text) body = `${chats} new messages. The last: ${body}`; else title = t.first ? `${chats} new messages from ${t.first}` : `${chats} new messages`; }
+  if (!s.amounts) { title = unpriced(title); body = unpriced(body); }
+  return { title, body, tag: t.tag, go: t.go, renotify: n === group.length, urgent: t.kind === 'alarm' || !!t.chat, ttl: t.kind === 'alarm' ? 6 * 3600 : 86_400 };
+}
+
+/** Looks at what is new and tells it. Two at once never tell the same thing: each thing is claimed in push_sent first. */
+export async function scan(now = new Date()) {
+  const k = keys(); if (!k) return;
+  const devices = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE vapid = $1 ORDER BY id`, [k.pub]); if (!devices.length) return;
+  const s = await settings(), since = new Date(Math.max(+now - WINDOW, +new Date(s.since ?? 0)));
+  if (Math.random() < 0.05) await q(`DELETE FROM push_sent WHERE at < now() - interval '3 days'`);
+  const all = (await happened(since)).filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
+  if (!all.length) return;
+  const told = new Set((await q(`SELECT key FROM push_sent WHERE key = ANY($1)`, [all.map((t) => t.key)])).map((r) => r.key)), fresh = all.filter((t) => !told.has(t.key));
+  if (!fresh.length) return;
+  // Quiet hours: only the alarm, if Alex wants it. Afterwards, what waited comes as one notification.
+  const quiet = quietAt(hourIn(now), s.quiet), held = quiet ? [] : fresh.filter((t) => quietAt(hourIn(t.at), s.quiet) && !(t.kind === 'alarm' && s.quiet.alarm));
+  const go = fresh.filter((t) => (quiet ? t.kind === 'alarm' && s.quiet.alarm : !held.includes(t)));
+  const list = [...go, ...held]; if (!list.length) return;
+  const mine = new Set((await q(`INSERT INTO push_sent (key, tag) SELECT * FROM unnest($1::text[], $2::text[]) ON CONFLICT (key) DO NOTHING RETURNING key`, [list.map((t) => t.key), list.map((t) => (held.includes(t) ? 'quiet' : t.tag))])).map((r) => r.key));
+  const ours = go.filter((t) => mine.has(t.key)), waited = held.filter((t) => mine.has(t.key)), groups = new Map<string, Thing[]>();
+  for (const t of ours) groups.set(t.tag, [...(groups.get(t.tag) ?? []), t]);
+  // Messages have keys m: and n:. The rest counts for "quietly" but not for "3 new messages".
+  const before = new Map((await q(`SELECT tag, count(*)::int AS n, count(*) FILTER (WHERE key ~ '^[mn]:')::int AS chats FROM push_sent WHERE tag = ANY($1) AND at > now() - interval '${BURST}' AND NOT key = ANY($2) GROUP BY tag`, [[...groups.keys()], [...mine]])).map((r) => [r.tag, { n: r.n as number, chats: r.chats as number }]));
+  const notes = [...groups.values()].map((g) => compose(g, before.get(g[0].tag) ?? { n: 0, chats: 0 }, s));
+  if (waited.length) {
+    const count = new Map<Kind, number>(); for (const t of waited) count.set(t.kind, (count.get(t.kind) ?? 0) + 1);
+    notes.unshift({ title: 'While it was quiet', body: `${[...count].map(([x, n]) => `${n} ${WORDS[x][n === 1 ? 0 : 1]}`).join(', ')}.`, tag: 'quiet', go: '#today', renotify: true, urgent: false, ttl: 86_400 });
+  }
+  await send(devices, notes, k);
+}
+
+let busy: Promise<void> | null = null, again = false, looked = 0;
+/** Tells what is new. A call while one runs makes it look once more afterwards, so nothing waits for the next one. Never throws. */
+export function pushes(): Promise<void> {
+  if (!keys()) return Promise.resolve();
+  if (busy) { again = true; return busy; }
+  busy = (async () => { do { again = false; await scan().catch(() => console.error('a push failed')); } while (again); })().finally(() => { busy = null; });
+  return busy;
+}
+const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
+/** For app.ts, after every call: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours. */
+export function pushAfter(req: Request, path: string): Promise<void> {
+  if (!keys()) return Promise.resolve();
+  if (req.method === 'POST' && ARRIVES.test(path)) return pushes();
+  if (LOOKS.test(path) && Date.now() - looked > 600_000) { looked = Date.now(); return pushes(); }
+  return Promise.resolve();
+}
+
+/* ---------- The admin: admin/push ---------- */
+const device = (v: unknown) => { const d = str(v, 64); return /^[\w-]{16,64}$/.test(d) ? d : ''; };
+async function page(k: Keys, me: string) {
+  const s = await settings();
+  const devices = await q(`SELECT id::int, name, created_at, used_at, failed, device = $1 AS this, vapid <> $2 AS old FROM push_devices ORDER BY created_at`, [me, k.pub]);
+  return { ready: true, key: k.pub, most: MAX, settings: { kinds: s.kinds, text: s.text, amounts: s.amounts, quiet: s.quiet }, devices };
+}
+/** GET admin/push?device=: the settings and the devices. POST subscribe, remove, test, settings. Only Alex: app.ts calls it after requireOwner. Without keys, there is nothing here. */
+export async function pushAdmin(what: string, post: boolean, b: Row, url: URL) {
+  const k = keys(); if (!k) throw new Fail(404, 'Not found.');
+  const me = device(post ? b.device : url.searchParams.get('device'));
+  if (!post) return page(k, me);
+  if (what === 'subscribe') {
+    const sub = b.subscription && typeof b.subscription === 'object' ? b.subscription : {}, endpoint = sub.endpoint, p256dh = sub.keys?.p256dh, auth = sub.keys?.auth;
+    if (!me) throw new Fail(400, 'This device has no name yet. Load the page again.');
+    if (!pushHost(endpoint)) throw new Fail(400, "This browser's push service isn't one the admin knows (Apple, Google, Mozilla or Microsoft).");
+    if (!bytes(p256dh, 65, 4) || !bytes(auth, 16)) throw new Fail(400, "This browser's keys could not be read.");
+    const name = str(b.name, 60).replace(/[^\p{L}\p{N} ,.'()-]/gu, '') || 'A device';
+    await tx(async () => {
+      await q(`SELECT pg_advisory_xact_lock(hashtext('push_devices'))`);
+      const n = (await one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE device <> $1 AND endpoint <> $2)::int AS others FROM push_devices`, [me, endpoint]))!;
+      if (n.others >= MAX) throw new Fail(409, `${MAX} devices get notifications already. Remove one first.`);
+      // From the first device on: only what happens from now, not the last hours all at once.
+      if (!n.n) await q(`INSERT INTO settings VALUES ('push', jsonb_build_object('since', now())) ON CONFLICT (key) DO UPDATE SET value = settings.value || jsonb_build_object('since', now())`);
+      await q(`DELETE FROM push_devices WHERE endpoint = $1 AND device <> $2`, [endpoint, me]);
+      await q(`INSERT INTO push_devices AS x (device, endpoint, p256dh, auth, vapid, name) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (device) DO UPDATE SET endpoint = EXCLUDED.endpoint, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, vapid = EXCLUDED.vapid, name = EXCLUDED.name, failed = 0`, [me, endpoint, b64(raw(p256dh)), b64(raw(auth)), k.pub, name]);
+    });
+    return page(k, me);
+  }
+  if (what === 'remove') {
+    // Another device from the list by its number, or this one.
+    const id = Number.isInteger(b.id) ? b.id : 0;
+    if (!me && !id) throw new Fail(400, 'Which device?');
+    await q(id ? `DELETE FROM push_devices WHERE id = $1` : `DELETE FROM push_devices WHERE device = $1`, [id || me]);
+    return page(k, me);
+  }
+  if (what === 'test') {
+    await limit('push:test', 30, 3600);
+    const d = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE device = $1 AND vapid = $2`, [me, k.pub]);
+    if (!d.length) throw new Fail(404, 'Notifications are not on for this device. Turn them on first.');
+    const sent = await send(d, [{ title: 'Notifications work', body: 'This is how gerz.dev tells you when somebody needs you.', tag: 'test', go: '#notifications', renotify: true, urgent: true, ttl: 300 }], k);
+    if (!sent) throw new Fail(502, "The test didn't go out. Try again in a minute. If it keeps failing, turn notifications off and on again on this device.");
+    return { ...(await page(k, me)), sent };
+  }
+  if (what === 'settings') {
+    const old = await settings(), v = b.settings && typeof b.settings === 'object' ? b.settings : {}, next = settingsOf({ ...old, ...v, kinds: { ...old.kinds, ...(v.kinds ?? {}) }, quiet: { ...old.quiet, ...(v.quiet ?? {}) }, since: old.since });
+    await q(`INSERT INTO settings VALUES ('push', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
+    return page(k, me);
+  }
+  throw new Fail(404, 'Not found.');
+}

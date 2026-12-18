@@ -124,7 +124,7 @@ async function projectPage(id: number) {
   ]);
   return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null };
 }
-async function today() {
+export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
   const [open, names, events, counts, news] = await Promise.all([
     matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),

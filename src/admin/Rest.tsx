@@ -8,6 +8,7 @@ import { SampleList } from './Samples';
 import { Everything } from './Watch';
 import { ChatState } from './ChatState';
 import { CHATS, type Chat } from '../shared/chats';
+import { NotifyLink } from './NotifyBits';
 
 type Any = any;
 const KIND: Record<string, string> = { fact: 'Facts', rule: 'Rules', style: 'How you write' };
@@ -42,6 +43,7 @@ export function Assistant({ signOut, signOutAll, ready }: { signOut: () => void;
       {(Object.keys(CHATS) as Chat[]).filter((k) => ready[k]).map((k) => <ChatState key={k} of={k} />)}
       <Landing />
       <Everything />
+      <NotifyLink />
       <SignOut here={signOut} everywhere={signOutAll} />
     </main>
   );

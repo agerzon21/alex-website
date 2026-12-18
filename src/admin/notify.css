@@ -1,0 +1,13 @@
+/* Notifications (Notify.tsx, NotifyBits.tsx) */
+.notify-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
+.push-state{max-width:60ch;text-wrap:pretty}
+.push-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.push-list>li+li{border-top:1px solid var(--hair)}
+.push-list .switch{width:100%;padding:8px 0;align-items:flex-start}.push-list .switch i{margin-top:2px}
+.two-line{display:block;min-width:0}.two-line b{display:block;font-weight:620;line-height:1.35}.two-line small{display:block;margin-top:2px;font-size:15px;line-height:1.35;color:var(--soft);text-wrap:pretty}
+.push-hours{display:flex;flex-wrap:wrap;gap:12px;padding:12px 0}.push-hours label{display:grid;gap:6px;flex:1 1 140px;min-width:0}.push-hours label>span,.push-alarm>span{font-size:15px;font-weight:600;color:var(--soft)}.push-hours .select{width:100%}
+.push-alarm{display:grid;gap:6px;padding:12px 0 4px}
+.push-nudge .push-acts{margin-top:12px}.push-hint .txt{margin-left:4px}
+.notify .rowlist+.quiet-line,.notify .quiet-line+.quiet-line{margin-top:10px}
+@media(max-width:1100px){.notify-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.push-acts>*{flex:1 1 100%}.push-nudge .push-acts>.btn{flex:1 1 100%}}

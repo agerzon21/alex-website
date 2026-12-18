@@ -34,6 +34,7 @@ import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
+import { pushAdmin, pushAfter } from './push.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -91,6 +92,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'sign-out-everywhere' && post) return signOutEverywhere();
+  if (a === 'push') return json(await pushAdmin(id ?? '', post, body, url)); // Notifications on Alex's devices (push.ts).
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
@@ -227,5 +229,8 @@ export async function handle(req: Request): Promise<Response> {
     console.error(e);
     await later(noticed(e, path), 2000);
     return json({ error: 'Something went wrong on our side. Try again.' }, 500);
+  } finally {
+    // Alex's devices hear what just came in (push.ts). Nobody waits for it, and without its keys it does nothing.
+    await later(pushAfter(req, path));
   }
 }

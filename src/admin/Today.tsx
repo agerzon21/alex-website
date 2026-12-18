@@ -11,6 +11,7 @@ import { Block, Bones, Loading, Trouble } from './ui';
 import { Alarm, Checked } from './Watch';
 import { offer } from './desk';
 import { linkTo, step, VERB } from './where';
+import { Badge, NotifyNudge } from './NotifyBits';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
@@ -44,12 +45,14 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
           </Block>
           {after.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!waiting.length && i === 0} />)}</ul></Block>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
+          <NotifyNudge />
           <Setup ready={ready} />
         </div>
         <Block title="Coming days" act={<a className="txt" href="#calendar">Calendar</a>}>{d.events.length ? <Agenda events={d.events} from={now} to={addDays(now, 14)} /> : <p className="quiet-line">Nothing planned this week. <button className="txt" onClick={() => openAdd({ what: 'event' })}>Plan a call</button></p>}</Block>
         {(news.length > 0 || !d.news.length) && <Block title="Lately" className="lately">{news.length ? <ul className="news">{news.slice(0, all ? 40 : 7).map((n, i) => <li key={i}><a href={linkTo(n.where, n.id)}><span>{whole(n.text)}</span><time>{since(n.when)}</time></a></li>)}</ul> : <p className="quiet-line">What clients do shows up here: new ideas, answers, approvals.</p>}{news.length > 7 && <button className="txt" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}</Block>}
       </div>
       <Checked />
+      <Badge n={waiting.length} />
     </main>
   );
 }

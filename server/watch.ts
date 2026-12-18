@@ -8,6 +8,7 @@ import { MISSED, sendEmail, tellAlex } from './mail.js';
 import { backOn, open as openNow } from './platform.js';
 import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
+import { pushes } from './push.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
 import * as checks from './watch-checks.js';
 import type { Found, Seen } from './watch-checks.js';
@@ -63,6 +64,7 @@ async function conclude(seen: Partial<Record<Name, Seen>>) {
   const found = Object.values(seen).flatMap((s) => s.found);
   for (const f of found) await q(`INSERT INTO watch_problems AS w (key, bad, sig, title, means, todo) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (key) DO UPDATE SET since = CASE WHEN w.open THEN w.since ELSE now() END, open = true, bad = EXCLUDED.bad, sig = EXCLUDED.sig, title = EXCLUDED.title, means = EXCLUDED.means, todo = EXCLUDED.todo`, [f.key, f.bad, f.sig ?? '', f.title, f.means, f.todo]);
   const over = await q(`UPDATE watch_problems SET open = false WHERE open AND split_part(key, '.', 1) = ANY($1) AND NOT key = ANY($2) RETURNING *`, [Object.keys(seen), found.map((f) => f.key)]);
+  if (found.some((f) => f.bad)) await later(pushes()); // The site alarm on Alex's devices too (push.ts), here and on the real site alike.
   if (!real()) return;
   // Marked first, so two checks at the same moment don't both write. If the email doesn't go out, the mark is taken back.
   const news = await q(`UPDATE watch_problems w SET told_at = now(), told_sig = w.sig FROM (SELECT key, told_at, told_sig FROM watch_problems WHERE open AND (told_at IS NULL OR told_at < now() - interval '22 hours') AND ((bad AND key NOT LIKE 'care.%') OR told_sig IS DISTINCT FROM sig) FOR UPDATE) old WHERE w.key = old.key RETURNING w.*, old.told_at AS at_before, old.told_sig AS sig_before`);
