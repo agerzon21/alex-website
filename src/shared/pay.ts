@@ -1,9 +1,10 @@
 import { sums, whole, type OfferTax } from './tax.js';
 
 /**
- * Two prices, the way Vero Photography does it (her migration 054): the price stated on a proposal is what gerz.dev keeps, and a card costs more,
- * by exactly what Stripe takes of it. So it is always said as a lower price for paying another way, card first, and never as a fee or a surcharge:
- * a surcharge is not allowed on debit cards, and Stripe's page can't tell a debit card from a credit card before it is typed.
+ * Two prices, the way Vero Photography does it (her migration 054): the card price, and a lower price for paying another way. Clients read them as two prices,
+ * card first, both before they accept: "By card: $X. Paid another way (Zelle): $Y, a lower price." Never a fee, a surcharge, or a card cost passed on
+ * (federal surcharge rules, Visa's rules, and 61 Pa. Code § 33.2(a)(6)), so no page says how the card price is reached. The sums below make sure
+ * that what stays after Stripe is the lower price. The other ways are only the ones Alex has set up (`waysNamed`); with none there is one price, the card's.
  *
  * Each proposal says which it is (`card_pricing`), and so does each payment made from it (`dual`). Older proposals and payments have one price.
  * Monthly care by card stays one price: a subscription has one amount.
@@ -76,11 +77,9 @@ export const WAYS: Ways = { zelle: '', venmo: '@Alex-Gerzon', cashapp: '$AlexGer
 export const WAY_NAMES: [keyof Ways, string][] = [['zelle', 'Zelle'], ['venmo', 'Venmo'], ['cashapp', 'Cash App']];
 /** "a, b or c": joined item by item, so a comma inside one, as in "Name, LLC", stays where it is. */
 export const orList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`);
-/** How the lower price is named, wherever it shows. */
-export const OTHER_WAYS = 'Zelle, Venmo or Cash App';
-/** "$2,111.54 by card, or $2,050 by Zelle, Venmo or Cash App." */
-export const both = (card: number, keep: number, money: (n: number) => string) => `${money(card)} by card, or ${money(keep)} by ${OTHER_WAYS}`;
-/** Why the two differ, in one sentence. */
-export const WHY_TWO = `Paying by ${OTHER_WAYS} costs less, because no card company takes a share.`;
+/** The other ways that are set up, by name: "Zelle or Venmo", or '' when there is none. Only these are ever named, so a handle Alex removes is gone everywhere. */
+export const waysNamed = (w: Partial<Ways> | null | undefined) => orList(WAY_NAMES.filter(([k]) => String(w?.[k] ?? '').trim()).map(([, n]) => n));
+/** "By card: $2,111.54. Paid another way (Zelle or Venmo): $2,050, a lower price." Card first. With no other way set up, only the card price. */
+export const twoPrices = (card: string, keep: string, names: string) => (names ? `By card: ${card}. Paid another way (${names}): ${keep}, a lower price.` : `By card: ${card}.`);
 /** What a client reads while payments aren't open yet. */
 export const SOON = 'Payment opens here soon. Nothing to pay yet.';

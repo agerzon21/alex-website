@@ -1,4 +1,4 @@
-import { orList, WAYS, WAY_NAMES, type Ways } from '../src/shared/pay.js';
+import { WAYS, WAY_NAMES, waysNamed, type Ways } from '../src/shared/pay.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -16,9 +16,12 @@ export async function payWays(b: Row | null): Promise<{ ways: Ways }> {
 }
 /** For the assistant (agent.ts): the same facts as lines. Handles only for somebody who accepted a proposal; everybody else only hears that the ways exist. */
 export async function waysFor(signed: boolean | 'alex'): Promise<string> {
-  const w = await ways(), set = WAY_NAMES.filter(([k]) => w[k]), names = orList(WAY_NAMES.map(([, n]) => n));
-  const two = `With two prices, the price in the proposal is the one for ${names}, and paying by card costs a little more, by exactly what the card company keeps; their page shows both, card first. Always call it "the card price" and the other the lower price for paying another way, never a fee or a surcharge.`;
-  if (signed === 'alex') return `# How clients pay (Alex's own handles: answer Alex with them directly)\n${WAY_NAMES.map(([k, n]) => `- ${n}: ${w[k] || 'not set up yet'}`).join('\n')}\n- Card: the client pays on their own page; card payments show by themselves. ${two} A client whose payments "open soon" can't pay by card until Alex opens them on the client's page. A handle goes only to a client who accepted a proposal. Change the handles under Money, Other ways to pay.`;
-  if (!signed) return `# How clients pay\nOnce they accept a proposal, they can pay on their own page at gerz.dev, by card or by ${names}. ${two} Never give a payment handle or account to somebody who hasn't accepted a proposal: say the details are on their page once they do.`;
-  return `# How clients pay (they accepted a proposal, so you may name these)\n${WAY_NAMES.map(([k, n]) => `- ${n}: ${w[k] || 'not set up yet. Say Alex sends the details, and tell Alex.'}`).join('\n')}\n- Card: on their own page at gerz.dev/login, under Payments. There is no handle to give.\n${set.length ? 'Ask them to write their proposal number (G-...) or project name with the payment, so it can be matched. ' : ''}${two} If their page says payment opens soon, nothing can be paid yet, by any way: say so, and that Alex tells them when it opens.`;
+  const w = await ways(), set = WAY_NAMES.filter(([k]) => w[k].trim()), names = waysNamed(w), off = WAY_NAMES.filter(([k]) => !w[k].trim()).map(([, n]) => n);
+  // Only the ways that are set up are ever named. Two prices are two prices: never explained by what a card company keeps.
+  const two = names
+    ? `With two prices, their page shows the card price first and a lower price for paying another way (${names}), both before they accept. Say it just like that: "By card: $X. Paid another way (${names}): $Y, a lower price." Never call the difference a fee or a surcharge, and never say it covers or passes on what the card company keeps.`
+    : 'No other way to pay is set up, so there is one price: the card price on their page. Never offer a lower price, another way to pay or a payment account, and never call any of it a fee or a surcharge.';
+  if (signed === 'alex') return `# How clients pay (Alex's own handles: answer Alex with them directly)\n${set.map(([k, n]) => `- ${n}: ${w[k]}`).join('\n')}${off.length ? `\n- Not set up, so never named to clients: ${off.join(', ')}` : ''}\n- Card: the client pays on their own page; card payments show by themselves. ${two} A client whose payments "open soon" can't pay by card until Alex opens them on the client's page. A handle goes only to a client who accepted a proposal. Change the handles under Money, Other ways to pay.`;
+  if (!signed) return `# How clients pay\nOnce they accept a proposal, they can pay on their own page at gerz.dev, by card${names ? ` or another way (${names})` : ''}. ${two}${names ? " Never give a payment handle or account to somebody who hasn't accepted a proposal: say the details are on their page once they do." : ''}`;
+  return `# How clients pay (they accepted a proposal, so you may name these)\n${set.map(([k, n]) => `- ${n}: ${w[k]}`).join('\n')}${set.length ? '\n' : ''}- Card: on their own page at gerz.dev/login, under Payments. There is no handle to give.\n${set.length ? 'Ask them to write their proposal number (G-...) or project name with the payment, so it can be matched. ' : ''}${two} If their page says payment opens soon, nothing can be paid yet, by any way: say so, and that Alex tells them when it opens.`;
 }

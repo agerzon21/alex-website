@@ -21,7 +21,7 @@ import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
 import { ways } from './ways.js';
-import { cardsOf, WAY_NAMES } from '../src/shared/pay.js';
+import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
 
 /**
  * The clients' side. The rule here: every query names the signed-in person, in SQL, next to whatever id came from the browser.
@@ -90,9 +90,9 @@ async function home(me: Me) {
   await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
-  const w = projects.length ? await ways() : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null;
+  const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
     projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })) })),
   };
 }
@@ -257,6 +257,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if ((name.match(/\p{L}/gu) ?? []).length < 2) no('Type your full name to accept.');
   if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to me and I will renew it.');
   if (Number.isNaN(Date.parse(seen)) || +new Date(seen) !== +new Date(o.sent_at)) throw changed;
+  const others = waysNamed(await ways());
   const letter = letterOf(o as Proposal), kind = kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
   const r = await one(`WITH n AS (
       SELECT COALESCE(o.project_id, (SELECT p.id FROM projects p WHERE p.person_id = o.person_id AND p.phase = 'planning' AND NOT EXISTS (SELECT 1 FROM proposals x WHERE x.project_id = p.id AND x.status = 'accepted') ORDER BY p.id DESC LIMIT 1), nextval(pg_get_serial_sequence('projects', 'id'))) AS id
@@ -273,12 +274,12 @@ async function answerProposal(me: Me, id: number, b: Row) {
     rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents, dual) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int, a.card_pricing = 'dual' FROM a, x WHERE a.one_time > a.deposit RETURNING id),
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
     SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
-    JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: `The prices above are for Zelle, Venmo or Cash App. By card each payment costs more, by exactly what the card company keeps: $${cash(card.total)} together.` } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), t.rate, t.cents.first, t.cents.rest]);
+    JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: twoPrices(`$${cash(card.total)} together`, `$${cash(t.total)} together`, others) } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), t.rate, t.cents.first, t.cents.rest]);
   if (!r) throw changed;
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
   await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}${card ? `, or $${cash(card.total)} by card` : ''}\nAccepted by ${name}.${me.pay_soon ? '\nTheir payments open soon: nobody can pay by card until you open them on their page.' : ''}${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() && !me.pay_soon ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
-  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs, soon: !!me.pay_soon }, cards(), named(inDays(7)), await onlyOpen(r.project_id)), true), 4000);
+  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs, soon: !!me.pay_soon, others }, cards(), named(inDays(7)), await onlyOpen(r.project_id)), true), 4000);
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }
 }

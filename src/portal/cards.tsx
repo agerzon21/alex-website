@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PortalHome } from '../shared/platform';
-import { byCard, OTHER_WAYS, WHY_TWO } from '../shared/pay';
+import { byCard } from '../shared/pay';
 import { plusTax, sums, whole } from '../shared/tax';
 import { arrived, call, daysTo, fileUrl, keyFor, money, near, setDraft, tooLong, up, useDraft, web } from './api';
 import { ApiError } from './api';
@@ -82,7 +82,7 @@ const brief = (s: string) => (s.length > 320 ? `${s.slice(0, 300).replace(/\s+\S
 export function TurnCard({ t }: { t: Turn }) {
   const { home } = usePortal();
   if (t.kind === 'offer') return <div className="try"><h2>Your proposal is ready</h2><p>{t.offer.title}, for {money(t.offer.one_time)}{plusTax(sums(t.offer).tax)}. Take your time reading it, and ask me anything.</p><div className="acts"><Go href={`#proposal/${t.offer.id}`}>Read the proposal</Go></div></div>;
-  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(byCard(t.pay))}{t.pay.dual && ' by card'}</h2>{t.pay.dual && <p>Or {money(whole(t.pay))} by {OTHER_WAYS}. {WHY_TWO}</p>}<p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : SAFE}</p>{t.project?.costs && <p>{t.project.costs}</p>}<div className="acts"><PayButton x={t.pay} />{home.ways ? <a className="calm" href="#payments">Pay another way</a> : <a className="calm" href="#messages" onClick={() => setDraft('message', 'About the payment: ')}>Pay another way</a>}</div></div>;
+  if (t.kind === 'payment' && home.cards) return <div className="try"><h2>{t.pay.label}: {money(byCard(t.pay))}{t.pay.dual && ' by card'}</h2>{t.pay.dual && home.others && <p>Or {money(whole(t.pay))} paid another way ({home.others}), a lower price.</p>}<p>{t.pay.state === 'failed' ? "Your card didn't go through. Nothing was charged." : SAFE}</p>{t.project?.costs && <p>{t.project.costs}</p>}<div className="acts"><PayButton x={t.pay} />{home.ways ? <a className="calm" href="#payments">Pay another way</a> : <a className="calm" href="#messages" onClick={() => setDraft('message', 'About the payment: ')}>Pay another way</a>}</div></div>;
   if (t.kind === 'payment') return <div className="try"><h2>{t.pay.label}: {money(whole(t.pay))}</h2><p>{isLive(t.project) ? 'Due now that it is live. ' : ''}I write to you about how to pay. Nothing is charged by itself.</p><div className="acts"><Go href="#payments">See your payments</Go></div></div>;
   if (t.kind === 'answer' || t.kind === 'message') return <div className="try"><h2>{t.kind === 'message' ? (t.asks ? 'I asked you something' : 'I wrote to you') : t.request.title}</h2><blockquote><Words text={brief(t.kind === 'message' ? t.message.text : t.text)} /></blockquote><div className="acts"><Go href={t.kind === 'message' ? '#messages' : `#changes/${t.request.id}`}>{t.asks ? 'Answer' : 'Read and answer'}</Go></div></div>;
   return t.kind === 'step' ? <DoIt s={t.step} p={t.project!} /> : <TryIt d={t.item} p={t.project!} big />;
