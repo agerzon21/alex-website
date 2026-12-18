@@ -226,7 +226,11 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
-  const [now, setNow] = useState<Version>(() => { const own = localStorage.getItem(key) ?? t.draft?.text ?? ''; return own.trim() ? { text: own, used: t.draft?.used ?? null } : { text: offered(Number(t.id)), used: null }; });
+  // The email Alex just picked on Today or a client's page comes before an arrival draft nobody touched, which then waits beside the box with Use it. What Alex typed comes first.
+  const [now, setNow] = useState<Version>(() => {
+    const mine = localStorage.getItem(key), ask = offered(Number(t.id)), auto = !!t.draft?.used?.auto && (mine === null || mine === t.draft.text);
+    const own = ask && auto ? '' : mine ?? t.draft?.text ?? ''; return own.trim() ? { text: own, used: t.draft?.used ?? null } : { text: ask, used: null };
+  });
   const stored = useRef<string | null>((() => { try { return localStorage.getItem(key); } catch { return null; } })());
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
