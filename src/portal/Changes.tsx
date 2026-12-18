@@ -54,12 +54,13 @@ export default function Changes() {
       <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}
         {open.length > 0 && <ul className="reqs">{open.map((r) => <Req key={r.id} r={r} lit={r.id === got} />)}</ul>}
         {!open.length && !past.length && <Empty icon="pen" title="Nothing asked for yet."><p>Each change shows up here, and you can follow it until it's on your {thing(p)}.</p></Empty>}</section>
-      {past.length > 0 && <section className="group">{open.length > 0 && <h2>Done</h2>}<ul className="reqs">{(full ? past : past.slice(0, 5)).map((r) => <Req key={r.id} r={r} />)}</ul>{!full && past.length > 5 && <button className="link" onClick={() => setFull(true)}>Show all {past.length}</button>}</section>}</div>
+      {past.length > 0 && <section className="group">{open.length > 0 && <h2>Done</h2>}<ul className="reqs">{(full ? past : past.slice(0, 5)).map((r) => <Req key={r.id} r={r} next={r.status === 'live' ? p.requests.find((x) => x.follows === r.id && isOpen(x)) ?? null : undefined} />)}</ul>{!full && past.length > 5 && <button className="link" onClick={() => setFull(true)}>Show all {past.length}</button>}</section>}</div>
     </div>
   </>;
 }
-const Req = ({ r, lit }: { r: Proj['requests'][number]; lit?: boolean }) => (
-  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} small /><span>{said(r)?.asks ? 'Waiting for your answer' : STATUS[r.status].name}{r.done_at ? `, ${near(r.done_at)}` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a></li>
+/** `next`, for something that is live: the change to it that is on its way (null: none, so they can ask for one here). */
+const Req = ({ r, lit, next }: { r: Proj['requests'][number]; lit?: boolean; next?: Proj['requests'][number] | null }) => (
+  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} small /><span>{said(r)?.asks ? 'Waiting for your answer' : STATUS[r.status].name}{r.done_at ? `, ${near(r.done_at)}` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a>{next !== undefined && (next ? <a className="more" href={`#changes/${next.id}`}>A change to it is on its way</a> : <a className="more" href={`#changes/${r.id}/change`}>I'd like a change</a>)}</li>
 );
 /** Four short lines: received, being worked on, being checked, live. */
 export function Track({ status, small }: { status: Proj['requests'][number]['status']; small?: boolean }) {

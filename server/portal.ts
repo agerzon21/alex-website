@@ -210,6 +210,30 @@ async function answerUpdate(me: Me, id: number, b: Row) {
   await tell(me, made ? `${called(me)} would like a change: ${out.title}` : `${called(me)} says it looks good: ${out.title}`, made ? 'A client asks for a change.' : 'A client approved an update.', made ? `${out.title}\n\n${words}` : `${out.title}\n\nIt can go live now.`, admin(`#requests/${made?.id ?? id}`), false, !!made);
   return { answer, request: made };
 }
+/**
+ * "I'd like a change" on something that is live already, long after its update: a new request that follows it, as from an update (`answerUpdate`), with the same limits.
+ * Only their own, and only one open at a time: while one is open, that one comes back, so a double click, a second tab or a lost answer make nothing new.
+ */
+async function changeAgain(me: Me, id: number, b: Row) {
+  const words = str(b.note, 6000), key = keyOf(b);
+  if (!words) no('Write down what you would like to change.');
+  await pace(me, 'answer', 20, 60); await pace(me, 'request', 10, 20);
+  const out = await inTurn(me, async () => {
+    const r = (await one(`SELECT r.id::int, r.title, r.project_id::int AS project FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND r.status = 'live'`, [id, me.id])) ?? missing();
+    const SHAPE = `id::int, title, body, status, created_at, done_at, follows::int`;
+    const open = await one(`SELECT ${SHAPE} FROM requests WHERE follows = $1 AND project_id = $2 AND "by" = 'client' AND (status IN ('new','working','ready') OR $3::text IS NOT NULL AND key = $3) ORDER BY id DESC LIMIT 1`, [id, r.project, key]);
+    if (open) return { again: true, title: r.title as string, made: open };
+    const made = (await one(`INSERT INTO requests (project_id, title, body, "by", follows, key) VALUES ($1, $2, $3, 'client', $4, $5) RETURNING ${SHAPE}`, [r.project, titleOf(words) || 'A change', words, id, key]))!;
+    await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, 'system', 'A change was asked for', true)`, [id]);
+    await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
+    return { again: false, title: r.title as string, made };
+  });
+  const made: Row = { ...out.made, notes: [] };
+  if (out.again) return { again: true, request: made };
+  const m = made.id as number; await later(look(m).then(() => autoStart(m)), 20_000);
+  await tell(me, `${called(me)} would like a change: ${out.title}`, 'A client asks for a change.', `${out.title}\n\n${words}`, admin(`#requests/${m}`), false, true);
+  return { again: false, request: made };
+}
 async function stepDone(me: Me, id: number) {
   await pace(me, 'step', 60, 200);
   const mine = `s.id = $1 AND p.person_id = $2 AND s.visible AND s.who = 'client'`, shape = `s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at`;
@@ -363,6 +387,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (a === 'requests' && c === 'read') return json(await seen(me, id, idOf(String(body.id ?? ''))));
   if (a === 'requests' && c === 'note') return json(await note(me, id, body));
   if (a === 'requests' && c === 'answer') return json(await answerUpdate(me, id, body));
+  if (a === 'requests' && c === 'change') return json(await changeAgain(me, id, body));
   if (a === 'steps' && c === 'done') return json(await stepDone(me, id));
   if (a === 'deliverables' && !c) return json(await judge(me, id, body));
   if (a === 'proposals' && !c) return json(await answerProposal(me, id, body));
