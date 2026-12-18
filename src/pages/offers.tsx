@@ -3,10 +3,11 @@ import type { Page } from './types';
 import { dollars, PACKAGES, RUNS } from '../site/pricing';
 import { VERO } from '../site/numbers';
 import OneInbox from '../site/OneInbox';
+import Line from '../site/Line';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
 const DAY = '2026-12-16', NOW = '2026-12-17', VERO_SYNC = '2026-12-18', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
-const items = (l: { text: string }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}>{x.text}</li>)}</ul>;
+const items = (l: { text: string; extra?: true }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}><Line x={x} /></li>)}</ul>;
 /** The same small print as under the prices on the home page. */
 const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p>;
 const How = () => <ol className="how"><li><b>Tell me what you need.</b> A sentence is enough. I answer within 24 hours.</li><li><b>We talk.</b> The consultation is free. You get one fixed price before I start.</li><li><b>I build it.</b> You pay half to start. You see it grow and tell me what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;

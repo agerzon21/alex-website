@@ -11,6 +11,7 @@ h1,h2,h3,p,ul,dl,dd{margin:0}h1,h2,h3{line-height:1.02;text-wrap:balance;font-we
 :focus-visible{outline:3px solid #ffb938;outline-offset:3px}:focus-visible:not(input,textarea,[tabindex="-1"]){box-shadow:var(--ring,0 0 0 3px #0b0e17)!important}
 /* Only for screen readers */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Line.tsx: what a price list shows, but the price doesn't hold. */.with-extra{white-space:nowrap}.is-extra{margin-left:.6em;padding:.12em .6em .18em;border-radius:1em;background:color-mix(in srgb,currentColor 12%,transparent);font-size:.8em;font-weight:600}
 
 /* Logo */
 .logo-g{font-weight:430;font-stretch:100%;letter-spacing:-.025em;white-space:nowrap}.logo-g i{display:inline-block;width:.075em;height:.94em;margin-left:.09em;vertical-align:-.14em;background:linear-gradient(#f39a1d 0 23%,#6f9a3e 0 46%,#5a50d0 0 61%,#12909d 0 76%,#8a5cf6 0 84%,#58b82c 0 92%,#1b84dd 0);animation:blink-g 1.2s steps(2,jump-none) infinite}.logo-g .still{animation:none}@keyframes blink-g{from{opacity:1}to{opacity:0}}

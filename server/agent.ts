@@ -127,7 +127,7 @@ You are changing a text that Alex already has in front of them. Do what Alex ask
 - Under "ask_alex", repeat the earlier notes that still apply and add only what is new.`;
 
 export const priceFacts = () => [
-  ...[...PACKAGES, RUNS].map((p) => `"${p.name}" starts at ${dollars(p.from)}, paid once. It includes: ${p.features.map((x) => x.text).join('; ')}. Looking after it later is optional: ${dollars(p.care)} a month.`),
+  ...[...PACKAGES, RUNS].map((p) => `"${p.name}" starts at ${dollars(p.from)}, paid once. It includes: ${p.features.filter((x) => !x.extra).map((x) => x.text).join('; ')}.${p.features.some((x) => x.extra) ? ` Possible, but never in that price, always extra: ${p.features.filter((x) => x.extra).map((x) => x.text).join('; ')}. How much extra is a question for Alex.` : ''} Looking after it later is optional: ${dollars(p.care)} a month.`),
   `Every price includes a small gerz.dev line at the bottom of the site. Leaving it out costs ${dollars(NO_CREDIT)} a month, also for those who run the site themselves.`,
 ];
 /** What Alex decided and no public page says. */
