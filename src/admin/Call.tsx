@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { shownPhone } from '../shared/typed';
 import { after, afterLaunch, AWKWARD, callOf, EVERYTHING, isClient, letter, likely, toAsk, type Step } from '../shared/call';
 import { begin, kindOf, starts } from '../shared/kit';
 import { QUOTE, type CalEvent, type Kind, type PersonPage, type Proposal } from '../shared/platform';
@@ -49,7 +50,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
     <Sheet title={`Call with ${first(p)}`} close={() => close(d)}><div className="call-sheet">
       <div className="call-who" tabIndex={-1} data-first><p className="soft">{[p.name && p.name !== first(p) && p.name, p.company, call && `${nameDay(dayOf(call.starts_at))}, ${hours(call)}`].filter(Boolean).join('\u00a0· ')}</p>
         {noPhone && <Field label="Their number" hint={call?.link ? undefined : 'None is noted yet.'}><input data-saves="" type="tel" autoComplete="off" value={answer('phone').text} maxLength={40} onChange={(e) => put('phone', { on: [], text: e.target.value })} /></Field>}
-        {(phone.length > 5 || call?.link) && <div className="actions">{phone.length > 5 && <a className="go" href={`tel:${phone}`} onClick={ring}><Icon n="phone" s={19} />Call {now.person.phone}</a>}{call?.link && <a className={phone.length > 5 ? 'btn' : 'go'} href={call.link} target="_blank" rel="noreferrer"><Icon n="video" s={19} />Join</a>}</div>}</div>
+        {(phone.length > 5 || call?.link) && <div className="actions">{phone.length > 5 && <a className="go" href={`tel:${phone}`} onClick={ring}><Icon n="phone" s={19} />Call {shownPhone(now.person.phone)}</a>}{call?.link && <a className={phone.length > 5 ? 'btn' : 'go'} href={call.link} target="_blank" rel="noreferrer"><Icon n="video" s={19} />Join</a>}</div>}</div>
       {prep && !settled && prep.unknown.length > 0 && <section className="call-open" aria-label="Still to find out for an estimate"><h3>Still to find out</h3><ul>{prep.unknown.map((u) => <li key={u.key} title={u.ask}>{u.name}</li>)}</ul></section>}
       {offer && offer.warn.length > 0 && <p className="doubts"><b>Name no price in this call.</b> {offer.warn.join(' ')}</p>}
       <section><h3>What they want</h3>{fresh && <p><b>New, not answered yet:</b> {fresh}</p>}{said ? <><p className={`pre${all ? '' : ' call-clip'}`}>{said}</p>{said.length > 240 && <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}</> : !fresh && <p className="soft">They haven't written yet.</p>}

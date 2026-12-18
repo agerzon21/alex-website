@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { shownPhone } from '../shared/typed';
 import type { Person, PersonPage } from '../shared/platform';
 import { first, openAdd } from './Add';
 import { api } from './api';
@@ -11,7 +12,7 @@ export function Shut({ p, link = 'txt', done }: { p: Pick<Person, 'id' | 'name' 
   const [busy, setBusy] = useState(false), [no, setNo] = useState(''), spam = p.mail_bad === 'complained', day = p.mail_bad_at ? ` on ${shortDay(dayOf(p.mail_bad_at))}` : '';
   const again = async () => { setBusy(true); try { const r = await api(`admin/people/${p.id}/mail-again`, no ? { by_hand: true } : {}); setNo(r.refused ?? ''); if (!r.refused) note(`Emails go to ${p.email} again`), refresh(), done?.(); } catch (e) { oops(e); } setBusy(false); };
   return <>
-    <p>{spam ? <>{first(p)} marked an email from you as spam{day}. Nothing more goes to <b>{p.email}</b>.</> : <>An email to <b>{p.email}</b> came back{day}. Nothing more goes there until the address is right.</>}{p.phone && <> You can call <a href={`tel:${p.phone}`}>{p.phone}</a>.</>}</p>
+    <p>{spam ? <>{first(p)} marked an email from you as spam{day}. Nothing more goes to <b>{p.email}</b>.</> : <>An email to <b>{p.email}</b> came back{day}. Nothing more goes there until the address is right.</>}{p.phone && <> You can call <a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a>.</>}</p>
     {no && <p role="alert">Resend refused to open this address again: "{no}" So it is still closed. Take it off the list yourself at <a href="https://resend.com/emails/suppressions" target="_blank" rel="noreferrer">resend.com</a>, then press the button.</p>}
     <div className="actions">{!spam && <button className={link === 'txt' ? 'btn solid' : link} onClick={() => openAdd({ what: 'client', person: { ...p, id: Number(p.id) } as Person })}>Correct the address</button>}<button className={link === 'txt' ? 'btn' : link} disabled={busy} onClick={again}>{no ? 'I took it off the list' : spam ? 'It was a mistake, send again' : 'It is right, try again'}</button></div>
   </>;

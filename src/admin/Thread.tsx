@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { shownPhone } from '../shared/typed';
 import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
 import { chatName } from '../shared/chats';
@@ -55,9 +56,9 @@ function Rich({ id, sized }: { id: number; sized: () => void }) {
   </>;
 }
 
-/** An email without a layout. What was taken for an older email can be opened, in case it wasn't one. A very long one shows its beginning until Alex opens it. */
-function Plain({ text, whole }: { text: string; whole?: string | null }) {
-  const [all, setAll] = useState(false), [open, setOpen] = useState(false), long = !all && text.length > 1400;
+/** An email without a layout. What was taken for an older email can be opened, in case it wasn't one. A very long one shows its beginning until Alex opens it; an idea from the form (at most 5,000 letters) always shows whole. */
+function Plain({ text, whole, full }: { text: string; whole?: string | null; full?: boolean }) {
+  const [all, setAll] = useState(false), [open, setOpen] = useState(false), long = !all && !full && text.length > 1400;
   return <>{(text || whole) && <p className={`ib-plain${long && !open ? ' ib-fold' : ''}`}>{all ? whole : text}</p>}{long && <button className="ib-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read all of it'}</button>}{whole && <button className="ib-link" onClick={() => setAll(!all)}>{all ? 'Show only what is new' : 'Show the whole email'}</button>}</>;
 }
 
@@ -118,7 +119,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         <dl>
           <div><dt>Email</dt><dd>{p.email ? <Mail to={p.email} /> : <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: Number(p.id) } })}>Add it</button>}</dd></div>
-          {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{p.phone}</a></dd></div>}
+          {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a></dd></div>}
           {t.chat?.username && <div><dt><Chan of={t.channel} size="s" label={false} />{chatName(t.channel)}</dt><dd>{t.channel === 'instagram' ? <a href={atInsta(t.chat.username)} target="_blank" rel="noreferrer">@{t.chat.username}</a> : t.chat.username}</dd></div>}
           {(match || p.same > 0) && <div><dt>Same person?</dt><dd><a href={`#client/${p.id}`}>{match ? `Could be ${called(match)}` : 'Maybe, see their page'}</a></dd></div>}
           {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
@@ -302,7 +303,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       {t.suggest && suggest !== t.suggest && <div className="ib-learned"><div className="hp-card"><small>Use this as an example?</small><p>You wrote your last answer yourself, and they liked it. The assistant can learn from it how you answer.</p><div className="hp-two"><span className="soft">You see it first, without names</span><span className="hp-yes"><button className="btn small" onClick={() => { setSuggest(t.suggest); api('admin/samples/no', { message: t.suggest }).catch(() => {}); }}>No</button><button className="btn small solid" onClick={() => show(t.suggest)}>Yes, show me</button></span></div></div></div>}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
-      {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
+      {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
       {offerNew && <p className="ib-fresh" role="status">New draft for the latest message. <button className="ib-link" onClick={() => { came.current = newer.text; put({ text: newer.text, used: newer.used }, [...back, now].slice(-12), []); }}>Use it</button></p>}
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
@@ -397,7 +398,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
                 {letter && <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>}
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
                 {pics.length > 0 && <div className={`ib-pics ib-n${Math.min(pics.length, 3)}`}>{pics.map((f: Any) => <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" onLoad={show} /></a>)}</div>}
-                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} />}{m.note && !(chat && files.length) && <p className="ib-soft">{m.note}</p>}
+                {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} full={t.channel === 'site' && m.direction === 'in' && !m.whole} />}{m.note && !(chat && files.length) && <p className="ib-soft">{m.note}</p>}
                 {rest.map((f: Any) => f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {foot}
