@@ -9,6 +9,7 @@ import { callName, known, named } from './memory.js';
 import { personPage } from './platform.js';
 import { judge, MOVABLE, moveSpam, sortNew, sorting, UNSORTED } from './sort.js';
 import { unbacked } from './promises.js';
+import { acks } from './ack.js';
 import { Fail, str, tally } from './util.js';
 
 /**
@@ -179,7 +180,8 @@ const ROUNDS = 6, ROUND_BUDGET = () => Number(process.env.DRAFT_BUDGET_MS ?? 30_
 const hold = () => { let free = () => {}; judge(new Promise<void>((ok) => { free = ok; })); return () => free(); };
 export function autoDrafts(): Promise<number[]> {
   const free = hold(); // At once, before anything is awaited, so the arrival's push already sees it.
-  return drafting(free).finally(free);
+  // Then the short automatic answer to somebody new who wrote first (ack.ts): after the sort and the draft's spam verdict, so what goes to Spam gets none.
+  return drafting(free).finally(free).then(async (r) => { await acks().catch((e) => console.error('automatic answers:', e.message)); return r; });
 }
 async function drafting(first: () => void): Promise<number[]> {
   if (!agentReady()) return [];

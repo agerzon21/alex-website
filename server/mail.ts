@@ -52,7 +52,7 @@ async function realId(id: string) {
   return cleanId(b.message_id);
 }
 /** Sometimes that ID is only known a little later. Asks again a few times, after the answer is out. */
-async function keepId(message: number, delivery: string) {
+export async function keepId(message: number, delivery: string) {
   for (const pause of [0, 2000, 6000, 12_000, 20_000]) {
     await new Promise((ok) => setTimeout(ok, pause));
     const id = await realId(delivery);
