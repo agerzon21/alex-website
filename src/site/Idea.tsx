@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { EMAIL, TEL } from '../shared/contact';
 import { inQuiet, isPhone, lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
-import { AD, CAMPAIGN, OPENING as AD_OPENING, PACKS } from './ads';
+import { CAMPAIGN, OPENING as AD_OPENING, PACKS } from './ads';
 import Book from './Book';
 import Reach from './Ways';
 import { Free } from './Free';
@@ -178,7 +178,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
       <div className="mock-wrap" tabIndex={-1} role="group" aria-label="Put your project together"><div className="mock" ref={phone}><Build {...build} /></div>
         <p aria-hidden>{count === 6 ? 'A whole project, for one fixed price.' : count ? 'Watch it come together.' : 'Go on, tick what you need.'}</p><p className="sr" aria-live="polite">{count ? `${count} of 6 selected` : ''}</p></div>
       {/* After everything else, for who would rather not fill in a form. */}
-      {(state !== 'done' || TEL) && <Reach we={AD === 'film'} />}
+      {(state !== 'done' || TEL) && <Reach />}
     </section>
   );
 }

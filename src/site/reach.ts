@@ -13,6 +13,8 @@ export function reach() {
       copy.dataset.done = ''; said.textContent = 'Copied'; reached(`copy:${copy.dataset.copy}`);
       clearTimeout(back); back = window.setTimeout(() => { copy.removeAttribute('data-done'); said.textContent = ''; }, 2500);
     }, () => {});
+    // A computer opens WhatsApp Web right away, without the page in between that asks how.
+    const wa = t?.closest?.<HTMLAnchorElement>('a[href^="https://wa.me/"]'); if (wa && matchMedia('(hover:hover) and (pointer:fine)').matches) wa.href = wa.href.replace(/^https:\/\/wa\.me\/(\d+)\?/, 'https://web.whatsapp.com/send?phone=$1&');
     // Older browsers have no popover: there the button leads to the ways beside the form.
     if (t?.closest?.('.quickly') && !card()?.hidePopover) return document.querySelector('.reach')?.scrollIntoView({ block: 'center' });
     if (shown() && t?.closest?.('a[href*="#start"]')) card()!.hidePopover!();

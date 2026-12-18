@@ -96,7 +96,7 @@ function tick() {
 }
 
 /** Ways to reach Alex besides the form. Only the fact that somebody tapped one is counted. */
-const WAY: Record<string, string> = { 'mailto:': 'mail', 'tel:': 'tel', 'sms:': 'text', 'wa.me': 'whatsapp', 'www.instagram.com': 'instagram' };
+const WAY: Record<string, string> = { 'mailto:': 'mail', 'tel:': 'tel', 'sms:': 'text', 'wa.me': 'whatsapp', 'web.whatsapp.com': 'whatsapp', 'www.instagram.com': 'instagram' };
 const PARTS: [string, string][] = [['.stage', 'stage'], ['#about', 'about'], ['.proof', 'proof'], ['#pricing', 'pricing'], ['#how', 'how'], ['.proof-it', 'work'], ['#start', 'start']];
 function start() {
   if (visit) return;

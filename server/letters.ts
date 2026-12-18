@@ -85,7 +85,7 @@ const button = (label: string, url: string) => { const to = `href="${esc(url)}"`
 const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">I build apps, games and websites</span></td></tr></table>`;
 
 /** Near the end of that first email. The number only while it is on (contact.ts). */
-const ADD = `Want to add something? Just reply to this email${TEL && `, or call or text ${TEL_SHOWN}`}.`;
+const ADD = `Want to add something? Just reply to this email${TEL && `, or call or message me on WhatsApp at ${TEL_SHOWN}`}.`;
 /** The subject of the first email a client gets. Later replies repeat it, so the whole conversation stays together in their mailbox. */
 export const FIRST_SUBJECT = 'I got your idea';
 
