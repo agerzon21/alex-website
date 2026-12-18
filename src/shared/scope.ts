@@ -27,7 +27,7 @@ export const EXTRAS: Extra[] = [
   { key: 'chart', name: 'A chart people can play with', price: 200, detail: 'One chart that changes with what they choose.', trap: 'One chart. Each further one is the same again.', in: ['brain'], one: ['brain'], heard: /\b(charts?|graphs?|calculators?)\b/i },
   { key: 'ratings', name: 'Ratings and reviews by visitors', price: 600, detail: 'Nothing shows before you say yes to it.', trap: 'Spam and false reviews. Somebody at the client reads them every day, forever.', in: ['brain'], heard: /\b(ratings?|rate (them|it|each)|reviews? (by|from|of) (visitors|customers|users|people)|leave (a )?reviews?)\b/i },
   { key: 'contracts', name: 'Contracts signed on the screen', price: 500, detail: 'They sign with a finger, and both of you get a copy.', trap: 'They bring the text. I never write or judge a contract. In the $1,490 package it is in the price (Alex, December 17, 2026): it is built already.', in: [], heard: /\b(contracts?|waivers?)\b/i },
-  { key: 'room', name: 'A private page for every client', short: 'a private page for every client', price: 600, detail: 'They sign in and see their own dates, files and messages.', trap: 'Sign-in, files and who may see what. Every booking already has a link of its own, and that is often enough.', in: ['runs'], heard: /\b(client (portal|area|login)|private (page|area)|(clients|customers|people|members) (can )?(sign|log) ?in)\b/i },
+  { key: 'room', name: 'A private page for every client', short: 'a private page for every client', price: 600, detail: 'They sign in and see their own dates, files and messages.', trap: 'Sign-in, files and who may see what. Every booking already has a link of its own, and that is often enough. In the $1,490 package it is in the price (Alex, December 17, 2026).', in: [], heard: /\b(client (portal|area|login)|private (page|area)|(clients|customers|people|members) (can )?(sign|log) ?in)\b/i },
   { key: 'inbox', name: 'Every message in one inbox', short: 'one inbox for all messages', price: 600, detail: 'Email, Instagram, WhatsApp and the form on your site, with your answers next to their bookings.', trap: "In the $1,490 package it is in the price (Alex, December 17, 2026): mostly connecting their accounts. Instagram and WhatsApp need a yes from Meta, which takes days to weeks. Email needs a change at their mail provider.", in: [], heard: /\b(one|single|same) inbox\b|\bmessages in one place\b/i },
   { key: 'drafts', name: 'An assistant that drafts your replies', short: 'an assistant that drafts replies', price: 600, detail: `It sums up what people write and drafts an answer that sounds like you. You read it, change it and send it. The AI company charges you ${AI_COST}.`, trap: `Offer it in every call. It works in the one inbox, which only the booking package has in its price: with a website or a brain site the inbox comes along, and you haven't decided whether that costs more. It never sends by itself. Their own key at the AI company, which bills them ${AI_COST}, with a monthly limit.`, later: ['The AI company', AI_COST], in: ['website', 'brain', 'runs'], heard: /\b(ai assistant|assistant that)\b[^.]{0,40}\b(repl(y|ies)|drafts?|e-?mails|inbox)\b|\bdrafts? (my |our |the )?(replies|answers)\b/i },
   { key: 'visits', name: 'See what brings people in', price: 200, detail: 'A simple page with visits, and where they came from.', trap: 'Changes the privacy page. In the $1,490 package it is in the price (Alex, December 17, 2026).', in: ['website', 'brain'], heard: /\b(where (visitors|people|customers|they) come from|visitor (numbers|statistics)|analytics)\b/i },
@@ -56,8 +56,8 @@ export const EXTRAS: Extra[] = [
 
 interface Scope { /** The first version, in the words of the proposal. */ first: { text: string; detail: string }[]; /** Extra parts that are in this first version, at no charge: they stand in `first` by their own name and never cost extra here, also not from an old address. To put one more in, add its key. */ has?: string[]; /** Extra parts that the proposal names as not in it, unless they are. */ not: string[]; weeks: number; note?: string }
 const AROUND = `Up to ${PAGES} pages`, MAIL = 'contact with a form that lands in your inbox';
-/** Parts of the $1,490 package that are extras elsewhere (Alex, December 17, 2026). A private page for every client is still open: adding 'room' here is all it takes. */
-const RUNS_HAS = ['inbox', 'contracts', 'visits'];
+/** Parts of the $1,490 package that are extras elsewhere (Alex, December 17, 2026): every line of its card on the site. Only the assistant that drafts replies costs extra there. */
+const RUNS_HAS = ['inbox', 'contracts', 'room', 'visits'];
 const lines = (keys: string[]) => keys.map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return { text: x.name, detail: x.detail }; });
 export const SCOPE: Record<Pack, Scope> = {
   website: { weeks: 3, not: ['language', 'moved'], first: [
@@ -74,7 +74,7 @@ export const SCOPE: Record<Pack, Scope> = {
     { text: `${AROUND} around it`, detail: `Such as home, about you, and ${MAIL}.` },
     { text: 'Light and dark, made for phones first', detail: 'On your own address, ready for Google.' },
   ] },
-  runs: { weeks: 4, has: RUNS_HAS, not: ['room', 'classes', 'calendar', 'sms', 'gifts'], first: [
+  runs: { weeks: 4, has: RUNS_HAS, not: ['classes', 'calendar', 'sms', 'gifts'], first: [
     { text: 'Clients book online', detail: 'They pick a service, a person and a free time, on their phone.' },
     { text: 'Reminders by email, sent for you', detail: 'With a calendar entry, and a link to move or cancel.' },
     { text: 'All your bookings at a glance', detail: 'You sign in on your phone and see today and the week. You can add bookings from calls, too.' },
