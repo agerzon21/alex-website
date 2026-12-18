@@ -145,7 +145,7 @@ export function rules(f: Facts, year = Number(new Date().toLocaleDateString('en-
   if (!f.phonesInText && !f.telLinks && !f.mailLinks && !f.forms) add('We found no phone number, email or contact form on the first page.', 'Put one clear way to reach you on the first screen.');
   if (f.seconds > 1.5) add(`Your server took ${f.seconds} seconds to start answering. On a phone that feels slow before anything shows.`, 'Speed up the server with caching or better hosting.');
   const big = f.checkedImages[0];
-  if (big && big.kb >= 400) add(`The largest picture we checked${/^[\w.-]{1,40}$/.test(big.name) ? `, ${big.name},` : ''} is ${big.kb} KB. On a phone that one picture alone takes seconds.`, 'Resize and compress the pictures, often to a tenth of their size, without a visible difference.');
+  if (big && big.kb >= 400) add(`The largest picture we checked${/^[\w.-]{1,40}$/.test(big.name) && !PHONE.test(big.name) ? `, ${big.name},` : ''} is ${big.kb} KB. On a phone that one picture alone takes seconds.`, 'Resize and compress the pictures, often to a tenth of their size, without a visible difference.');
   if (f.cut || f.htmlKB > 400) add(`The page itself is ${f.cut ? 'over 2 MB' : `${f.htmlKB} KB`} before any picture loads.`, 'Trim the page down to what visitors need.');
   if (f.blocking >= 4) add(`${f.blocking} scripts and style files have to load before anything shows.`, 'Load scripts after the page shows, and only what this page needs.');
   if (!f.titleLength) add('The page has no title, the first line people see in Google.', 'Write a clear title with your business name and what you do.');
@@ -186,18 +186,26 @@ function forModel(f: Facts) {
   void title; void description; void h1Text; void brokenPaths;
   return { ...rest, site: mask(f.site), platform: mask(f.platform, 30), booking: mask(f.booking, 30), lightText: mask(f.lightText, 30), data: data.map((d) => mask(d, 40)), checkedImages: checkedImages.map((x) => ({ name: mask(x.name, 40), kb: x.kb })) };
 }
-/** Every number that may appear in the lists: those in the facts and in the first draft (which only took them from there), and the year. */
+/**
+ * Every number that may appear in the lists: those in the facts the assistant saw and in the first draft (which only took them from there), the site's own name, and the year.
+ * Never the numbers in the page's own sentences (title, description, heading): the assistant never saw them, and a page could put a phone number there for a list to repeat.
+ */
 function numbers(f: Facts, draft: Report): Set<string> {
   const all = new Set<string>(), walk = (v: unknown): void => { if (typeof v === 'number') all.add(String(v)); else if (typeof v === 'string') for (const n of v.match(/\d+(?:\.\d+)?/g) ?? []) all.add(n); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  walk(f); walk(draft); all.add(new Date().toISOString().slice(0, 4));
+  walk(forModel(f)); walk(draft); walk(f.site.split('/')[0]); all.add(new Date().toISOString().slice(0, 4));
   return all;
 }
+/** Seven digits or more close together: a phone number, which no list of ours ever needs. */
+const PHONE = /\d(?:[\s().\/_-]{0,3}\d){6,}/;
+/** What a phishing email asks for, and a review never does. The business line is a stranger's words, and the email may reach somebody else. */
+const BAIT = /\b(pass(word|code)s?|credentials?|log ?in|sign ?in|bank|credit card|card number|gift cards?|bitcoin|crypto|social security|wire transfer|suspended|urgent)\b/i;
 const FILE = /\.(jpe?g|png|gif|webp|avif|svg)$/i;
 /** One item as the assistant wrote it, or null when it says more than it may: a number we didn't measure, a link, an address, a price, or talk to software. */
 export function fair(s: unknown, f: Facts, allowed: Set<string>): string | null {
   if (typeof s !== 'string') return null;
-  const t = s.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\*\*|__|`|^\s*([-*•]|\d+[.)])\s+/g, '').replace(/\s+/g, ' ').trim();
-  if (t.length < 8 || t.length > 260 || /https?:|www\.|@|\$|<|>/i.test(t) || odd(t)) return null;
+  // NFKC and the other full stops first, so "evil．example" and "evil。example" count as the addresses they look like in a mail program.
+  const t = s.normalize('NFKC').replace(/[\u3002\uFF0E\uFF61]/g, '.').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\*\*|__|`|^\s*([-*•]|\d+[.)])\s+/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length < 8 || t.length > 260 || /https?:|www\.|@|\$|<|>/i.test(t) || PHONE.test(t) || BAIT.test(t) || odd(t)) return null;
   const host = f.site.split('/')[0].toLowerCase();
   for (const d of t.match(/\b[\w-]+(?:\.[\w-]+)+\b/g) ?? []) if (!FILE.test(d) && !/^\d+(\.\d+)*$/.test(d) && !/^[a-z]\.[a-z]$/i.test(d) && d.toLowerCase().replace(/^www\./, '') !== host && d.toLowerCase() !== 'gerz.dev') return null;
   for (const n of t.match(/\d+(?:\.\d+)?/g) ?? []) if (!allowed.has(n)) return null;
