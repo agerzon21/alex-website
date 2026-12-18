@@ -42,7 +42,7 @@ const PACKS: Record<string, Pack> = { website: 'website', brain: 'brain', runs: 
 const sheetOf = (v: EstimateVersion): Sheet => ({ pack: v.pack, keys: v.lines.filter((l) => l.key !== 'pack' && l.key !== 'pages').map((l) => l.key), more: v.lines.find((l) => l.key === 'pages')?.qty ?? 0, prices: Object.fromEntries(v.lines.filter((l) => l.price !== l.guide).map((l) => [l.key, l.price])), discount: v.discount, note: v.note });
 /** A new sheet: what Alex chose in the price list for them, or else the package that fits what they wrote. */
 const fresh = (d: PersonPage): Sheet => { const w = chosenFor(d.person.id); return { pack: w?.pack ?? PACKS[starts(d, pickedKind(d.person.id)).best.key] ?? 'website', keys: w?.keys ?? [], more: w?.more ?? 0, prices: Object.fromEntries((w?.free ?? []).map((k) => [k, 0])), discount: null, note: '' }; };
-const sameAs = (lines: EstLine[], s: Sheet, v: EstimateVersion | undefined) => !!v && v.pack === s.pack && v.note === s.note && JSON.stringify(v.discount ?? null) === JSON.stringify(s.discount ?? null) && JSON.stringify(lines.map((l) => [l.key, l.qty, l.price])) === JSON.stringify(v.lines.map((l) => [l.key, l.qty, l.price]));
+const sameAs = (lines: EstLine[], s: Sheet, v: EstimateVersion | undefined) => !!v && v.pack === s.pack && v.note === s.note && `${v.discount?.kind}:${v.discount?.value}` === `${s.discount?.kind}:${s.discount?.value}` && JSON.stringify(lines.map((l) => [l.key, l.qty, l.price])) === JSON.stringify(v.lines.map((l) => [l.key, l.qty, l.price]));
 const typing = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]');
 
 export default function Worksheet({ d, id }: { d: PersonPage; id: number | null }) {
