@@ -17,6 +17,8 @@ const ZW = /​/g, HOLD = '', MARK = '';
 export const OL = /^ {0,3}(\d{1,3})[.)][ \t]+(?=\S)/, UL = /^ {0,3}[-*•][ \t]+(?=\S)/;
 /** As typed: "1. " or "- " at the start, also before anything else is written. */
 const TYPED_OL = /^ {0,3}(\d{1,3})[.)][ \t]/, TYPED_UL = /^ {0,3}[-*•][ \t]/;
+/** As much as an email holds (markup.ts). */
+const LONGEST = 20_000;
 /** A bare address, as markup.ts finds it. */
 const BARE = /\bhttps?:\/\/[^\s<>"]{0,2000}[^\s<>"'’”.,;:!?)\]*_]/g;
 
@@ -64,9 +66,39 @@ function flat(l: Inline[], f: Omit<Run, 't'>, out: Run[]): Run[] {
 }
 /**
  * The words of one line with their formatting, as markup.ts reads them. A written-out address stays the letters it was typed with (markup.ts shortens
- * it for the email), so typing one never moves the cursor; it is held apart while the marks are read, and found again afterwards.
+ * it for the email), so typing one never moves the cursor. Where markup.ts's pieces can't be found again in the line, the address is held apart
+ * while the marks are read, and found again afterwards, as before.
  */
 export function runsOf(s: string): Run[] {
+  // The email keeps the first 20,000 letters (markup.ts), and a line longer than that is read as plain words: a huge paste stays quick.
+  if (s.length > LONGEST) return s ? [{ t: s }] : [];
+  return asRead(s) ?? held(s);
+}
+/**
+ * markup.ts's own reading, with each address in the letters it was typed with: its pieces are found again in the line, mark by mark. An address
+ * runs on as far as markup.ts lets it (stars right after it are part of it there, so they are here too). Null if a piece is not where it should be.
+ */
+function asRead(s: string): Run[] | null {
+  const out: Run[] = []; let at = 0;
+  const walk = (l: Inline[], f: Omit<Run, 't'>): boolean => {
+    for (const x of l) {
+      if (typeof x === 'string') { if (!s.startsWith(x, at)) return false; out.push(run(x, f)); at += x.length; continue; }
+      if ('b' in x || 'i' in x) {
+        const m = 'b' in x ? '**' : s[at] === '_' ? '_' : '*';
+        if (!s.startsWith(m, at)) return false; at += m.length;
+        if (!walk('b' in x ? x.b : x.i, { ...f, ...('b' in x ? { b: true } : { i: true }) }) || !s.startsWith(m, at)) return false; at += m.length; continue;
+      }
+      if (s[at] === '[') { at++; if (!walk(x.c, { ...f, a: x.a, u: undefined }) || !s.startsWith('](', at)) return false; const e = s.indexOf(')', at); if (e < 0) return false; at = e + 1; continue; }
+      // A written-out address: "https://", its shortened words, and the "/" markup.ts took off the end.
+      const short = typeof x.c[0] === 'string' ? x.c[0] : '', n = 8 + short.length;
+      if (x.c.length !== 1 || !/^https:\/\//i.test(s.slice(at, at + 8)) || s.slice(at + 8, at + n) !== short) return false;
+      const len = n + (s[at + n] === '/' ? 1 : 0); out.push(run(s.slice(at, at + len), { ...f, u: true })); at += len;
+    }
+    return true;
+  };
+  return walk(inline(s), {}) && at === s.length ? norm(out) : null;
+}
+function held(s: string): Run[] {
   const held = s.replace(/https:\/\//gi, (m, at: number) => (s.slice(Math.max(0, at - 2), at) === '](' ? m : `${m.slice(0, 6)}${HOLD}${m.slice(6)}`));
   return linkify(norm(flat(inline(held), {}, [])));
 }
@@ -74,15 +106,17 @@ export function runsOf(s: string): Run[] {
 /* ---------- From markup, and back ---------- */
 /** The lines of a text, one for each line typed, blank ones too, exactly as the plain box showed them. */
 export function fromMd(text: string): Line[] {
-  const lines: Line[] = [];
+  const lines: Line[] = []; let seen = 0;
   for (const l of String(text ?? '').replace(/\r\n?/g, '\n').replace(/[-]/g, '').split('\n')) {
-    const o = l.match(OL), u = !o && l.match(UL), last = lines[lines.length - 1];
-    if (o) lines.push({ k: 'ol', s: Number(o[1]), r: runsOf(l.slice(o[0].length)), md: l });
-    else if (u) lines.push({ k: 'ul', r: runsOf(l.slice(u[0].length)), md: l });
-    // An indented line goes on with the item above it, as in markup.ts.
-    else if (last && last.k !== 'p' && /^\s{2,}\S/.test(l)) { last.r = norm([...last.r, { t: ' ' }, ...runsOf(l.trim())]); last.md += `\n${l}`; }
-    else lines.push({ k: 'p', r: runsOf(l), md: l });
+    // Past what an email holds, the lines are only words: nothing of them goes out, and a huge paste stays quick.
+    const o = l.match(OL), u = !o && l.match(UL), last = lines[lines.length - 1], words = seen > LONGEST ? (x: string) => (x ? [{ t: x }] : []) : runsOf; seen += l.length + 1;
+    if (o) lines.push({ k: 'ol', s: Number(o[1]), r: words(l.slice(o[0].length)), md: l });
+    else if (u) lines.push({ k: 'ul', r: words(l.slice(u[0].length)), md: l });
+    // An indented line goes on with the item above it, as in markup.ts. The runs are joined once at the end, so many such lines cost little.
+    else if (last && last.k !== 'p' && /^\s{2,}\S/.test(l)) { last.r.push({ t: ' ' }, ...words(l.trim())); last.md += `\n${l}`; }
+    else lines.push({ k: 'p', r: words(l), md: l });
   }
+  for (const l of lines) l.r = norm(l.r);
   if (!lines.length) lines.push({ k: 'p', r: [] });
   stamp(lines);
   return lines;
@@ -98,6 +132,8 @@ function places(lines: Line[]): { first: boolean; start: number; n: number }[] {
 }
 const sigOf = (l: Line, first: boolean, start: number) => `${l.k}|${first ? start : ''}|${l.r.map((r) => `${r.b ? 1 : 0}${r.i ? 1 : 0}${r.a ?? ''}\u0001${r.t}`).join('\u0002')}`;
 function stamp(lines: Line[]) { places(lines).forEach((p, i) => { if (lines[i].md !== undefined) lines[i].sig = sigOf(lines[i], p.first, p.start); }); }
+/** Which lines nobody touched since they came as markup: they go out as their own letters, and are shown as markup.ts reads them already. */
+export const untouched = (lines: Line[]) => { const at = places(lines); return lines.map((l, i) => l.md !== undefined && l.sig === sigOf(l, at[i].first, at[i].start)); };
 
 const edges = (s: string) => s.match(/^(\s*)([^]*?)(\s*)$/)!;
 const wrap = (m: string, s: string) => { const x = edges(s); return x[2] ? `${x[1]}${m}${x[2]}${m}${x[3]}` : s; };
@@ -108,7 +144,7 @@ function italics(rs: Run[], before: string, after: string): string {
     const on = !!rs[i].i; let j = i; while (j < rs.length && !!rs[j].i === on) j++;
     const t = textOf(rs.slice(i, j)), x = edges(t);
     if (!on || !x[2]) { out += t; i = j; continue; }
-    const b = (before + out + x[1]).slice(-1), a = x[3] ? ' ' : j < rs.length ? rs[j].t[0] : after;
+    const b = x[1] ? x[1].slice(-1) : out ? out.slice(-1) : before.slice(-1), a = x[3] ? ' ' : j < rs.length ? rs[j].t[0] : after;
     const fits = !/[*\p{L}\p{N}\\]/u.test(b) && !/[*\p{L}\p{N}]/u.test(a ?? '') && !/^\*/.test(x[2]) && !/[*\\]$/.test(x[2]);
     out += fits ? `${x[1]}*${x[2]}*${x[3]}` : t; i = j;
   }
@@ -119,7 +155,7 @@ function marks(rs: Run[], before: string, after: string, italic: boolean): strin
   for (let i = 0; i < rs.length;) {
     const on = !!rs[i].b; let j = i; while (j < rs.length && !!rs[j].b === on) j++;
     const seg = rs.slice(i, j), next = j < rs.length ? '*' : after;
-    const inner = italic ? (on ? italics(seg, '', '') : italics(seg, before + out, next)) : textOf(seg);
+    const inner = italic ? (on ? italics(seg, '', '') : italics(seg, out ? out.slice(-1) : before.slice(-1), next)) : textOf(seg);
     out += on ? wrap('**', inner) : inner; i = j;
   }
   return out;
@@ -129,7 +165,7 @@ function body(rs: Run[], italic: boolean, bold: boolean): string {
   for (let i = 0; i < rs.length;) {
     const a = rs[i].a; let j = i; while (j < rs.length && rs[j].a === a) j++;
     const seg = bold ? rs.slice(i, j) : rs.slice(i, j).map((r) => ({ ...r, b: false })), after = j < rs.length ? (rs[j].a ? '[' : rs[j].t[0]) : '';
-    if (!a) out += marks(seg, out, after, italic);
+    if (!a) out += marks(seg, out.slice(-1), after, italic);
     else {
       const x = edges(marks(seg, '', '', italic).replace(/[[\]]/g, '')), href = a.replace(/\(/g, '%28').replace(/\)/g, '%29');
       out += x[2] && x[2].length <= 300 ? `${x[1]}[${x[2]}](${href})${x[3]}` : `${x[0]} ${href}`;
@@ -152,6 +188,8 @@ export function toMd(lines: Line[]): string {
     const p = at[i];
     if (l.md !== undefined && l.sig === sigOf(l, p.first, p.start)) return l.md;
     let s = inlineMd(l.r);
+    // An item with no words yet: "2. " alone would go out as the letters "2.", so it goes out as nothing.
+    if (l.k !== 'p' && !s.trim()) return '';
     if (l.k === 'ol') return `${p.start + p.n}. ${s}`;
     if (l.k === 'ul') return `- ${s}`;
     // A paragraph line must not read as an item, or as the rest of the item above it.
@@ -165,13 +203,31 @@ export function alike(x: Run[], y: Run[], links = true): boolean {
   const flat = (rs: Run[]) => rs.flatMap((r) => [...r.t].map((c) => `${c}${/\s/.test(c) ? '' : `${r.b ? 'b' : ''}${r.i ? 'i' : ''}`}|${r.a ?? ''}|${links && r.u ? 'u' : ''}`));
   const a = flat(x), b = flat(y); return a.length === b.length && a.every((c, i) => c === b[i]);
 }
-/** What a line typed into the box really says, as markup.ts reads it. */
-export const truth = (l: Line) => runsOf(inlineMd(l.r));
+/**
+ * What a line typed into the box really says, as markup.ts reads it. Read once, a line can still say something else when it is written out again
+ * (a link whose words began with "[" loses it, and then its link), so it is read until it says the same twice: what is shown is what goes out.
+ */
+export const truth = (l: Line) => { let r = runsOf(inlineMd(l.r)); for (let k = 0; k < 4; k++) { const again = runsOf(inlineMd(r)); if (alike(again, r)) return again; r = again; } return runsOf(textOf(r)); };
 /** Where a place in a line moves when the line is read again: a mark is put there and looked for. */
 export function follow(rs: Run[], col: number, to: Run[]): number {
   const marked = [...cut(rs, 0, col), { t: MARK }, ...cut(rs, col)].map((r) => (r.t === MARK ? { ...flagsAt(rs, col), t: MARK } : r));
   const t = textOf(runsOf(inlineMd(norm(marked)))), at = t.indexOf(MARK);
   return at < 0 ? Math.min(col, textOf(to).length) : Math.min(at, textOf(to).length);
+}
+/**
+ * A paragraph line that goes out starting with "1. " or "- " is an item in the email (Enter before "1. ", Backspace at the start of an item "2. x",
+ * a list switched off), so it is one in the box too. `move`: where a place in the text goes once those letters are gone.
+ */
+export function asItems(lines: Line[]): { lines: Line[]; move: (off: number) => number } {
+  const gone: [number, number][] = [], s = starts(lines);
+  const out = lines.map((l, i): Line => {
+    if (l.k !== 'p' || l.md !== undefined) return l;
+    const md = inlineMd(l.r), o = md.match(OL), m = o ?? md.match(UL); if (!m) return l;
+    gone.push([s[i], m[0].length]);
+    return o ? { k: 'ol', s: Number(o[1]), r: norm(cut(l.r, m[0].length)) } : { k: 'ul', r: norm(cut(l.r, m[0].length)) };
+  });
+  const move = (off: number) => { let d = 0; for (const [at, n] of gone) d += off >= at + n ? n : off > at ? off - at : 0; return off - d; };
+  return { lines: out, move };
 }
 /** "1. " or "- " typed at the start of a line. */
 export const typedList = (t: string): { k: 'ol' | 'ul'; s?: number; n: number } | null => {
@@ -271,9 +327,9 @@ const clean = (s: string) => s.replace(ZW, '').replace(/[ \n\r]/g, ' ');
 /** The lines that stand in the box, whatever the browser made of it. */
 export function read(root: HTMLElement, raw?: Raw): Read {
   const lines: Line[] = [], at = new Map<Text, [number, number]>(), texts: [Text, number][][] = [], blocks: (Element | null)[] = [];
-  let cur: Line | null = null, brk = false;
+  let cur: Line | null = null, brk = false, len = 0;
   const open = (k: Kind, s: number | undefined, block: Element | null) => {
-    cur = { k, r: [] }; if (s !== undefined) cur.s = s; lines.push(cur); texts.push([]); blocks.push(block); brk = false;
+    cur = { k, r: [] }; if (s !== undefined) cur.s = s; lines.push(cur); texts.push([]); blocks.push(block); brk = false; len = 0;
     const m = block && raw?.get(block); if (m) { cur.md = m.md; cur.sig = m.sig; }
   };
   type Ctx = { k: Kind; s?: number; block: Element | null };
@@ -282,8 +338,9 @@ export function read(root: HTMLElement, raw?: Raw): Read {
     for (const n of Array.from(node.childNodes)) {
       if (n.nodeType === 3) {
         const t = n as Text, s = clean(t.data); if (!s && !t.data) continue; lazy(c);
-        at.set(t, [lines.length - 1, lenOf(cur!)]); texts[texts.length - 1].push([t, lenOf(cur!)]);
-        if (s) cur!.r = norm([...cur!.r, run(s, f)]);
+        at.set(t, [lines.length - 1, len]); texts[texts.length - 1].push([t, len]);
+        // Joined to the run before it when it looks the same: each letter is looked at once, however many pieces a line has.
+        if (s) { const r = run(s, f), l = cur!.r[cur!.r.length - 1]; if (l && same(l, r)) l.t += s; else cur!.r.push(r); len += s.length; }
         continue;
       }
       if (n.nodeType !== 1) continue;
@@ -304,14 +361,14 @@ export function read(root: HTMLElement, raw?: Raw): Read {
       if (tag === 'LI') { const before = lines.length; cur = null; walk(e, f, { k: 'ul', block: e }); if (lines.length === before) open('ul', undefined, e); cur = null; continue; }
       if (BLOCK.test(tag)) {
         // The first block inside an item is the item's own line (Google Docs writes <li><p>).
-        if (c.block && c.block.tagName === 'LI' && (!cur || blocks[blocks.length - 1] === c.block) && !(cur && lenOf(cur))) { walk(e, f, c); continue; }
+        if (c.block && c.block.tagName === 'LI' && (!cur || blocks[blocks.length - 1] === c.block) && !(cur && len)) { walk(e, f, c); continue; }
         const before = lines.length; cur = null; walk(e, f, { k: 'p', block: e }); if (lines.length === before) open('p', undefined, e); cur = null; continue;
       }
       if (tag === 'STRONG' || tag === 'B') walk(e, { ...f, b: true }, c);
       else if (tag === 'EM' || tag === 'I') walk(e, { ...f, i: true }, c);
       else if (tag === 'A') {
         const h = safeHref(e.getAttribute('href') ?? ''), words = clean(e.textContent ?? '').trim();
-        walk(e, !h ? f : /^https:\/\/\S+$/i.test(words) && safeHref(words) ? { ...f, u: true, a: undefined } : { ...f, a: h, u: undefined }, c);
+        walk(e, !h ? f : /^https:\/\/\S+$/i.test(words) && safeHref(words) === h ? { ...f, u: true, a: undefined } : { ...f, a: h, u: undefined }, c);
       } else walk(e, f, c);
     }
   };
@@ -350,6 +407,16 @@ export function pointAt(root: HTMLElement, R: Read, off: number): [Node, number]
 }
 
 function h(tag: string, doc: Document) { return doc.createElement(tag); }
+/**
+ * Where a link with words over it goes, shown after its words (richbox.css), unless it goes to gerz.dev or its words are its address: words pasted
+ * from a client's email or a page can't hide another address, as agent.ts does for the assistant's drafts. Short, and in the letters of the address (an IDN host as xn--).
+ */
+export function shownTo(href: string, words: string): string {
+  const bare = (s: string) => s.trim().replace(/^(https?:\/\/|mailto:)/i, '').replace(/^www\./i, '').replace(/\/$/, '').toLowerCase();
+  if (/^https:\/\/(www\.)?gerz\.dev(\/|$)/i.test(href) || bare(words) === bare(href)) return '';
+  const to = href.replace(/^(https:\/\/|mailto:)/i, '').replace(/\/$/, '');
+  return to.length > 48 ? `${to.slice(0, 47)}…` : to;
+}
 /** One line's words as elements: strong, em, a, and text. */
 function words(parent: Element, rs: Run[], doc: Document) {
   let a: Element | null = null, key = '';
@@ -364,6 +431,7 @@ function words(parent: Element, rs: Run[], doc: Document) {
       if (!href) { let t = ''; for (let j = k; j < rs.length && rs[j].u; j++) t += rs[j].t; href = safeHref(t); }
       if (!href) { a = null; key = ''; parent.appendChild(n); return; }
       a = h('a', doc); a.setAttribute('href', href); parent.appendChild(a); key = kind;
+      if (r.a) { let t = ''; for (let j = k; j < rs.length && rs[j].a === r.a; j++) t += rs[j].t; const to = shownTo(href, t); if (to) a.setAttribute('data-to', to); }
     }
     a.appendChild(n);
   });
@@ -402,7 +470,7 @@ export function tidy(root: HTMLElement): boolean {
       if (n.nodeType === 3) continue;
       if (n.nodeType !== 1) return false;
       const c = n as Element, t = c.tagName;
-      if (!/^(STRONG|EM|A|BR)$/.test(t) || c.attributes.length > (t === 'A' ? 1 : 0) || (t === 'A' && !c.hasAttribute('href')) || !okIn(c)) return false;
+      if (!/^(STRONG|EM|A|BR)$/.test(t) || c.attributes.length > (t === 'A' ? 1 + +c.hasAttribute('data-to') : 0) || (t === 'A' && !c.hasAttribute('href')) || !okIn(c)) return false;
     }
     return true;
   };

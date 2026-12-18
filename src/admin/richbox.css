@@ -13,6 +13,8 @@
 .rb-edit :is(ol,ul){margin:0;padding-left:28px}.rb-edit ul{list-style:disc}.rb-edit ol{list-style:decimal}.rb-edit li{margin:0;padding-left:2px}.rb-edit li::marker{color:var(--ink)}
 .rb-edit strong{font-weight:700}.rb-edit em{font-style:italic}
 .rb-edit a{color:#2b4fd8;text-decoration:underline;text-underline-offset:3px;cursor:text}
+/* Where a link with words over it goes (rich.ts shownTo): not part of the text, and never underlined as if it were the link's words. */
+.rb-edit a[data-to]::after{content:" (" attr(data-to) ")";display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;margin-left:2px;font-size:14px;color:var(--soft);text-decoration:none;user-select:none;pointer-events:none}
 .rb-edit[data-empty]::before{content:attr(data-placeholder);position:absolute;color:#7b8394;pointer-events:none}
 .ib-letter:has(.ib-drafty) .rb-edit{background:#f7f9ff}.ib-writing .rb-edit{color:var(--soft)}
 .ib .ib-blank .rb-edit{background:linear-gradient(#e4e8ef 0 0) 16px 22px/34% 10px,linear-gradient(#e4e8ef 0 0) 16px 46px/84% 10px,linear-gradient(#e4e8ef 0 0) 16px 70px/68% 10px,#fff;background-repeat:no-repeat}

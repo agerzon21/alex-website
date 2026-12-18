@@ -81,8 +81,9 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
   };
   /** After a change to the lines: drawn again, the cursor put back, the text told. Lines that read otherwise as markup are shown as they will go out. */
   const commit = (lines: X.Line[], a: number, b = a) => {
-    const L = lines.map((l) => (l.md !== undefined || X.alike(l.r, X.truth(l)) ? l : { ...l, r: X.truth(l) }));
-    X.render(box(), L, raw.current); quiet(); setSel(a, b); looked(L); tell(X.toMd(L)); show(); reveal();
+    const fix = (ls: X.Line[]) => ls.map((l) => (l.md !== undefined || X.alike(l.r, X.truth(l)) ? l : { ...l, r: X.truth(l) }));
+    const { lines: items, move } = X.asItems(fix(lines)), L = fix(items);
+    X.render(box(), L, raw.current); quiet(); setSel(move(a), move(b)); looked(L); tell(X.toMd(L)); show(); reveal();
   };
   const op = (f: (lines: X.Line[], a: number, b: number) => { lines: X.Line[]; at?: number; sel?: [number, number] } | null) => {
     if (live.current.readOnly || live.current.off) return false;
@@ -101,8 +102,10 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
     for (const r of recs) { let n: Node | null = r.target; while (n && n !== el && !/^(P|LI)$/.test((n as Element).tagName ?? '')) n = n.parentNode; if (!n || n === el) all = true; else dirty.add(n); }
     const [ci, cc] = sel ? X.pos(lines, sel[1]) : [-1, 0], [ai, ac] = sel ? X.pos(lines, sel[0]) : [-1, 0];
     const cols = new Map<number, (c: number) => number>(); let changed = false, closed = false;
+    // A line nobody touched is already what goes out; with a big paste in the box, looking at all of them again would cost a moment for every word.
+    const kept = X.untouched(lines);
     lines.forEach((l, i) => {
-      if (!all && i !== ci && !(R.blocks[i] && dirty.has(R.blocks[i]!)) && R.blocks[i]) return;
+      if ((kept[i] && i !== ci) || (!all && i !== ci && !(R.blocks[i] && dirty.has(R.blocks[i]!)) && R.blocks[i])) return;
       let cur = l, shift = 0;
       const t = X.textOf(l.r), typed = i === ci ? X.typedList(t) : null, read = l.k === 'p' ? t.match(X.OL) ?? t.match(X.UL) : null;
       if (typed && (l.k === 'p' || i === ci) && cc >= typed.n) { cur = { k: typed.k, s: typed.s, r: X.norm(X.cut(l.r, typed.n)) }; shift = typed.n; }
