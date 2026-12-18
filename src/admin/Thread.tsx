@@ -107,7 +107,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
   return (
     <div className="ib-person">
       {wide ? <h3>{called(p)}</h3>
-        : <button className="ib-more" aria-expanded={open} onClick={() => setOpen(!open)}>{chip}{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}{(stage || (hint?.one_time && !p.one_time)) && <em className="ib-new">Suggestion</em>}<span>{open ? 'Hide details' : 'Client details'}</span></button>}
+        : <button className="ib-more" aria-expanded={open} onClick={() => setOpen(!open)}>{chip}{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}{(stage || (hint?.one_time && !p.one_time)) && <em className="ib-new">Suggestion</em>}<span>{open ? 'Hide details' : 'Details'}</span></button>}
       {(wide || open) && <div className="ib-about">
         <div className="ib-fields">
           <div className="ib-full ib-where"><span id={`stage${p.id}`}>Where are you with them?</span><Select label="Where are you with them?" value={p.stage} items={STAGES.map(([v, l]) => ({ v, label: l, dot: STAGE_DOT[v] }))} set={(v) => save({ stage: v })} />
@@ -368,7 +368,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>
         <div className="ib-head"><h2><span>{called(t.person)}</span></h2>
           <p><Chan of={t.channel} size="s" /><span>{chat ? `${chatName(t.channel)}${t.chat.username ? ` · @${t.chat.username}` : t.person.phone || t.chat.phone ? ` · ${t.person.phone || `+${String(t.chat.phone).replace(/^\++/, '')}`}` : ''}` : t.channel === 'site' ? 'The form on your site' : subject}</span>{others.map((c) => <a key={c.thread} href={`#${c.thread}`} className="ib-also" aria-label={`Their ${CHAN[c.channel] ?? 'email'} conversation`} title={`Open their ${CHAN[c.channel] ?? 'email'} conversation`}><Chan of={c.channel} size="s" label={false} /></a>)}</p></div>
-        <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>To inbox</button>}{t.folder !== 'junk' && <button onClick={() => move('junk')}>Junk</button>}</div></header>
+        <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>To inbox</button>}{t.folder !== 'junk' && <button className="ib-junk" title="Move to Junk" onClick={() => move('junk')}><Icon n="trash" s={20} /><span>Junk</span></button>}</div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
       <div className="ib-work">
         <div className="ib-talk">
