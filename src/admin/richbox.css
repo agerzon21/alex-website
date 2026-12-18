@@ -30,3 +30,19 @@
 @media(max-height:500px){.ib .ib-letter .rb-edit{max-height:24dvh}}
 /* A phone on its side with the keyboard open leaves about 200 pixels (data-short, RichBox.tsx): while Alex types, the answer takes the conversation's room (the messages come back when the keyboard closes), and the toolbar is lower. */
 .ib-talk:has(.rb[data-short] .rb-edit:focus)>:not(.ib-reply),.ib-letter:has(.rb[data-short] .rb-edit:focus) .ib-to{display:none}.ib-reply:has(.rb[data-short] .rb-edit:focus){max-height:100%}.ib .rb[data-short] .rb-bar :is(.fm-tool,.rb-see){height:36px;min-height:36px}.ib-reply .rb[data-short] .rb-bar{padding:0 6px}
+/* The same box in a form (Format.tsx FormatArea: a request's answer, something to try, instructions), in the frame of .fm-area (admin.css): the toolbar on top stays
+   in sight while the sheet or the page scrolls, and the words have the letters and room of the plain box there, `--rows` lines before anything is written, growing as it does. */
+.fm-area .rb-bar{position:sticky;top:0;z-index:2;padding:4px 8px;border-bottom:1px solid var(--line);border-radius:11px 11px 0 0;background:#fff}
+.fm-area .rb-bar .fm-tool[aria-pressed=true]{background:#e4e8f4;color:var(--ink)}
+@media(hover:none){.fm-area .rb-bar .fm-tool:hover:enabled:not([aria-pressed=true]){background:none;color:var(--soft)}}
+.fm-area .rb-see{display:flex;align-items:center;gap:6px;margin-left:auto;min-height:34px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--soft)}.fm-area .rb-see:hover,.fm-area .rb-see[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.fm-area .rb-edit{display:block;position:relative;min-height:calc(var(--rows,2)*1.45em + 20px);padding:10px 13px;outline:0;border-radius:0 0 11px 11px;font-size:16px;line-height:1.45;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--ink)}
+.fm-area .rb .rb-edit :is(p,li){color:var(--text)}
+.fm-area .rb-link input{flex:1 1 180px;min-height:40px;padding:6px 10px}
+.fm-area .rb-link button{min-height:40px;padding:0 12px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-weight:650}.fm-area .rb-link .rb-ok{background:var(--ink);color:#fff;box-shadow:none}
+.fm-area .rb-switch .ib-link{min-height:32px;font-weight:650;color:var(--soft);text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
+@media(max-width:800px),(pointer:coarse){.fm-area .rb-see{min-height:44px;padding:0 8px}.fm-area .rb-link :is(button,input),.fm-area .rb-switch .ib-link{min-height:44px}}
+@media(max-width:800px),(max-height:500px){.fm-area .rb-bar{padding:2px 6px}}
+/* In a narrow form (the answer to a request at 320 leaves about 210 pixels) the toolbar gives up room before the box would stick out of the page. */
+.fm-area{min-width:0}
+@media(max-width:400px){.fm-area .rb-bar{gap:0}.fm-area .rb-bar .fm-tool{flex:1 1 40px;min-width:28px}}

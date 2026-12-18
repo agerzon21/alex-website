@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Marked, type Look } from '../shared/Marked';
 import { fromPaste, fromPastedText, richPaste, safeHref, type May } from '../shared/markup';
+import RichBox, { type BoxEl } from './RichBox';
 
 /**
  * Light formatting for a plain text box that goes to a client (ALEX-WORDS #138): a small toolbar, Cmd+B, Cmd+I and Cmd+K, pasted lists that keep their numbers, and a preview.
@@ -84,9 +85,13 @@ export function useFormat(box: Box, { channel, who, off, links }: { channel?: st
   return { keys, paste, editing: !preview, bar, view, look, off: !!off, preview, setPreview };
 }
 
-/** A growing text box for words a client reads by email and on their page (a request's answer, a note about something to try), with the same toolbar, shortcuts, pasting and preview. */
-export function FormatArea({ value, who, min = 2, links, onKeyDown, ...o }: { value: string; who: string; min?: number; links?: May } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const el = useRef<HTMLTextAreaElement>(null), f = useFormat(el, { who, off: o.disabled || o.readOnly, links });
-  useLayoutEffect(() => { const e = el.current; if (!e || !f.editing) return; const fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }; fit(); let w = e.clientWidth; const r = new ResizeObserver(() => { if (e.clientWidth !== w) { w = e.clientWidth; fit(); } }); r.observe(e); return () => r.disconnect(); }, [value, f.editing]);
-  return <div className="fm-area"><textarea ref={el} rows={min} value={value} hidden={!f.editing} onKeyDown={(e) => { if (!f.keys(e)) onKeyDown?.(e); }} onPaste={f.paste} {...o} />{f.view(value)}{f.bar}</div>;
+/**
+ * A box for words a client reads by email and on their page (a request's answer, something to try, instructions): the formatted box of the reply
+ * (RichBox.tsx), with the same toolbar, shortcuts, pasting, "How it looks" and the same switch to the plain box with marks, which then grows with its words.
+ * Its value is the same markup either way, so what is saved and sent is unchanged. `links`: which links may be links where it is read (useFormat).
+ */
+export function FormatArea({ value, onChange, who, min = 2, links, disabled, autoFocus, ...o }: { value: string; onChange: (v: string) => void; who: string; min?: number; links?: May; disabled?: boolean; autoFocus?: boolean; 'aria-label': string; placeholder?: string; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void }) {
+  const el = useRef<BoxEl | null>(null), f = useFormat(el, { who, off: disabled, links });
+  useEffect(() => { if (autoFocus) el.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="fm-area"><RichBox ref={el} format={f} value={value} onChange={onChange} readOnly={disabled} rows={min} grow {...o} /></div>;
 }

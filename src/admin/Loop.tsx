@@ -63,8 +63,7 @@ function Draft({ r, d, name }: { r: Request; d: RequestNote; name: string }) {
   return <>
     <div className="loophead"><h3>Update for {name}</h3><span className="loopdraft">Draft, only you see it</span></div>
     {what && <p className="soft">{what}</p>}
-    <label className="hush" htmlFor={`upd${d.id}`}>The update</label>
-    <FormatArea id={`upd${d.id}`} value={text} min={3} who={name} links={updateLink} disabled={!!busy} onChange={(e) => setText(e.target.value)} />
+    <FormatArea aria-label="The update" value={text} min={3} who={name} links={updateLink} disabled={!!busy} onChange={setText} />
     <label className="f loopurl"><span>Preview link <small>{name} opens it on their page, with Looks good and I'd like a change.</small></span><input type="url" inputMode="url" value={url} disabled={!!busy} placeholder="https://… (none if empty)" onChange={(e) => setUrl(e.target.value)} /></label>
     <div className="loopacts">
       <button className="btn solid" disabled={!!busy || !text.trim()} onClick={show}>{busy === 'show' ? 'Showing…' : `Show ${name}`}</button>

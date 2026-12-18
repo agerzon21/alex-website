@@ -1,4 +1,4 @@
-import { forwardRef, useLayoutEffect, useRef, useState, type ForwardedRef, type KeyboardEvent, type ReactNode } from 'react';
+import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type ForwardedRef, type KeyboardEvent, type ReactNode } from 'react';
 import { fromPaste, fromPastedText, richPaste, safeHref } from '../shared/markup';
 import type { Format } from './Format';
 import * as X from './rich';
@@ -10,9 +10,11 @@ import './richbox.css';
  * The engine is in rich.ts. Typing, autocorrect, dictation and words being composed (Japanese, Android's keyboard) are left to the browser; the box only
  * looks again once a word is done. Enter, Backspace at the start of a line, pasting and the toolbar change the lines and draw them again.
  * Where the browser can't do this, or Alex switched it off, it is the plain text box with marks, as before.
+ * The same box writes to a client outside the inbox too (Format.tsx FormatArea: a request's answer, something to try, instructions), and the switch is the same one.
  */
 export type BoxEl = HTMLElement & { value: string; setSelectionRange: (a: number, b: number) => void };
-type Props = { value: string; onChange: (v: string) => void; format: Format; readOnly?: boolean; placeholder?: string; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void; rows?: number; 'aria-label'?: string; 'data-saves'?: string };
+type Props = { value: string; onChange: (v: string) => void; format: Format; readOnly?: boolean; placeholder?: string; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void; rows?: number; 'aria-label'?: string; 'data-saves'?: string;
+  /** The plain box grows with its words, as a box in a form does (FormatArea); in the inbox the answer's own room decides. */ grow?: boolean };
 
 const SWITCH = 'gerz.box';
 const canRich = () => typeof InputEvent !== 'undefined' && 'getTargetRanges' in InputEvent.prototype && 'isContentEditable' in document.documentElement;
@@ -26,9 +28,15 @@ const RichBox = forwardRef<BoxEl, Props>(function RichBox(props, ref) {
 export default RichBox;
 
 /** The plain text box with marks, as it was before. */
-function Plain({ value, onChange, format, onKeyDown, fwd, rich, ...o }: Props & { fwd: ForwardedRef<BoxEl>; rich?: () => void }) {
+function Plain({ value, onChange, format, onKeyDown, fwd, rich, grow, ...o }: Props & { fwd: ForwardedRef<BoxEl>; rich?: () => void }) {
+  const el = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const e = el.current; if (!grow || !e || !format.editing) return;
+    const fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }; fit();
+    let w = e.clientWidth; const r = new ResizeObserver(() => { if (e.clientWidth !== w) { w = e.clientWidth; fit(); } }); r.observe(e); return () => r.disconnect();
+  }, [grow, value, format.editing]);
   return <>
-    <textarea {...o} ref={(e) => give(fwd, e as BoxEl | null)} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (format.keys(e)) { if (e.key.toLowerCase() === 'k') e.stopPropagation(); } else onKeyDown?.(e); }} onPaste={format.paste} hidden={!format.editing} />
+    <textarea {...o} ref={(e) => { el.current = e; give(fwd, e as BoxEl | null); }} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (format.keys(e)) { if (e.key.toLowerCase() === 'k') e.stopPropagation(); } else onKeyDown?.(e); }} onPaste={format.paste} hidden={!format.editing} />
     {format.view(value)}{format.bar}
     {rich && <p className="rb-switch"><button type="button" className="ib-link" onClick={rich}>Show the formatting in the box</button></p>}
   </>;
@@ -45,7 +53,7 @@ const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 const key = (k: string) => `${mac ? '⌘' : 'Ctrl+'}${k}`;
 const NONE = { b: false, i: false, a: false, list: '' as '' | 'ol' | 'ul' };
 
-function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, plain, 'aria-label': label, 'data-saves': saves }: Props & { fwd: ForwardedRef<BoxEl>; plain: () => void }) {
+function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, plain, rows, 'aria-label': label, 'data-saves': saves }: Props & { fwd: ForwardedRef<BoxEl>; plain: () => void }) {
   const root = useRef<HTMLDivElement>(null), raw = useRef<X.Raw>(new WeakMap()), last = useRef(value), composing = useRef(false), watch = useRef<MutationObserver | null>(null);
   const hist = useRef({ back: [] as Snap[], fwd: [] as Snap[], at: 0, kind: '' });
   const live = useRef({ onChange, readOnly, look: format.look, off: format.off }); live.current = { onChange, readOnly, look: format.look, off: format.off };
@@ -144,7 +152,7 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
     g.setBaseAndExtent(t, 1, t, 1); quiet();
   };
   /**
-   * The cursor in view: inside the box, and in the answer that scrolls around it, between the toolbar on top and the bar with Send at the bottom,
+   * The cursor in view: inside the box, and in the answer (or the sheet) that scrolls around it, between the toolbar on top and the bar with Send (or Save) at the bottom,
    * which both stay where they are. Browsers only know the edges of the scrolling part, so on a phone the cursor could end up behind one of them.
    */
   const reveal = () => requestAnimationFrame(() => {
@@ -154,7 +162,7 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
     if (r.bottom > own.bottom) el.scrollTop += r.bottom - own.bottom + 4; else if (r.top < own.top) el.scrollTop -= own.top - r.top + 4;
     let outer = el.parentElement; while (outer && !(/(auto|scroll)/.test(getComputedStyle(outer).overflowY) && outer.scrollHeight > outer.clientHeight)) outer = outer.parentElement;
     if (!outer || !(r = at())) return;
-    const o = outer.getBoundingClientRect(), bar = el.parentElement?.querySelector('.rb-bar')?.getBoundingClientRect(), foot = outer.querySelector(':scope > .ib-bar')?.getBoundingClientRect();
+    const o = outer.getBoundingClientRect(), bar = el.parentElement?.querySelector('.rb-bar')?.getBoundingClientRect(), foot = outer.querySelector(':scope > .ib-bar, :scope .form > footer')?.getBoundingClientRect();
     const top = Math.max(o.top, bar && bar.bottom > o.top ? bar.bottom : o.top), bottom = Math.min(o.bottom, foot && foot.top < o.bottom ? foot.top : o.bottom);
     if (r.bottom > bottom - 4) outer.scrollTop += r.bottom - bottom + 8; else if (r.top < top + 2) outer.scrollTop -= top - r.top + 8;
   });
@@ -281,7 +289,8 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
   const off = format.off || !!readOnly, plainLook = format.look === 'plain';
   const tool = (label: string, icon: ReactNode, on: boolean, f: () => void, hint = '') => <button type="button" className="fm-tool" aria-label={label} aria-pressed={on} title={hint ? `${label} (${hint})` : label} disabled={off} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={f}>{icon}</button>;
   const where = format.look === 'chat' ? 'on WhatsApp' : plainLook ? 'on Instagram' : 'in the email';
-  return <div className="rb">
+  // `--rows`: the lines a box in a form shows before anything is written (richbox.css).
+  return <div className="rb" style={rows ? { '--rows': rows } as CSSProperties : undefined}>
     <div className="fm-bar rb-bar" role="toolbar" aria-label="Formatting">
       {!plainLook && tool('Bold', B, state.b, () => mark('b'), key('B'))}{!plainLook && tool('Italic', I, state.i, () => mark('i'), key('I'))}
       {tool('Bulleted list', UL, state.list === 'ul', () => listOp('ul'))}{tool('Numbered list', OL, state.list === 'ol', () => listOp('ol'))}{tool('Link', A, state.a || !!link, openLink, key('K'))}
