@@ -32,9 +32,12 @@ import { split } from './split';
 import { WithMic } from './Mic';
 import type { Estimate } from '../shared/estimate';
 import Signed, { type SignedCopy } from '../shared/Signed';
+import { AfterLine } from './afterline';
 
 /** The worksheet of a call, fetched when it is first opened. */
 const Worksheet = split(() => import('./Worksheet').then((m) => m.default));
+/** After the call: the recap, and the way to the proposal (#180). */
+const AfterCall = split(() => import('./AfterCall').then((m) => m.default));
 
 const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 
@@ -47,7 +50,7 @@ export default function Client({ id, proposal, call, agent }: { id: number; prop
     return <Loading><a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a><header className="head"><h1>{known ? called(known) : ' '}</h1></header><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   }
   const open = proposal && d.proposals.find((p) => p.id === proposal);
-  return open ? <Editor key={open.id} p={open} page={d} /> : call[0] === 'signed' && Number(call[1]) ? <SignedHome key={call[1]} id={Number(call[1])} who={d.person} /> : call[0] === 'estimate' ? <Worksheet d={d} id={Number(call[1]) || null} /> : <Page d={d} call={call} agent={agent} />;
+  return open ? <Editor key={open.id} p={open} page={d} /> : call[0] === 'signed' && Number(call[1]) ? <SignedHome key={call[1]} id={Number(call[1])} who={d.person} /> : call[0] === 'estimate' && call[2] === 'after' && Number(call[1]) ? <AfterCall d={d} id={Number(call[1])} agent={agent} /> : call[0] === 'estimate' ? <Worksheet d={d} id={Number(call[1]) || null} /> : <Page d={d} call={call} agent={agent} />;
 }
 
 /** What the questions are about. Until there is a project, Alex can say; this device remembers. */
@@ -135,7 +138,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
 function Estimates({ d }: { d: PersonPage }) {
   const p = d.person, list = useData<{ estimates: Estimate[] }>(`admin/estimates?person=${p.id}`).data?.estimates;
   if (!list?.length) return null;
-  return <Block title="Estimates" count={list.length} act={<a className="txt" href={`#client/${p.id}/estimate`}>Open</a>}><ul className="rowlist">{list.map((e) => { const v = e.versions[0]; return v && <li key={e.id}><a href={`#client/${p.id}/estimate/${e.id}`}><span><b>{e.number}{v.version > 1 ? `, version ${v.version}` : ''}</b><small>{v.proposal_id ? 'Made into a proposal' : v.sent_at ? `Sent ${since(v.sent_at)}` : `Not sent, ${since(v.created_at)}`}</small></span><em>{money(v.total / 100)}</em></a></li>; })}</ul></Block>;
+  return <Block title="Estimates" count={list.length} act={<a className="txt" href={`#client/${p.id}/estimate`}>Open</a>}><ul className="rowlist">{list.map((e) => { const v = e.versions[0]; return v && <li key={e.id}><a href={`#client/${p.id}/estimate/${e.id}${e.done_at ? '/after' : ''}`} className={e.done_at ? 'estrow' : undefined}><span><b>{e.number}{v.version > 1 ? `, version ${v.version}` : ''}</b><small>{v.proposal_id ? 'Made into a proposal' : v.sent_at ? `Sent ${since(v.sent_at)}` : `Not sent, ${since(v.created_at)}`}</small></span><em>{money(v.total / 100)}</em>{e.done_at && <AfterLine e={e} proposals={d.proposals} />}</a></li>; })}</ul></Block>;
 }
 
 function Shut({ d, close }: { d: PersonPage; close: () => void }) {

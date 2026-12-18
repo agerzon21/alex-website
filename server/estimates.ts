@@ -22,11 +22,12 @@ import { Fail, limit, NO_EMAIL, str } from './util.js';
  *   POST admin/estimates/:id/send            {version} -> {estimate, emailed}   the newest version, as an email with its PDF to the address on file
  *   GET  admin/estimates/:id/pdf?v=:version  the PDF
  *   POST admin/estimates/:id/proposal        {version} -> {proposal, unsure, existing?}   a draft proposal with the same lines and amounts; the usual way takes over from there
+ *   After the call (done, recap, recap-send, prompt, answer): server/callflow.ts.
  * All behind the owner's sign-in and origin check in app.ts, like every admin route.
  */
 const gone = (): never => { throw new Fail(404, 'That estimate is gone.'); };
 const V = `v.id::int, v.estimate_id::int, v.version, v.pack, v.lines, v.included, v.discount, v.subtotal, v.discount_cents, v.tax_rate::float8, v.tax, v.total, v.note, v.said, v.back_by::text, v.valid_until::text, v.created_at, v.sent_at, v.sent_to, v.proposal_id::int`;
-const E = `e.id::int, e.person_id::int, 'E-' || (100 + e.id) AS number, e.created_at`;
+const E = `e.id::int, e.person_id::int, 'E-' || (100 + e.id) AS number, e.created_at, e.done_at, e.recap, e.recap_sent_at`;
 const PACKS = LIST.map(([k]) => k);
 
 async function list(person: number): Promise<Estimate[]> {
@@ -34,12 +35,12 @@ async function list(person: number): Promise<Estimate[]> {
   const vs = es.length ? await q(`SELECT ${V} FROM estimate_versions v WHERE v.estimate_id = ANY($1) ORDER BY v.version DESC`, [es.map((e) => e.id)]) : [];
   return es.map((e) => ({ ...e, versions: vs.filter((v) => v.estimate_id === e.id) })) as Estimate[];
 }
-async function estimate(id: number): Promise<Estimate> {
+export async function estimate(id: number): Promise<Estimate> {
   const e = (await one(`SELECT ${E} FROM estimates e WHERE e.id = $1`, [id])) ?? gone();
   return { ...e, versions: await q(`SELECT ${V} FROM estimate_versions v WHERE v.estimate_id = $1 ORDER BY v.version DESC`, [id]) } as Estimate;
 }
 /** The newest version, and only if it is the one Alex is looking at. */
-const newest = (e: Estimate, seen: unknown): EstimateVersion => {
+export const newest = (e: Estimate, seen: unknown): EstimateVersion => {
   const v = e.versions[0] ?? gone();
   if (Number(seen) !== v.version) throw new Fail(409, `There is a newer version of ${e.number} (version ${v.version}). Read it before you go on.`);
   return v;
@@ -105,7 +106,7 @@ async function compile(b: Row) {
 
 /** Dollars with cents only where there are some: "$1,490", "$89.40". */
 export const usd = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+export const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** What the client sees, line by line, and below: never a guide price, a note or anything else of Alex's. */
 function shown(v: EstimateVersion) {
   const lines: [string, string][] = v.lines.map((l) => [l.name, l.open ? backOn(v.back_by ?? inDays(BACK_DAYS)) : l.price ? usd(l.price) : 'Included']), below: [string, string][] = [];

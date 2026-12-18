@@ -4,6 +4,7 @@
  * estimate_versions: every time Alex compiles it. A version never changes, apart from when it was sent and the proposal made from it: a revision is a new version, and the old ones stay.
  * Money in cents (src/shared/estimate.ts): `lines` holds the guide price and the one that counts for each line. `note` is Alex's own and goes into no email, PDF or proposal.
  * said and back_by (#180): what they said on the call, and the day we come back on the lines that have no price yet. A free line lives in `lines` with own: true, and open: true while it has no price.
+ * done_at, recap, recap_sent_at and answer (server/callflow.ts): when Alex said the call is done, the recap for the client (the draft, then what was sent) and when it went, and Claude's answer as Alex pasted it.
  */
 export const ESTIMATES = `
 CREATE TABLE IF NOT EXISTS estimates (id bigserial PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now());
@@ -15,4 +16,8 @@ CREATE TABLE IF NOT EXISTS estimate_versions (
   sent_at timestamptz, sent_to text, proposal_id bigint REFERENCES proposals ON DELETE SET NULL, UNIQUE (estimate_id, version));
 ALTER TABLE estimate_versions ADD COLUMN IF NOT EXISTS said text NOT NULL DEFAULT '';
 ALTER TABLE estimate_versions ADD COLUMN IF NOT EXISTS back_by date;
+ALTER TABLE estimates ADD COLUMN IF NOT EXISTS done_at timestamptz;
+ALTER TABLE estimates ADD COLUMN IF NOT EXISTS recap text NOT NULL DEFAULT '';
+ALTER TABLE estimates ADD COLUMN IF NOT EXISTS recap_sent_at timestamptz;
+ALTER TABLE estimates ADD COLUMN IF NOT EXISTS answer text NOT NULL DEFAULT '';
 `;

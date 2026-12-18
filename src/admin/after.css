@@ -1,0 +1,18 @@
+/* After the call (AfterCall.tsx) and its steps on the person's page (afterline.tsx). */
+.afterline{display:flex;flex-wrap:wrap;gap:6px 4px;margin:4px 0 0;font-size:14px;font-weight:600;color:var(--soft)}
+.afterline li{display:flex;align-items:center;gap:5px}.afterline li+li::before{content:"";width:14px;height:1.5px;margin-right:4px;background:#c9ced8}
+.afterline i{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #b3bac6;color:#fff}
+.afterline .on{color:var(--text)}.afterline .on i{background:var(--good);box-shadow:none}
+.afterline .now{color:#7a5200}.afterline .now i{box-shadow:inset 0 0 0 2px #e0a526;background:#fff6e3}
+.ac{max-width:1300px}.ac>.afterline{margin:-6px 0 18px;font-size:15px}
+.ac-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap) 24px;align-items:start}
+.ac-block{display:grid;gap:12px;min-width:0;padding:20px 24px 22px;border-radius:14px;background:#fff;overflow-wrap:anywhere}.ac-block h2{font-size:20px;font-weight:750;letter-spacing:-.01em}
+.ac-block textarea{width:100%;padding:12px 14px;border:1px solid var(--edge);border-radius:12px;font:inherit;line-height:1.5;resize:vertical}
+.ac-sent{padding:14px 16px;border-radius:12px;background:var(--bg);white-space:pre-wrap;line-height:1.5}
+.ac-writing{display:grid;gap:8px;padding:12px 0;color:var(--soft);font-weight:600}
+.ac-ask{display:grid;gap:12px;padding:14px 16px;border-radius:12px;background:var(--bg)}.ac-ask .actions{display:flex;flex-wrap:wrap;gap:10px}.ac-ask .actions>.go{flex:1}
+.ac-loop{grid-template-columns:minmax(0,1fr)!important}.ac-also{font-size:15px}
+.ac-said{margin-top:var(--gap)}.ac-said summary{cursor:pointer;font-weight:700;min-height:32px}.ac-said .pre{white-space:pre-wrap;line-height:1.5}
+.rowlist a.estrow{flex-wrap:wrap}.estrow .afterline{flex:1 1 100%;margin:2px 0 0;font-size:13px}
+@media(max-width:900px){.ac-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.ac-block{padding:16px 16px 18px}.afterline{gap:6px 12px}.afterline li+li::before{display:none}.ac-loop .loopacts>.btn{min-width:0;white-space:normal;text-align:center}}

@@ -27,7 +27,20 @@ export interface Sheet { pack: Pack; keys: string[]; more: number; prices: Recor
 /** One version, as it was compiled. It never changes: a revision is a new version. `note` is Alex's and goes nowhere else. */
 export interface EstimateVersion { id: number; estimate_id: number; version: number; pack: Pack; lines: EstLine[]; included: { text: string; detail: string }[]; discount: EstDiscount | null; subtotal: number; discount_cents: number; tax_rate: number; tax: number; total: number; note: string; /** What they said on the call. Older versions have ''. */ said?: string; /** The day we come back on the lines without a price, when there are any. */ back_by?: string | null; valid_until: string; created_at: string; sent_at: string | null; sent_to: string | null; proposal_id: number | null }
 /** An estimate for one client: its number, and every version, newest first. */
-export interface Estimate { id: number; person_id: number; number: string; created_at: string; versions: EstimateVersion[] }
+export interface Estimate { id: number; person_id: number; number: string; created_at: string; versions: EstimateVersion[];
+  /** After the call (server/callflow.ts). An older server sends none. */ done_at?: string | null; /** The recap for the client: the draft, then what was sent. */ recap?: string; recap_sent_at?: string | null }
+
+/** After the call, step by step (Alex, December 18, 2026, #180): call done, recap sent, waiting for prices, proposal sent, signed. */
+export type AfterStep = 'done' | 'recap' | 'prices' | 'sent' | 'signed';
+export const AFTER_STEPS: [AfterStep, string][] = [['done', 'Call done'], ['recap', 'Recap sent'], ['prices', 'Waiting for prices'], ['sent', 'Proposal sent'], ['signed', 'Signed']];
+/** Which steps are behind, and the one now. The prices are behind once no line is open, or a proposal was made. Nothing before the call is done. */
+export function afterCall(e: Pick<Estimate, 'done_at' | 'recap_sent_at' | 'versions'>, proposals: { id: number; status: string }[]): { done: AfterStep[]; now: AfterStep | null } | null {
+  if (!e.done_at) return null;
+  const made = e.versions.find((v) => v.proposal_id)?.proposal_id, o = made ? proposals.find((x) => x.id === made) : undefined, v = e.versions[0];
+  const has: Record<AfterStep, boolean> = { done: true, recap: !!e.recap_sent_at, prices: !!made || !v || !v.lines.some((l) => l.open), sent: !!o && (o.status === 'sent' || o.status === 'accepted'), signed: o?.status === 'accepted' };
+  const last = AFTER_STEPS.map(([k]) => k).reduce((n, k, i) => (has[k] ? i : n), 0);
+  return { done: AFTER_STEPS.map(([k]) => k).filter((k) => has[k]), now: AFTER_STEPS[last + 1]?.[0] ?? null };
+}
 
 /** The most a line or a discount can be: ten million dollars, as for proposals. */
 export const MOST_CENTS = 1_000_000_000;
@@ -81,7 +94,7 @@ export function ownLines(free: FreeLine[] | undefined): EstLine[] {
   });
 }
 /** Lines that still need a price. */
-export const openLines = (lines: Pick<EstLine, 'open'>[]) => lines.filter((l) => l.open);
+export const openLines = <T extends Pick<EstLine, 'open'>>(lines: T[]) => lines.filter((l) => l.open);
 /** What the client reads in place of a price: "We'll come back to you on this by December 21, 2026." */
 export const backOn = (day: string) => `We'll come back to you on this by ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`;
 /** How many days after the call we come back with the open prices, unless Alex picks another day. */

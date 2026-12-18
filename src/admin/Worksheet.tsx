@@ -93,10 +93,17 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
   const addFree = () => { if (free.length >= MOST_FREE) return note(`At most ${MOST_FREE} lines. Put several wishes in one.`, { bad: true }); setFocusFree(free.length); put({ free: [...free, { text: '', price: null }] }); };
   const run = async (what: string, fn: () => Promise<void>) => { if (busy) return; setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const took = (e: Estimate) => setList((l) => [e, ...l.filter((x) => x.id !== e.id)]);
-  const compile = () => run('compile', async () => {
+  const save = async () => {
     const back = backFor(s, lines); if (back !== (s.back ?? null)) put({ back });
     const r = await api<{ estimate: Estimate; version: number; same?: boolean }>('admin/estimates', { person_id: p.id, estimate_id: eid, ...s, free: free.filter((f) => f.text.trim()), back });
-    took(r.estimate); setEid(r.estimate.id); note(r.same ? `Nothing changed since version ${r.version}` : `${r.estimate.number}${r.version > 1 ? `, version ${r.version},` : ''} is saved`);
+    took(r.estimate); setEid(r.estimate.id); return r;
+  };
+  const compile = () => run('compile', async () => { const r = await save(); note(r.same ? `Nothing changed since version ${r.version}` : `${r.estimate.number}${r.version > 1 ? `, version ${r.version},` : ''} is saved`); });
+  /** The call is over: compiled first if anything changed, then on to the recap and the proposal (AfterCall.tsx). */
+  const finish = () => run('done', async () => {
+    const r = same && est && last ? { estimate: est, version: last.version } : await save();
+    const x = await api<{ estimate: Estimate }>(`admin/estimates/${r.estimate.id}/done`, { version: r.version }); took(x.estimate); refresh();
+    go(`client/${p.id}/estimate/${r.estimate.id}/after`);
   });
   const send = () => run('send', async () => {
     const r = await api<{ estimate: Estimate; emailed: boolean }>(`admin/estimates/${est!.id}/send`, { version: last!.version });
@@ -165,6 +172,9 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
                   <button type="button" className="btn" disabled={!!busy} onClick={propose}>{busy === 'proposal' ? 'Making it…' : last.proposal_id ? 'Open the proposal' : 'Turn into a proposal'}</button>
                   <a className="txt" href={`/api/admin/estimates/${est!.id}/pdf?v=${last.version}`} target="_blank" rel="noopener">PDF</a></div>)}
               {!same && last && <p className="soft">Changed since version {last.version}. Compile it to send it.</p>}
+              <div className="ws-end">{est?.done_at && same ? <a className="btn" href={`#client/${p.id}/estimate/${est.id}/after`}><Icon n="right" s={18} />After the call</a>
+                : <button type="button" className="btn" disabled={!!busy} onClick={finish}><Icon n="check" s={18} />{busy === 'done' ? 'One moment…' : 'Call done'}</button>}
+                <small className="soft">{est?.done_at && same ? 'The recap and the proposal.' : 'Compiles it, then the recap for them and the way to the proposal.'}</small></div>
             </div>
           </section>
           {mine && <section className="ws-block ws-only" aria-label="Only you see this"><h2><Icon n="hidden" s={18} />Only you</h2>
