@@ -46,6 +46,7 @@ export function headOf(p: Page) {
       ld(pageGraph(p)),
     ]),
     p.preload ?? '',
+    p.css ? `<style>${p.css.trim()}</style>` : '',
   ].filter(Boolean).join('\n    ');
 }
 export const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>

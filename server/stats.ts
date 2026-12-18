@@ -76,6 +76,7 @@ export async function tidy() {
   await q(`DELETE FROM visit_pages WHERE at < now() - interval '${KEEP_STEPS} days'`);
   await q(`DELETE FROM visits WHERE started_at < now() - interval '${KEEP_VISITS} days' AND NOT lead`);
   await q(`DELETE FROM visitors v WHERE first_seen < now() - interval '${KEEP_VISITS} days' AND NOT EXISTS (SELECT 1 FROM visits WHERE visitor_id = v.id)`);
+  await q(`DELETE FROM site_reviews WHERE created_at < now() - interval '12 months'`); // The free reviews (review.ts), as the privacy page says. The email with it stays in the conversation.
 }
 
 const today = `(now() AT TIME ZONE ${TZ})::date`, span = (days: number) => ([1, 7, 30, 90].includes(days) ? days : 7);

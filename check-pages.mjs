@@ -118,7 +118,8 @@ function data(name, at, p, changed) {
     for (const k of keys) { if (!KNOWN[t].includes(k)) bad(name, `structured data: ${t} doesn't take "${k}"`); if (o[k] === '' || o[k] == null) bad(name, `structured data: ${t}.${k} is empty`) }
     for (const k of NEEDS[t] ?? []) if (!(k in o)) bad(name, `structured data: ${t} needs "${k}"`)
     for (const k of ['datePublished', 'dateModified']) if (k in o && (!day(o[k]) || o[k] > today)) bad(name, `structured data: ${t}.${k} isn't a real date: ${o[k]}`)
-    for (const k of ['price', 'minPrice']) if (k in o && !(typeof o[k] === 'number' && o[k] > 0)) bad(name, `structured data: ${t}.${k} isn't a price: ${o[k]}`)
+    // 0 only as the price of an offer that is free, such as the review on /review.
+    for (const k of ['price', 'minPrice']) if (k in o && !(typeof o[k] === 'number' && (o[k] > 0 || (k === 'price' && o[k] === 0 && t === 'Offer')))) bad(name, `structured data: ${t}.${k} isn't a price: ${o[k]}`)
     for (const k of ['url', 'item', 'image', 'logo', 'mainEntityOfPage']) for (const u of [o[k]].flat()) if (typeof u === 'string' && u.startsWith(ORIGIN)) target(at, u)
     if (t === 'BreadcrumbList') [o.itemListElement].flat().forEach((x, i) => { if (x?.position !== i + 1) bad(name, 'structured data: the breadcrumbs are out of order') })
     keys.forEach((k) => visit(o[k]))
@@ -220,6 +221,24 @@ for (const to of UNDER_ADS) {
   }
 }
 
+// The free review: found by search engines, a form whose robots' field stays hidden, and the review it shows is only ever text the script puts in (src/site/review.ts).
+{
+  const at = '/review', f = routes.get(at)
+  if (!f) bad(at, 'is missing')
+  else {
+    const p = page(f), form = p.body.match(/<form data-slot="gerz\.review"[\s\S]*?<\/form>/)?.[0] ?? '', fields = tags(form, 'input').map((i) => i['data-field'])
+    if (!map.has(ORIGIN + at)) bad(at, 'is missing in the sitemap')
+    if (fields.join() !== 'site,email,name,business,website') bad(at, `should ask for the address, the email, and optionally a name and what the business does, nothing else: ${fields.join(', ')}`)
+    if (!tags(form, 'input').some((i) => i['data-field'] === 'website' && i.tabindex === '-1' && 'aria-hidden' in i)) bad(at, "lost the hidden field that robots fill in")
+    if (!/id="rv-tpl"/.test(p.body) || !/Want to see it better\?/.test(p.body) || !/mock-up within 24 hours\. Free, no strings\./.test(plain(p.body))) bad(at, 'lost the place for the review or its promise of a mock-up')
+    const graph = JSON.parse(p.html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? '{"@graph":[]}')['@graph']
+    if (!graph.some((x) => x['@type'] === 'Service' && x.offers?.price === 0 && x.offers?.priceCurrency === 'USD')) bad(at, 'should tell search engines that the review is a free service (Service, offers price 0)')
+    if (!open.some(([x, g]) => x !== at && tags(page(g).body, 'a').some((a) => a.href === at))) bad(at, 'no other page links here')
+  }
+  const js = fs.readdirSync(file('assets')).filter((x) => /^review-.*\.js$/.test(x)).map((x) => read(`assets/${x}`)).join('')
+  if (/innerHTML|insertAdjacentHTML|outerHTML/.test(js)) bad('review.js', 'writes HTML into the page. The review comes from a stranger\'s site: only text may go in')
+}
+
 // The site names three prices of its own and no other: everything else is for the free consultation (Alex, December 17, 2026). And nobody should wonder what a second call costs.
 // Other amounts belong to other companies, to the goods of made-up shops, or to what a project shows. A new one has to be added here, so nobody adds one of ours by accident.
 {
@@ -231,7 +250,7 @@ for (const to of UNDER_ADS) {
   for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL].includes(p)), ...[...ads].map((f) => [f, f])]) {
     const p = page(f), html = p.html.replace(/<style[\s\S]*?<\/style>/g, ''), said = plain(p.body), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|my monthly|care plan).{0,20}/i)
     check(at, html)
-    for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (!OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
+    for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (+n !== 0 && !OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
     if (first) bad(at, `should say consultation: "${first[0]}"`)
     if (monthly) bad(at, `talks about what we take each month: "${monthly[0]}"`)
   }

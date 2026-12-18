@@ -26,9 +26,13 @@ export interface Page {
   /** Extra lines for the head, such as a picture that should load first. */
   preload?: string;
   h1: string; lead: ReactNode; actions?: ReactNode;
-  side?: ReactNode; sideKind?: 'inbox' | 'phones' | 'win' | 'prices' | 'list';
+  side?: ReactNode; sideKind?: 'inbox' | 'phones' | 'win' | 'prices' | 'list' | 'fix';
+  /** A form of its own, below the first words on the left, before the picture on a phone. `form` is its place: the buttons at the top and at the end lead there. */
+  ask?: ReactNode; form?: string;
+  /** Styles only this page needs (a file imported with ?inline). */
+  css?: string;
   body: ReactNode;
-  end?: string;
+  end?: string; /** The sentence beside it, and the words on its button, which leads to `form` when there is one. */ endLine?: string; endAct?: ReactNode;
   /** The first words in the form, for people who come from this page (page.ts). They can change them. */
   start?: string;
   /** Two or three pages to read next, and the few words about this one when another page leads here. */

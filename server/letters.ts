@@ -117,7 +117,7 @@ export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[
 const MSO = `<!--[if mso]><style>body,table,td,h1,p,a,b,span,div,li,img{font-family:'Segoe UI',Arial,sans-serif!important}td,h1,p{mso-line-height-rule:exactly}</style><![endif]-->`, APPLE = 'a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}';
 /** In the dark the button stays as it is. */
 const DARK = '.gold{background-color:#ffb938!important}a.go{color:#191204!important}td.tip{background-color:#191204!important}a.tip{color:#ffb938!important}';
-const page = (o: { label: string; body: string; foot: string }) => `<!doctype html>
+const page = (o: { label: string; body: string; foot: string; /** No picture from the internet and no link with a mark: for emails that promise no tracking. */ quiet?: boolean }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>gerz.dev</title>
 <style>body{margin:0;padding:0;-webkit-text-size-adjust:100%}@media (max-width:600px){.px{padding-left:24px!important;padding-right:24px!important}.h{font-size:30px!important;line-height:34px!important}}</style>
 <style>${APPLE}@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}.l{border-color:#2a3147!important}.k{color:#9db1ff!important}${DARK}}</style>${MSO}</head>
@@ -126,7 +126,7 @@ const page = (o: { label: string; body: string; foot: string }) => `<!doctype ht
 <!--[if mso]><table role="presentation" width="580" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;table-layout:fixed">
 <tr><td class="px" bgcolor="#0b0e17" style="background-color:#0b0e17;padding:20px 40px 18px;border-radius:14px 14px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle"><a href="${SITE}/?utm_source=email" style="text-decoration:none"><img src="${SITE}/mail/logo-light.png" width="117" height="45" alt="gerz.dev" style="display:block;border:0;width:117px;height:auto;font-family:${SANS};font-size:26px;line-height:45px;color:#ffffff"></a></td>
+<td valign="middle">${o.quiet ? `<span style="font-family:${SANS};font-size:26px;line-height:45px;font-weight:800;letter-spacing:-.5px;color:#ffffff">gerz.dev</span>` : `<a href="${SITE}/?utm_source=email" style="text-decoration:none"><img src="${SITE}/mail/logo-light.png" width="117" height="45" alt="gerz.dev" style="display:block;border:0;width:117px;height:auto;font-family:${SANS};font-size:26px;line-height:45px;color:#ffffff"></a>`}</td>
 <td valign="middle" align="right" style="font-family:${SANS};font-size:14px;line-height:18px;color:#b3bbcc">${esc(o.label)}</td></tr></table></td></tr>
 <tr><td style="font-size:0;line-height:0">${ribbon(5)}</td></tr>
 <tr><td class="card px" bgcolor="#ffffff" style="background-color:#ffffff;padding:36px 40px 34px;border-radius:0 0 14px 14px">${o.body}</td></tr>
@@ -176,6 +176,20 @@ export function confirmation(name: string, idea: string, back = '', /** It came 
       foot: why,
     }),
     text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\n${why}`,
+  };
+}
+/**
+ * The free review from gerz.dev/review, once, to the address typed there (review.ts). Their site's name and our three lists as plain text: the only link is our own button,
+ * there is no picture from the internet, and nothing in it counts who opened it.
+ */
+export function reviewLetter(o: { site: string; name: string; lists: { title: string; items: string[] }[]; ask: string; line: string; url: string }): Letter {
+  const who = first(o.name), site = line(o.site, 80), why = `You get this email because this address was entered at gerz.dev/review to ask for a free review of ${site}. We send it once, it has no tracking, and your address isn't added to any list. If that wasn't you, you can ignore it.`;
+  const hello = `${who ? `Hi ${who}, here` : 'Here'} is what we found on the first page of ${site}.`;
+  return {
+    subject: `Your free website review: ${site}`,
+    html: page({ label: 'Website review', quiet: true, foot: esc(why),
+      body: h1('Your website review') + p(esc(hello)) + o.lists.map((l) => small(l.title) + box(l.items.map((x) => `&bull;&nbsp;${esc(x)}`).join('<br><br>'))).join('') + p(`<b>${esc(o.ask)}</b> ${esc(o.line)}`) + button('Book your free consultation', o.url) + p('Or just reply to this email.', 'margin-bottom:0') }),
+    text: `${hello}\n\n${o.lists.map((l) => `${l.title}:\n${l.items.map((x) => `- ${x}`).join('\n')}`).join('\n\n')}\n\n${o.ask} ${o.line}\nBook your free consultation: ${o.url}\nOr just reply to this email.\n\nGerz.dev LLC\ngerz.dev\n\n${why}`,
   };
 }
 /** Said under emails that a mail program could answer by itself. */

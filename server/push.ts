@@ -349,7 +349,7 @@ function look(gap: number): Promise<void> {
   })().finally(() => { busy = null; });
   return busy;
 }
-const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
+const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|review|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
 /**
  * For app.ts, after every call that was let in: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours.
  * A stranger's POST that was turned away (a wrong signature or key) starts nothing. One that hears "thanks" all the same (a robot's form, a sign-in code) does, but never more than one look a second.

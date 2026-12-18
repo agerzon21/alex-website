@@ -14,7 +14,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'lost' | 'address' | 'spam' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly' | 'card';
+  kind: 'unread' | 'unanswered' | 'failed' | 'lost' | 'address' | 'spam' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly' | 'card' | 'mockup';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -81,6 +81,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     }
     else if (m.kind === 'details') { if (close && !late) add(3, `Tell them how to pay: ${m.title}`, 'project', true, true); }
     else if (m.kind === 'handover') add(10, `They run ${m.title} themselves. Hand it over`, 'project');
+    // The free website review promised one within 24 hours (review.ts). Here the title is their site, and `at` the promise.
+    else if (m.kind === 'mockup' && m.at) { const late = +new Date(m.at) < +now; add(late ? 1.5 : 2.5, `${late ? 'Late: mock-up' : 'Mock-up'} promised by ${named(m.at)} at ${clock(m.at)}: ${m.title}`, 'thread', true, true, null); }
     else if (m.kind === 'review') add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null);
     else if (m.kind === 'backup') add(10, `Make a backup of ${m.title}. ${m.at ? `The last one was ${age} days ago` : 'None is noted yet'}`, 'project');
     else if (m.kind === 'monthly') add(11, `Read and send the monthly note about ${m.title}`, 'project');

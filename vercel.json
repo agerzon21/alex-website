@@ -31,6 +31,7 @@
     { "source": "/booking", "destination": "/booking/index.html" },
     { "source": "/leave-wix", "destination": "/leave-wix/index.html" },
     { "source": "/designer-gone", "destination": "/designer-gone/index.html" },
+    { "source": "/review", "destination": "/review/index.html" },
     { "source": "/apps", "destination": "/apps/index.html" },
     { "source": "/seo", "destination": "/seo/index.html" },
     { "source": "/work/spysocial", "destination": "/work/spysocial/index.html" },

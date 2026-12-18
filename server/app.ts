@@ -43,6 +43,7 @@ import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
+import { review } from './review.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -56,6 +57,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
+  if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.

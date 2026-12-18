@@ -33,6 +33,7 @@ const PICTURES = {
   yours: { say: ['Who owns', 'your website?'], color: PAPER, art: list(['The address', 'The design', 'The code', 'The accounts']) },
   'leave-wix': { say: ['Leave Wix,', 'keep your address'], color: PAPER, art: list(['Your address', 'Your words', 'Your photos'], ['The design']) },
   'designer-gone': { say: ['Web designer', 'disappeared?'], color: PAPER, art: list(['The domain', 'The hosting', 'The files', 'The Google profile']) },
+  review: { say: ['Free website review,', 'in about a minute'], color: PAPER, art: list(['Phone layout', 'Speed', 'Being found', 'Contact paths']) },
   seo: { say: ['Can people', 'find you?'], color: PAPER, art: `<div class="seek"><p><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg>who can fix my roof</p><b>A page that answers it</b><b>A profile that is right</b></div>` },
   apps: { say: ['What does an app', 'for a business cost?'], color: '#b9460f', art: phones('/play/a-online.webp', '/play/b-item.webp') },
   spysocial: { say: ['A party game, built', 'by one person'], color: '#2f5fb3', art: phones('/play/a-lobby.webp', '/play/b-fake.webp') },

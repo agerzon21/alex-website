@@ -18,6 +18,8 @@ const SERVICES: Record<string, object> = {
   '/apps': service('/apps', 'An app for iPhone and Android', 'Mobile app development', PACKAGES[2].from, PACKAGES[2].line),
   // Without an amount: the site names only the three prices.
   '/seo': service('/seo', 'Search help for small businesses', 'Search engine optimization', null, 'A cleanup of your Google profile and up to five pages, once.'),
+  // Free, so its offer says a price of 0: the review itself, not the work that may follow.
+  '/review': { ...service('/review', 'Free website review', 'Website review', null, "A free first look at your website's first page: what's wrong on phones, in speed and on Google, what we'd fix, and a mock-up within 24 hours."), offers: { '@type': 'Offer', url: `${O}/review`, price: 0, priceCurrency: 'USD' } },
 };
 export const homeGraph = (changed: string) => [
   { '@type': 'WebSite', '@id': `${O}/#site`, name: 'gerz.dev', alternateName: ['Alex Gerzon'], url: `${O}/`, inLanguage: 'en', publisher: STUDIO },

@@ -13,6 +13,8 @@ const { project, start } = document.querySelector<HTMLElement>('.page')?.dataset
 if (project) saw(project);
 const inbox = document.querySelector<HTMLElement>('.ib');
 if (inbox) live(inbox);
+const form = document.querySelector<HTMLFormElement>('form[data-slot="gerz.review"]');
+if (form) import('../site/review').then((m) => m.reviews(form)); // Only /review has it. What somebody sends before it is here waits in window.early.
 // Links under an ad lead here too. From then on the way to the form goes through the page for ads: it answers the same search, and shows nothing Google doesn't let ads lead to.
 // The pages about my work have the plain address, so there the page before tells.
 const ours = (u: string) => { try { const { origin, search } = new URL(u); return origin === location.origin && new URLSearchParams(search).get('utm_medium') === 'cpc' ? search : ''; } catch { return ''; } };

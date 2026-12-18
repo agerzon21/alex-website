@@ -86,6 +86,9 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
             (SELECT max(n.created_at) FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND n.visible)) AS at) c ON true
         WHERE (h.stage IN ('new','talking','quoted') OR (h.stage = 'won' AND EXISTS (SELECT 1 FROM projects WHERE person_id = h.id AND phase IN ${ACTIVE}))) AND (h.mail_bad IS DISTINCT FROM 'complained' OR ${CHATTED('c.thread')}) AND ${SEEN('h')} AND NOT EXISTS (SELECT 1 FROM ${SILENT} z WHERE z.person_id = h.id)
       UNION ALL SELECT z.person_id, z.thread, COALESCE(z.name, ''), z.at, NULL, NULL, CASE z.times WHEN 1 THEN 'silent' ELSE 'reminded' END FROM ${SILENT} z WHERE z.times < 3 AND NOT z.call
+      -- A free website review promised a mock-up (review.ts), until Alex has written to them in that conversation, or moved it out of the inbox. A week after the promise it goes.
+      UNION ALL SELECT t.person_id::int, t.id::int, r.shown, r.promised_by, NULL, NULL, 'mockup' FROM site_reviews r JOIN threads t ON t.id = r.thread_id
+        WHERE t.folder = 'inbox' AND r.promised_by > now() - interval '7 days' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > r.created_at)
     ) x WHERE $1::bigint[] IS NULL OR x.person_id = ANY($1::bigint[])`, [ids]);
   return rows as Matter[];
 }
