@@ -28,7 +28,9 @@ export async function mind(personId: number) {
 
 const bare = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 /** Said to one person, it must not count by itself: a price that isn't on the list, a discount, something free, money back or a promise. Those wait for Alex's yes. */
-const touchy = (s: string) => unbacked(s, priceFacts()).length > 0 || /\b(percent|discount|free|refund|money back|promis\w*|guarantee\w*)\b|\$/i.test(s);
+const touchy = (s: string) => unbacked(s, priceFacts()).length > 0 || /\b(percent|discount|free|refund|money back|promis\w*|guarantee\w*|no (?:extra |additional )?(?:cost|charge|fee)s?|complimentary|waived?|half (?:off|price)|gratis)\b|\$/i.test(s);
+/** Says what Alex or the studio agreed to or will do. True only from Alex's own words: from theirs alone, it waits for Alex's yes, whatever the quote says. */
+const ours = (s: string) => /\b(alex|agreed?|agreement|deal|includ\w*|offer\w*)\b/i.test(s);
 const A_DAY = 120;
 /**
  * Right after Alex sends a reply: what the conversation says about this client, for their own assistant. In the background; nobody waits for it.
@@ -56,13 +58,13 @@ Write down what is worth knowing about this client later, at most four notes, of
 ${OUTSIDE}`, `# Already noted\n${mine.map((m) => `- ${m.text}`).join('\n') || '- nothing'}\n\n# The conversation, oldest first\n${sure.map((m) => `<message from="${writer(m, 'Alex', 'them', 'them')}">\n${quoted(m.body, 4000)}\n</message>`).join('\n')}`, {
     type: 'object', additionalProperties: false, required: ['facts'], properties: { facts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['kind', 'text', 'quote'], properties: { kind: { type: 'string', enum: ['fact', 'style'] }, text: { type: 'string' }, quote: { type: 'string' } } } } },
   }, 'low');
-  const said = bare(sure.map((m) => m.body).join('\n')), had = new Set(mine.map((m) => bare(m.text))), kept: Row[] = [];
+  const said = bare(sure.map((m) => m.body).join('\n')), alex = bare(sure.filter((m) => m.direction === 'out').map((m) => m.body).join('\n')), had = new Set(mine.map((m) => bare(m.text))), kept: Row[] = [];
   for (const f of (Array.isArray(out?.facts) ? out.facts : []).slice(0, 4)) {
     const text = tidy(str(f.text, 200)), proof = bare(str(f.quote, 400));
     if (!text || proof.trim().split(' ').length < 3 || !said.includes(proof) || had.has(bare(text))) continue;
     if ((await named(text)).some((p) => p.id !== t.person_id)) continue; // About somebody else: not theirs to keep.
     had.add(bare(text));
-    kept.push((await one(`INSERT INTO client_memory (person_id, kind, text, status, source, evidence) VALUES ($1,$2,$3,$4,'reply',$5) RETURNING id::int, kind, text, status, source, evidence, created_at`, [t.person_id, f.kind === 'style' ? 'style' : 'fact', text, touchy(text) ? 'proposed' : 'active', str(f.quote, 400)]))!);
+    kept.push((await one(`INSERT INTO client_memory (person_id, kind, text, status, source, evidence) VALUES ($1,$2,$3,$4,'reply',$5) RETURNING id::int, kind, text, status, source, evidence, created_at`, [t.person_id, f.kind === 'style' ? 'style' : 'fact', text, touchy(text) || (ours(text) && !alex.includes(proof)) ? 'proposed' : 'active', str(f.quote, 400)]))!);
   }
   return kept;
 }
@@ -167,9 +169,10 @@ export async function autoDrafts(): Promise<number[]> {
 }
 async function sweep(): Promise<number[]> {
   await new Promise((ok) => setTimeout(ok, WAIT()));
+  // The day's cap before a message is claimed: one that waited for it gets its turn later.
+  if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) return [];
   for (const w of await waiting()) {
     if ((await tally(`draft:${w.id}:${w.last}`, 7 * 86_400)) > 1) continue; // Somebody else has it.
-    if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) return [];
     if ((await one(`SELECT count(*)::int AS n FROM drafts d WHERE d.thread_id = $1 AND (d.used->>'auto')::boolean AND d.created_at > COALESCE((SELECT max(created_at) FROM messages WHERE thread_id = $1 AND direction = 'out'), 'epoch')`, [w.id]))!.n >= PER_TURN) continue;
     await draft(w.id, '', undefined, false, true);
     return [w.id];

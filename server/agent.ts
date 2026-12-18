@@ -230,9 +230,11 @@ async function context(threadId: number) {
   const msgs = (await q(`SELECT * FROM messages WHERE thread_id = $1 AND status <> 'failed' ORDER BY created_at DESC LIMIT 20`, [threadId])).reverse(), real = msgs.filter((m) => !m.headers?.robot);
   const known = await q(`SELECT * FROM knowledge WHERE status = 'active' ORDER BY kind, id`), list = (k: string) => known.filter((r) => r.kind === k).map((r) => `- ${r.text}`).join('\n') || '- (none yet)';
   const times = await freeTimes(), deal = await agreed(t.person_id), memory = await remembered(t.person_id);
+  // A day counts as named by Alex only from what Alex wrote or confirmed. One learned from their own words after a reply (mind.ts notice) is still theirs.
+  const ownDays = (await q(`SELECT text FROM client_memory WHERE person_id = $1 AND status = 'active' AND source IS DISTINCT FROM 'reply'`, [t.person_id])).map((r) => String(r.text)).join('\n');
   return {
     t, known, list, /** What Alex said to them so far, and what is agreed. */ backed: [deal, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))],
-    /** The days that Alex's notes name, and those that they or the times for a call name. */ days: [String(t.note ?? ''), memory], heard: [listed(times), ...real.filter((m) => m.direction === 'in').map((m) => String(m.body).slice(0, 6000))], answered: real.some((m) => m.direction === 'out'), last: [...real].reverse().find((m) => m.direction === 'in'),
+    /** The days that Alex's notes name, and those that they or the times for a call name. */ days: [String(t.note ?? ''), ownDays], heard: [listed(times), ...real.filter((m) => m.direction === 'in').map((m) => String(m.body).slice(0, 6000))], answered: real.some((m) => m.direction === 'out'), last: [...real].reverse().find((m) => m.direction === 'in'),
     silent: real.at(-1)?.direction === 'out' ? Math.floor((Date.now() - +new Date(real.at(-1)!.created_at)) / DAY) : null,
     facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${await terms()}`,
     about: `# About this person
