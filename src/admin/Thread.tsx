@@ -27,6 +27,7 @@ import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
 import Aside, { useAsideOpen } from './Aside';
+import RichBox, { type BoxEl } from './RichBox';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -240,7 +241,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
-  const [suggest, setSuggest] = useState(0), box = useRef<HTMLTextAreaElement>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
+  const [suggest, setSuggest] = useState(0), box = useRef<BoxEl>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
   const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && !!p.email && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
@@ -314,8 +315,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.email && <span><Mail to={p.email} /></span>}</p>{drafty && <em className="ib-drafty">Draft, not sent</em>}{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
-        <textarea data-saves="" ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={(e) => { if (!format.keys(e)) keys(e); }} onPaste={format.paste} hidden={!format.editing} placeholder={busy === 'write' ? '' : `Write to ${nameless(p) ? 'them' : name.split(' ')[0]}`} aria-label="Your reply" rows={phone ? 1 : 3} />
-        {format.view(text)}{format.bar}
+        {/* The box shows its formatting as it looks (RichBox.tsx); its value is the same markup as before. */}
+        <RichBox data-saves="" ref={box} format={format} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(v) => put({ text: v, used })} onKeyDown={keys} placeholder={busy === 'write' ? '' : `Write to ${nameless(p) ? 'them' : name.split(' ')[0]}`} aria-label="Your reply" rows={phone ? 1 : 3} />
         {photo && <div className="ib-photo"><img src={photo.url} alt="The photo you send" />{!check && <button className="ib-link" onClick={() => setPhoto(null)}>Remove the photo</button>}</div>}
         {text.trim() && !check && <div className="ib-changes" role="group" aria-label="Change the text">{CHANGES.map(([l, how]) => <button key={l} disabled={off} onClick={() => write(how)}>{l}</button>)}</div>}
         {chat && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />}

@@ -7,7 +7,7 @@ import { fromPaste, fromPastedText, richPaste, safeHref } from '../shared/markup
  * The box stays a plain text box: the marks are ordinary letters (**bold**, *italic*, "1. ", "- ", [words](https://...)), and each channel turns them into its own (src/shared/markup.ts).
  * Every change goes in as typing, so the box's own Undo takes it back.
  */
-type Box = RefObject<HTMLTextAreaElement>;
+type Box = RefObject<HTMLElement>;
 function put(el: HTMLTextAreaElement, from: number, to: number, text: string, select?: [number, number]) {
   el.focus(); el.setSelectionRange(from, to);
   // insertText keeps the browser's Undo. Where it doesn't work, the value is set as React expects it.
@@ -57,9 +57,12 @@ export const lookOf = (channel?: string | null): Look => (channel === 'whatsapp'
  * Everything the box needs: `keys` and `paste` for the textarea, `editing` to hide it during the preview, `bar` and `view` to show below it.
  * `who`: whom the preview is for, as in "As Georgii sees it".
  */
-export function useFormat(box: Box, { channel, who, off }: { channel?: string | null; who: string; off?: boolean }): { keys: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean; paste: (e: ClipboardEvent<HTMLTextAreaElement>) => void; editing: boolean; bar: ReactNode; view: (text: string) => ReactNode } {
+export type Format = { keys: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean; paste: (e: ClipboardEvent<HTMLTextAreaElement>) => void; editing: boolean; bar: ReactNode; view: (text: string) => ReactNode;
+  /** For the formatted box (RichBox.tsx): how the channel shows formatting, whether the box is busy, and the preview under it. */ look: Look; off: boolean; preview: boolean; setPreview: (on: boolean) => void };
+export function useFormat(box: Box, { channel, who, off }: { channel?: string | null; who: string; off?: boolean }): Format {
   const [preview, setPreview] = useState(false), look = lookOf(channel), plain = look === 'plain';
-  const act = (f: (el: HTMLTextAreaElement) => void) => { const el = box.current; if (el && !off && !el.readOnly) f(el); };
+  // Only the plain text box is changed from here; the formatted one does its own.
+  const act = (f: (el: HTMLTextAreaElement) => void) => { const el = box.current; if (el instanceof HTMLTextAreaElement && !off && !el.readOnly) f(el); };
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false;
     const k = e.key.toLowerCase(), f = k === 'b' && !plain ? () => act((el) => wrap(el, '**')) : k === 'i' && !plain ? () => act((el) => wrap(el, '*')) : k === 'k' ? () => act(link) : null;
@@ -78,7 +81,7 @@ export function useFormat(box: Box, { channel, who, off }: { channel?: string | 
     <button type="button" className="fm-see" aria-pressed={preview} onClick={() => { setPreview(!preview); if (preview) requestAnimationFrame(() => box.current?.focus()); }}>{preview ? 'Edit' : 'Preview'}</button>
   </div>;
   const view = (text: string) => preview && <div className="fm-preview" aria-live="polite"><p className="fm-as">As {who} sees it{channel === 'whatsapp' ? ' on WhatsApp' : channel === 'instagram' ? ' on Instagram, without bold or italic' : ''}</p>{text.trim() ? <Marked text={text} look={look} /> : <p className="fm-empty">Nothing written yet.</p>}</div>;
-  return { keys, paste, editing: !preview, bar, view };
+  return { keys, paste, editing: !preview, bar, view, look, off: !!off, preview, setPreview };
 }
 
 /** A growing text box for words a client reads by email and on their page (a request's answer, a note about something to try), with the same toolbar, shortcuts, pasting and preview. */
