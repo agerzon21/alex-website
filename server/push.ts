@@ -74,11 +74,15 @@ const WINDOW = 16 * 3600_000, BURST = '3 minutes';
 const CHANNEL: Record<string, string> = { email: 'Email', site: 'The form on your site', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client portal', care: 'Care' };
 const NAME = `COALESCE(NULLIF(h.name, ''), h.email, h.phone, 'Somebody')`, flat = (s: string) => s.replace(/\s+/g, ' ').trim();
 const firstOf = (r: Row) => (r.real ? String(r.real).trim().split(/\s+/)[0] : '');
-/** Cut at a word. */
-export const short = (s: string, n = 140) => { const t = flat(s); return t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s.,;:!?-]+$/, '')}…`; };
+/** Cut at a word. A number cut off from the rest of it goes too: "budget 1 500" or "1.2 million" must never end in "budget 1…" or "1.2…". */
+export const short = (s: string, n = 140) => {
+  const t = flat(s); if (t.length <= n) return t;
+  const cut = t.slice(0, n).replace(/\s+\S*$/, '').replace(/[\s.,;:!?-]+$/, ''), more = /^[\s.,-]*(?:\d|[kKmM]\b|thousand|million|grand|dollars?\b|bucks|usd|eur|тыс|млн|mil\b)/i.test(t.slice(cut.length));
+  return `${more ? cut.replace(/\s*[$€£]?\d(?:[\d.,]|\s(?=\d))*$/, '') : cut}…`;
+};
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: n % 1 ? 2 : 0 })}`;
-/** Amounts out of what is shown: "$1,490", "$1.5k", "900 dollars", "USD 300". */
-const NUM = String.raw`\d(?:[\d,.]*\d)?`, PRICE = new RegExp(String.raw`(?:[$€£]\s?${NUM}(?:\s?k\b)?|\b(?:usd|eur)\s?${NUM}|\b${NUM}\s?k?\s?(?:dollars?|bucks|usd|eur(?:os?)?)\b)`, 'gi');
+/** Amounts out of what is shown: "$1,490", "$1.5k", "900 dollars", "USD 300". A number never starts inside another one, so a long row of digits and commas costs no more than once. */
+const SEP = String.raw`[ \u00a0\u202f]`, NUM = String.raw`(?<![\d.,])\d(?:(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*\d)?`, PRICE = new RegExp(String.raw`(?:[$€£]\s?${NUM}(?:\s?k\b)?|\b(?:usd|eur)\s?${NUM}|\b${NUM}\s?k?\s?(?:dollars?|bucks|usd|eur(?:os?)?)\b)`, 'gi');
 /*
  * What a client wrote also names amounts without a sign: "budget 1500", "1,500", "1.5k", "500-800". Those go too, but a number that is clearly no money stays:
  * a phone number, a date, a time, a year, a zip code, a street number, an order or error number, and a count of things ("1,500 visitors", "200 photos").
@@ -86,7 +90,7 @@ const NUM = String.raw`\d(?:[\d,.]*\d)?`, PRICE = new RegExp(String.raw`(?:[$€
  */
 const W = (l: string) => `(?:${l.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`).replace(/ /g, String.raw`\s+`)})`;
 const MONTH = W('january|february|march|april|may|june|july|august|september|october|november|december|sept|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec');
-const UNITS = String.raw`(?:%|${W('percent|sq ft|sqft|square feet|square foot|square meters|feet|foot|ft|miles|mile|km|meters|lbs|kg|people|persons|visitors|visits|views|users|customers|clients|patients|members|followers|subscribers|employees|staff|students|guests|products|items|pages|page|photos|pictures|images|videos|posts|words|reviews|orders|units|pieces|copies|downloads|emails|messages|calls|times|rooms|seats|beds|tables|locations|stores|shops|listings|skus|kinds|types|colors|sizes|hours|hrs|minutes|mins|seconds|secs|days|weeks|months|years|yrs|nights|errors|error|gb|mb|tb|px')}\b)`;
+const UNITS = String.raw`(?:%|${W('sq')}\.?\s?${W('ft|feet|m')}\b\.?|${W('percent|sq ft|sqft|square feet|square foot|square meters|feet|foot|ft|miles|mile|km|meters|lbs|kg|people|persons|visitors|visits|views|users|customers|clients|patients|members|followers|subscribers|employees|staff|students|guests|products|items|pages|page|photos|pictures|images|videos|posts|words|reviews|orders|units|pieces|copies|downloads|emails|messages|calls|times|rooms|seats|beds|tables|locations|stores|shops|listings|skus|kinds|types|colors|sizes|hours|hrs|minutes|mins|seconds|secs|days|weeks|months|years|yrs|nights|errors|error|steps|gb|mb|tb|px')}\b)`;
 const NOT_MONEY = [
   String.raw`\+\d[\d\s().-]{6,}\d`, // +1 610 555 0142
   String.raw`\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b|\b[2-9]\d\d-\d\d(?!00)\d\d\b`, // (610) 555-0142, 610.555.0142, 555-0142 (but 500-1000 is a range)
@@ -96,22 +100,39 @@ const NOT_MONEY = [
   String.raw`\b${MONTH}\b\.?\s+\d\d?(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b|\b\d\d?(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}\b\.?(?:,?\s+\d{4}\b)?|\b${MONTH}\b\.?,?\s+\d{4}\b`, // December 18, 2026; 18th of Dec; Dec 2026
   String.raw`\b20[23]\d\b(?![.,]\d)|\b${W('in|since|from|by|until|till|before|after|of|early|mid|late|spring|summer|fall|autumn|winter|year|founded|opened|established|est')}\.?\s+(?:the\s+)?(?:19|20)\d\d\b|\b(?:19|20)\d0s\b`, // 2027; since 1998; the 1990s
   String.raw`\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b`, // PA 19063
-  String.raw`(?:#\s?|\b${W('number|suite|ste|apt|unit|room|order|ticket|case|ref|box|route|highway|hwy|exit|flight|version|model|item|lot|id|zip|code|error|status|http')}\.?\s?#?\s?|\b${W('no|nr')}\.\s?)\d[\d-]*`, // #1500, Suite 200, order 1500, error 503
-  String.raw`\b\d[\d-]*\s+(?:[NSEW]\.?\s+)?(?:[A-Z][a-z]+\s+){1,3}${W('street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|pike|court|ct|place|pl|parkway|pkwy|highway|hwy|circle|cir|terrace|ter')}\b`, // 1500 West Chester Pike
-  String.raw`\b\d[\d,.]*(?:\s?[kK])?\s?${UNITS}`, // 1,500 visitors, 1.5k followers, 30%
+  // #1500, Suite 200, order 1500, error 503, "Code: 482 913", "Zoom ID 845 2231 9087"
+  String.raw`(?:#\s?|\b${W('number|suite|ste|apt|unit|room|order|ticket|case|ref|box|route|highway|hwy|exit|flight|version|model|item|lot|id|zip|code|pin|passcode|otp|invoice|inv|acct|account|policy|claim|tracking|confirmation|booking|reservation|meeting|zoom|error|status|http')}[.:]?\s?#?\s?|\b${W('no|nr')}\.\s?)\d+(?:[\s-]\d+)*`,
+  String.raw`(?<![\d-])\b\d[\d-]*\s+(?:[NSEW]\.?\s+)?(?:[A-Z][a-z]+\s+){1,3}${W('street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|pike|court|ct|place|pl|parkway|pkwy|highway|hwy|circle|cir|terrace|ter')}\b`, // 1500 West Chester Pike
+  String.raw`(?<![\d.,])\b\d[\d,.]*(?:${SEP}\d{3})*\+?(?:\s?[kK])?\+?\s?${UNITS}`, // 1,500 visitors, 2 500 visitors, 300+ reviews, 1.5k followers, 30%
 ].join('|');
 /** A word just before it that makes even a small number an amount: "budget 80", "pay about 50", "the price is 1999". */
 const SAID = String.raw`\b${W('budget|budgeted|price|priced|cost|costs|costing|pay|paying|paid|spend|spent|afford|charge|charged|quote|quoted|deposit|fee|fees|total|owe|salary|offered|offer')}\b(?:\s*(?:[:=~-]|${W('is|was|of|be|would|will|could|can|around|about|roughly|approximately|approx|max|maximum|up to|under|over|below|above|only|just|me|you|us|them|it|like|at|a|the|my|our|your|between|from|total')}\b\.?)){0,4}\s*~?`;
 const AFTER = String.raw`(?![\d:/%]|[.,]\d|-\d|\s?[aApP]\.?[mM]\b|(?:st|nd|rd|th)\b|\s?${UNITS})`;
+/** Thousands and millions in words, after a number ("1.2 million", "15 тыс", "15 mil dólares") or alone ("fifteen hundred", "two grand"); currencies in words. */
+const MW = String.raw`(?:${W('thousand|million|mil|grand|mln')}\b|(?:тыс|тысяч[а-я]*|млн)\.?(?![а-яё]))`, MULT = String.raw`(?:\s?(?:[kKmM]\b|${MW}))`;
+const CUR = String.raw`(?:${W('dollars|dollar|bucks|usd|euros|euro|eur|grand|pesos|cad|gbp|dólares|dolares')}|долл[а-я]*|руб[а-я]*|грн|гривен[а-я]*|евро)(?![\wа-яё])`;
+const TO = String.raw`(?:\s?(?:[-–]|${W('to')})\s?[$€£]?\s?${NUM}${MULT}?)`;
+const SPOKEN = W('one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|an|a|few|couple|several');
+const SPELLED = String.raw`\b(?:${SPOKEN}[\s-]+(?:and\s+)?){1,4}${W('hundred|thousand|grand|million')}\b(?:[\s-]+(?:and\s+)?(?:${SPOKEN}|${W('hundred|thousand')})\b)*`;
+const BARE = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d\d)?|\d{1,3}(?:\.\d{3})+(?:,\d\d)?|\d{1,3}(?:${SEP}\d{3})+(?:[.,]\d\d)?|\d{3,6}(?:\.\d\d)?)`;
+const NOT_K = String.raw`(?!\s?(?:${UNITS}|${W('run|race|walk|video|videos|tv|monitor|monitors|display|screen|resolution|camera|footage|gold|uhd')}\b))`;
 const MONEY = new RegExp([
-  String.raw`(?<said>${SAID})\d[\d,.]*\d(?:\s?[kK]\b)?${AFTER}`,
-  String.raw`[$€£]\s?${NUM}(?:\s?[kK]\b)?`, String.raw`\b${W('usd|eur')}\s?${NUM}(?:\s?[kK]\b)?`, String.raw`\b${NUM}\s?(?:[kK]\s?)?${W('dollars|dollar|bucks|usd|euros|euro|eur|grand')}\b`, // signed, as before
-  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?\s?[kK]\b(?!\s?${UNITS})`, // 1.5k, 15k
+  String.raw`(?<said>${SAID})\d(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*\d${MULT}?${AFTER}`,
+  String.raw`\b\d{2,}(?:[.,]\d\d)?\s?(?:\/\s?|${W('per|an|a')}\s+)${W('hour|hr|h|month|mo|year|yr')}\b`, // 80/hr, 99 a month
+  // Signed: "$1,500", "$1.2M", "$2-3k", "USD 1 500", "1.2 million dollars", "5-10 thousand dollars", "50€".
+  String.raw`[$€£¥₹]\s?${NUM}${MULT}?${TO}?`, String.raw`\b${W('usd|eur|cad|gbp')}\s?${NUM}${MULT}?${TO}?`, String.raw`\b${NUM}${TO}?${MULT}?\s?${CUR}`, String.raw`\b${NUM}\s?[$€£](?!\s?\d)`,
+  String.raw`\b${NUM}${TO}?\s?${MW}(?!\s?${UNITS})`, String.raw`(?<spelled>${SPELLED})(?:\s+${CUR})?(?!\s?${UNITS})`, // 3 thousand, 15 тыс, fifteen hundred
+  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?(?:\s?[kK])?\s?(?:[-–]|${W('to')})\s?\d{1,3}(?:[.,]\d{1,2})?\s?[kK]\b${NOT_K}`, // 2-3k, 5 to 10k
+  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?\s?[kK]\b${NOT_K}`, // 1.5k, 15k
   String.raw`(?<keep>${NOT_MONEY})`,
-  String.raw`(?<![\d.,/:-])(?:\d{1,3}(?:,\d{3})+(?:\.\d\d)?|\d{1,3}(?:\.\d{3})+(?:,\d\d)?|\d{3,6}(?:\.\d\d)?)(?:\s?[-–]\s?(?:\d{1,3}(?:,\d{3})+|\d{3,6}))?\b(?![/:-]\d|[.,]\d)`, // 1500, 1,500, 2.500, 1500.00, 500-800
+  String.raw`(?<![A-Za-z\d.,/:-])${BARE}(?:\s?[-–]\s?${BARE})?\b(?![/:-]\d|[.,]\d)`, // 1500, 1,500, 1 500, 2.500, 1500.00, 500-800
 ].join('|'), 'g');
+/** Digits of other scripts ("１５００", "١٥٠٠") count as theirs, and nothing invisible hides inside a number ("15\u200b00"). */
+const digitOf = (c: string) => { const n = c.codePointAt(0)!; let z = n; while (/\p{Nd}/u.test(String.fromCodePoint(z - 1))) z--; return String((n - z) % 10); };
+const plain = (s: string) => s.replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/(?![0-9])\p{Nd}/gu, digitOf)
+  .replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+(?=[\d.,$€£])|(?<=[\d.,$€£])[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+/g, '');
 /** Amounts out of what is shown. `bare` (all but the site alarm, whose "2,900 of 3,000 emails" is no money): numbers without a sign too, as above. */
-export const unpriced = (s: string, bare = true) => (bare ? s.replace(MONEY, (m, ...a) => { const g = a.at(-1) as Record<string, string | undefined>; return g.keep !== undefined ? m : `${g.said ?? ''}$…`; }) : s.replace(PRICE, '$…'));
+export const unpriced = (s: string, bare = true) => (bare ? plain(s).replace(MONEY, (m, ...a) => { const g = a.at(-1) as Record<string, string | undefined>; return g.keep !== undefined || /^an?\s+(?:hundred|thousand|million)$/i.test(g.spelled ?? '') ? m : `${g.said ?? ''}$…`; }) : s.replace(PRICE, '$…'));
 
 async function happened(since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
@@ -204,7 +225,7 @@ const WORDS: Record<Kind, [string, string]> = { messages: ['message', 'messages'
 function compose(group: Thing[], before: { n: number; chats: number }, s: Settings): Note {
   const t = group.at(-1)!, n = group.length + before.n, chats = group.filter((x) => x.chat).length + before.chats, many = t.chat && chats > 1;
   // Amounts go before the count is added: "120 new messages" is no price. The site alarm's own numbers are no money either, so there only a sign makes one.
-  const hide = (x = '') => (s.amounts ? x : unpriced(x, t.kind !== 'alarm'));
+  const hide = (x = '') => (s.amounts ? x : unpriced(x.slice(0, 1000), t.kind !== 'alarm')); // Never more than is shown: the regex has no long text to chew on.
   let title = hide(s.text ? t.title : t.bare), body = hide(s.text ? t.body : '');
   if (t.kind === 'money') body = [hide(t.label), s.amounts && t.amount ? usd(t.amount) : ''].filter(Boolean).join(', ');
   if (many) { if (s.text) body = `${chats} new messages. The last: ${body}`; else title = t.first ? `${chats} new messages from ${hide(t.first)}` : `${chats} new messages`; }
