@@ -138,7 +138,7 @@ export default function Integrations() {
       <p className="ig-counts"><span className="ok"><i aria-hidden />{many(on.length, 'connected', 'connected')}</span>{need.length > 0 && <span className="bad"><i aria-hidden />{need.length} {need.length === 1 ? 'needs' : 'need'} you</span>}{off.length > 0 && <span className="off"><i aria-hidden />{off.length} not set up</span>}</p>
       {need.length > 0 && <ul className="ig-needs">{need.map((c) => <li key={c.key}><button onClick={() => jump(c.key)}><span className={`ig-dot ${stateOf(c)}`} aria-hidden /><span className="ig-nw"><b>{DEFS[c.key].name}</b><span>{c.problem ? problemText(c.problem.key) : 'Some of its settings are missing'}</span></span><Icon n="right" s={18} /></button></li>)}</ul>}
     </div>
-    {GROUPS.map(([title, keys]) => { const l = keys.map((k) => all.find((c) => c.key === k)).filter((c): c is Conn => !!c); return l.length ? <section key={title} className="ig-group" aria-labelledby={`ig-g-${title}`}><h2 id={`ig-g-${title}`}>{title}</h2><ul className="ig-cards">{l.map((c) => <Card key={c.key} c={c} />)}</ul></section> : null; })}
+    {GROUPS.map(([title, keys], g) => { const l = keys.map((k) => all.find((c) => c.key === k)).filter((c): c is Conn => !!c); return l.length ? <section key={title} className="ig-group" aria-labelledby={`ig-g${g}`}><h2 id={`ig-g${g}`}>{title}</h2><ul className="ig-cards">{l.map((c) => <Card key={c.key} c={c} />)}</ul></section> : null; })}
     <p className="soft ig-foot">Nothing secret is shown here: only whether a setting is there, never what it says. What each costs is under <a className="txt" href="#costs">Costs</a>.</p>
   </main>;
 }
