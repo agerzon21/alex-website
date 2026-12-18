@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { clock, daysTo, markRead, near, tooLong, up, useDraft } from './api';
+import { READ_ONLY } from '../shared/platform';
+import { AS, clock, daysTo, markRead, near, tooLong, up, useDraft } from './api';
 import { soon } from './logic';
 import { again, drop, post, useOutbox } from './outbox';
 import { Face, Go, Grow, Top, Words, usePortal } from './ui';
@@ -13,6 +14,7 @@ export default function Messages() {
   useEffect(() => { const t = document.getElementById('message') as HTMLTextAreaElement | null; if (t?.value && document.documentElement.dataset.moved) { t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); } }, []);
   const send = () => {
     if (!text.trim()) return document.getElementById('message')?.focus();
+    if (AS) return say(READ_ONLY, true);
     const long = tooLong(text, 10_000); if (long) return say(long, true);
     post(text.trim()); setText('');
   };

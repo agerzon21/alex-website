@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import Papers from './Agreement';
 import { api } from './api';
 import { later, note, oops, refresh, useData } from './store';
+import { OwedBlock } from './Owed';
 import { addMonths, monthName, today } from './time';
 import { Block, Bones, Field, Icon, Loading, Seg, Trouble } from './ui';
 
@@ -27,6 +28,7 @@ export default function Money() {
     <main className="pg">
       <header className="head"><div><h1>Money</h1><p className="lead">{came || spent ? <><b>{usd(came)}</b> came in and <b>{usd(spent)}</b> went out{fees ? ', card fees included' : ''}. {made >= 0 ? <>You made <b>{usd(made)}</b>.</> : <>You are <b className="late">{usd(-made)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}{v.tax > 0 && <> On top, you collected <b>{usd(v.tax)}</b> sales tax, which goes to the state.</>}</> : v.tools.length ? 'Nothing for this month.' : `Nothing written down for this month yet. Clients, Google Ads${v.cards ? ', card fees' : ''} and the assistant count themselves. Add your tools once, below.`}</p></div>
         <div className="stepper"><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, -1).slice(0, 7))} aria-label="Month before"><Icon n="left" /></button><b aria-live="polite">{monthName(`${v.month}-01`)}</b><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, 1).slice(0, 7))} aria-label="Month after"><Icon n="right" /></button></div></header>
+      <OwedBlock o={v.owed} />
       <div className="two"><Block title="In" act={<em className="sum">{usd(came)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>
         <Field label="Which way?" group><Seg className="full" label="Which way?" value={f.kind} items={[['out', 'I paid'], ['in', 'I received']]} set={(kind) => setF({ ...f, kind })} /></Field>

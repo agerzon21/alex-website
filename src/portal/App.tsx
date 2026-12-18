@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { PortalHome } from '../shared/platform';
 import Logo from '../site/Logo';
-import { ApiError, call, forget, onSignedOut, recall, remember, typed } from './api';
+import { READ_ONLY } from '../shared/platform';
+import { ApiError, AS, call, forget, onSignedOut, recall, remember, typed } from './api';
 import { newMessages, newNotes, thing, turns } from './logic';
 import { compare, pickUp, unsent } from './outbox';
 import { Ctx, Go, Icon, uploading, type IconName, type Portal } from './ui';
@@ -34,12 +35,12 @@ export default function App() {
   const waiting = useRef<{ key: number; path: string; body: unknown; show: (h: PortalHome) => PortalHome; saving?: Promise<void>; last?: boolean }[]>([]), [, redraw] = useState(0);
 
   const reload = useCallback(async () => {
-    try { const h = await call<PortalHome>('home'), last = recall('known'); if (/@/.test(last) && last !== h.me.email) forget(); /* Somebody else signed in on this device. */ setHome(h); compare(h); setErr(''); setOut(''); remember('known', h.me.email); } catch (e) { if ((e as ApiError).status !== 401) setErr((e as ApiError).message); }
+    try { const h = await call<PortalHome>('home'), last = recall('known'); if (/@/.test(last) && last !== h.me.email) forget(); /* Somebody else signed in on this device. */ setHome(h); compare(h); setErr(''); setOut(''); remember('known', h.me.email); } catch (e) { if ((e as ApiError).status !== 401 || AS) setErr((e as ApiError).message); }
   }, []);
   useEffect(() => {
     onSignedOut(() => { setErr(''); setOut(homeRef.current || recall('known') ? 'expired' : 'new'); }); reload();
     // Safari forgets within a week that somebody was here, but not that they are signed in. So the sign-in page waits a moment for the answer.
-    const t = setTimeout(() => { if (!homeRef.current && !recall('known')) setOut('new'); }, 1500); return () => clearTimeout(t);
+    const t = setTimeout(() => { if (!AS && !homeRef.current && !recall('known')) setOut('new'); }, 1500); return () => clearTimeout(t);
   }, [reload]);
   useEffect(() => {
     // Going back, with the browser's button or ours, leads to the place they left. A page opened anew starts at its top.
@@ -57,7 +58,7 @@ export default function App() {
   const signedIn = !!home && !out;
   useEffect(() => {
     if (!signedIn) return;
-    if (location.pathname !== '/portal') history.replaceState({ seen: true }, '', `/portal${location.hash}`);
+    if (!AS && location.pathname !== '/portal') history.replaceState({ seen: true }, '', `/portal${location.hash}`);
     pickUp(homeRef.current!, { reload, say });
     // Back from Stripe's page: what was done there arrives a moment later.
     const left = Number(recall('left')), soon = Date.now() - left < 36e5 ? [1500, 5000, 12_000].map((ms) => setTimeout(reload, ms)) : []; remember('left', '');
@@ -74,6 +75,7 @@ export default function App() {
     return (w.saving = (async () => { try { await call(w.path, w.body, last); await reload(); } catch (e) { if ((e as ApiError).status !== 401) say(`That wasn't saved. ${(e as ApiError).message}`, true); } finally { waiting.current = waiting.current.filter((x) => x.key !== key); redraw((n) => n + 1); } })());
   }, [reload, say]);
   const later = useCallback<Portal['later']>((o) => {
+    if (AS) { setToast({ key: Date.now() + Math.random(), text: READ_ONLY, bad: true }); return; } // Alex looking from the admin: nothing is saved, so nothing shows as done.
     const key = Date.now() + Math.random();
     waiting.current.push({ key, path: o.path, body: o.body, show: o.show });
     setToast({ key, text: o.text, undo: () => { waiting.current = waiting.current.filter((x) => x.key !== key); setToast(null); } });
@@ -92,6 +94,7 @@ export default function App() {
   const sure = useRef(0);
   const signOut = useCallback(async () => {
     // Nothing of theirs stays on the device afterwards, so whatever isn't out yet would be gone. They hear it once.
+    if (AS) return say(READ_ONLY, true);
     const open = uploading() ? 'Your files are still on their way.' : unsent() ? "A message of yours isn't sent yet." : typed() ? "Something you typed isn't sent yet." : '';
     if (open && Date.now() - sure.current > 60_000) { sure.current = Date.now(); return say(`${open} Press Sign out again if you don't need it.`, true); }
     await settle();

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
 import { byCard, paidSum } from '../shared/pay';
 import { plusTax, untaxed, whole } from '../shared/tax';
-import { ApiError, call, day, daysTo, money, remember } from './api';
+import { ApiError, apiOf, call, day, daysTo, money, remember } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
 
@@ -28,7 +28,7 @@ export function Confirming() {
   const { reload } = usePortal(), [busy, setBusy] = useState(false);
   return <div className="confirming" role="status"><p><Dots /><b>Confirming your payment…</b></p><p className="soft">It went through at Stripe, and you don't need to pay again. It shows here as paid in a minute or two; this page checks by itself. <button className="link" disabled={busy} onClick={async () => { setBusy(true); await reload(); setBusy(false); }}>Check now</button></p></div>;
 }
-export const receiptOf = (x: Pay) => `/api/portal/receipt/${x.id}`;
+export const receiptOf = (x: Pay) => apiOf(`receipt/${x.id}`);
 /** What came in, after everything that went back. */
 export const kept = (x: Pay) => (x.state === 'lost' ? 0 : paidSum(x) - (x.refunded ?? 0));
 

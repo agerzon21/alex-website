@@ -6,7 +6,7 @@ import { firstSteps, halves, letterOf, monthly, type FirstStep } from '../src/sh
 import { careTax, kindOf, kindOfGroup, payRate, plusTax, sums } from '../src/shared/tax.js';
 import { groupsOf, MOST_GROUPS, stepGroups } from '../src/shared/groups.js';
 import { isDiscount } from '../src/shared/discount.js';
-import type { Proposal } from '../src/shared/platform.js';
+import { READ_ONLY, type Proposal } from '../src/shared/platform.js';
 import { dollars, NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
@@ -71,7 +71,8 @@ async function requireClient(req: Request): Promise<Me> {
 /* ---------- Reading ---------- */
 /** Alex's files are shown once they belong to something that was handed over. */
 const SHARED = `(f."by" = 'client' OR EXISTS (SELECT 1 FROM deliverables d WHERE d.file_id = f.id AND d.project_id = f.project_id AND d.status <> 'draft'))`;
-async function home(me: Me) {
+/** `look`: Alex looks at it from the admin (`asClient`), so nothing is marked as seen. */
+async function home(me: Me, look = false) {
   const mine = [me.id];
   const [projects, steps, deliverables, files, asked, notes, payments, events, proposals, messages] = await Promise.all([
     q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), COALESCE((SELECT o.project_id FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id), p.id) DESC, p.paid_with IS NOT NULL, p.id`, mine), // The projects of one yes stand together, the one with the payments first: their page opens on it (the rehearsal of December 18, 2026).
@@ -91,8 +92,10 @@ async function home(me: Me) {
   const back = await backOn(), rv = await reviewsOf(me.id), google = rv.open.size ? googleReview() : null;
   // Once a project is live: their review of it, or null while they can still write one (reviews.ts).
   const reviewed = (id: number) => (rv.open.has(id) ? { review: rv.mine.get(id) ?? null } : {});
-  await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
-  await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
+  if (!look) {
+    await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
+    await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
+  }
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
   const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
@@ -380,6 +383,25 @@ async function upload(me: Me, id: number, b: Row) {
   // One email for a handful of files. Pictures that belong to a request come with the request, and what belongs to a step with the step.
   if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [id, file.id]))) await tell(me, `${called(me)} sent you a file: ${file.name}`, 'A client sent something.', `${file.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${id}`));
   return file;
+}
+
+/**
+ * admin/as/<person>/...: Alex sees a client's portal as they do, read only (src/admin/AsClient.tsx). The owner was checked in app.ts.
+ * The same reading as the client's own routes, with the person from the address instead of a session: no client session or cookie is made, nothing is marked as seen or read,
+ * nothing is sent, and every write is refused, whatever its path. Only what is theirs: every query below names that person, like the routes for a client.
+ */
+export async function asClient(req: Request, person: number, path: string): Promise<Response> {
+  if (req.method !== 'GET') throw new Fail(403, READ_ONLY);
+  const [a, b, more] = path.split('/'), id = idOf(b);
+  const me = (await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon FROM people h WHERE h.id = $1`, [person])) as Me | undefined;
+  if (!me || more !== undefined) return missing();
+  me.email ??= ''; // Somebody who only wrote on WhatsApp or Instagram can't sign in, but Alex can still see what their page would show.
+  if (a === 'home' && !b) return json(await withAgreement(await withCards(await home(me, true))), 200, { 'cache-control': 'no-store' });
+  if (a === 'files' && id) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
+  if (a === 'agreement' && id) return json((await agreement(id)) ?? missing());
+  if (a === 'access' && !b) return json(await accessPortal(me, false, null, undefined, undefined));
+  if (a === 'receipt' && id) return (await portalCards(req, me, path, {})) ?? missing(); // Stripe's receipt of their own payment, only looked up.
+  return missing(); // A card page, or how one stands: those belong to the client's own visit.
 }
 
 /** Every route under portal/. */

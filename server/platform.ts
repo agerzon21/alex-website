@@ -21,6 +21,7 @@ import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './s
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { ways } from './ways.js';
+import { owed } from './owed.js';
 import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
@@ -107,7 +108,9 @@ async function people(where: string, params: unknown[]): Promise<Row[]> {
       COALESCE((SELECT status = 'declined' FROM proposals WHERE person_id = h.id AND status <> 'draft' ORDER BY id DESC LIMIT 1), false) AS said_no
     FROM people h LEFT JOIN visits v ON v.id = h.visit_id WHERE ${where} ORDER BY COALESCE(GREATEST(h.created_at, (SELECT max(last_at) FROM threads WHERE person_id = h.id)), h.created_at) DESC LIMIT 300`, params);
   const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map(), twins = rows.length ? await sameCounts(rows.map((r) => r.id)) : new Map<number, { n: number; strong: boolean }>();
-  return rows.map((r) => ({ ...r, same: twins.get(r.id)?.n ?? 0, same_maybe: twins.has(r.id) && !twins.get(r.id)!.strong, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
+  // What they owe now (owed.ts), for the filter "Owes money" on Clients.
+  const debts = new Map(rows.length ? (await owed(rows.map((r) => r.id))).people.map((o) => [o.id, { sum: o.sum, keep: o.keep, late: o.late }]) : []);
+  return rows.map((r) => ({ ...r, same: twins.get(r.id)?.n ?? 0, same_maybe: twins.has(r.id) && !twins.get(r.id)!.strong, next: next.has(r.id) ? bare(next.get(r.id)) : null, owes: debts.get(r.id) ?? null }));
 }
 export const person = async (id: number) => (await people('h.id = $1', [id]))[0] ?? gone('person');
 export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1 ORDER BY key`, [id]);
@@ -158,7 +161,7 @@ export async function today() {
   ]);
   const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed() };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {

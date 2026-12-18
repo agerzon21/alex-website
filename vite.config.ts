@@ -15,7 +15,7 @@ const api = (): Plugin => ({
       const url = req.url ?? '/'
       if (url === '/admin') { req.url = '/admin/index.html'; return next() }
       if (/^\/build\/?($|\?)/.test(url)) { req.url = '/pages/build.html'; return next() }
-      if (/^\/(login|portal)\/?($|\?)/.test(url)) { req.url = '/pages/portal.html'; return next() }
+      if (/^\/(login|portal|as-client)\/?($|\?)/.test(url)) { req.url = '/pages/portal.html'; return next() }
       if (/^\/examples\/salon\/?($|\?)/.test(url)) { req.url = '/pages/salon.html'; return next() }
       if (/^\/demo(\/[a-z-]+)?\/?($|\?)/.test(url)) { req.url = '/pages/demo.html'; return next() }
       if (['/privacy', '/support', '/terms'].includes(url)) { req.url = `${url}/index.html`; return next() }

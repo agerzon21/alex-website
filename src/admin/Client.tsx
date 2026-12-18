@@ -7,6 +7,7 @@ import { byCard, SOON } from '../shared/pay';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf, type Clash } from './api';
 import { AfterSheet, CallSheet } from './Call';
+import AsClient from './AsClient';
 import { callAt, called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
@@ -55,7 +56,7 @@ function useKind(d: PersonPage): [Kind, (k: Kind) => void, Kind | null] {
 }
 
 function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolean }) {
-  const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
+  const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), [looking, setLooking] = useState(false), box = useRef<HTMLDivElement>(null);
   const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = missing(d, kind); // The same rule as in the call sheet.
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
@@ -114,7 +115,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
         <div className="col last">
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
-          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
+          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}<p className="asopen"><button className="btn" onClick={() => setLooking(true)}><Icon n="shown" s={18} />See their portal</button></p>{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
           <Block title="Where they came from">{d.visit?.landing === GOOGLE_FORM ? <p>{fromGoogleForm(d.visit.campaign && campaign(d.visit.campaign))}</p> : d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${campaign(d.visit.campaign)}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : chatName(d.threads.at(-1)?.channel) ? `They wrote on ${chatName(d.threads.at(-1)?.channel)}.` : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
@@ -123,6 +124,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
       {call[0] === 'call' && <CallSheet key="call" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} />}
       {call[0] === 'after' && <AfterSheet key="after" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} agent={agent} />}
       {shut && <Shut d={d} close={() => setShut(false)} />}
+      {looking && <AsClient id={p.id} name={called(p)} close={() => setLooking(false)} />}
       {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>
   );

@@ -18,13 +18,14 @@ import { allSamples, samples, suggested } from './samples.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
+import { owed } from './owed.js';
 import { costs, integrations, setPrice } from './costs.js';
 import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { estimates } from './estimates.js';
-import { portal } from './portal.js';
+import { asClient, portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
 import { cameFrom, channels } from './channels.js';
@@ -131,7 +132,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
-  if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
+  if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : { ...(await month(url.searchParams.get('month') ?? '')), owed: await owed() }); // What is owed is now, whichever month is shown.
 
   if (a === 'tax' && post) await beforeTax();
   if (a === 'tax') return json(await tax(post ? body : null));
@@ -151,6 +152,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'people' && n && !post && b === 'suggest') return json(await suggest(n));
   if (a === 'people' && n && !post && b === 'prep') return json(await prep(n));
   if (a === 'estimates') { const r = await estimates(path.split('/').slice(1), post, body, url); return r instanceof Response ? r : json(r); } // The worksheet of a call (estimates.ts).
+  if (a === 'as') { if (!idOf(id)) throw new Fail(404, 'Not found.'); return asClient(req, idOf(id), path.split('/').slice(2).join('/')); } // A client's portal, read only (portal.ts).
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 

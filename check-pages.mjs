@@ -38,7 +38,7 @@ if (ads.size !== 5) bad('/build', `expected five versions (four campaigns and a 
 const LEGAL = ['/privacy', '/support', '/terms'] // Plain files in public/, for clients rather than for search.
 // The demos for calls (src/demo) are for Alex to show, not for search engines.
 const DEMO = [...routes.keys()].filter((p) => /^\/demo(\/|$)/.test(p))
-const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon', ...DEMO], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
+const PRIVATE = ['/admin', '/login', '/portal', '/as-client', '/build', '/examples/salon', ...DEMO], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
 const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [])
 for (const f of walk('.')) if (f !== '404.html' && !/^google[0-9a-f]+\.html$/.test(f) && ![...routes.values(), ...ads].includes(f)) bad(f, 'is in the build, but vercel.json has no address for it')
@@ -171,7 +171,7 @@ else { routes.set('/404', '404.html'); const p = page('404.html'); common('404',
 for (const at of PRIVATE) if (routes.has(at) && !page(routes.get(at)).noindex && !vercel.headers.some((h) => new RegExp(`^${h.source}$`).test(at) && h.headers.some((x) => /^x-robots-tag$/i.test(x.key) && /noindex/.test(x.value)))) bad(at, 'should say noindex')
 
 // vercel.json lets the admin and the client pages run only files of their own. A script inside the page would silently not run.
-for (const at of ['/admin', '/login', '/portal']) if (routes.has(at)) {
+for (const at of ['/admin', '/login', '/portal', '/as-client']) if (routes.has(at)) {
   if (!vercel.headers.some((h) => new RegExp(`^${h.source}$`).test(at) && h.headers.some((x) => x.key === 'Content-Security-Policy'))) bad(at, 'lost its Content-Security-Policy in vercel.json')
   if (/<script(?![^>]*\ssrc=)/i.test(page(routes.get(at)).html)) bad(at, 'has a script inside the page, which its Content-Security-Policy forbids. Put it into a file')
 }
@@ -261,7 +261,7 @@ if (routes.has('/reviews')) {
     '/examples/salon': '$68 $24 $145 $96 $45 $80', 'main.js': '$35.99 $19.99 $16.00 $40 $95 $320 $4 $13 $25 $2 $1',
   }
   const check = (name, s) => { for (const a of new Set(s.match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (!OURS.includes(a) && !(THEIRS[name] ?? '').split(' ').includes(a)) bad(name, `shows ${a}. The site names only ${OURS.join(', ')}. If it is somebody else's price, add it to THEIRS in check-pages.mjs`) }
-  for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL, ...DEMO].includes(p)), ...[...ads].map((f) => [f, f])]) {
+  for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/as-client', '/build', ...LEGAL, ...DEMO].includes(p)), ...[...ads].map((f) => [f, f])]) {
     const p = page(f), html = theirs(p.html.replace(/<style[\s\S]*?<\/style>/g, '')), said = plain(theirs(p.body)), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|(my|our) monthly|care plan).{0,20}/i)
     check(at, html)
     for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (+n !== 0 && !OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
