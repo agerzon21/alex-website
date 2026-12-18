@@ -14,6 +14,7 @@ import { Chan, CHAN } from './chan';
 import { pickedKind } from './Proposal';
 import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
+import RichBox, { type BoxEl } from './RichBox';
 import { create, note, oops, refresh, remove, useData } from './store';
 import { answered } from './talk';
 import { clock, dayOf, local, nameDay } from './time';
@@ -27,7 +28,6 @@ import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
 import Aside, { useAsideOpen } from './Aside';
-import RichBox, { type BoxEl } from './RichBox';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
