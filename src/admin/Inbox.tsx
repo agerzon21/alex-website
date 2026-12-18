@@ -19,7 +19,7 @@ const drafted = (t: Any) => !!t.drafted && t.direction === 'in';
 /** Where somebody found Alex, in a few quiet words (server/channels.ts cameFrom): the ad and its campaign, the site, or how they wrote. */
 const WAYS: Record<Channel, string> = { 'google-ads': 'Google ad', 'instagram-ads': 'Instagram ad', 'facebook-ads': 'Facebook ad', 'microsoft-ads': 'Microsoft ad', 'reddit-ads': 'Reddit ad', 'other-ads': 'Ad', google: 'Google search', youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', sites: 'Another site', projects: 'Your projects', mail: 'Your email', direct: '', email: '', whatsapp: '', 'instagram-dm': '', hand: '', unknown: '' };
 const way = (w: { channel: Channel; detail: string | null }) => { const d = w.detail && w.detail !== 'Search' ? campaign(w.detail).replace(/, unclear which$/, '') : ''; return ['sites', 'projects'].includes(w.channel) ? d || WAYS[w.channel] : [WAYS[w.channel], d].filter(Boolean).join(' · '); };
-const BY: Record<string, string> = { site: 'Form', portal: 'Client portal', care: 'Care' }; // An email says so by its sign.
+const BY: Record<string, string> = { portal: 'Client portal', care: 'Care' }; // An email and the form say so by their sign.
 const cameFrom = (t: Any) => { const w = (t.came ?? []).map(way).filter(Boolean).join(', then '); return w || (chatName(t.channel) ? '' : BY[t.channel] ?? ''); };
 const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Junk']] as const;
 
