@@ -43,8 +43,8 @@ export async function integrations() {
   return { services: await Promise.all(inUse().map(async (s) => { const [state, said] = await stateOf(s, found, { ...seen, mail: seen.mail && new Date(seen.mail).toISOString(), got: seen.got && new Date(seen.got).toISOString() }); return { key: s.key, name: s.name, does: s.does, link: s.link(), button: s.button, state, said }; })) };
 }
 
-/** A written-down price belongs to a service when it says so, or when its name begins like the service. */
-const ownerOf = (l: Row) => SERVICES.find((s) => s.key === l.service) ?? (l.service ? undefined : SERVICES.find((s) => s.also?.some((a) => l.label.toLowerCase().startsWith(a.toLowerCase()))));
+/** A written-down price belongs to a service when it says so, or when its name begins like the service. Only services in use: a price of one that isn't stays a line of its own, so it is still counted, as on the Money page. */
+const ownerOf = (l: Row, of = SERVICES) => of.find((s) => s.key === l.service) ?? (l.service ? undefined : of.find((s) => s.also?.some((a) => l.label.toLowerCase().startsWith(a.toLowerCase()))));
 /** Like the Money page: monthly lines every month they run, yearly ones in the month they renew, once in their month. */
 const counts = (l: Row, m: string) => { const s = l.starts.slice(0, 7), e = l.ends?.slice(0, 7); return s <= m && (!e || e >= m) && (l.repeats === 'month' || (l.repeats === 'once' && s === m) || (l.repeats === 'year' && s.slice(5) === m.slice(5))); };
 
@@ -66,7 +66,7 @@ export async function costs() {
   const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails);
   const fee = (r?: Row) => (r ? Math.round(r.c * (FEE.percent / 100) + r.n * FEE.cents + r.mc * (FEE.monthly / 100)) : 0);
   const own = new Map<string, Row[]>(), other: Row[] = [];
-  for (const l of lines) { const s = ownerOf(l); if (s) own.set(s.key, [...(own.get(s.key) ?? []), l]); else other.push(l); }
+  for (const l of lines) { const s = ownerOf(l, used); if (s) own.set(s.key, [...(own.get(s.key) ?? []), l]); else other.push(l); }
   const plain = (n: number) => n.toLocaleString('en-US');
 
   /** One service in one month. Null: nothing to say, the service wasn't paid for or not used. */
@@ -93,7 +93,7 @@ export async function costs() {
     if (s.cost === 'plan') { const c = cell(s, next); return c ? [{ ...c, basis: c.basis.replace(/\. .*/, '') }] : []; }
     const cents = avg((m) => cell(s, m)?.cents ?? 0); return cents ? [{ key: s.key, name: s.name, cents, about: true, basis: `The average of ${whole.length === 1 ? 'the last month' : `the last ${whole.length} months`}` }] : [];
   }), ...others(next, false)];
-  const priced = new Set(lines.map((l) => ownerOf(l)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
+  const priced = new Set(lines.map((l) => ownerOf(l, used)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
   const mailNow = M.get(now)?.n ?? 0;
   return {
     month: now, months, missing, fee: FEE,
