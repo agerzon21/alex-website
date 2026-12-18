@@ -7,36 +7,34 @@
 const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;
 
 /**
- * A phone number with its country code, such as +12248226090, or an error in plain words. Empty stays empty: the phone is optional.
+ * A phone number in the one shape it is kept in, or an error in plain words. Empty stays empty: the phone is optional.
+ * `phone` is what is stored and shown: (224) 822-6090 for the US and Canada, +447700900124 for anywhere else. It is the shape people here read and the admin,
+ * the reminders and the drafts have always shown, and server/same.ts finds the same number in it either way. `dial` is the same number for tel: links, +12248226090.
  * Ten digits, or eleven with a 1 first, are a US number in any common way of writing it: (224) 822-6090, 224.822.6090, 1-224-822-6090.
  * Anything else needs a + (or 00) and the country code: 8 to 15 digits in all, as phone companies count them.
  */
-export function phoneOf(typed: string): { phone: string; error: string } {
-  const s = typed.trim();
-  if (!s) return { phone: '', error: '' };
-  if (s.length > 40 || /[^\d\s().+\-/]/.test(s.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, ''))) return { phone: '', error: 'A phone number has only digits, spaces, dashes and ( ).' };
-  if (/\s*(?:ext\.?|x)\s*\d{1,6}$/i.test(s)) return { phone: '', error: 'Please leave out the extension, just the number.' };
-  if (/\+/.test(s.slice(1))) return { phone: '', error: 'Only one + please, at the very beginning.' };
+export function phoneOf(typed: string): { phone: string; dial: string; error: string } {
+  const s = String(typed ?? '').trim(), no = (error: string) => ({ phone: '', dial: '', error }), us = (d: string) => ({ phone: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`, dial: `+1${d}`, error: '' });
+  if (!s) return no('');
+  if (s.length > 40 || /[^\d\s().+\-/]/.test(s.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, ''))) return no('A phone number has only digits, spaces, dashes and ( ).');
+  if (/\s*(?:ext\.?|x)\s*\d{1,6}$/i.test(s)) return no('Please leave out the extension, just the number.');
+  if (/\+/.test(s.slice(1))) return no('Only one + please, at the very beginning.');
   const digits = s.replace(/\D/g, ''), abroad = s.startsWith('+') || (s.startsWith('00') && digits.length > 11);
   if (abroad) {
     const d = s.startsWith('+') ? digits : digits.slice(2);
-    if (d.startsWith('1')) return NANP.test(d.slice(1)) ? { phone: `+${d}`, error: '' } : { phone: '', error: "That isn't a US number. Check the area code and the number after +1." };
-    if (d.length < 8 || d.length > 15 || d.startsWith('0')) return { phone: '', error: 'Check the number: after the + come the country code and the number, 8 to 15 digits in all.' };
-    return { phone: `+${d}`, error: '' };
+    if (d.startsWith('1')) return NANP.test(d.slice(1)) ? us(d.slice(1)) : no("That isn't a US number. Check the area code and the number after +1.");
+    if (d.length < 8 || d.length > 15 || d.startsWith('0')) return no('Check the number: after the + come the country code and the number, 8 to 15 digits in all.');
+    return { phone: `+${d}`, dial: `+${d}`, error: '' };
   }
-  const us = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
-  if (us.length < 10) return { phone: '', error: 'That is too short. Add the area code, like (215) 555-0142.' };
-  if (us.length > 10) return { phone: '', error: 'For a number outside the US, start with + and the country code.' };
-  if (!NANP.test(us)) return { phone: '', error: "That isn't a US number. Check the area code, or start with + and the country code." };
-  return { phone: `+1${us}`, error: '' };
+  const ten = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (ten.length < 10) return no('That is too short. Add the area code, like (215) 555-0142.');
+  if (ten.length > 10) return no('For a number outside the US, start with + and the country code.');
+  if (!NANP.test(ten)) return no("That isn't a US number. Check the area code, or start with + and the country code.");
+  return us(ten);
 }
 
-/** A number as people here read it: (224) 822-6090 for the US, +44 7700900124 for anywhere else. What isn't a number stays as it was typed. */
-export function shownPhone(typed: string | null | undefined): string {
-  const s = String(typed ?? '').trim(), { phone } = phoneOf(s);
-  if (!phone) return s;
-  return phone.startsWith('+1') ? `(${phone.slice(2, 5)}) ${phone.slice(5, 8)}-${phone.slice(8)}` : phone;
-}
+/** A number as people here read it: (224) 822-6090 for the US, +447700900124 for anywhere else, also when it was kept as +12248226090. What isn't a number stays as it was typed. */
+export const shownPhone = (typed: string | null | undefined): string => { const s = String(typed ?? '').trim(); return phoneOf(s).phone || s; };
 
 /** One label of a domain: letters, digits and dashes, not at either end. */
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;

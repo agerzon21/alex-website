@@ -178,12 +178,12 @@ const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversa
  * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. So links stay in the admin.
  */
 export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string; /** Their page in the admin, where a click on the address leads. */ profile?: string }): Letter {
-  const name = tame(o.name, 100), said = tame(o.said ?? ''), idea = safeLinks(o.idea, 6000), tel = phoneOf(o.phone).phone, shown = shownPhone(o.phone);
+  const name = tame(o.name, 100), said = tame(o.said ?? ''), idea = safeLinks(o.idea, 6000), tel = phoneOf(o.phone).dial, shown = shownPhone(o.phone);
   const from = o.ad ? `From your ad ${line(tame(o.ad.campaign, 60))}${o.ad.term ? `, keyword "${line(tame(o.ad.term, 100))}"` : ''}.` : '';
   // The address goes to their page in the admin, the number to the phone. The address itself was checked on the way in (typed.ts), and is escaped here all the same.
   const email = o.email && (o.profile ? `<a class="k" href="${esc(o.profile)}" style="color:#2b4fd8;text-decoration:underline">${esc(o.email)}</a>` : esc(o.email));
   const phone = o.phone && (tel ? `<a class="k" href="tel:${tel}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${esc(shown)}</a>` : esc(shown));
-  const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}${o.profile ? ` (their page: ${o.profile})` : ''}\n` : ''}${o.phone ? `Phone: ${shown}${tel ? ` (${tel})` : ''}` : ''}`.trim();
+  const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}${o.profile ? ` (their page: ${o.profile})` : ''}\n` : ''}${o.phone ? `Phone: ${shown}` : ''}`.trim();
   return {
     subject: `New idea from ${line(name || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`,
     html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
