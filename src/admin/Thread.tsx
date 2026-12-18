@@ -26,6 +26,7 @@ import { go } from './where';
 import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
+import Aside, { useAsideOpen } from './Aside';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -298,6 +299,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const drafty = !busy && !!text.trim() && text === t.draft?.text && !waiting;
   const lost = lostNow ? own.at(-1) : null, off = !ready.agent || !!busy, gap = text.match(/\[[^\]\n]{2,}\]|\bXX+\b/)?.[0], notes: string[] = text ? used?.ask ?? [] : [];
   const lang = useMemo(() => foreign(t.messages), [t.messages]), english = !!lang && busy !== 'write' && tongue(text) === 'English', into = (how = '') => write(`${how}Write it in ${lang}, the language they wrote in.`);
+  const aside = useAsideOpen() && !!ready.agent; // The assistant under the box (Aside.tsx): while it is open, its box takes the place of the one-line question.
   const pickPhoto = async (f?: File) => { if (f) try { setFail(''); setPhoto(await photoOf(f)); } catch (e) { setFail((e as Error).message); } };
   if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
   return (
@@ -319,6 +321,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
         {chat && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />}
         {!chat && !text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} lang={lang} write={ready.agent ? () => into() : undefined} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
       </div>
+      {/* The assistant under the reply box (Aside.tsx). Its suggestions come in only through put, so Undo above the box brings back what stood there. */}
+      {ready.agent && <Aside thread={Number(t.id)} name={nameless(p) ? '' : name} text={text} busy={!!busy} put={(v) => { const was = now; put({ text: v.text, used: v.used }, text.trim() ? [...back, now].slice(-12) : back, []); return was; }} />}
       {fail && <p className="ib-warn" role="alert">{fail}</p>}
       {news && !check && <p className="ib-warn" role="status">They wrote again. <button className="ib-link" onClick={readNews}>Read it</button></p>}
       {english && <div className="ib-tongue" role="status"><p>They wrote in <b>{lang}</b>, and this is in English.</p>{ready.agent && <button className="ib-next" disabled={!!busy} onClick={() => into('Keep everything it says. ')}>Write it in {lang}</button>}</div>}
@@ -333,7 +337,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
+        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
           {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>
