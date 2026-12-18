@@ -4,6 +4,7 @@ import { lookAfter } from './care.js';
 import { full, NO_ROOM, one, q } from './db.js';
 import { Silent } from './chat.js';
 import { keepAlive } from './instagram.js';
+import { check as waCheck } from './whatsapp.js';
 import { checkComplaints, checkDeliveries, lastNotice, part, room, tryLead } from './mail.js';
 import { SCHEMA } from './schema.js';
 import { cards, cardState } from './stripe.js';
@@ -126,14 +127,25 @@ export const budget: Check = async () => {
   return { said: `$${spent.toFixed(2)} of $${most} used this month`, found: pct >= 80 ? [{ key: 'budget', bad: false, sig: `${utc().slice(0, 7)} ${pct >= 100 ? 'all' : 'most'}`, title: `The assistant used $${spent.toFixed(2)} of its $${most} this month`, means: 'Clients notice nothing. At the limit, the assistant stops until next month.', todo: 'If you need it, raise the limit at platform.openai.com, project gerz.dev, and set AI_BUDGET in Vercel to the same number.' }] : [] };
 };
 
-/** Instagram's key lasts 60 days. This renews it once a week and says when nothing comes in or goes out there any more. Only runs once its keys are in Vercel. */
+/** Instagram's key lasts 60 days. This renews it when it is a week old (instagram.ts) and says when nothing comes in or goes out there any more. Only runs once its keys are in Vercel.
+ * A renewal Meta says no to, and a key with less than a week left, are each told once. A key that stopped working is broken: told every day until it works. */
 export const instagram: Check = async () => {
   const day = (t: string) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' });
   const broken = (why: string): Seen => ({ said: `Doesn't work: ${why}`, found: [{ key: 'instagram', bad: true, title: 'Instagram has stopped working here', means: 'New messages there don\'t reach your inbox, and you can\'t answer from it. They are still in the Instagram app, so answer there.', todo: why }] });
   let s; try { s = await keepAlive(); } catch (e) { if (e instanceof Silent || !(e instanceof Fail)) throw e; return broken(e.message); } // A quiet moment at Meta is no news.
   if (s.deaf) return broken(`Meta doesn't send the messages. ${s.deaf}`);
-  const left = s.until ? (+new Date(s.until) - Date.now()) / 86_400_000 : 60;
-  return { said: `Connected as @${s.username}${s.until ? `, the key works until ${day(s.until)} and renews itself before` : ''}`, found: left < 21 ? [{ key: 'instagram.key', bad: false, sig: s.until!.slice(0, 10), title: `The key for Instagram ends on ${day(s.until!)}`, means: 'It should renew itself every week, but Meta says no. Until then everything works.', todo: 'Make a new one at Meta and put it into Vercel as INSTAGRAM_ACCESS_TOKEN, then redeploy.' }] : [] };
+  const left = s.until ? (+new Date(s.until) - Date.now()) / 86_400_000 : 60, ends = s.until ? `The key for Instagram ends on ${day(s.until)}` : 'The key for Instagram could not be renewed', sig = s.until?.slice(0, 10) ?? 'unknown';
+  const todo = 'Make a new one at Meta and put it into Vercel as INSTAGRAM_ACCESS_TOKEN, then redeploy (INSTAGRAM-CLICKS.md). The site takes it over and renews it from then on.', found: Found[] = [];
+  if (s.failed || left < 21) found.push({ key: 'instagram.key', bad: false, sig, title: ends, means: `${s.failed ? `Meta said no when the site asked for a new key: ${s.failed}` : 'It renews itself every week, but it hasn\'t for a while.'} It tries again every day, and the old key works until then.`, todo: `Nothing yet. If it hasn't renewed itself within a week: ${todo}` });
+  if (s.until && left < 7) found.push({ key: 'instagram.ends', bad: false, sig, title: `The key for Instagram ends in ${Math.max(0, Math.ceil(left))} days`, means: `On ${day(s.until)} Instagram stops working in the inbox. Messages are still in the Instagram app.`, todo });
+  return { said: `Connected as @${s.username}${s.until ? `, the key works until ${day(s.until)}${s.at ? `, renewed on ${day(s.at)}` : ''}` : ''}${s.failed ? '. The last renewal failed' : ''}`, found };
+};
+
+/** WhatsApp's key from a system user doesn't end by itself, but it can be taken back at Meta. So it is asked for every day. A key that ends (Meta's debug_token says when) is warned about a week before. */
+export const whatsapp: Check = async () => {
+  let s; try { s = await waCheck(); } catch (e) { if (e instanceof Silent || !(e instanceof Fail)) throw e; return { said: `Doesn't work: ${e.message}`, found: [{ key: 'whatsapp', bad: true, title: 'WhatsApp has stopped working here', means: 'New messages there don\'t reach your inbox, and you can\'t answer from it. Open WhatsApp Manager at Meta to answer meanwhile.', todo: `${e.message} The steps are in WHATSAPP-CLICKS.md.` }] }; }
+  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' }), left = s.ends ? (s.ends - Date.now()) / 86_400_000 : Infinity;
+  return { said: `Connected as ${s.number}, the key ${s.ends ? `works until ${day(s.ends)}` : 'doesn\'t end'}`, found: left < 7 ? [{ key: 'whatsapp.key', bad: false, sig: new Date(s.ends!).toISOString().slice(0, 10), title: `The key for WhatsApp ends on ${day(s.ends!)}`, means: 'Then WhatsApp stops working in the inbox. This key was made with an end date; a system user\'s key with "Never" doesn\'t end.', todo: 'Make a new key for the system user at Meta with "Never" and put it into Vercel as WHATSAPP_ACCESS_TOKEN, then redeploy (WHATSAPP-CLICKS.md).' }] : [] };
 };
 
 /** Runs of the request worker that should long be over. `sweep` ends the silent ones itself and tells Alex, so what is left is really stuck. */

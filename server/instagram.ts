@@ -35,10 +35,12 @@ const meta = async (path: string, body?: unknown, key?: string) => ask(IG, `${HO
 
 /* ---------- The key ---------- */
 /**
- * Meta's key for Instagram lasts 60 days and has to be exchanged for a new one before that. Nothing here can change what is in Vercel, so the newest one is in the
+ * Meta's key for Instagram lasts 60 days. It can be exchanged for a new one of 60 days once it is a day old and as long as it works
+ * (developers.facebook.com/docs/instagram-platform/reference/refresh_access_token). Nothing here can change what is in Vercel, so the newest one is in the
  * database, locked with the app's secret, which is only in Vercel. `of` says which key from Vercel it grew from: a new one there always wins. The backup leaves it out.
+ * It is renewed when it is a week old, so 53 days are left for tries. One try a day at most, by one instance: `tried` is the lock. If Meta says no, the old key stays and Alex hears it (watch-checks.ts).
  */
-interface Held { of: string; lock: string; /** Until when it works, once Meta has said so. */ until: string | null; /** When it was last renewed. */ at: string | null; id: string; username: string }
+interface Held { of: string; lock: string; /** Until when it works, once Meta has said so. */ until: string | null; /** When it was last renewed. */ at: string | null; id: string; username: string; /** When this key from Vercel was first seen here. */ first?: string; /** The last try to renew it, while it hasn't worked. */ tried?: string; /** What Meta said to the last try. */ failed?: string }
 const NAME = 'instagram_token', KEEP = 7 * DAY, box = (secret: string) => createHash('sha256').update(`instagram:${secret}`).digest(), mark = () => sha(`instagram:${env('ACCESS_TOKEN')}`).slice(0, 32);
 function seal(s: string) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', box(secrets()[0] ?? ''), iv), x = Buffer.concat([c.update(s, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), x]).toString('base64'); }
 /** Tries both secrets, so taking one of them away later doesn't cost the key. */
@@ -48,10 +50,10 @@ async function held(): Promise<Partial<Held> & { key: string; seen: string | nul
   const h = (await one(`SELECT value FROM settings WHERE key = $1`, [NAME]))?.value as Held | undefined, key = h?.of === mark() ? unseal(h.lock) : '', seen = h?.lock ?? null;
   return key ? { ...h, key, seen } : { key: env('ACCESS_TOKEN'), seen };
 }
-/** Replaces only what was `seen`: if another instance has put a newer key there meanwhile, that one stays. Gives what stands there now, or null. */
-async function keep(key: string, h: Omit<Held, 'of' | 'lock'>, seen: string | null): Promise<string | null> {
+/** Replaces only what was `seen`: if another instance has put a newer key there meanwhile, that one stays. Gives what stands there now, or null. A try and its answer are left behind. */
+async function keep(key: string, h: Omit<Held, 'of' | 'lock' | 'tried' | 'failed'>, seen: string | null): Promise<string | null> {
   const lock = seal(key);
-  return (await one(`INSERT INTO settings AS s VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE s.value->>'lock' = $3 RETURNING 1 AS ok`, [NAME, JSON.stringify({ of: mark(), lock, until: h.until, at: h.at, id: h.id, username: h.username }), seen])) ? lock : null;
+  return (await one(`INSERT INTO settings AS s VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE s.value->>'lock' = $3 RETURNING 1 AS ok`, [NAME, JSON.stringify({ of: mark(), lock, until: h.until, at: h.at, id: h.id, username: h.username, first: h.first }), seen])) ? lock : null;
 }
 /** Asks Meta whose key this is. Only that proves that it works. */
 async function whose(key: string) {
@@ -60,28 +62,33 @@ async function whose(key: string) {
   return { id, username: line(me.username, 60) };
 }
 async function account() {
-  const h = await held(), me = await whose(h.key), now = { until: h.until ?? null, at: h.at ?? null, ...me };
-  return { ...now, key: h.key, seen: me.id !== h.id || me.username !== h.username ? await keep(h.key, now, h.seen) : h.seen };
+  const h = await held(), me = await whose(h.key), now = { until: h.until ?? null, at: h.at ?? null, first: h.first ?? new Date(h.lock ? 0 : Date.now()).toISOString(), ...me }; // A key kept from before `first` existed is old.
+  return { ...now, tried: h.tried, failed: h.failed, key: h.key, seen: me.id !== h.id || me.username !== h.username ? await keep(h.key, now, h.seen) : h.seen };
 }
 /** Our account's ID, as it stands in everything Meta sends. Asked for once for each key. */
 const ours = async () => (connected() ? (await held()).id ?? (await account()).id : '');
-/** Exchanges the key for a new one. Only one instance at a time, and the old one stays until Meta has answered to the new one. Gives until when the new one works, or null if everything stays. */
+/** Exchanges the key for a new one. Only one instance, once a day, and the old one stays until Meta has answered to the new one. Gives until when the new one works, or null if everything stays. */
 async function renew(a: Awaited<ReturnType<typeof account>>): Promise<string | null> {
-  if (!(await one(`UPDATE settings SET value = value || jsonb_build_object('turn', now()) WHERE key = $1 AND value->>'lock' = $2 AND COALESCE((value->>'turn')::timestamptz, 'epoch') < now() - interval '2 minutes' RETURNING 1 AS ok`, [NAME, a.seen]))) return null;
+  if (!(await one(`UPDATE settings SET value = value || jsonb_build_object('tried', now()) WHERE key = $1 AND value->>'lock' = $2 AND COALESCE((value->>'tried')::timestamptz, 'epoch') < now() - interval '20 hours' RETURNING 1 AS ok`, [NAME, a.seen]))) return null;
+  let failed = '';
   try {
+    // The key goes in the address, as Meta wants it. Neither the address nor the key is ever written to the log.
     const r = await ask(IG, `${HOST()}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(a.key)}`, ''), key = str(r.access_token, 4000);
-    if (key && (await whose(key)).id === a.id) { const until = new Date(Date.now() + (Number(r.expires_in) || 60 * 86_400) * 1000).toISOString(); if (await keep(key, { ...a, until, at: new Date().toISOString() }, a.seen)) return until; }
-  } catch (e) { console.error('instagram: the key was not renewed:', (e as Error).message); }
-  await q(`UPDATE settings SET value = value - 'turn' WHERE key = $1 AND value->>'lock' = $2`, [NAME, a.seen]);
+    if (key && (await whose(key).catch(() => null))?.id === a.id) { const until = new Date(Date.now() + (Number(r.expires_in) || 60 * 86_400) * 1000).toISOString(); if (await keep(key, { ...a, until, at: new Date().toISOString() }, a.seen)) return until; return null; }
+    failed = 'Meta gave a new key that doesn\'t work, so the old one stays.';
+  } catch (e) { if (!(e instanceof Silent)) failed = (e as Error).message; }
+  // Meta says no to a key that is less than a day old: that is no news, and it asks again next time. So does a moment without an answer.
+  const young = !a.at && Date.now() - +new Date(a.first) < DAY;
+  if (failed && !young) console.error('instagram: the key was not renewed, the old one stays');
+  await q(`UPDATE settings SET value = CASE WHEN $3 = '' THEN value - 'tried' ELSE value || jsonb_build_object('failed', $3::text) END WHERE key = $1 AND value->>'lock' = $2`, [NAME, a.seen, young ? '' : failed]);
   return null;
 }
-/** Makes sure that the key works, renews it once a week, and asks Meta to send us messages: one click less at Meta, and repeating it changes nothing. */
+/** Makes sure that the key works, renews it when it is a week old, and asks Meta to send us messages: one click less at Meta, and repeating it changes nothing. */
 export async function keepAlive() {
-  const a = await account(); let { until } = a;
-  // Meta renews a key only once it is a day old. Until then it says no, and the next day asks again.
-  if (!a.at || Date.now() - +new Date(a.at) > KEEP) until = (await renew(a)) ?? until;
+  const a = await account(); let { until, at } = a, failed = a.failed ?? '';
+  if (!a.at || Date.now() - +new Date(a.at) > KEEP) { const u = await renew(a); if (u) { until = u; at = new Date().toISOString(); failed = ''; } else failed = (await held()).failed ?? ''; }
   const deaf = await meta(`${a.id}/subscribed_apps?subscribed_fields=messages,message_reactions,messaging_postbacks,messaging_seen`, {}).then(() => '', (e) => { if (e instanceof Silent) throw e; return (e as Error).message; });
-  return { username: a.username, until, /** Why Meta sends us nothing. */ deaf };
+  return { username: a.username, until, /** When it was last renewed. */ at, /** What Meta said when it was last asked for a new one, if that didn't work. */ failed, /** Why Meta sends us nothing. */ deaf };
 }
 
 /* ---------- Receiving ---------- */
@@ -180,6 +187,6 @@ export async function send(threadId: number, text: string, o: { photo?: Photo; s
 export async function status() {
   const gone = lacking(), heard = await lastHeard(IG);
   if (gone.length) return { on: false, why: `Still missing in Vercel: ${gone.join(', ')}.`, heard };
-  try { const s = await keepAlive(); return s.deaf ? { on: false, why: `Meta doesn't send us the messages yet. ${s.deaf}`, heard } : { on: true, name: `@${s.username}`, until: s.until, heard }; }
+  try { const s = await keepAlive(); return s.deaf ? { on: false, why: `Meta doesn't send us the messages yet. ${s.deaf}`, heard } : { on: true, name: `@${s.username}`, until: s.until, renewed: s.at, heard }; }
   catch (e) { return { on: false, why: e instanceof Silent ? "Meta didn't answer. Look again in a few minutes." : (e as Error).message, heard }; }
 }

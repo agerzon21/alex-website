@@ -113,6 +113,16 @@ export const WA: Channel = {
   },
 };
 
+/**
+ * For the daily check: whether the key still works, and until when. A system user's key with "Never" doesn't end, but it can be taken back at Meta, and only a question shows that.
+ * debug_token says when a key ends (developers.facebook.com/docs/graph-api/reference/debug_token); if Meta won't say, the key counts as one that doesn't end.
+ */
+export async function check(): Promise<{ number: string; ends: number | null }> {
+  const n = await meta(`${ours()}?fields=display_phone_number`), d = await meta(`debug_token?input_token=${encodeURIComponent(env('ACCESS_TOKEN'))}`).catch((e) => { if (e instanceof Silent) throw e; return null; });
+  const ends = Number(d?.data?.expires_at) || 0;
+  return { number: line(n.display_phone_number, 40), ends: ends > 0 ? ends * 1000 : null };
+}
+
 /** The entry in the admin: whether it works, asked anew each time it is opened. */
 export async function status() {
   const gone = lacking(), heard = await lastHeard(WA);

@@ -2,6 +2,7 @@ import { solved } from './care.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { connected } from './instagram.js';
+import { connected as whatsappOn } from './whatsapp.js';
 import { report, stillWaiting } from './letters.js';
 import { MISSED, sendEmail, tellAlex } from './mail.js';
 import { backOn, open as openNow } from './platform.js';
@@ -19,14 +20,14 @@ import type { Found, Seen } from './watch-checks.js';
  * Nothing wrong: no email. Anybody may call /api/watch. It answers the same every time, and more than one call an hour does nothing.
  */
 type Name = Exclude<keyof typeof checks, 'SITE' | 'used' | 'recall' | 'STOPPED'>;
-const NAMES: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'lost', 'incoming', 'assistant', 'instagram', 'budget', 'requests', 'payments', 'site', 'hourly', 'care', 'errors'];
+const NAMES: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'lost', 'incoming', 'assistant', 'instagram', 'whatsapp', 'budget', 'requests', 'payments', 'site', 'hourly', 'care', 'errors'];
 /** What an idea needs on its way from an ad to Alex. */
 const QUICK: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'site', 'errors'];
 /** What isn't set up is neither looked at nor shown. */
-const names = () => NAMES.filter((n) => n !== 'instagram' || connected());
+const names = () => NAMES.filter((n) => (n !== 'instagram' || connected()) && (n !== 'whatsapp' || whatsappOn()));
 /** These cost a little, so they rest for so many hours, unless Alex asks or they fail. */
 const DEAR: Partial<Record<Name, number>> = { email: 5.5, assistant: 20 };
-const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', notice: 'Emails reach you again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.version': 'Every ad leads to its own page again.', 'site.certificate': 'The certificate is good again.', 'errors.page': "The page didn't stop in anybody's browser for a day.", 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
+const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', notice: 'Emails reach you again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', whatsapp: 'WhatsApp messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.version': 'Every ad leads to its own page again.', 'site.certificate': 'The certificate is good again.', 'errors.page': "The page didn't stop in anybody's browser for a day.", 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
 /** Only the real site writes to Alex. A preview or this Mac shows problems in the admin and stays quiet. */
 const real = () => (!!process.env.VERCEL && process.env.VERCEL_ENV !== 'preview') || !!process.env.WATCH_SITE;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), soon = <T>(work: Promise<T>, ms: number): Promise<T> => Promise.race([work, wait(ms).then(() => { throw new Error('no answer'); })]);
