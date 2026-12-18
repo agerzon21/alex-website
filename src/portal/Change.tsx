@@ -8,7 +8,7 @@ import { Face, Go, Grow, Icon, Top, Words, usePortal } from './ui';
 /** One change: where it is, and the conversation about it. */
 export default function Change({ r, p, ask }: { r: Proj['requests'][number]; p: Proj; ask?: boolean }) {
   const { home, reload, say } = usePortal(), [text, setText] = useDraft(`note${r.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [body, names] = splitPictures(r.body), s = STATUS[r.status], waits = said(r)?.asks, url = web(p.url);
-  const before = r.follows ? p.requests.find((x) => x.id === r.follows) : undefined, last = Math.max(0, ...r.notes.map((n) => n.id)), answered = r.notes.some((n) => n.who === 'me' || n.who === 'agent');
+  const before = r.follows ? p.requests.find((x) => x.id === r.follows) : undefined, waiting = r.notes.filter((n) => n.update && !n.answer).at(-1)?.id, last = Math.max(0, ...r.notes.map((n) => n.id)), answered = r.notes.some((n) => n.who === 'me' || n.who === 'agent');
   useEffect(() => markRead(`seen:r${r.id}`, `requests/${r.id}`, last, r.read), [last, r.id]); // eslint-disable-line
   const send = async () => {
     if (busy) return;
@@ -20,11 +20,11 @@ export default function Change({ r, p, ask }: { r: Proj['requests'][number]; p: 
   return <>
     <Top back={['#changes', 'All changes']} title={r.title} />
     <div className="wide body two even">
-      <div><section className="sheet"><Track status={r.status} /><h2 className="state">{waits ? 'I have a question' : s.name}</h2><p>{waits ? 'I go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} I'll answer ${soon(home)}.` : s.text}</p>{r.status === 'live' && url && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} />}</div>
+      <div><section className="sheet"><Track status={r.status} /><h2 className="state">{waits ? 'I have a question' : s.name}</h2><p>{waits ? 'I go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} I'll answer ${soon(home)}.` : s.text}</p>{r.status === 'live' && url && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} waiting={!!waiting} />}</div>
       <div className="first"><section className="talk" aria-label="Conversation">
         <div className="say mine"><span>You, {near(r.created_at)}</span><div><Words text={body || r.title} />{names.length > 0 && <ul className="pics">{names.map((n) => { const f = p.files.find((x) => x.name === n && x.by === 'client'); return <li key={n}>{f ? <a href={fileUrl(f.id)}><img src={fileUrl(f.id)} alt={n} /></a> : <span>{n}</span>}</li>; })}</ul>}</div></div>
         {r.notes.map((n) => n.who === 'system' ? <p className="event" key={n.id}>{n.text.replace(/[.]$/, '')}, {near(n.created_at)}</p>
-          : n.update ? <Update key={n.id} r={r} n={n} />
+          : n.update ? <Update key={n.id} r={r} n={n} ask={!!ask && n.id === waiting} />
           : <div key={n.id} className={`say${n.who === 'client' ? ' mine' : ''}`}>{n.who === 'me' && <Face />}<span>{n.who === 'client' ? 'You' : n.who === 'me' ? 'Alex' : "Alex's assistant"}, {near(n.created_at)}</span><div><Words text={n.text} /></div></div>)}
       </section>
       <form className="sheet write" onSubmit={(e) => { e.preventDefault(); send(); }}><label htmlFor="note">{waits ? 'Your answer' : 'Add something'}</label><Grow id="note" rows={2} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={waits ? 'A few words are enough' : 'A detail, a question, or what you think of it'} aria-invalid={!!err} aria-describedby="note-err" /><p className="err" id="note-err" role="alert">{err}</p><div className="acts"><Go type="submit" busy={busy}>Send</Go></div></form></div>
@@ -35,11 +35,13 @@ export default function Change({ r, p, ask }: { r: Proj['requests'][number]; p: 
 /**
  * "I'd like a change" on something that is live, at any time after: a new change that follows this one (server/portal.ts, `changeAgain`).
  * While one is on its way, this points to it instead. If one started meanwhile in another tab, what they wrote waits there, ready to add.
+ * While an update waits for their answer, it has the only "I'd like a change": that one sits beside the version they try, and it answers the update too (`waiting`).
  */
-function Again({ r, p, ask }: { r: Proj['requests'][number]; p: Proj; ask?: boolean }) {
+function Again({ r, p, ask, waiting }: { r: Proj['requests'][number]; p: Proj; ask?: boolean; waiting?: boolean }) {
   const { reload, say } = usePortal(), id = `again${r.id}`, [text, setText] = useDraft(id), [asking, setAsking] = useState(!!ask || !!text.trim()), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const open = p.requests.find((x) => x.follows === r.id && isOpen(x));
-  useEffect(() => { if (ask && !open) document.getElementById(id)?.focus(); }, []); // eslint-disable-line
+  useEffect(() => { if (ask && !open && !waiting) document.getElementById(id)?.focus(); }, []); // eslint-disable-line
+  if (!open && waiting) return null;
   if (open) return <section className="sheet again"><p>A change to this is on its way: <a className="link" href={`#changes/${open.id}`}>{open.title}</a></p></section>;
   const send = async () => {
     if (busy) return;
@@ -69,18 +71,21 @@ function Again({ r, p, ask }: { r: Proj['requests'][number]; p: Proj; ask?: bool
 
 type Note = Proj['requests'][number]['notes'][number];
 
-/** An update Alex showed on this change: what is new, the version to try, and their answer. "I'd like a change" makes a new change that follows this one. */
-function Update({ r, n }: { r: Proj['requests'][number]; n: Note }) {
-  const { reload, say } = usePortal(), link = web(n.url), [opened, setOpened] = useState(!link), [text, setText] = useDraft(`u${n.id}`), [asking, setAsking] = useState(!!text.trim()), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+/**
+ * An update Alex showed on this change: what is new, the version to try, and their answer. "I'd like a change" makes a new change that follows this one,
+ * or, while one is on its way already, adds their words to it (`added`). `ask`: they came by the link "I'd like a change", so it opens written out.
+ */
+function Update({ r, n, ask }: { r: Proj['requests'][number]; n: Note; ask?: boolean }) {
+  const { reload, say } = usePortal(), link = web(n.url), [opened, setOpened] = useState(!link), [text, setText] = useDraft(`u${n.id}`), [asking, setAsking] = useState(!!ask || !!text.trim()), [busy, setBusy] = useState(''), [err, setErr] = useState('');
   const send = async (answer: 'good' | 'change') => {
     if (busy) return;
     if (answer === 'change' && !text.trim()) { setErr('Tell me in a few words what should be different.'); return document.getElementById(`u${n.id}`)?.focus(); }
     const long = answer === 'change' && tooLong(text, 6000); if (long) return setErr(long);
     setBusy(answer); setErr('');
     try {
-      const x = await call<{ request: { id: number } | null }>(`requests/${r.id}/answer`, { update: n.id, answer, note: answer === 'change' ? text.trim() : '' });
+      const x = await call<{ request: { id: number } | null; added?: boolean }>(`requests/${r.id}/answer`, { update: n.id, answer, note: answer === 'change' ? text.trim() : '' });
       if (answer === 'change') arrived(`u${n.id}`, text);
-      await reload(); say(answer === 'good' ? "Great, thank you. I'll put it live and tell you." : "Got it. It's a new change now, and I'll answer soon.");
+      await reload(); say(answer === 'good' ? "Great, thank you. I'll put it live and tell you." : x.added ? 'A change to this was on its way already. I added what you wrote to it.' : "Got it. It's a new change now, and I'll answer soon.");
       if (x.request) location.hash = `#changes/${x.request.id}`;
     } catch (e) { setErr(`${(e as ApiError).message}${answer === 'change' ? ' What you wrote is still here.' : ''}`); } finally { setBusy(''); }
   };

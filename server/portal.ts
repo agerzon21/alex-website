@@ -185,6 +185,7 @@ async function note(me: Me, id: number, b: Row) {
 /**
  * Their answer to an update Alex showed them on a change (loop.ts): it looks good, or what they would like changed.
  * A change becomes a request of its own that follows this one, so the assistant judges it and Alex can copy a prompt for it, like for any other. Pressed twice, it gives back the first answer.
+ * If a change to this one is open already (from "I'd like a change" on the delivery, `changeAgain`, or an earlier update), their words go to it as a note, as `note` adds one, and no second one is made.
  */
 async function answerUpdate(me: Me, id: number, b: Row) {
   const answer = b.answer, words = str(b.note, 6000), n = idOf(String(b.update ?? ''));
@@ -198,14 +199,24 @@ async function answerUpdate(me: Me, id: number, b: Row) {
       if (u.answer !== answer) throw new Fail(409, 'You answered this already. Write below if something changed.');
       return { again: true, title: u.title as string, made: u.made ? await one(`SELECT id::int, title, body, status, created_at, done_at, follows::int FROM requests WHERE id = $1`, [u.made]) : null };
     }
-    const made = answer === 'change' ? await one(`INSERT INTO requests (project_id, title, body, "by", follows) VALUES ($1, $2, $3, 'client', $4) RETURNING id::int, title, body, status, created_at, done_at, follows::int`, [u.project, titleOf(words) || 'A change', words, id]) : null;
+    const SHAPE = `id::int, title, body, status, created_at, done_at, follows::int`;
+    const open = answer === 'change' ? await one(`SELECT ${SHAPE} FROM requests WHERE follows = $1 AND project_id = $2 AND "by" = 'client' AND status IN ('new','working','ready') ORDER BY id DESC LIMIT 1`, [id, u.project]) : null;
+    if (open) {
+      await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, 'client', $2, true)`, [open.id, words]);
+      await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [open.id]);
+      await q(`UPDATE request_notes SET answer = 'change', answered_at = now(), answer_request = $2 WHERE id = $1`, [n, open.id]);
+      return { again: false, added: true, title: open.title as string, made: open };
+    }
+    const made = answer === 'change' ? await one(`INSERT INTO requests (project_id, title, body, "by", follows) VALUES ($1, $2, $3, 'client', $4) RETURNING ${SHAPE}`, [u.project, titleOf(words) || 'A change', words, id]) : null;
     await q(`UPDATE request_notes SET answer = $2, answered_at = now(), answer_request = $3 WHERE id = $1`, [n, answer, made?.id ?? null]);
     await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, $2, $3, true)`, [id, made ? 'system' : 'client', made ? 'A change was asked for' : 'Looks good.']);
     await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [id]);
-    return { again: false, title: u.title as string, made };
+    return { again: false, added: false, title: u.title as string, made };
   });
   const made: Row | null = out.made ? { ...out.made, notes: [] } : null;
   if (out.again) return { answer, request: made };
+  // Added to the change that was open: Alex hears of it as of a note.
+  if (out.added) { await tell(me, `Note from ${called(me)}: ${out.title}`, 'A client added a note.', `${out.title}\n\n${words}`, admin(`#requests/${made!.id}`), false, true); return { answer, request: made, added: true }; }
   if (made) { const m = made.id as number; await later(look(m).then(() => autoStart(m)), 20_000); }
   await tell(me, made ? `${called(me)} would like a change: ${out.title}` : `${called(me)} says it looks good: ${out.title}`, made ? 'A client asks for a change.' : 'A client approved an update.', made ? `${out.title}\n\n${words}` : `${out.title}\n\nIt can go live now.`, admin(`#requests/${made?.id ?? id}`), false, !!made);
   return { answer, request: made };
