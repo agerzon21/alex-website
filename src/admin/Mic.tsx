@@ -38,17 +38,19 @@ let current: (() => void) | null = null;
 
 export function Mic({ disabled = false, className = '' }: { disabled?: boolean; className?: string }) {
   const [st, setSt] = useState<State>({ s: 'idle' }), btn = useRef<HTMLButtonElement>(null), ring = useRef<HTMLSpanElement>(null);
-  const run = useRef<{ rec?: MediaRecorder; stream?: MediaStream; ctx?: AudioContext; frame?: number; tick?: ReturnType<typeof setInterval>; parts: Blob[]; from: number; keep: boolean; type: string } | null>(null);
+  const run = useRef<{ rec?: MediaRecorder; stream?: MediaStream; ctx?: AudioContext; frame?: number; tick?: ReturnType<typeof setInterval>; parts: Blob[]; from: number; keep: boolean; stopped?: boolean; type: string } | null>(null);
   const last = useRef<{ blob: Blob; secs: number } | null>(null), alive = useRef(true), field = useRef<Field | null>(null);
   useEffect(() => () => { alive.current = false; end(false); }, []); // eslint-disable-line
 
   /** Lets go of the microphone and everything listening to it. `keep`: send what was said. */
   function end(keep: boolean) {
-    const r = run.current; if (!r) return; r.keep = keep; run.current = null; if (current === stopper) current = null;
+    const r = run.current; if (!r) return; run.current = null; if (current === stopper) current = null;
     clearInterval(r.tick); if (r.frame) cancelAnimationFrame(r.frame);
-    if (r.rec && r.rec.state !== 'inactive') { try { r.rec.stop(); } catch { r.stream?.getTracks().forEach((t) => t.stop()); } } else r.stream?.getTracks().forEach((t) => t.stop());
+    // Something is sent only by a recorder whose stop is still to come. Before it ran (the browser still asking, the app sent to the background), or once it stopped by itself, nothing is: the button never waits on a sending that can't come.
+    r.keep = keep && !!r.rec && !r.stopped;
+    if (r.rec && r.rec.state !== 'inactive') { try { r.rec.stop(); } catch { r.keep = false; r.stream?.getTracks().forEach((t) => t.stop()); } } else r.stream?.getTracks().forEach((t) => t.stop());
     r.ctx?.close().catch(() => {});
-    if (alive.current) setSt(keep ? { s: 'send' } : { s: 'idle' });
+    if (alive.current) setSt(r.keep ? { s: 'send' } : { s: 'idle' });
   }
   const stopper = useRef(() => end(false)).current;
 
@@ -86,9 +88,13 @@ export function Mic({ disabled = false, className = '' }: { disabled?: boolean; 
     r.stream = stream;
     let rec: MediaRecorder; try { rec = new MediaRecorder(stream, { ...(r.type ? { mimeType: r.type } : {}), audioBitsPerSecond: 48_000 }); } catch { try { rec = new MediaRecorder(stream); } catch { end(false); setSt({ s: 'fail', why: "This browser can't record. Type instead." }); return; } }
     r.rec = rec;
+    // A microphone taken away ends the recording as a tap would, where the recorder doesn't stop by itself.
+    stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => { if (run.current === r) end(true); }));
     rec.ondataavailable = (e) => { if (e.data.size) r.parts.push(e.data); };
     rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => t.stop()); r.stopped = true;
+      // Stopped by itself (a call came in, the microphone went to another app): let go of the timer, the ring and the sound as a tap would, and send what was said.
+      if (run.current === r) { run.current = null; if (current === stopper) current = null; clearInterval(r.tick); if (r.frame) cancelAnimationFrame(r.frame); r.ctx?.close().catch(() => {}); }
       const secs = (performance.now() - r.from) / 1000; if (!r.keep) return;
       if (secs < 0.7) { if (alive.current) setSt({ s: 'fail', why: 'That was too short. Tap, speak, then tap again.' }); return; }
       send(new Blob(r.parts, { type: (rec.mimeType || r.type || 'audio/mp4').split(';')[0] }), secs);
