@@ -249,11 +249,11 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     <section ref={stage} id="work" data-ad={AD ?? undefined} className={`stage${ADS ? ' for-ads' : ''}${shown ? ' has-active' : ''}${deep || open ? ' is-deep' : ''}${open ? ' is-open' : ''}`} {...(open && { role: 'dialog', 'aria-modal': true, 'aria-label': PROJECTS[at].name })}>
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
-        {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : from && <p>{`You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.`}</p>}
-        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. {AD === 'film' ? 'Write to us instead, we' : 'Write to me instead, I'} answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{WHATSAPP && <div className="direct" role="group" aria-label="Or WhatsApp or call"><Ways only={['whatsapp', 'call']} /></div>}</div></div>}
+        {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : from && <p>{`You came from ${PROJECTS.find((p) => p.id === from)!.name}. We made it, and these too.`}</p>}
+        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. Write to us instead, we answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'We answer within 24 hours.'} />{WHATSAPP && <div className="direct" role="group" aria-label="Or WhatsApp or call"><Ways only={['whatsapp', 'call']} /></div>}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
-      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell me your idea'}<Arrow /></button>}
+      {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell us your idea'}<Arrow /></button>}
       {open && <button ref={close} className="close" onClick={() => setOpen(null)} aria-label="Close"><span>Close</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 6 12 12M18 6 6 18" /></svg></button>}
       {open && <i className="veil" aria-hidden />}
       {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}

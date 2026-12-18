@@ -27,7 +27,7 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
   return (
     <section ref={root} className="proof" aria-labelledby="proof-h">
       <div className="list">
-        <h2 id="proof-h">What can I build for you?</h2>
+        <h2 id="proof-h">What can we build?</h2>
         {PROOF.map((p, i) => (
           <div key={p.what} className={`row${i === row ? ' now' : ''}`} style={{ '--c': byId(p.ids[0]).color } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType !== 'touch') choose(i); }}>
             <h3><button aria-expanded={i === row} onClick={() => choose(i)}>{p.what}</button></h3>

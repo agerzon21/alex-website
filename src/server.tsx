@@ -55,4 +55,4 @@ ${[{ path: '/', changed: HOME_CHANGED }, ...PAGES].map((p) => `  <url><loc>${ORI
 </urlset>
 `;
 /** Our projects' footers link here with ?from=<project>. This puts the greeting in place before anything is painted; Stage.tsx says the same words. */
-export const greet = () => `<script>(function(){var n=${JSON.stringify(Object.fromEntries(PROJECTS.map((p) => [p.id, p.name])))}[new URLSearchParams(location.search).get('from')],p=n&&document.querySelector('.intro p');if(p)p.textContent='You came from '+n+'. I made it, and these too.'})()</script>`;
+export const greet = () => `<script>(function(){var n=${JSON.stringify(Object.fromEntries(PROJECTS.map((p) => [p.id, p.name])))}[new URLSearchParams(location.search).get('from')],p=n&&document.querySelector('.intro p');if(p)p.textContent='You came from '+n+'. We made it, and these too.'})()</script>`;

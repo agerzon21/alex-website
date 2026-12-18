@@ -29,13 +29,13 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
   // The form it replaces is much taller, so without this the page would end up somewhere below. The focus was in that form; it moves to the answer.
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { const r = box.current!.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) box.current!.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); if (!document.activeElement || document.activeElement === document.body) head.current!.focus({ preventScroll: true }); }, []);
-  const when = back ? `on ${back}, when I'm back` : 'within 24 hours';
+  const when = back ? `on ${back}, when we're back` : 'within 24 hours';
   const TEXT: Record<State, [string, JSX.Element]> = {
-    sending: [who ? `Got it, ${who}.` : 'Got it.', blank ? <>I'm writing to <b>{email}</b> right now. Just reply with a few words about your idea.</> : <>Your idea is in my inbox. I'm sending a copy to <b>{email}</b> right now.</>],
-    delivered: ['Check your email.', blank ? <>My email just arrived at <b>{email}</b>. Reply with a few words about your idea, and I'll send you a price{back && ` ${when}`}. If it's in spam, please tap <b>Not spam</b>.</> : <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so my answer reaches you too. I'll write back {when}.</>],
-    slow: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in my inbox, and I'll write back {when}. My email to <b>{email}</b> is taking longer than usual, so look in spam too.</>],
-    failed: ['One thing to check.', <>{blank ? 'Your question' : 'Your idea'} is saved, but my email to <b>{email}</b> didn't arrive. Is the address right?</>],
-    none: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in my inbox. I read every one myself and will write to <b>{email}</b> {when}.</>],
+    sending: [who ? `Got it, ${who}.` : 'Got it.', blank ? <>We're writing to <b>{email}</b> right now. Just reply with a few words about your idea.</> : <>Your idea is in our inbox. We're sending a copy to <b>{email}</b> right now.</>],
+    delivered: ['Check your email.', blank ? <>Our email just arrived at <b>{email}</b>. Reply with a few words about your idea, and we'll send you a price{back && ` ${when}`}. If it's in spam, please tap <b>Not spam</b>.</> : <>A copy just arrived at <b>{email}</b>. If it's in spam, please tap <b>Not spam</b>, so our answer reaches you too. We'll write back {when}.</>],
+    slow: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in our inbox, and we'll write back {when}. Our email to <b>{email}</b> is taking longer than usual, so look in spam too.</>],
+    failed: ['One thing to check.', <>{blank ? 'Your question' : 'Your idea'} is saved, but our email to <b>{email}</b> didn't arrive. Is the address right?</>],
+    none: [who ? `Got it, ${who}.` : 'Got it.', <>{blank ? 'Your question' : 'Your idea'} is in our inbox. Alex reads every one and will write to <b>{email}</b> {when}.</>],
   };
   const [title, text] = TEXT[state];
   return (

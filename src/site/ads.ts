@@ -33,14 +33,12 @@ export const AD_WORK = AD && WORK[AD];
 interface Opening { kind: AnyKind; kinds?: Kind[]; line: string; offer: string; small?: string; example: string; after?: string }
 const OPENINGS: Record<Campaign | 'any', Opening> = {
   'Booking-sites': { kind: 'booking', kinds: ['booking', 'site'], line: 'A website that takes bookings. Even while you work.', offer: 'Clients pick a time, sign and pay on your own site.', example: 'Online booking for my salon' },
-  'App-ideas': { kind: 'app', kinds: ['community', 'tracker', 'game'], line: "You have the idea. I'll build the app.", offer: 'One app for iPhone and Android, with its website and store listing.', example: 'An app that finds my dog a friend' },
-  'New-website': { kind: 'site', kinds: ['site', 'shop'], line: 'A website for your business. Built by one person.', offer: "I'm Alex, in Pennsylvania. I\u00a0design it, build it and put it online.", example: 'A website for my bakery' },
+  'App-ideas': { kind: 'app', kinds: ['community', 'tracker', 'game'], line: "You have the idea. We'll build the app.", offer: 'One app for iPhone and Android, with its website and store listing.', example: 'An app that finds my dog a friend' },
+  'New-website': { kind: 'site', kinds: ['site', 'shop'], line: 'A website for your business. Built by one person.', offer: 'Designed, built and put online by Alex, in Pennsylvania.', example: 'A website for my bakery' },
   // They saw the film a second ago and searched for nothing: its last picture goes on here (Film.tsx), with Alex's own headline and the film's words: we, not I.
   film: { kind: 'any', line: HEADLINE, offer: 'Websites and apps. We design them, then we build them.', small: 'Three are real, the salon is made up.', example: 'A website for my bakery', after: 'We\u00a0answer within 24\u00a0hours.' },
-  any: { kind: 'any', line: 'You have the idea. I build the website or the app.', offer: "I'm Alex, in Pennsylvania. I\u00a0design it, build it and put it online.", example: 'A website for my bakery' },
+  any: { kind: 'any', line: 'You have the idea. We build the website or the app.', offer: 'Designed, built and put online by Alex, in Pennsylvania.', example: 'A website for my bakery' },
 };
 /** The part of Vero's website that is on its devices first: the client's page for bookings, the galleries for everybody else. */
 export const FIRST_PART = AD === 'Booking-sites' ? 4 : AD ? 1 : 0;
 export const OPENING = AD && OPENINGS[AD];
-/** The film's words go on on its page: we, not I, wherever it promises an answer. */
-export const WE = AD === 'film';

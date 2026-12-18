@@ -18,7 +18,7 @@ export const Fan = () => (
 /** The two from the film that don't open on this page stand beside those that do. */
 const TILES = [
   { screen: 'what-helped', name: 'What Helped', what: 'A health diary', go: 'Open it', href: 'https://whathelped.app/?home', away: true },
-  { screen: 'salon', name: 'Curlew', what: 'A salon I made up', go: 'Try it', href: '/examples/salon', away: false },
+  { screen: 'salon', name: 'Curlew', what: 'A made-up salon', go: 'Try it', href: '/examples/salon', away: false },
 ];
 export function Tiles() {
   // The campaign goes along to the salon in the address.

@@ -161,7 +161,7 @@ const Foot = ({ to, go }: { to: string; go: (v: View) => void }) => (
     <div>
       <h2>Do you run a salon?</h2>
       <p>Curlew is made up, but the booking works. Pick a time, then look at the same day from behind the counter.</p>
-      <p>This is the {dollars(RUNS.from)} kind of website: it takes bookings and payments, and emails the reminders. You get one fixed price before I start.</p>
+      <p>This is the {dollars(RUNS.from)} kind of website: it takes bookings and payments, and emails the reminders. You get one fixed price before we start.</p>
       <p className="two"><a className="go" href={to}>Start your own<Arrow /></a><button className="go line" onClick={() => go('owner')}>See what the owner sees</button></p>
       <Mark />
       <small>Drawn and built by gerz.dev as an example. No real salon, people, bookings or payments. What you type stays in this browser tab.</small>
