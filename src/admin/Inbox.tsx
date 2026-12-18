@@ -28,7 +28,7 @@ const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Unrelated']] as
 const FROM = 'gerz-inbox-from', kept = () => { try { const v = localStorage.getItem(FROM) ?? ''; return ORIGINS.includes(v) ? v : ''; } catch { return ''; } };
 const keep = (v: string) => { try { if (v) localStorage.setItem(FROM, v); else localStorage.removeItem(FROM); } catch { /* A private window keeps nothing. */ } };
 /** A small red number at the top right of a tab, as on an app's icon. Nothing at 0. */
-const Badge = ({ n, what }: { n: number; what: string }) => (n > 0 ? <b className="ib-badge" aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
+const Badge = ({ n, what }: { n: number; what: string }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
 const kindOf = (t: Any): Kind => (t.kind && t.kind !== 'inbox' ? t.kind : 'spam');
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
