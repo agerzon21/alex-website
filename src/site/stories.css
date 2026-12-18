@@ -73,3 +73,4 @@
 .tour-text .warn{margin-top:16px;font-size:13px;font-weight:600;line-height:1.3;opacity:.85}
 /* Their pages sit in the middle of the window, so a narrow window keeps the middle. Nothing moves these devices, so they need no layer of their own over the smoke. */
 :is(.inhaled,.helped,.tour[data-t=wellinhaled],.tour[data-t=whathelped]) .web .shot>:is(img,video){object-position:50% 0}.inhaled .devs{will-change:auto}
+@media(min-width:901px) and (min-height:501px){@container play (max-width:780px){:is(.inhaled,.helped) .worded .web{height:calc(var(--ww)*.668)}}}@media(min-width:901px) and (max-width:1800px){.tour:is([data-t=wellinhaled],[data-t=whathelped]) .web{height:calc(var(--ww)*.668)}}
