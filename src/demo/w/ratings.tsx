@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blank, Btn, Browser, Field, Lnk, NURSERY, Phone, Said, Toast, Two, cx, money, useTimers } from '../kit';
+import { Blank, Btn, Browser, Field, Lnk, NURSERY, Phone, Said, Toast, Two, cx, money, useTimers } from '../bits';
 import './ratings.css';
 
 /** Fernway, the made-up plant nursery: visitors rate and review a plant, and nothing shows before the owner says yes. The reviews are made up. */

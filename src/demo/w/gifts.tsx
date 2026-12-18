@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Chip, Field, Lnk, Phone, STUDIO, Said, Toast, Two, money, useTimers } from '../kit';
+import { Btn, Browser, Chip, Field, Lnk, Phone, STUDIO, Said, Toast, Two, money, useTimers } from '../bits';
 import './gifts.css';
 
 /** Clayhouse, the made-up pottery studio: somebody buys a gift card and sends it, and the person who gets it pays with the code. */

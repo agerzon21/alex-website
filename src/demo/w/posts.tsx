@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blank, Btn, Face, Field, Lnk, Phone, Said, Seg, Two } from '../kit';
+import { Blank, Btn, Face, Field, Lnk, Phone, Said, Seg, Two } from '../bits';
 import './posts.css';
 
 /** Stride, the made-up running club app: a club feed where people post and comment, and can report or block. */

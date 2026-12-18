@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Face, Lnk, Phone, Seg } from '../kit';
+import { Btn, Face, Lnk, Phone, Seg } from '../bits';
 import './ipad.css';
 
 /** Stride, the made-up running club app: the club's routes as a list and details on the phone, side by side on the iPad. */

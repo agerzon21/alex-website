@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, Lnk, NURSERY, Seg, cx } from '../kit';
+import { Browser, Lnk, NURSERY, Seg, cx } from '../bits';
 import './map.css';
 
 /** Fernway's garden partners on a made-up town map. Pins and the list point at each other. */

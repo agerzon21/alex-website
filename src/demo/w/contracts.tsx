@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { Btn, Field, Lnk, Phone, Said, Toast, Two, VERO, money } from '../kit';
+import { Btn, Field, Lnk, Phone, Said, Toast, Two, VERO, money } from '../bits';
 import './contracts.css';
 
 /** Vero Photography: a made-up couple reads the contract on a phone and signs it with a finger, and Veronika sees it signed. */

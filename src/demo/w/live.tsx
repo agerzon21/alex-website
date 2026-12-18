@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Lnk, Phone, Toast, Two, cx, useTimers } from '../kit';
+import { Btn, Lnk, Phone, Toast, Two, cx, useTimers } from '../bits';
 import './live.css';
 
 /** Stride, the made-up running club app: Dana and Sam on their own phones, and each sees what the other does at once. */

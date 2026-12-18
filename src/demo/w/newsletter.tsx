@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Blank, Browser, Btn, Field, Lnk, Phone, STUDIO, Said, Toast, Two, cx, useTimers } from '../kit';
+import { Blank, Browser, Btn, Field, Lnk, Phone, STUDIO, Said, Toast, Two, cx, useTimers } from '../bits';
 import './newsletter.css';
 
 /** Clayhouse, the made-up pottery studio: people sign up on the site, the owner writes the news, and it lands in their inbox looking like the studio. Nothing is sent. */

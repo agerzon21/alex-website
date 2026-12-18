@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Blank, Browser, Btn, Chip, Field, SALON, Said, Two, cx, money, useTimers } from '../kit';
+import { Blank, Browser, Btn, Chip, Field, SALON, Said, Two, cx, money, useTimers } from '../bits';
 import './helper.css';
 
 /** Curlew, the made-up salon: a chat on its site answers from the owner's facts, found by simple words. When it can't know, it gives Maren's number. */

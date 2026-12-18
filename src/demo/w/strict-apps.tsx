@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Btn, Chip, Lnk, Phone, Said, cx } from '../kit';
+import { Btn, Chip, Lnk, Phone, Said, cx } from '../bits';
 import './strict-apps.css';
 
 /** Topics the app stores watch closely: what they usually ask for, and a small age check to try. General, not legal advice. */

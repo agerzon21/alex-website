@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Face, Field, Lnk, Phone, Said, Toast, Two, useTimers } from '../kit';
+import { Btn, Face, Field, Lnk, Phone, Said, Toast, Two, useTimers } from '../bits';
 import './accounts.css';
 
 /** Stride, the made-up running club app: no password, a code from an email, and an account people delete themselves. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Field, Lnk, Said, Seg } from '../kit';
+import { Btn, Browser, Field, Lnk, Said, Seg } from '../bits';
 import './strict-sites.css';
 
 /** Linden Physio, a made-up physiotherapy practice: the site shows what it offers and helps people reach it, and keeps health details out. */

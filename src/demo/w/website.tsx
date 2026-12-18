@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Browser, Btn, Face, Field, Lnk, PHOTOS, Phone, Photo, Said, Seg, Toast, VERO, cx, type Pic } from '../kit';
+import { Browser, Btn, Face, Field, Lnk, PHOTOS, Phone, Photo, Said, Seg, Toast, VERO, cx, type Pic } from '../bits';
 import './website.css';
 
 export const photos = true;

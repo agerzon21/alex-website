@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Browser, NURSERY, Seg, cx } from '../kit';
+import { Browser, NURSERY, Seg, cx } from '../bits';
 import './chart.css';
 
 /** Fernway's "How much water?" chart: pick what you plant, move the slider to your garden's size, point at a month. */

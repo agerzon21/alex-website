@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Btn, Chip, Lnk, Phone, Two, cx, money, useTimers } from '../kit';
+import { Btn, Chip, Lnk, Phone, Two, cx, money, useTimers } from '../bits';
 import './digital.css';
 
 /** Stride, the made-up running club app: Stride Plus unlocks training plans, paid through Apple or Google, and comes back on another phone. */

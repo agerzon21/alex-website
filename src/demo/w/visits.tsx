@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, SALON, Seg, cx } from '../kit';
+import { Browser, SALON, Seg, cx } from '../bits';
 import './visits.css';
 
 /** Curlew, the made-up salon: a simple page of visits, where they came from and what people did. Fixed made-up numbers. */

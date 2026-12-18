@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Face, Lnk, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../kit';
+import { Btn, Browser, Face, Lnk, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../bits';
 import './classes.css';
 
 /** Clayhouse, the made-up pottery studio: people take one place in a class, the class closes when it is full, and the owner sees the list grow. */

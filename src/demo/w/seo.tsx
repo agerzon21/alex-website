@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Chip, Field, PHOTOS, Photo, Seg, Two, VERO, cx } from '../kit';
+import { Btn, Chip, Field, PHOTOS, Photo, Seg, Two, VERO, cx } from '../bits';
 import './seo.css';
 
 export const photos = true;

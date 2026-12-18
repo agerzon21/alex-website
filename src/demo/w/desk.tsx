@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blank, Browser, Btn, Chip, Field, Lnk, NURSERY, Phone, Said, Two, cx, money, useTimers } from '../kit';
+import { Blank, Browser, Btn, Chip, Field, Lnk, NURSERY, Phone, Said, Two, cx, money, useTimers } from '../bits';
 import './desk.css';
 
 /** Fernway, the made-up plant nursery: the owner changes the list on a phone, and the site shows it at once. */

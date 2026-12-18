@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Logo from '../site/Logo';
 import { DEMOS, GROUP_ORDER, SLUGS } from '../shared/demos';
-import { VERO } from './kit';
+import { VERO } from './bits';
 import { WIDGETS } from './w';
 
 /** The slug in an address such as /demo/booking, or '' for the list. */

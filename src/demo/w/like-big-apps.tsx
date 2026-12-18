@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Blank, Btn, Face, Field, Lnk, Phone, Said, Seg, cx, money, useTimers } from '../kit';
+import { Blank, Btn, Face, Field, Lnk, Phone, Said, Seg, cx, money, useTimers } from '../bits';
 import './like-big-apps.css';
 
 /** A big app has a long list. One thing from it, done well, is what a small business needs first. */

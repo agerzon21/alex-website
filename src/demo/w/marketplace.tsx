@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blank, Browser, Btn, Face, Field, Lnk, Phone, Said, Seg, Toast, Two, money, useTimers } from '../kit';
+import { Blank, Browser, Btn, Face, Field, Lnk, Phone, Said, Seg, Toast, Two, money, useTimers } from '../bits';
 import './marketplace.css';
 
 /** Market Square: a list of local makers. Buyers write to the seller; money never passes through the site. */

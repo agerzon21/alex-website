@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Chip, Field, Lnk, SALON, Said, Toast, Two, cx, money, useTimers } from '../kit';
+import { Btn, Browser, Chip, Field, Lnk, SALON, Said, Toast, Two, cx, money, useTimers } from '../bits';
 import './calendar.css';
 
 /** Curlew, the made-up salon: a booking on the site lands in the owner's Google Calendar, and a time blocked there closes on the site at once. The calendar is a plain look-alike. */

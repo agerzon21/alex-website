@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, Btn, Chip, NURSERY, Said, cx, useTimers } from '../kit';
+import { Browser, Btn, Chip, NURSERY, Said, cx, useTimers } from '../bits';
 import './tidy.css';
 
 /** Fernway's plant list as it came in: three ways to write a price, light in many words, a double, a blank. Then put in order. */

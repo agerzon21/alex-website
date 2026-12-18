@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Browser, Btn, Field, Lnk, PHOTOS, Photo, Said, VERO, cx, money, useTimers } from '../kit';
+import { Browser, Btn, Field, Lnk, PHOTOS, Photo, Said, VERO, cx, money, useTimers } from '../bits';
 import './room.css';
 
 export const photos = true;

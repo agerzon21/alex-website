@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blank, Browser, Btn, Chip, Field, Lnk, NURSERY, Said, Seg, cx, money } from '../kit';
+import { Blank, Browser, Btn, Chip, Field, Lnk, NURSERY, Said, Seg, cx, money } from '../bits';
 import { KINDS, LIGHTS, PLANTS, type Kind, type Light, type Plant } from './e-data';
 import './brain.css';
 

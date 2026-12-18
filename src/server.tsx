@@ -13,8 +13,7 @@ import { homeGraph, pageGraph } from './pages/schema';
 import Salon from './examples/salon/App';
 import Demo, { titleOf } from './demo/App';
 import { DEMOS, SLUGS } from './shared/demos';
-import { CALL, EXTRAS, type Pack } from './shared/scope';
-import { PACKAGES, RUNS, SEO_NAME } from './site/pricing';
+export { demoGaps } from './shared/demogaps';
 
 export { PAGES, NOT_FOUND };
 export const ORIGIN = 'https://www.gerz.dev';
@@ -29,11 +28,6 @@ export const drawSalon = () => renderToString(<StrictMode><Salon /></StrictMode>
 export const DEMO_PATHS = ['/demo', ...SLUGS.map((s) => `/demo/${s}`)];
 export const drawDemo = (path: string) => renderToString(<StrictMode><Demo path={path} /></StrictMode>);
 export const demoHead = (path: string) => { const d = DEMOS[path.slice(6)]; return { title: titleOf(path.slice(6)), text: d ? `${d.what} A demo with made-up data.` : 'Small interactive demos of what gerz.dev builds, with made-up data.' }; };
-/** Everything gerz.dev offers has a demo under the same name as in the price list, so the admin can link to it. */
-export function demoGaps(): string[] {
-  const named: [string, string][] = [...([['website', PACKAGES[0].name], ['brain', PACKAGES[1].name], ['runs', RUNS.name], ['app', PACKAGES[2].name]] as [Pack, string][]), ...EXTRAS.map((x): [string, string] => [x.key, x.name]), ...CALL.map((x): [string, string] => [x.slug, x.what]), ['seo', SEO_NAME]];
-  return named.flatMap(([slug, name]) => (!DEMOS[slug] ? [`${slug} has no demo in src/shared/demos.ts`] : DEMOS[slug].title !== name ? [`the demo ${slug} is called "${DEMOS[slug].title}", the price list says "${name}"`] : []));
-}
 /** A page for reading. It needs no JavaScript at all. */
 export const drawPage = (p: Page) => renderToStaticMarkup(<Frame page={p} />);
 

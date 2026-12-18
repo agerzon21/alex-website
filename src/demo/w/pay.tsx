@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Btn, Field, Phone, Said, Toast, Two, VERO, money, useTimers } from '../kit';
+import { Btn, Field, Phone, Said, Toast, Two, VERO, money, useTimers } from '../bits';
 import './pay.css';
 
 /** Vero Photography: a made-up couple pays the deposit that holds the date, then the balance, and Veronika sees the money come in. */

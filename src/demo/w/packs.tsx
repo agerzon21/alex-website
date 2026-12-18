@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Face, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../kit';
+import { Btn, Browser, Face, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../bits';
 import './packs.css';
 
 /** Clayhouse, the made-up pottery studio: ten open-studio visits paid at once, or a membership by the month. Each visit is taken off by itself. */

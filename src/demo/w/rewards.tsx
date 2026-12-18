@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Btn, Phone, Toast, Two, cx } from '../kit';
+import { Btn, Phone, Toast, Two, cx } from '../bits';
 import './rewards.css';
 
 /** Stride, the made-up running club app: every check-in adds points, levels and badges follow, and a level brings a free coffee at a partner café. */

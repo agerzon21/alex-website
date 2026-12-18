@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Browser, Chip, Field, Lnk, SALON, Said, Seg, cx, money } from '../kit';
+import { Btn, Browser, Chip, Field, Lnk, SALON, Said, Seg, cx, money } from '../bits';
 import './website-plus.css';
 
 /** Curlew, the made-up salon, twice: a website with a contact form, and the same site where people book a time and pay a deposit. No price of ours stands here. */

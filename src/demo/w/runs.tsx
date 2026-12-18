@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Btn, Chip, Field, Lnk, Phone, Said, Toast, Two, VERO, cx, money, useTimers } from '../kit';
+import { Btn, Chip, Field, Lnk, Phone, Said, Toast, Two, VERO, cx, money, useTimers } from '../bits';
 import './runs.css';
 
 /** Vero Photography: a couple asks for a date, signs and pays the deposit on her site, and Veronika sees the booking move along on her phone. */

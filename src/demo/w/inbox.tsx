@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Browser, Btn, Face, Field, Lnk, Said, Seg, Toast, VERO, cx } from '../kit';
+import { Browser, Btn, Face, Field, Lnk, Said, Seg, Toast, VERO, cx } from '../bits';
 import './inbox.css';
 
 /** Vero's one inbox: Email, Instagram, WhatsApp and the site's form in one list, each next to its booking. Made-up clients. */

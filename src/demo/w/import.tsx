@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, Btn, Chip, Face, Lnk, SALON, Said, cx, useTimers } from '../kit';
+import { Browser, Btn, Chip, Face, Lnk, SALON, Said, cx, useTimers } from '../bits';
 import './import.css';
 
 /** Curlew, the made-up salon: the table from the old system comes in, gets checked, and becomes the client list of the new admin. */

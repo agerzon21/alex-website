@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Browser, Btn, CLUB, Face, Lnk, Phone, Seg, cx, useTimers } from '../kit';
+import { Browser, Btn, CLUB, Face, Lnk, Phone, Seg, cx, useTimers } from '../bits';
 import './app.css';
 
 /** Stride, the made-up running club app: four screens, a store listing and its own small website. */

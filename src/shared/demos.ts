@@ -6,7 +6,7 @@
 export type DemoGroup = 'Packages' | 'Messages and the assistant' | 'Bookings and payments' | 'Signing in' | 'Between people' | 'On the phone' | 'Pages and words' | 'Lists, maps and numbers' | 'Also' | 'Before a price';
 export interface Demo { title: string; /** What it does, in one line. */ what: string; /** Why it is worth it, in one line. */ why: string; group: DemoGroup; /** What to tap first, for whoever shows it. */ try: string[] }
 
-/** In the order of the index. The groups are those of the price list (src/shared/rates.ts). */
+/** In the order of the index. The groups are those of the price list in the admin. */
 export const DEMOS: Record<string, Demo> = {
   website: { group: 'Packages', title: 'A website', what: 'A few clear pages with your photos, made for phones first, and a form that lands in your inbox.', why: 'People decide in seconds whether you look like the business they hoped to find.', try: ['Open a gallery', 'Switch between phone and computer', 'Send the form'] },
   runs: { group: 'Packages', title: 'A website that runs your business', what: 'Clients book, sign and pay on your site, and you see every booking and message in one place.', why: 'The work after the "yes" stops living in five apps and your head.', try: ['Book as a client', 'Switch to the owner', 'Mark the deposit paid'] },

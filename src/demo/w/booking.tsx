@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Chip, Field, Lnk, Phone, SALON, Said, Toast, Two, money, useTimers } from '../kit';
+import { Btn, Chip, Field, Lnk, Phone, SALON, Said, Toast, Two, money, useTimers } from '../bits';
 import './booking.css';
 
 /** Curlew, the made-up salon: a client books on their phone, and the owner's day fills up. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Btn, Browser, Chip, Field, Lnk, Phone, SALON, Said, Toast, Two, cx, useTimers } from '../kit';
+import { Btn, Browser, Chip, Field, Lnk, Phone, SALON, Said, Toast, Two, cx, useTimers } from '../bits';
 import './sms.css';
 
 /** Curlew, the made-up salon: a text the day before, with a reply to confirm or move, and a link to cancel. The owner's day follows. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, Btn, Face, Lnk, Said, VERO, cx, useTimers } from '../kit';
+import { Browser, Btn, Face, Lnk, Said, VERO, cx, useTimers } from '../bits';
 import './drafts.css';
 
 /** Vero's inbox with an assistant: it sums up a message and drafts a reply in her words. Prewritten here; nothing is generated and nothing is sent. */

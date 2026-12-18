@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Browser, Btn, Lnk, PHOTOS, Photo, VERO, cx, useTimers, type Pic } from '../kit';
+import { Browser, Btn, Lnk, PHOTOS, Photo, VERO, cx, useTimers, type Pic } from '../bits';
 import './moved.css';
 
 export const photos = true;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Blank, Btn, Browser, Field, Lnk, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../kit';
+import { Blank, Btn, Browser, Field, Lnk, Phone, STUDIO, Said, Seg, Toast, Two, cx, money, useTimers } from '../bits';
 import './shop.css';
 
 /** Clayhouse, the made-up pottery studio: things in a basket, shipping or pickup, a made-up card, and the owner's packing list. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Browser, Btn, CLUB, Face, Field, Lnk, Phone, Seg, Toast, Two, useTimers } from '../kit';
+import { Browser, Btn, CLUB, Face, Field, Lnk, Phone, Seg, Toast, Two, useTimers } from '../bits';
 import './admin.css';
 
 /** Stride, the made-up running club app: Dana's own admin page. Today's numbers, the texts of the app, and who needs an answer. */

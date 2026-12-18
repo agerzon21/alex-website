@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Btn, Face, Phone, Said, Seg, Two, cx, useTimers } from '../kit';
+import { Btn, Face, Phone, Said, Seg, Two, cx, useTimers } from '../bits';
 import './offline.css';
 
 /** Stride, the made-up running club app: Sam logs runs with no signal, and the club sees them once the phone is online again. */
