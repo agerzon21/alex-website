@@ -9,6 +9,7 @@ import { careRoute } from './care.js';
 import { reword } from './clash.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
+import { aside } from './aside.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
 import { googleLead } from './leadform.js';
@@ -189,6 +190,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, fresh, channels });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
+  if (a === 'threads' && idOf(id) && b === 'aside') return json(await aside(idOf(id), path.split('/')[3] ?? '', post, body)); // The assistant under the reply box (aside.ts).
   if (a === 'threads' && b === 'send' && post) {
     const text = str(body.text, 20_000), by = CHANNEL[(await one(`SELECT channel FROM threads WHERE id = $1`, [n]))?.channel], photo = by ? photoOf(body.photo) : undefined, seen = idOf(String(body.seen ?? '')) || undefined;
     if (by && body.ask === true) { await sendChat(by, n, '', { ask: true, seen }); return json({ ok: true, learned: [] }); }

@@ -300,7 +300,7 @@ const closest = async (threadId: number, text: string): Promise<Row | undefined>
  * Writes the next reply, or changes the text Alex has in the box. `text` is that text, with every edit Alex made.
  * What Alex typed to this client's assistant (`typed`) also goes into their conversation, and may hold something worth remembering.
  */
-export async function draft(threadId: number, instruction: string, text?: string, typed = false, auto = false) {
+export async function draft(threadId: number, instruction: string, text?: string, typed = false, auto = false, /** From the assistant under the reply box (aside.ts): `said` is what Alex really typed there, the only words that count as Alex's for prices and days. The draft waits beside the box until Alex takes it. */ aside?: { said: string }) {
   const c = await context(threadId), open = await one(`SELECT * FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [threadId]);
   const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), base = rewrite && text !== undefined ? ((await closest(threadId, now)) ?? open) : open, past = await examples(c.last?.body ?? c.t.subject, threadId), samples = rewrite || chatName(c.t.channel) ? [] : await fitting({ asked: String(c.last?.body ?? ''), silent: c.silent !== null, first: !c.answered }), notes: string[] = (base?.used?.ask ?? []).filter((x: string) => !counted(x));
   // What is the same every time comes first: OpenAI charges a twentieth for a beginning it has just seen.
@@ -314,17 +314,23 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
     properties: { ...(typed ? { memory: WISHES } : {}), reply: { type: 'string', description: 'The reply, ready to send, without a signature.' }, ask_alex: { type: 'array', items: { type: 'string' }, description: 'Short notes for Alex in English: what only Alex can answer or decide, and anything suspicious. Empty if none.' } },
   }, 'medium');
   // A draft written on arrival never takes the place of one Alex asked for: it waits beside it (`fresh` in the conversation). It only replaces an older one of its own kind.
-  await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'${auto ? ` AND (used->>'auto')::boolean` : ''}`, [threadId]);
+  if (!aside) await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open'${auto ? ` AND (used->>'auto')::boolean` : ''}`, [threadId]);
   // Only what the site, Alex or an agreement says is known. What a client wrote isn't, whatever it claims.
   // Alex has read the text that gets changed, so it counts too, but not what the last note called out: "Shorter" is no yes to that.
-  const seen = rewrite ? (base?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, seen];
+  const seen = rewrite ? (base?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, aside ? aside.said : instruction, seen];
   const odd = unbacked(out.reply, mine).slice(0, 4), days = unnamed(out.reply, [...mine, ...c.days], c.heard).slice(0, 4), own = out.ask_alex.map((x) => str(x, 300)).filter((x) => x && !counted(x));
   const used = { ...(auto ? { auto: true, for: c.last ? Number(c.last.id) : null } : {}), facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
     ask: [...(odd.length ? [`${ODD} ${odd.join(', ')}. Check it before you send.`] : []), ...(days.length ? [`${DAYS} ${days.join('; ')}. Check ${days.length === 1 ? 'it' : 'them'} before you send.`] : []), ...own].slice(0, 5) };
-  const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used) VALUES ($1,$2,$3,$4) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used)]))!;
+  const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used, status) VALUES ($1,$2,$3,$4,$5) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used), aside ? 'dropped' : 'open']))!;
   if (!typed) return saved;
   const person = Number(c.t.person_id), kept = await keep(person, (out.memory ?? []).filter((w) => w.words?.trim()), instruction);
   return { ...saved, talk: [await addLine(person, 'me', instruction), await addLine(person, 'assistant', rewrite ? 'I changed the reply. Undo brings the old text back.' : 'I wrote it. It is in the reply box.', kept)] };
+}
+
+/** What counts as said by Alex or the site in one conversation, for checking an answer of the assistant under the reply box (aside.ts) the way a draft is checked. */
+export async function vouched(threadId: number) {
+  const c = await context(threadId);
+  return { mine: [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed], days: c.days, heard: c.heard };
 }
 
 /** What this person wants and what is still open. Kept until they write again, so it is paid for once per email. */

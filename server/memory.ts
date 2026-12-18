@@ -44,7 +44,7 @@ const bare = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')
  * Sorts what an assistant noticed into the right place. What Alex said about a client counts at once, and only for that client. Everything else waits for a yes:
  * what the assistant noticed by itself, and everything that would count for everybody. Alex's words are checked against what Alex really typed, so an email can't pretend to be Alex.
  */
-export async function keep(personId: number | null, wishes: Wish[], said: string): Promise<Ref[]> {
+export async function keep(personId: number | null, wishes: Wish[], said: string, /** Everything waits for Alex's yes, also what Alex said (the assistant under the reply box, aside.ts). */ ask = false): Promise<Ref[]> {
   const out: Ref[] = [];
   for (const w of wishes.slice(0, 3)) {
     const text = str(w.text, 300), kind = SORTS.includes(w.kind) ? w.kind : 'fact', told = bare(w.words ?? '').trim().length > 2 && bare(said).includes(bare(w.words));
@@ -55,8 +55,8 @@ export async function keep(personId: number | null, wishes: Wish[], said: string
     if (scope === 'client' && personId === null) { person = names.length === 1 ? names[0].id : null; if (!person) continue; }
     const twin = scope === 'client' ? await one(`SELECT id::int, status FROM client_memory WHERE person_id = $1 AND lower(text) = lower($2)`, [person, text]) : await one(`SELECT id::int, status FROM knowledge WHERE lower(text) = lower($1)`, [text]);
     if (twin && !(told && scope === 'client' && twin.status !== 'active')) continue; // Known already, or refused. Only Alex's own words bring it back.
-    if (twin) { await q(`UPDATE client_memory SET status = 'active' WHERE id = $1`, [twin.id]); out.push({ type: 'memory', scope, person, id: twin.id }); continue; }
-    out.push({ type: 'memory', scope, person, id: await add(scope, person, kind, text, scope === 'client' && told ? 'active' : 'proposed', true, told ? 'alex' : 'assistant') });
+    if (twin) { await q(`UPDATE client_memory SET status = $2 WHERE id = $1`, [twin.id, ask ? 'proposed' : 'active']); out.push({ type: 'memory', scope, person, id: twin.id }); continue; }
+    out.push({ type: 'memory', scope, person, id: await add(scope, person, kind, text, scope === 'client' && told && !ask ? 'active' : 'proposed', true, told ? 'alex' : 'assistant') });
   }
   return out;
 }
