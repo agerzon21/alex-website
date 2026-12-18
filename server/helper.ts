@@ -204,7 +204,8 @@ async function possible(list: Row[], at: Place, screen: Screen | null = null, sa
   const out: Action[] = [], h = at.person, day = (v: unknown) => (isDay(v) ? v : null), time = (v: unknown) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v ?? '')) ? String(v) : null);
   const projects = h ? await q(`SELECT id::int, name FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC`, [h.id]) : [];
   // The schema asks for a list of objects; anything else is nothing to offer, never an error for Alex.
-  for (const a of (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').slice(0, 3)) {
+  for (const a of (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').slice(0, 12)) {
+    if (out.length >= 3) break; // Three at most, counted after the checks: kinds that are not on the list take no place.
     const title = unmarked(str(a.title, 200)), words = tidy(str(a.text, 6000)), p = projects.find((x) => x.id === a.project_id) ?? (projects.length === 1 ? projects[0] : undefined);
     if (a.do === 'event' && title && day(a.day)) out.push({ do: 'event', project_id: p?.id ?? null, title, kind: a.kind === 'call' && time(a.time) ? 'call' : 'other', day: day(a.day)!, time: time(a.time) });
     else if (!h) { if (a.do === 'open') { const x = await one(`SELECT id::int, name, email FROM people WHERE id = $1`, [a.person_id]); if (x) out.push({ do: 'open', person_id: x.id, name: callName(x) }); } }
