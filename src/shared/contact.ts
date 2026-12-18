@@ -11,7 +11,7 @@ export const TEL: string = '+15704453516';
 /** The name of the account, without the @. */
 export const INSTAGRAM = INSTAGRAM_ON ? 'gerz.dev' : '';
 /** The gerz.dev company page on LinkedIn: only what follows linkedin.com/company/, such as gerz-dev. Never Alex's own profile. */
-export const LINKEDIN: string = '';
+export const LINKEDIN: string = 'gerz-dev';
 
 /** Where people leave a review, in the footer. Empty: the line is not there. Stars and a count come only once there are reviews (Reviews.tsx). */
 export const TRUSTPILOT_REVIEW: string = '';
