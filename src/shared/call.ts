@@ -4,7 +4,7 @@ import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';
 import { listed } from './talk.js';
 import { rateFor } from './tax.js';
-import { callFirst, DECIDED, weeksFor, type Extra } from './scope.js';
+import { callFirst, DECIDED, toOffer, weeksFor, type Extra } from './scope.js';
 
 /**
  * The free consultation: what to ask, what it would cost, what to say when it gets awkward, and the email after it. For Alex only, like scope.ts.
@@ -41,10 +41,10 @@ export const missing = (d: Known, kind: Kind) => { const open = unanswered(d, ki
 /** "Call them first" makes no sense while they are on the phone. */
 export const inCall = (say: string) => say.replace(/^(Say no, or )?call them (first|before you send a price)\. /i, (_, no) => (no ? 'Maybe say no. ' : ''));
 
-/** The likely package, cut to what is known so far. */
-export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; /** Pages beyond the ones in the price. */ more: number; free?: Extra; sum: number; weeks: number | null; mark: string; warn: string[] } {
+/** The likely package, cut to what is known so far. `offer`: what Alex offers in every call, when they haven't asked for it yet. */
+export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; /** Pages beyond the ones in the price. */ more: number; free?: Extra; offer?: Extra; sum: number; weeks: number | null; mark: string; warn: string[] } {
   const s = suited(starts(d, kind).best, d), l = s.lines;
-  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], more: l?.more ?? 0, free: l?.free, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map(inCall) : [] };
+  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], more: l?.more ?? 0, free: l?.free, offer: s.is ? toOffer(s.is, [...(l?.free ? [l.free] : []), ...(l?.paid ?? [])].map((x) => x.key)) : undefined, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map(inCall) : [] };
 }
 
 /** The question that comes in every call, and its answer. `thing`: null when nobody can know yet what it will be. */

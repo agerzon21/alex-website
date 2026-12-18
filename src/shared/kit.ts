@@ -2,7 +2,7 @@ import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_NAME, SEO_ONCE, type Package } 
 import { runs, toldFor } from './after.js';
 import { letterOf, monthly, type Letter as Parts } from './parts.js';
 import type { Want } from './rates.js';
-import { callFirst, checks, extrasOf, keysIn, linesOf, NO_CHARGE, notIn, packOf, REVIEWS, SCOPE, weeksFor, PAGES, type Pack } from './scope.js';
+import { callFirst, checks, EXTRAS, extrasOf, keysIn, linesOf, NO_CHARGE, notIn, packOf, REVIEWS, SCOPE, weeksFor, PAGES, type Pack } from './scope.js';
 import { QUOTE, type Kind, type PersonPage, type Project, type Proposal } from './platform.js';
 import { listed } from './talk.js';
 import { careBy, careCents, plusTax, sums, whole } from './tax.js';
@@ -52,7 +52,7 @@ const pagesOf = (d?: Known) => { const v = d && fact(d, 'pages')?.value; return 
 const extrasFor = (pack: Pack, d?: Known) => { const t = words(d); return extrasOf(pack).filter((x) => (x.heard && wants(t, x.heard, (s) => NO.test(s.replace(x.heard!, ' ')))) || (d && ((x.key === 'accounts' && yes(d, 'accounts')) || (x.key === 'booking' && yes(d, 'booking'))))).map((x) => x.key); };
 /**
  * A beginning, cut to what is known about somebody: the first version from scope.ts, and the extra parts they want. `keys`: the parts the assistant found, instead of looking for words.
- * The booking package can do contracts and online payments, but not everybody wants them. They are promised only to somebody who does. `left`: what nobody has mentioned, so it is left out and Alex can ask.
+ * The booking package can do contracts and online payments, but not everybody wants them. They are promised only to somebody who does, also since contracts are in its first version. `left`: what nobody has mentioned, so it is left out and Alex can ask.
  */
 export function suited(s: Start, d?: Known, keys?: string[], pages = pagesOf(d)) {
   const is = packOf(s.name), want = is ? keys ?? extrasFor(is, d) : [], lines = is && linesOf(is, want, pages), off = (x: string) => !(x === TEXTS && want.includes('texts')) && !(x === MOVING && want.includes('import'));
@@ -62,7 +62,7 @@ export function suited(s: Start, d?: Known, keys?: string[], pages = pagesOf(d))
   const pays = told ? !!wants(told, /\b(yes|online|in advance|up ?front|deposits?|every month|monthly|subscriptions?|once|when (they|people) book)\b/i, (x) => NO.test(x) || (HERE.test(x) && !/online/i.test(x))) : wants(text, /\b(pay(ing)? (online|in advance|when they book)|online payments?|take payments?|deposits?)\b/i, (x) => NO.test(x));
   const more = [signs && 'contracts', pays && 'payments'].filter(Boolean);
   return { ...all, line: more.length === 2 ? s.line : `Bookings and ${more[0] ?? 'clients'}, in one place.`, left: [signs === null && 'contracts', pays === null && 'paying online'].filter(Boolean) as string[],
-    first: all.first.map((x, i) => (i || !pays ? x : { text: 'Clients book and pay online', detail: `${x.detail} They pay a deposit by card, to your own Stripe account.` })),
+    first: all.first.filter((x) => signs || x.text !== EXTRAS.find((y) => y.key === 'contracts')!.name).map((x, i) => (i || !pays ? x : { text: 'Clients book and pay online', detail: `${x.detail} They pay a deposit by card, to your own Stripe account.` })),
     needs: s.needs.map((x) => (x === WHEN_PAID && !pays ? 'Your prices.' : x)), without: all.without.filter((x) => signs || x !== CONTRACTS).map((x) => (pays ? x : x.replace(' or card payments', ''))) };
 }
 export const leftOut = (left: string[]) => (left.length ? [`Not mentioned, so left out: ${left.join(' and ')}. Ask if they want it.`] : []);

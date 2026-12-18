@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { CARE, bills, spoken } from '../shared/after';
 import { AWKWARD, EVERYTHING, everything, inCall } from '../shared/call';
 import { groupsOf, LIST, MOST, quote, wanted, type Want } from '../shared/rates';
-import { CALL, DECIDED, EXTRAS, FIRST_CLIENT, NOT_MINE, REVIEWS, ROUNDS, SCOPE, type Extra } from '../shared/scope';
+import { CALL, DECIDED, EXTRAS, FIRST_CLIENT, hasIn, NOT_MINE, offerSay, REVIEWS, ROUNDS, SCOPE, toOffer, type Extra } from '../shared/scope';
 import { NO_CREDIT, SEO_ONCE } from '../site/pricing';
 import { money } from './api';
 import { choose, forgetChoice } from './chosen';
@@ -15,7 +15,7 @@ const short = (x: Extra) => x.short ?? x.name[0].toLowerCase() + x.name.slice(1)
  * `person`: whose call is open below it. What Alex chooses then goes into their proposal.
  */
 export default function Prices({ rest, person, close }: { rest: string[]; person: number | null; close: () => void }) {
-  const [want, setWant] = useState(() => wanted(rest)), { pack, keys, more, free = [] } = want, q = quote(want), one = EXTRAS.filter((x) => x.one?.includes(pack)), chosen = [...(q.free ? [q.free] : []), ...q.paid], lost = EXTRAS.filter((x) => keys.includes(x.key) && !x.in.includes(pack));
+  const [want, setWant] = useState(() => wanted(rest)), { pack, keys, more, free = [] } = want, q = quote(want), one = EXTRAS.filter((x) => x.one?.includes(pack)), chosen = [...(q.free ? [q.free] : []), ...q.paid], lost = EXTRAS.filter((x) => keys.includes(x.key) && !x.in.includes(pack) && !hasIn(pack).includes(x.key)), offer = toOffer(pack, keys);
   const put = (b: Partial<Want>) => { const w = { ...want, ...b }; setWant(w); if (person) choose(person, w); }, clear = () => { setWant({ pack, keys: [], more: 0, free: [] }); if (person) forgetChoice(person); };
   const body = useRef<HTMLDivElement>(null), jump = (id: string) => { const h = body.current!.querySelector<HTMLElement>(`#${id}`)!; h.focus({ preventScroll: true }); h.parentElement!.scrollIntoView({ block: 'start' }); };
   const toggle = (l: string[], key: string) => (l.includes(key) ? l.filter((k) => k !== key) : [...l, key]), later = [...new Map(chosen.flatMap((x) => (x.later ? [x.later] : []))).entries()];
@@ -32,6 +32,7 @@ export default function Prices({ rest, person, close }: { rest: string[]; person
         <p>One fixed price. Half to start, half at launch. {['One round', 'Two rounds', 'Three rounds'][ROUNDS - 1]} of changes to the design {ROUNDS > 1 ? 'are' : 'is'} in it. After that you hear what each change costs, and you decide.</p>
         <p className="soft">Only for you: about {q.weeks} weeks{mark}, if their answers come within two days. {SCOPE[pack].note} All prices are without sales tax.</p></section>
       <section className="rate-more"><h3 id="rate-more" tabIndex={-1}>Extras, paid once</h3><p className="soft">Tap what they want. The sum is at the bottom.{person ? ' What you choose goes into their proposal.' : ''}{!DECIDED && ' These prices are suggested, until you decide them.'}</p>
+        {offer && <p className="rate-one">{offerSay(offer)}</p>}
         {one.length > 0 && <p className="rate-one"><b>One of these is in the price:</b> {one.map(short).join(', ')}. A second one costs extra.</p>}
         {lost.length > 0 && <p className="rate-one"><b>Not in this package:</b> {lost.map(short).join(', ')}.</p>}
         {groupsOf(pack).map(([name, l]) => <div key={name} role="group" aria-label={name}><h4>{name}</h4><ul>{l.map(row)}</ul></div>)}

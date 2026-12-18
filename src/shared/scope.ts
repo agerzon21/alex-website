@@ -12,6 +12,8 @@ export const weeksFor = (pack: Pack, extra: number) => SCOPE[pack].weeks + Math.
 /** Pages of a website that are in the price, without the privacy page. */
 export const PAGES = 6;
 
+/** What the AI company charges for the assistant that drafts replies, as clients are told (Alex, December 17, 2026). */
+export const AI_COST = 'a couple of dollars a month or less, depending on use';
 export interface Extra {
   key: string; name: string; /** Inside a sentence, where the name doesn't fit. */ short?: string; price: number; /** For the client. */ detail: string; /** For Alex: what it brings along. */ trap: string;
   in: Pack[]; /** Packages that already hold one part of this kind. The second one costs extra. */ one?: Pack[]; /** What somebody else charges for it every month, once it runs. */ later?: [who: string, how: string]; /** When a client wants it, going by what they wrote. */ heard?: RegExp;
@@ -24,11 +26,11 @@ export const EXTRAS: Extra[] = [
   { key: 'map', name: 'A map', price: 300, detail: 'People see where things are, and filter them there.', trap: 'Google bills big use. Following people in the background: no, or a price of its own.', later: ['Google Maps', 'only with big use'], in: ['brain', 'app'], one: ['brain'], heard: /\b(maps?|near (me|them|you)|nearby)\b/i },
   { key: 'chart', name: 'A chart people can play with', price: 200, detail: 'One chart that changes with what they choose.', trap: 'One chart. Each further one is the same again.', in: ['brain'], one: ['brain'], heard: /\b(charts?|graphs?|calculators?)\b/i },
   { key: 'ratings', name: 'Ratings and reviews by visitors', price: 600, detail: 'Nothing shows before you say yes to it.', trap: 'Spam and false reviews. Somebody at the client reads them every day, forever.', in: ['brain'], heard: /\b(ratings?|rate (them|it|each)|reviews? (by|from|of) (visitors|customers|users|people)|leave (a )?reviews?)\b/i },
-  { key: 'contracts', name: 'Contracts signed on the screen', price: 500, detail: 'They sign with a finger, and both of you get a copy.', trap: 'They bring the text. I never write or judge a contract.', in: ['runs'], one: ['runs'], heard: /\b(contracts?|waivers?)\b/i },
-  { key: 'room', name: 'A private page for every client', short: 'a private page for every client', price: 600, detail: 'They sign in and see their own dates, files and messages.', trap: 'Sign-in, files and who may see what. Every booking already has a link of its own, and that is often enough.', in: ['runs'], one: ['runs'], heard: /\b(client (portal|area|login)|private (page|area)|(clients|customers|people|members) (can )?(sign|log) ?in)\b/i },
-  { key: 'inbox', name: 'Every message in one inbox', short: 'one inbox for all messages', price: 600, detail: 'Email, Instagram and the form on your site, with your answers next to their bookings.', trap: "WhatsApp isn't there yet, so don't promise it. Instagram needs a yes from Meta, which takes days to weeks. Email needs a change at their mail provider.", in: ['runs'], heard: /\b(one|single|same) inbox\b|\bmessages in one place\b/i },
-  { key: 'drafts', name: 'An assistant that drafts your replies', short: 'an assistant that drafts replies', price: 600, detail: 'It sums up what people write and drafts an answer that sounds like you. You read it, change it and send it.', trap: 'It needs the one inbox, and it never sends by itself. Their own key at the AI company, which bills them, with a monthly limit.', later: ['The AI company', 'by use, with a limit'], in: ['runs'], heard: /\b(ai assistant|assistant that)\b[^.]{0,40}\b(repl(y|ies)|drafts?|e-?mails|inbox)\b|\bdrafts? (my |our |the )?(replies|answers)\b/i },
-  { key: 'visits', name: 'See what brings people in', price: 200, detail: 'A simple page with visits, and where they came from.', trap: 'Changes the privacy page.', in: ['website', 'brain', 'runs'], heard: /\b(where (visitors|people|customers|they) come from|visitor (numbers|statistics)|analytics)\b/i },
+  { key: 'contracts', name: 'Contracts signed on the screen', price: 500, detail: 'They sign with a finger, and both of you get a copy.', trap: 'They bring the text. I never write or judge a contract. In the $1,490 package it is in the price (Alex, December 17, 2026): it is built already.', in: [], heard: /\b(contracts?|waivers?)\b/i },
+  { key: 'room', name: 'A private page for every client', short: 'a private page for every client', price: 600, detail: 'They sign in and see their own dates, files and messages.', trap: 'Sign-in, files and who may see what. Every booking already has a link of its own, and that is often enough.', in: ['runs'], heard: /\b(client (portal|area|login)|private (page|area)|(clients|customers|people|members) (can )?(sign|log) ?in)\b/i },
+  { key: 'inbox', name: 'Every message in one inbox', short: 'one inbox for all messages', price: 600, detail: 'Email, Instagram, WhatsApp and the form on your site, with your answers next to their bookings.', trap: "In the $1,490 package it is in the price (Alex, December 17, 2026): mostly connecting their accounts. Instagram and WhatsApp need a yes from Meta, which takes days to weeks. Email needs a change at their mail provider.", in: [], heard: /\b(one|single|same) inbox\b|\bmessages in one place\b/i },
+  { key: 'drafts', name: 'An assistant that drafts your replies', short: 'an assistant that drafts replies', price: 600, detail: `It sums up what people write and drafts an answer that sounds like you. You read it, change it and send it. The AI company charges you ${AI_COST}.`, trap: `Offer it in every call. It works in the one inbox, which only the booking package has in its price: with a website or a brain site the inbox comes along, and you haven't decided whether that costs more. It never sends by itself. Their own key at the AI company, which bills them ${AI_COST}, with a monthly limit.`, later: ['The AI company', AI_COST], in: ['website', 'brain', 'runs'], heard: /\b(ai assistant|assistant that)\b[^.]{0,40}\b(repl(y|ies)|drafts?|e-?mails|inbox)\b|\bdrafts? (my |our |the )?(replies|answers)\b/i },
+  { key: 'visits', name: 'See what brings people in', price: 200, detail: 'A simple page with visits, and where they came from.', trap: 'Changes the privacy page. In the $1,490 package it is in the price (Alex, December 17, 2026).', in: ['website', 'brain'], heard: /\b(where (visitors|people|customers|they) come from|visitor (numbers|statistics)|analytics)\b/i },
   { key: 'classes', name: 'Classes with several places', price: 600, detail: 'People take one place in a class, until it is full.', trap: "The ready part only knows one person at a time, so this is a real change. Repeating weekly places aren't in it.", in: ['runs'], heard: /\b(classes|(an?|one|each|every|the) (?!(first|high|world|middle|working|upper|business|top)\b)([a-z]+ )?class|workshops?|courses?|group lessons?)\b/i },
   { key: 'packs', name: 'Packs and memberships', price: 500, detail: 'Ten visits paid at once, or a price every month.', trap: 'Needs a sign-in or a code, and rules for what is left over.', in: ['runs'], heard: /\b(memberships?|packs? of|pass(es)? (for|of)|subscriptions?|every month)\b/i },
   { key: 'calendar', name: 'Bookings in your Google Calendar', short: 'a connection to your Google Calendar', price: 400, detail: 'New bookings appear there, and what you block there is closed here.', trap: 'Google has to allow it for their account, and it can break on its own.', in: ['runs'], heard: /\b(google|outlook|apple|ical) ?calendar\b|\bsync/i },
@@ -52,8 +54,11 @@ export const EXTRAS: Extra[] = [
   { key: 'ipad', name: 'Made for the iPad too', short: 'an iPad version', price: 400, detail: 'Every screen drawn for the large size.', trap: 'Apple wants pictures of its own for it.', in: ['app'], heard: /\b(ipads?|tablets?)\b/i },
 ];
 
-interface Scope { /** The first version, in the words of the proposal. */ first: { text: string; detail: string }[]; /** Extra parts that the proposal names as not in it, unless they are. */ not: string[]; weeks: number; note?: string }
+interface Scope { /** The first version, in the words of the proposal. */ first: { text: string; detail: string }[]; /** Extra parts that are in this first version, at no charge: they stand in `first` by their own name and never cost extra here, also not from an old address. To put one more in, add its key. */ has?: string[]; /** Extra parts that the proposal names as not in it, unless they are. */ not: string[]; weeks: number; note?: string }
 const AROUND = `Up to ${PAGES} pages`, MAIL = 'contact with a form that lands in your inbox';
+/** Parts of the $1,490 package that are extras elsewhere (Alex, December 17, 2026). A private page for every client is still open: adding 'room' here is all it takes. */
+const RUNS_HAS = ['inbox', 'contracts', 'visits'];
+const lines = (keys: string[]) => keys.map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return { text: x.name, detail: x.detail }; });
 export const SCOPE: Record<Pack, Scope> = {
   website: { weeks: 3, not: ['language', 'moved'], first: [
     { text: AROUND, detail: 'Such as home, one for each main thing you offer, about you, and contact. The privacy page comes on top.' },
@@ -69,10 +74,11 @@ export const SCOPE: Record<Pack, Scope> = {
     { text: `${AROUND} around it`, detail: `Such as home, about you, and ${MAIL}.` },
     { text: 'Light and dark, made for phones first', detail: 'On your own address, ready for Google.' },
   ] },
-  runs: { weeks: 4, not: ['room', 'inbox', 'classes', 'calendar', 'sms', 'gifts'], first: [
+  runs: { weeks: 4, has: RUNS_HAS, not: ['room', 'classes', 'calendar', 'sms', 'gifts'], first: [
     { text: 'Clients book online', detail: 'They pick a service, a person and a free time, on their phone.' },
     { text: 'Reminders by email, sent for you', detail: 'With a calendar entry, and a link to move or cancel.' },
     { text: 'All your bookings at a glance', detail: 'You sign in on your phone and see today and the week. You can add bookings from calls, too.' },
+    ...lines(RUNS_HAS),
     { text: 'You change it yourself', detail: 'Services, prices, hours, days off, and the texts and pictures we agree on.' },
     { text: `${AROUND} around it`, detail: `Such as home, your services, about you, and ${MAIL}.` },
   ] },
@@ -111,7 +117,9 @@ export const CALL: { /** In a few words, for the price list. */ what: string; in
 
 const PACK: [string, Pack][] = [[PACKAGES[0].name, 'website'], [PACKAGES[1].name, 'brain'], [RUNS.name, 'runs'], [PACKAGES[2].name, 'app']];
 export const packOf = (name: string) => PACK.find(([n]) => n === name)?.[1];
-export const extrasOf = (pack: Pack) => EXTRAS.filter((x) => x.in.includes(pack));
+/** Extra parts that are in the first version of this package. */
+export const hasIn = (pack: Pack) => SCOPE[pack].has ?? [];
+export const extrasOf = (pack: Pack) => EXTRAS.filter((x) => x.in.includes(pack) && !hasIn(pack).includes(x.key));
 /** The parts that were chosen, as lines of a proposal. One of those marked `one` is in the price: the dearest, so the client gets the better deal. `pages`: how many they named. */
 export function linesOf(pack: Pack, keys: string[], pages = 0): { items: { text: string; detail: string; price: number }[]; free: Extra | undefined; paid: Extra[]; more: number; sum: number } {
   const more = pack === 'app' ? 0 : Math.max(0, pages - PAGES), all = extrasOf(pack).filter((x) => (x.key === 'pages' ? more > 0 : keys.includes(x.key)));
@@ -119,12 +127,18 @@ export function linesOf(pack: Pack, keys: string[], pages = 0): { items: { text:
   return { free, paid, more, sum: paid.reduce((t, x) => t + x.price, 0), items: [...(free ? [free] : []), ...paid].map((x) => ({ text: x.name, detail: x.detail, price: x === free ? 0 : x.price })) };
 }
 /** What the proposal says isn't in it, without the parts that are. */
-export const notIn = (pack: Pack, keys: string[]) => { const l = SCOPE[pack].not.filter((k) => !keys.includes(k)).map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return x.short ?? x.name[0].toLowerCase() + x.name.slice(1); }); return l.length ? [`Not in this version: ${l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0]}. I can add any of it, and you see the price first.`] : []; };
+export const notIn = (pack: Pack, keys: string[]) => { const l = SCOPE[pack].not.filter((k) => !keys.includes(k) && !hasIn(pack).includes(k)).map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return x.short ?? x.name[0].toLowerCase() + x.name.slice(1); }); return l.length ? [`Not in this version: ${l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0]}. I can add any of it, and you see the price first.`] : []; };
 /** Which extra parts stand in a proposal, by their names. */
 const PAGE = /^(\d+) more pages?$/;
 export const keysIn = (items: { text: string }[]) => EXTRAS.filter((x) => items.some((i) => i.text.trim() === x.name || (x.key === 'pages' && PAGE.test(i.text.trim())))).map((x) => x.key);
 /** Whether this price is still ours and not Alex's. */
 export const isSuggested = (i: { text: string; price: number }) => !DECIDED && i.price > 0 && EXTRAS.some((x) => (x.name === i.text.trim() && x.price === i.price) || (x.key === 'pages' && Number(i.text.trim().match(PAGE)?.[1]) * x.price === i.price));
+/** Alex offers it in every call and every proposal, and it costs nothing until they want it (Alex, December 17, 2026). */
+export const OFFER = 'drafts';
+/** That part, when this package can have it and it isn't chosen yet. */
+export const toOffer = (pack: Pack, keys: string[]) => (keys.includes(OFFER) ? undefined : extrasOf(pack).find((x) => x.key === OFFER));
+/** The reminder, for Alex. */
+export const offerSay = (x: Extra) => `Offer it in every call: ${x.short ?? x.name} for ${dollars(x.price)}${DECIDED ? '' : ', suggested'}. The AI company charges them ${AI_COST}. It is not in the price until they want it.`;
 /** For Alex, above everything else: say no, or talk first. */
 export const callFirst = (pack: Pack, text: string) => CALL.filter((x) => x.in.includes(pack) && x.heard.test(text)).map((x) => x.say);
 /** For Alex, beside a draft: what to check about the parts, their prices and the time. */
@@ -132,9 +146,11 @@ export function checks(pack: Pack, l: ReturnType<typeof linesOf>, free: string[]
   const mark = DECIDED ? '' : ', suggested';
   return [...l.paid.map((x) => `${x.name}: ${free.includes(x.key) ? 'no charge' : dollars(x.price) + mark}. ${x.trap}`),
     ...(l.free ? [`"${l.free.name}" is in the price. One part of that size fits, a second one costs extra${mark}.`] : []),
-    `${weeksFor(pack, l.sum)} weeks${mark}, if their answers come within two days.${SCOPE[pack].note ? ` ${SCOPE[pack].note}` : ''}`];
+    `${weeksFor(pack, l.sum)} weeks${mark}, if their answers come within two days.${SCOPE[pack].note ? ` ${SCOPE[pack].note}` : ''}`,
+    ...[toOffer(pack, [...l.paid, ...(l.free ? [l.free] : [])].map((x) => x.key))].flatMap((x) => (x ? [offerSay(x)] : []))];
 }
 /** For the assistants: the same as plain text. */
 export const scopeText = () => PACK.map(([name, p]) => `## "${name}", ${SCOPE[p].weeks} weeks
 In the first version: ${SCOPE[p].first.map((x) => x.text).join('; ')}.
-Extra parts: ${extrasOf(p).map((x) => `${x.key} = ${x.name} (${x.one?.includes(p) ? 'one of these is in the price, otherwise ' : ''}${dollars(x.price)}${x.key === 'pages' ? ' each' : ''})`).join('; ')}.`).join('\n\n');
+Extra parts: ${extrasOf(p).map((x) => `${x.key} = ${x.name} (${x.one?.includes(p) ? 'one of these is in the price, otherwise ' : ''}${dollars(x.price)}${x.key === 'pages' ? ' each' : ''})`).join('; ')}.${toOffer(p, []) ? `
+Offer in every call and proposal, but only as a choice: ${toOffer(p, [])!.name}. The AI company charges them ${AI_COST}.` : ''}`).join('\n\n');

@@ -1,6 +1,6 @@
 import { PACKAGES, RUNS, type Package } from '../site/pricing.js';
 import { paysIn, type Thing } from './after.js';
-import { EXTRAS, extrasOf, linesOf, PAGES, weeksFor, type Extra, type Pack } from './scope.js';
+import { EXTRAS, extrasOf, hasIn, linesOf, PAGES, weeksFor, type Extra, type Pack } from './scope.js';
 
 /**
  * The price list for a call: every package and every extra part, in the order one talks about them, and their sum. For Alex only, like scope.ts.
@@ -33,8 +33,9 @@ export function quote({ pack, keys, more, free: gift = [] }: Want) {
 
 /** The address of the list: #prices, or #prices/runs/inbox,drafts,pages3 with something chosen already. At the end, after one more slash, what costs nothing. */
 export const linkTo = (w?: Want) => ['#prices', ...(w ? [w.pack, [...w.keys.filter((k) => k !== 'pages'), ...(w.more ? [`pages${w.more}`] : [])].join(), (w.free ?? []).join()] : [])].join('/').replace(/\/+$/, '');
+/** A part that is in the package's price by now, like the inbox at $1,490 since December 17, 2026, drops out of an older address, so it is never charged. */
 export function wanted([pack, parts = '', free = '']: string[]): Want {
-  const l = parts.split(','), known = (k: string) => EXTRAS.some((x) => x.key === k);
-  return { pack: LIST.find(([k]) => k === pack)?.[0] ?? 'runs', keys: l.filter((k) => k !== 'pages' && known(k)), free: free.split(',').filter(known), more: Math.min(MOST, Number(l.find((k) => /^pages\d+$/.test(k))?.slice(5)) || 0) };
+  const p = LIST.find(([k]) => k === pack)?.[0] ?? 'runs', l = parts.split(','), known = (k: string) => EXTRAS.some((x) => x.key === k) && !hasIn(p).includes(k);
+  return { pack: p, keys: l.filter((k) => k !== 'pages' && known(k)), free: free.split(',').filter(known), more: Math.min(MOST, Number(l.find((k) => /^pages\d+$/.test(k))?.slice(5)) || 0) };
 }
 export const MOST = 34;
