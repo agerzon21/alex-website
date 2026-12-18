@@ -19,6 +19,7 @@ function useLeave(): [string, (path: string, body?: unknown) => Promise<void>] {
 }
 export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
   const [busy, leave] = useLeave(), go = () => leave(`pay/${x.id}`);
+  if (x.check) return <div className="confirming" role="status"><p><b>I have to check something.</b></p><p className="soft">Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p></div>;
   if (x.confirming) return <Confirming />; // Paid at Stripe, its confirmation still on the way: a second Pay would be a second charge.
   return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(byCard(x))} {x.dual ? 'by card' : 'now'}</button> : <Go busy={!!busy} onClick={go}>Pay {money(byCard(x))} by card</Go>;
 }
