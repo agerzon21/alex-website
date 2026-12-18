@@ -11,7 +11,7 @@ import { tellAlex } from './mail.js';
 import { named } from './next.js';
 import { backOn } from './platform.js';
 import { given, idOf, no, saveFile } from './shapes.js';
-import { Fail, json, limit, same, str, who } from './util.js';
+import { Fail, json, limit, parsed, same, str, who } from './util.js';
 import { autoStart } from './worker.js';
 
 /**
@@ -134,7 +134,7 @@ export async function line(req: Request, path: string): Promise<Response> {
   const text = await req.text();
   if (text.length > (path === 'photo' ? 4_200_000 : 60_000)) throw new Fail(413, 'That is too large.');
   const p = await caller(req, path, text);
-  let b: Row; try { b = JSON.parse(text || '{}'); } catch { throw new Fail(400, 'That could not be read.'); }
+  let b: Row; try { b = parsed(text || '{}'); } catch { throw new Fail(400, 'That could not be read.'); }
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Fail(400, 'That could not be read.');
   if (!inCare(p)) { if (path === 'state') return json({ care: false }); throw new Fail(403, OFF, { care: false }); }
   return json(path === 'state' ? await state(p) : path === 'photo' ? await photo(p, b) : path === 'ask' ? await ask(p, b) : await note(p, b));
