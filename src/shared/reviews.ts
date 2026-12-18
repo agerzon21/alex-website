@@ -27,6 +27,9 @@ export function nameProblem(shown: string, who: { name?: string | null; email?: 
   const last = low(who.name).slice(1).filter((w) => w.length > 1), found = last.find((w) => rest.includes(w));
   return found ? `Only their first name can show, not "${found.charAt(0).toUpperCase()}${found.slice(1)}".` : '';
 }
+/** Words that name a price or the monthly care: the public site shows only project prices (Alex, December 18), so the admin warns before Approve. Approving stays possible. */
+export const NAMES_PRICE = /\$|\bdollars?\b|\bbucks\b|\bUSD\b|\bper\s+month\b|\bmonthly\b|\/\s?mo(nth)?\b|\bcare[\s-]+plans?\b/i;
+export const namesPrice = (text: string | null | undefined) => NAMES_PRICE.test((text ?? '').normalize('NFKC'));
 /** Whether a review may go on the public site at all, whoever approved it. */
 export const showable = (r: { name: string; text: string; stars: number }) => !!r.name.trim() && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5 && !!r.text.trim() && r.text.length <= REVIEW_MOST && !NOT_NEAR_ADS.test(`${r.name} ${r.text}`);
 /** Only the addresses Google gives for writing a review. */
