@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
-import { nameDay } from './time';
+import { local, nameDay } from './time';
 import { Block, Dollars } from './ui';
 
+/** The day in New York, as a part of a sentence. */
+const since = (iso: string) => { const n = nameDay(local(iso).day); return n === 'Today' || n === 'Yesterday' ? n.toLowerCase() : n; };
 interface LineInfo { on: boolean; open: boolean; line_key_at: string | null; line_changes: number | null; line_extra: number | null; included: number; used: number; left: number; extra: number | null; made?: { site: string; key: string } }
 
 /**
@@ -23,7 +25,7 @@ export function Line({ id, name }: { id: number; name: string }) {
       : made ? <div className="linekey"><p>Put these two into the settings of {name}'s site at its host, then release it once. They are shown only now.</p>
         <dl><div><dt>GERZ_LINE_SITE</dt><dd><code>{made.site}</code><button className="txt" onClick={() => copy(made.site)}>Copy</button></dd></div><div><dt>GERZ_LINE_KEY</dt><dd><code>{made.key}</code><button className="txt" onClick={() => copy(made.key)}>Copy</button></dd></div></dl>
         <button className="btn small" onClick={() => setMade(null)}>Done</button></div>
-      : <p className="carefine"><span>{d.open ? `${name}'s site can ask you directly${d.line_key_at ? `, since ${nameDay(d.line_key_at.slice(0, 10)).replace('Today', 'today').replace('Yesterday', 'yesterday')}` : ''}.` : `${name}'s site has no key yet. Requests from the portal still arrive.`}</span></p>}
+      : <p className="carefine"><span>{d.open ? `${name}'s site can ask you directly${d.line_key_at ? `, since ${since(d.line_key_at)}` : ''}.` : `${name}'s site has no key yet. Requests from the portal still arrive.`}</span></p>}
     <div className="careline"><span>Small changes this month<small>{d.used} of {d.included} used{d.left === 0 ? '. More are extra' : ''}{d.extra ? `, $${d.extra} each` : d.left === 0 ? ', and you tell them the price first' : ''}</small></span>
       {!edit && <div><button className="txt" onClick={() => setEdit({ changes: d.line_changes == null ? '' : String(d.line_changes), extra: d.line_extra ?? 0 })}>Change</button></div>}</div>
     {edit && <form className="lineedit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
