@@ -6,7 +6,7 @@ import { VERO } from './numbers';
 const STEPS: [string, string][] = [
   [WE ? 'Tell us what you need.' : 'Tell me what you need.', `A sentence is enough. ${AD === 'New-website' ? 'Have a website already? Send me the link, and you keep your address. ' : ''}${WE ? 'We' : 'I'} answer within 24 hours.`],
   ['We talk.', 'The consultation is free. You get one fixed price in writing.'],
-  ['I build it.', 'You pay half to start. You see it grow and tell me what to change.'],
+  [WE ? 'We build it.' : 'I build it.', `You pay half to start. You see it grow and tell ${WE ? 'us' : 'me'} what to change.`],
   ['It goes live.', 'You pay the other half at launch. Everything is yours.'],
 ];
 const Arrow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M7 17 17 7M9 7h8v8" /></svg>;
