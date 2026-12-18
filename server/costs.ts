@@ -13,9 +13,10 @@ export const FEE = { percent: 2.9, cents: 30, monthly: 0.7 };
 export const BY_CARD = `(y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y.stripe_invoice IS NOT NULL))`;
 /**
  * What Stripe kept of a payment `y` paid by card, in cents: what its balance transaction said (`card_fee_cents`, stripe.ts), or else the standard price of what came in.
+ * A month of a plan without a payment intent (marked paid in Stripe, or paid from a credit) charged no card, so it has no card fee to guess.
  * A month of a plan adds Billing's share, which Stripe takes apart from the charge, so that part is always worked out. A refund or a lost dispute changes nothing: Stripe keeps its fee.
  */
-export const CARD_FEE = `(COALESCE(y.card_fee_cents, round(${GOT} * ${FEE.percent} / 100 + ${FEE.cents})::int) + CASE WHEN y.stripe_invoice IS NOT NULL THEN round(${TOTAL} * ${FEE.monthly} / 100)::int ELSE 0 END)`;
+export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NOT NULL THEN round(${GOT} * ${FEE.percent} / 100 + ${FEE.cents})::int ELSE 0 END) + CASE WHEN y.stripe_invoice IS NOT NULL THEN round(${TOTAL} * ${FEE.monthly} / 100)::int ELSE 0 END)`;
 const thisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
 const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
@@ -67,13 +68,13 @@ export async function costs() {
     q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service FROM money WHERE kind = 'out' ORDER BY starts, id`),
     q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
     q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
-    q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${CARD_FEE})::int AS c, count(*) FILTER (WHERE y.card_fee_cents IS NULL)::int AS guessed, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS monthly FROM payments y WHERE ${BY_CARD} GROUP BY 1`),
+    q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${CARD_FEE})::int AS c, count(*) FILTER (WHERE y.card_fee_cents IS NULL AND y.stripe_pi IS NOT NULL)::int AS guessed, count(*) FILTER (WHERE y.card_fee_cents IS NOT NULL)::int AS told, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS monthly FROM payments y WHERE ${BY_CARD} GROUP BY 1`),
     q(`SELECT to_char(m.created_at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, count(*)::int AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.delivery_id IS NOT NULL AND m.status <> 'failed' AND t.channel NOT IN ('whatsapp','instagram') GROUP BY 1`),
   ]);
   const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails);
   const some = (n: number) => (n === 1 ? 'one card payment' : `${n} card payments`);
   /** Says what was reported and what was worked out. The words "2.9% + 30¢ of" stay as they were for payments Stripe said nothing about. */
-  const feeBasis = (r: Row) => [r.n > r.guessed && `What Stripe reported it kept of ${some(r.n - r.guessed)}`, r.guessed && `${FEE.percent}% + ${FEE.cents}¢ of ${some(r.guessed)}: Stripe's standard price`, r.monthly && `${FEE.monthly}% more for monthly ones`].filter(Boolean).join('; ') + ', taken before the money arrives';
+  const feeBasis = (r: Row) => [r.told && `What Stripe reported it kept of ${some(r.told)}`, r.guessed && `${FEE.percent}% + ${FEE.cents}¢ of ${some(r.guessed)}: Stripe's standard price`, r.monthly && `${FEE.monthly}% more for monthly ones`].filter(Boolean).join('; ') + ', taken before the money arrives';
   const own = new Map<string, Row[]>(), other: Row[] = [];
   for (const l of lines) { const s = ownerOf(l, used); if (s) own.set(s.key, [...(own.get(s.key) ?? []), l]); else other.push(l); }
   const plain = (n: number) => n.toLocaleString('en-US');

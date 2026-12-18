@@ -371,9 +371,10 @@ async function finished(s: Row, created: number) {
   const y = fits ? await one(`UPDATE payments y SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL, card_cents = $4, card_tax_cents = ${CARD_TAX} WHERE y.id = $1 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND ${CARD_TOTAL} = $4 RETURNING y.label, y.project_id::int, y.card_tax_cents AS tax, y.amount * 100 AS price, ${TOTAL} AS kept`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
   if (y) {
     await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]);
-    await keepFee(pi);
     const name = await nameOf(y.project_id);
-    return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax)}${y.kept !== c.cents ? ` That is the card price; the lower price for paying another way is ${usd(y.kept)}.` : ''}`);
+    // Alex hears first: if anything after the payment fails, Stripe's next try takes the way for "heard before", which tells nobody.
+    await tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax)}${y.kept !== c.cents ? ` That is the card price; the lower price for paying another way is ${usd(y.kept)}.` : ''}`);
+    return keepFee(pi);
   }
   if (pi && (await one(`SELECT 1 FROM payments WHERE stripe_pi = $1`, [pi]))) { await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]); await keepFee(pi); return; } // Heard before. What Stripe kept may not be known yet.
   if (!(await one(`UPDATE checkouts SET status = 'odd', pi = $2 WHERE id = $1 AND status <> 'odd' RETURNING id`, [c.id, pi]))) return;
@@ -393,8 +394,10 @@ async function feeOf(pi: string): Promise<number | null> {
 /** Writes it down once, for the one payment of this charge that is paid. Stripe not answering never makes its message fail: the payment counts either way. */
 async function keepFee(pi: string | null) {
   if (!pi) return;
-  const y = await one(`SELECT id FROM payments WHERE stripe_pi = $1 AND paid_on IS NOT NULL AND card_fee_cents IS NULL ORDER BY id LIMIT 1`, [pi]), fee = y ? await feeOf(pi) : null;
-  if (fee !== null) await q(`UPDATE payments SET card_fee_cents = $2 WHERE id = $1 AND stripe_pi = $3 AND card_fee_cents IS NULL`, [y!.id, fee, pi]);
+  try {
+    const y = await one(`SELECT id FROM payments WHERE stripe_pi = $1 AND paid_on IS NOT NULL AND card_fee_cents IS NULL ORDER BY id LIMIT 1`, [pi]), fee = y ? await feeOf(pi) : null;
+    if (fee !== null) await q(`UPDATE payments SET card_fee_cents = $2 WHERE id = $1 AND stripe_pi = $3 AND card_fee_cents IS NULL`, [y!.id, fee, pi]);
+  } catch (e: any) { console.error('card fee not kept:', e?.message); } // Not even the database: the Money page works it out instead.
 }
 /** Only for single payments. The first one a day is worth an email; somebody trying three cards is not worth three. */
 async function declined(pi: Row) {

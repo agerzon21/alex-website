@@ -99,7 +99,7 @@ export async function month(which: string) {
     q(`SELECT label, cents, repeats, starts < ${z} AND ends IS NULL AS on FROM money WHERE kind = 'out'`),
     // Ads elsewhere, as Alex wrote down their weeks (spend.ts).
     spent(a, `(${z} - 1)`),
-    one(`SELECT count(*)::int AS n, COALESCE(sum(${CARD_FEE}), 0)::int AS cents, count(*) FILTER (WHERE y.card_fee_cents IS NULL)::int AS guessed, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS plans FROM payments y WHERE ${BY_CARD} AND y.paid_on >= ${a} AND y.paid_on < ${z}`),
+    one(`SELECT count(*)::int AS n, COALESCE(sum(${CARD_FEE}), 0)::int AS cents, count(*) FILTER (WHERE y.card_fee_cents IS NULL AND y.stripe_pi IS NOT NULL)::int AS guessed, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS plans FROM payments y WHERE ${BY_CARD} AND y.paid_on >= ${a} AND y.paid_on < ${z}`),
   ]);
   const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
   const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${how(y.method)}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : '', y.tax ? `and ${usd(y.tax)} sales tax` : ''].filter(Boolean).join(', ') }));
