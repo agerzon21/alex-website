@@ -21,7 +21,7 @@ export const REVIEWS: Page | null = !SHOWN.length ? null : {
   image: '/shots/share-home-2.jpg', imageAlt: 'Projects made by gerz.dev, each of which started as an idea',
   tap: 'What clients say about working with gerz.dev, in their own words.',
   teaser: 'What clients say', h1: 'What clients say.',
-  lead: <p>{SHOWN.length === 1 ? 'A review' : `${SHOWN.length} reviews`} from clients whose project went live. Each one is written in their own words, on their own project page.</p>,
+  lead: <p>{SHOWN.length === 1 ? 'A review from a client whose project went live. It is written in their own words, on their own project page.' : `${SHOWN.length} reviews from clients whose project went live. Each one is written in their own words, on their own project page.`}</p>,
   body: <>
     <section className="said" aria-label="Reviews"><ul>{SHOWN.map((r, i) => <li key={i}><figure>
       <p className="said-stars" role="img" aria-label={`${r.stars} of 5 stars`}>{[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= r.stars ? 'on' : ''} aria-hidden>★</span>)}</p>
