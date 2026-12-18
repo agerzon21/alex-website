@@ -161,10 +161,13 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
     let r = at(); if (!r) return; const own = el.getBoundingClientRect();
     if (r.bottom > own.bottom) el.scrollTop += r.bottom - own.bottom + 4; else if (r.top < own.top) el.scrollTop -= own.top - r.top + 4;
     let outer = el.parentElement; while (outer && !(/(auto|scroll)/.test(getComputedStyle(outer).overflowY) && outer.scrollHeight > outer.clientHeight)) outer = outer.parentElement;
-    if (!outer || !(r = at())) return;
-    const o = outer.getBoundingClientRect(), bar = el.parentElement?.querySelector('.rb-bar')?.getBoundingClientRect(), foot = outer.querySelector(':scope > .ib-bar, :scope .form > footer')?.getBoundingClientRect();
+    // No box around it scrolls: the page does (a request's answer on a phone), and what is in sight is what the keyboard leaves, above Send, which stays there (admin.css).
+    if (!(r = at())) return; const vv = window.visualViewport;
+    const o = outer ? outer.getBoundingClientRect() : { top: vv ? vv.offsetTop : 0, bottom: vv ? vv.offsetTop + vv.height : innerHeight }, bar = el.parentElement?.querySelector('.rb-bar')?.getBoundingClientRect();
+    const foot = (outer ? outer.querySelector(':scope > .ib-bar, :scope .form > footer') : el.closest('.second.write')?.querySelector(':scope > .actions'))?.getBoundingClientRect();
     const top = Math.max(o.top, bar && bar.bottom > o.top ? bar.bottom : o.top), bottom = Math.min(o.bottom, foot && foot.top < o.bottom ? foot.top : o.bottom);
-    if (r.bottom > bottom - 4) outer.scrollTop += r.bottom - bottom + 8; else if (r.top < top + 2) outer.scrollTop -= top - r.top + 8;
+    const by = r.bottom > bottom - 4 ? r.bottom - bottom + 8 : r.top < top + 2 ? -(top - r.top + 8) : 0;
+    if (by) { if (outer) outer.scrollTop += by; else scrollBy(0, by); }
   });
   const undo = (back: boolean) => {
     const h = hist.current, s = (back ? h.back : h.fwd).pop(); if (!s) return;

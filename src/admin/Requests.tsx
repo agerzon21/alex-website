@@ -77,6 +77,13 @@ function One({ id, shown: onScreen }: { id: number; shown: boolean }) {
   useEffect(() => { if (!r) return; if (was.current === 'ready' && r.status === 'live') { note(`Published: ${r.title}`); refresh(); } was.current = r.status; }, [r]);
   const other = seen !== undefined && !!r && seen !== r.commit, ready = seen !== undefined && !other, stale = other ? 'This changed since you looked at it.' : moved;
   useEffect(() => { if (mode || check) panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [mode, check, stale]);
+  // On a phone Send stays in sight while Alex writes (admin.css .second.write>.actions): above the tab bar, and above the keyboard while it is open, which the page itself doesn't know of.
+  useEffect(() => {
+    const vv = window.visualViewport, e = panel.current; if (!mode || !phone || !vv || !e) return;
+    const keep = () => { const kb = innerHeight - vv.height - vv.offsetTop; if (innerHeight - vv.height > 120 && kb > 0) e.style.setProperty('--keep', `${Math.round(kb)}px`); else e.style.removeProperty('--keep'); };
+    keep(); vv.addEventListener('resize', keep); vv.addEventListener('scroll', keep);
+    return () => { vv.removeEventListener('resize', keep); vv.removeEventListener('scroll', keep); e.style.removeProperty('--keep'); };
+  }, [mode, phone]);
   if (!r) return <article className="one" aria-busy={!fail}>{fail ? <Nothing title="This didn't load" act={<button className="btn" onClick={again}>Try again</button>}>{fail}</Nothing> : <Bones n={3} h={130} />}</article>;
   const H = phone ? 'h1' : 'h2', S = phone ? 'h2' : 'h3', name = r.person.split(' ')[0], notes = data!.notes.filter((n) => !n.draft), live = open(r) && !quick;
   const forget = () => { looked.delete(id); setSeen(undefined); }, look = () => { looked.set(id, r.commit); setSeen(r.commit); setMoved(''); };
