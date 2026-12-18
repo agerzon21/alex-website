@@ -1,12 +1,22 @@
 import { JUDGE } from '../shared/parts';
 import { PHASES, type PortalHome, type PortalMessage, type PortalRequest, type Proposal } from '../shared/platform';
-import { day, daysTo, recall } from './api';
+import { byCard } from '../shared/pay';
+import { whole } from '../shared/tax';
+import { day, daysTo, money, recall } from './api';
 
 export type Proj = PortalHome['projects'][number];
 export type StepT = Proj['steps'][number];
 export type Deliv = Proj['deliverables'][number];
 export type Pay = Proj['payments'][number];
 
+/**
+ * What some payments cost, said as their payment page says it: by card first, and the lower price beside it only when another way is set up
+ * ("$1,055.93 by card, or $1,025 paid another way (Venmo)"). One sum when both are the same or cards aren't open. Never the lower price alone while a card is the only way (the rehearsal of December 18, 2026).
+ */
+export const priceOf = (home: PortalHome, l: Pay[]) => {
+  const keep = l.reduce((n, x) => n + whole(x), 0), card = home.cards && !home.soon ? l.reduce((n, x) => n + byCard(x), 0) : keep, others = home.others ?? '';
+  return Math.abs(card - keep) < 0.005 ? money(keep) : others ? `${money(card)} by card, or ${money(keep)} paid another way (${others})` : `${money(card)} by card`;
+};
 /** For a greeting. Something too long to be a first name is left out. */
 export const first = (name: string | null) => { const n = name?.trim().split(/\s+/)[0] ?? ''; return n.length > 24 ? '' : n; };
 /** What the thing is called in a sentence: "Your website is live." */

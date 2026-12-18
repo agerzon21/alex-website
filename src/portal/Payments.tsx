@@ -3,7 +3,7 @@ import { byCard, cardFor, paidSum, SOON, WAY_NAMES } from '../shared/pay';
 import { whole } from '../shared/tax';
 import { day, daysTo, money, near, setDraft } from './api';
 import { SAFE } from './cards';
-import { isLive, type Pay, type Proj } from './logic';
+import { isLive, priceOf, type Pay, type Proj } from './logic';
 import { kept, PayButton, PlanPart, receiptOf } from './Pay';
 import { Empty, Go, Icon, Top, usePortal } from './ui';
 
@@ -19,13 +19,13 @@ export default function Payments() {
   const now = open.find((x) => x.due_on && !x.confirming && daysTo(x.due_on) <= 14);
   const past = paid.length > 0 && <section className="group"><h2>Paid</h2><ul className="paid">{(all ? paid : paid.slice(0, 6)).map((x) => <li key={x.id}><Icon n={kept(x) ? 'check' : 'back'} /><div><b>{x.label}</b><span>{day(x.paid_on!)}{x.method && `, ${x.method}`}{x.tax > 0 && `, with ${money(x.tax)} sales tax`}{after(x) && `, ${after(x)}`}</span>{home.cards && x.card && <a className="link" href={receiptOf(x)} target="_blank" rel="noreferrer">Receipt</a>}</div><b>{money(paidSum(x))}</b></li>)}{paid.length > 1 && <li className="sum"><span /><div><b>Paid so far</b></div><b>{money(got)}</b></li>}</ul>{!all && paid.length > 6 && <button className="link" onClick={() => setAll(true)}>Show all {paid.length}</button>}</section>, main = !!p.plan || open.length > 0;
   const notes = <p className="soft">{cards && soon > 0 && !home.ways ? 'Rather pay another way than by card, or something doesn\'t look right?' : "Something doesn't look right?"} <a href="#messages" onClick={() => cards && soon > 0 && setDraft('message', 'About the payment: ')}>Write to me</a></p>;
-  const top = wait && open.length ? SOON : going.length && !left ? 'Confirming your payment. You don\'t need to pay again.' : left && !soon ? `Nothing to pay right now. ${money(left)} ${isLive(p) ? 'is still to come' : 'when it goes live'}.` : left ? (!late.length ? said(cards ? soonCard : soon, soon, 'is open', 'Open', others) : sum(late, whole) < soon ? said(cards ? soonCard : soon, soon, 'is open, and some of it is late', 'Open, and some of it is late', others) : said(cards ? soonCard : soon, soon, 'is late', 'Late', others)) : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.';
+  const top = wait && open.length ? SOON : going.length && !left ? 'Confirming your payment. You don\'t need to pay again.' : left && !soon ? `Nothing to pay right now. ${isLive(p) ? 'Still to come' : 'When it goes live'}: ${priceOf(home, open.filter((x) => !x.confirming))}.` : left ? (!late.length ? said(cards ? soonCard : soon, soon, 'is open', 'Open', others) : sum(late, whole) < soon ? said(cards ? soonCard : soon, soon, 'is open, and some of it is late', 'Open, and some of it is late', others) : said(cards ? soonCard : soon, soon, 'is late', 'Late', others)) : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.';
   // A project that another one's proposal pays for (src/shared/groups.ts) has no payments of its own. It says where they are.
   const payer = p.paid_with ? home.proposals.find((o) => o.id === p.paid_with) : undefined, with1 = payer && home.projects.find((x) => x.id === payer.project_id);
   if (payer && !p.payments.length && !p.plan) {
     // What is open there, as that page says it: by card first, the lower price beside it only when another way is set up.
-    const there = with1?.payments.filter((x) => !x.paid_on) ?? [], card = sum(there, byCard), keep = sum(there, whole), first = there.find((x) => x.due_on);
-    const owed = !there.length ? (with1?.payments.length ? 'Everything there is paid.' : 'Nothing is open there yet.') : wait ? SOON : `Open there: ${Math.abs(card - keep) < 0.005 ? money(keep) : others ? `${money(card)} by card, or ${money(keep)} paid another way (${others})` : `${money(card)} by card`}${first ? `, ${daysTo(first.due_on!) < 0 ? 'was due' : 'due'} ${near(first.due_on!)}` : ''}.`;
+    const there = with1?.payments.filter((x) => !x.paid_on) ?? [], due = there.filter((x) => !x.confirming), first = due.find((x) => x.due_on);
+    const owed = !there.length ? (with1?.payments.length ? 'Everything there is paid.' : 'Nothing is open there yet.') : wait ? SOON : !due.length ? 'Confirming your payment there.' : `Open there: ${priceOf(home, due)}${first ? `, ${daysTo(first.due_on!) < 0 ? 'was due' : 'due'} ${near(first.due_on!)}` : ''}.`;
     return <>
       <Top title="Payments" sub={`Paid with proposal ${payer.number}${with1 ? `, together with ${with1.name}` : ''}.`} />
       <div className="wide body two even"><div><section className="sheet"><h2>The payments are with {with1 ? `“${with1.name}”` : 'the first project'}.</h2><p>Proposal {payer.number} has one price for {with1 ? <>“{with1.name}” and “{p.name}”</> : 'all its projects'}, so “{p.name}” has no payments of its own.</p>{with1 && <p><b>{owed}</b></p>}{with1 && <div className="acts"><Go onClick={() => { pick(with1.id); scrollTo({ top: 0 }); }}>{there.length && !wait ? 'Go to the payments' : 'See those payments'}</Go></div>}</section></div><div>{notes}</div></div>
