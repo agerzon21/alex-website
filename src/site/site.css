@@ -295,7 +295,7 @@ body:has(.stage.is-deep) .nav:not(.past){text-shadow:0 1px 10px rgba(0,0,0,.6)}.
 .dots{display:inline-flex;gap:4px;margin-left:8px}.dots b{width:5px;height:5px;border-radius:50%;background:currentColor;animation:dots 1s infinite}.dots b:nth-child(2){animation-delay:.15s}.dots b:nth-child(3){animation-delay:.3s}@keyframes dots{0%,60%,100%{opacity:.25}30%{opacity:1}}
 .sent-note h2{overflow-wrap:anywhere}
 .after{grid-template-columns:auto minmax(0,1.5fr) minmax(0,1.15fr);align-items:start}.after .fine{grid-column:auto;font-size:14.5px;line-height:1.5}@media(max-width:900px){.after{grid-template-columns:1fr}}
-.after p a{white-space:nowrap;color:#ffc75c;text-underline-offset:.18em}
+.after p a{white-space:nowrap;color:#ffc75c;text-underline-offset:.18em}.after .fine p+p{margin-top:.7em}
 
 /* The page for ads: the offer and a short form share the first screen with the work */
 .for-ads{--rest:clamp(372px,47svh,520px)}.for-ads .intro{display:grid;grid-template:1fr auto/minmax(0,1fr) clamp(330px,29vw,640px);gap:14px clamp(32px,6vw,120px);padding-top:22px}.for-ads h1{align-self:end;font-size:clamp(34px,4.3vw,84px)}.offer{grid-row:2}.offer p{text-wrap:balance;max-width:34em;padding:0;font-size:clamp(18px,1.4vw,25px);color:#fff}.offer small{display:block;text-wrap:balance;margin-top:6px;font-size:15px;color:var(--soft)}

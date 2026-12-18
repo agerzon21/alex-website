@@ -49,6 +49,8 @@ function Pack({ p, live, choose, open }: { p: Package; live: boolean; choose: ()
     </article>
   );
 }
+/** Where bigger projects go (Alex, December 17, 2026). */
+const BIG = PROJECTS.find((x) => x.id === 'neptolab')?.url;
 /** Only what a project costs. Alex explains care, hosting and the rest on the call, and the proposal has the amounts before anybody pays (Alex, December 17, 2026). */
 export default function Prices({ choose, open }: { choose: (name: string) => void; open: (id: ProjectId) => void }) {
   const root = useRef<HTMLElement>(null), [live, setLive] = useState(false);
@@ -57,7 +59,7 @@ export default function Prices({ choose, open }: { choose: (name: string) => voi
     <section id="pricing" className="pricing" ref={root}>
       <header><h2>What it costs</h2><p>The consultation and the estimate are <Free />. You get one fixed price before I start, and it doesn't change unless you change the plan.</p></header>
       <div className="packs">{PACKS.map((p) => <Pack key={p.name} p={p} live={live} choose={() => choose(p.name)} open={() => open(p.example as ProjectId)} />)}</div>
-      <div className="after"><h3>Then it's yours.</h3><p>Half to start, half when it goes live. The site, the code and the accounts belong to you.{!ADS && <> <a href="/prices">See what you get</a>, or <a href="/examples/salon">try a made-up salon</a>.</>}</p><p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p></div>
+      <div className="after"><h3>Then it's yours.</h3><p>Half to start, half when it goes live. The site, the code and the accounts belong to you.{!ADS && <> <a href="/prices">See what you get</a>, or <a href="/examples/salon">try a made-up salon</a>.</>}</p><div className="fine"><p>What it needs after launch, such as hosting, we go through in the free consultation.</p>{!ADS && BIG && <p>Something bigger, for a company? That's <a href={BIG} target="_blank" rel="noopener">NeptoLab</a>, our team for larger projects.</p>}</div></div>
     </section>
   );
 }

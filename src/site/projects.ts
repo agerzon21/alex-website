@@ -16,6 +16,8 @@ export interface Project {
   parts?: [name: string, text: string, group?: string][];
   /** The line after the parts, where there is room for it. */
   end?: string;
+  /** Words for a link to its own site after `end`. */
+  go?: string;
   /** What it does, in a few words each, for a project that has nothing in features.ts. */
   made?: string[];
   /** [technology, what it is used for] */
@@ -88,15 +90,16 @@ const ALL: Project[] = [
     url: 'https://whathelped.app/?home', host: 'whathelped.app', story: '/work/what-helped',
   },
   {
-    id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
-    line: 'A grumpy dog with a soft heart.',
-    about: "Why so grumpy? The world isn't fair, and this dog is tired of waiting. So he put on a cape.",
-    parts: [['The token', 'Crypto, made for giving to good causes.'], ['ShibHope', 'Planned for fundraisers by anybody.'], ['#FellowShib', 'His pack, from around the world.'], ['GrumpyPaper', 'The whole plan, for anyone to read.']],
-    end: 'I co-led development and ran the cloud infrastructure behind it.',
-    since: [2021.4, '2021'],
-    stack: [['React', 'the website'], ['TypeScript', 'fewer mistakes'], ['Chakra UI', 'the interface'], ['Blockchain', 'the token and its rules']],
-    stats: [['2021', 'launched'], ['3', 'ways to give'], ['10%', 'of the supply for charity']],
-    url: 'https://grumpyshib.com', host: 'grumpyshib.com',
+    id: 'neptolab', name: 'NeptoLab', weight: 1.9, color: '#0069b8',
+    line: 'Our team for bigger projects.',
+    about: 'gerz.dev builds for small businesses and single ideas. When a project needs a whole team, we recommend NeptoLab.\nIt is the company I run with a friend, with more people working for us. It builds for industry, bigger companies and corporations.',
+    parts: [['Bigger builds', 'Websites, apps and automations for companies.'], ['A demo first', 'Something to click through, before any quote.'], ['More hands', 'Engineers who join your own team.'], ['Own products', 'SpySocial, DuoTrackr, a cloud and more.']],
+    end: 'Something bigger, for a company? That is NeptoLab.',
+    go: 'Visit neptolab.com',
+    since: [2026.14, 'February 2026'],
+    stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
+    stats: [['17', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
+    url: 'https://neptolab.com', host: 'neptolab.com',
   },
   {
     id: 'duotrackr', name: 'DuoTrackr', weight: 1.05, color: '#58b82c',
@@ -110,15 +113,15 @@ const ALL: Project[] = [
     url: 'https://duotrackr.com', host: 'duotrackr.com',
   },
   {
-    id: 'neptolab', name: 'NeptoLab', weight: 1.05, color: '#0069b8',
-    line: 'The company I run with a friend.',
-    about: 'What do a party game, car parts and goat milk kefir have in common? One lab, and two friends behind it.',
-    parts: [['Games', 'SpySocial, and a card game called Straza.'], ['Websites', 'OKSY-G for kefir, WCO Market for car parts.'], ['Tools', 'QiQ Social, for posting to 11+ platforms.'], ['Community', 'DuoTrackr for learners, GrumpyShib for giving.']],
-    end: 'I helped build the company and its site. The rest is teamwork.',
-    since: [2026.14, 'February 2026'],
-    stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
-    stats: [['17', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
-    url: 'https://neptolab.com', host: 'neptolab.com',
+    id: 'grumpyshib', name: 'GrumpyShib', weight: 1.05, color: '#7a5cf0',
+    line: 'A grumpy dog with a soft heart.',
+    about: "Why so grumpy? The world isn't fair, and this dog is tired of waiting. So he put on a cape.",
+    parts: [['The token', 'Crypto, made for giving to good causes.'], ['ShibHope', 'Planned for fundraisers by anybody.'], ['#FellowShib', 'His pack, from around the world.'], ['GrumpyPaper', 'The whole plan, for anyone to read.']],
+    end: 'I co-led development and ran the cloud infrastructure behind it.',
+    since: [2021.4, '2021'],
+    stack: [['React', 'the website'], ['TypeScript', 'fewer mistakes'], ['Chakra UI', 'the interface'], ['Blockchain', 'the token and its rules']],
+    stats: [['2021', 'launched'], ['3', 'ways to give'], ['10%', 'of the supply for charity']],
+    url: 'https://grumpyshib.com', host: 'grumpyshib.com',
   },
 ];
 
