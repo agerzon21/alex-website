@@ -193,7 +193,7 @@ async function drafting(first: () => void): Promise<number[]> {
     try {
       const now = await pending();
       if (!now || now === before) break;
-      const r = await once(now.split(' ').some((x) => x.startsWith('s')), from + ROUND_BUDGET(), free);
+      const r = await once(now.split(' ').some((x) => x.startsWith('s')), from + ROUND_BUDGET(), round === 0, free);
       if (r === null) break; // Another run has it, and it looks again when it ends.
       out.push(...r); before = now;
     } finally { free(); }
@@ -201,18 +201,18 @@ async function drafting(first: () => void): Promise<number[]> {
   return out;
 }
 /** One round: first the assistant says whether somebody new belongs in the inbox at all (sort.ts), because nothing in Unrelated gets a draft; then the drafts. Null: another run is going. */
-async function once(sort: boolean, until: number, free: () => void): Promise<number[] | null> {
+async function once(sort: boolean, until: number, first: boolean, free: () => void): Promise<number[] | null> {
   // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
   if ((await tally('drafts:run', 60)) > 1) return null;
-  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(until, free); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next round, within Vercel's minute.
+  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(until, first, free); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next round, within Vercel's minute.
 }
-/** Drafts for what waits, one after the other, and no new one after `until`. */
-async function sweep(until: number, free: () => void): Promise<number[]> {
+/** Drafts for what waits, one after the other, and no new one after `until`. The first round always drafts one, as a run did before rounds; a later one only starts a draft in time, so the run ends within Vercel's minute. */
+async function sweep(until: number, first: boolean, free: () => void): Promise<number[]> {
   await new Promise((ok) => setTimeout(ok, WAIT()));
   const out: number[] = [], list = await waiting();
   for (const [i, w] of list.entries()) {
     if (!list.slice(i).some((x) => x.movable)) free(); // Only people Alex knows are left: nothing to hold a push for.
-    if (out.length && Date.now() > until) break; // The next round or arrival takes the rest.
+    if ((out.length || !first) && Date.now() > until) break; // The next run or arrival takes the rest.
     // The day's cap before a message is claimed: one that waited for it gets its turn later.
     if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) break;
     if ((await tally(`draft:${w.id}:${w.last}`, 7 * 86_400)) > 1) continue; // Somebody else has it.
