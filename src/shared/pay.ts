@@ -49,6 +49,17 @@ export const cardSql = (keep: string, rate = '0') => {
 };
 /** The tax on a card line in SQL, counted like `taxOf`. */
 export const cardTaxSql = (item: string, rate: string) => `round((${item})::numeric * GREATEST((${rate})::numeric, 0) / 100)::int`;
+/**
+ * The name of the tax line on Stripe's page and receipt, for a line of `line` cents with `tax` cents of tax at `rate`.
+ * A payment of a proposal where only some projects are taxed (tax.ts, `part`) carries the rate of the taxed share, such as 3%. No such rate exists,
+ * so then `real` is the rate itself, and the line names it and the dollars it is on, which give the tax to the cent: "Sales tax (6% on $1,490)".
+ * Left out, or the same: "Sales tax (6%)", as always. Stripe's tax line keeps starting with "Sales tax (" (stripe.ts, OF_TAX).
+ */
+export function taxLine(line: number, tax: number, rate: number, real?: number | null): string {
+  if (!real || !(real > 0) || Math.abs(real - rate) < 1e-9) return `Sales tax (${rate}%)`;
+  const near = Math.round((line * rate) / real), on = [0, -1, 1, -2, 2].map((d) => near + d).find((c) => c > 0 && taxOf(c, real) === tax);
+  return on ? `Sales tax (${real}% on ${(on / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: on % 100 ? 2 : 0 })})` : `Sales tax (${real}% on part of the price)`;
+}
 /** What Stripe keeps of a charge of so many cents. */
 export const feeOn = (cents: number) => (cents > 0 ? Math.round((cents * CARD.perMille) / 1000) + CARD.cents : 0);
 
