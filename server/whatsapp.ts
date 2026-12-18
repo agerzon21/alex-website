@@ -16,7 +16,7 @@ const ours = () => env('PHONE_NUMBER_ID'), LONGEST = 4096;
 
 /* ---------- Talking to Meta ---------- */
 const WHY: [number[], string][] = [
-  [[131047], "The 24 hours are over. WhatsApp lets you write again when they do."],
+  [[131047], "The 24 hours are over, so WhatsApp only takes the prepared message now. Send that to ask them to write back, or wait until they write again."],
   [[131026], "WhatsApp can't deliver to them. Perhaps they blocked the number, or their WhatsApp is very old."],
   [[131030], "This is Meta's test number. It only writes to phones on its list: add theirs under API Setup in Meta's dashboard."],
   [[0, 190], 'The key for WhatsApp has run out. Make a new one at Meta and put it into Vercel as WHATSAPP_ACCESS_TOKEN.'],

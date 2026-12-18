@@ -17,7 +17,7 @@ import { calendar, day, DELIVERABLE, dollars, FILE, flag, idOf, insert, isDay, m
 import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
-import { likely, loose, merge, apart } from './same.js';
+import { likely, loose, merge, apart, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
@@ -510,6 +510,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (c === 'invite') return invite(id);
     if (c === 'end-access') return endAccess(id);
     if (c === 'merge') return merge(id, b);
+    if (c === 'unmerge') return unmerge(id, b);
     if (c === 'apart') return apart(id, b);
     if (c === 'thread' && b.email === true) { if (!(await person(id)).email) no(NO_EMAIL); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' AND channel NOT IN ('whatsapp','instagram') ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }
     if (c === 'thread') { await person(id); return (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1`, [id])) ?? { id: await insert('threads', { person_id: id, subject: 'your project' }) }; }

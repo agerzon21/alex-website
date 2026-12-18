@@ -26,8 +26,8 @@ export async function named(text: string): Promise<Row[]> {
 type Ref = { type: 'memory'; scope: Scope; id: number; person: number | null };
 const table = (s: Scope) => (s === 'client' ? 'client_memory' : 'knowledge');
 const row = (ref: Ref) => ref.scope === 'client' ? one(`SELECT id::int, kind, text, status FROM client_memory WHERE id = $1 AND person_id = $2`, [ref.id, ref.person]) : one(`SELECT id::int, kind, text, status FROM knowledge WHERE id = $1`, [ref.id]);
-async function add(scope: Scope, personId: number | null, kind: string, text: string, status: string, learned = true): Promise<number> {
-  const r = scope === 'client' ? await one(`INSERT INTO client_memory (person_id, kind, text, status) VALUES ($1,$2,$3,$4) RETURNING id::int`, [personId, kind, text, status]) : await one(`INSERT INTO knowledge (kind, text, status, learned) VALUES ($1,$2,$3,$4) RETURNING id::int`, [kind, text, status, learned]);
+async function add(scope: Scope, personId: number | null, kind: string, text: string, status: string, learned = true, source: string | null = null): Promise<number> {
+  const r = scope === 'client' ? await one(`INSERT INTO client_memory (person_id, kind, text, status, source) VALUES ($1,$2,$3,$4,$5) RETURNING id::int`, [personId, kind, text, status, source]) : await one(`INSERT INTO knowledge (kind, text, status, learned) VALUES ($1,$2,$3,$4) RETURNING id::int`, [kind, text, status, learned]);
   return r!.id;
 }
 
@@ -56,7 +56,7 @@ export async function keep(personId: number | null, wishes: Wish[], said: string
     const twin = scope === 'client' ? await one(`SELECT id::int, status FROM client_memory WHERE person_id = $1 AND lower(text) = lower($2)`, [person, text]) : await one(`SELECT id::int, status FROM knowledge WHERE lower(text) = lower($1)`, [text]);
     if (twin && !(told && scope === 'client' && twin.status !== 'active')) continue; // Known already, or refused. Only Alex's own words bring it back.
     if (twin) { await q(`UPDATE client_memory SET status = 'active' WHERE id = $1`, [twin.id]); out.push({ type: 'memory', scope, person, id: twin.id }); continue; }
-    out.push({ type: 'memory', scope, person, id: await add(scope, person, kind, text, scope === 'client' && told ? 'active' : 'proposed') });
+    out.push({ type: 'memory', scope, person, id: await add(scope, person, kind, text, scope === 'client' && told ? 'active' : 'proposed', true, told ? 'alex' : 'assistant') });
   }
   return out;
 }
@@ -99,7 +99,7 @@ export async function settle(lineId: number, n: number, what: string): Promise<L
 export async function saveMemory(personId: number, b: Row) {
   if (!(await one(`SELECT 1 FROM people WHERE id = $1`, [personId]))) throw new Fail(404, 'That person is gone.');
   const text = str(b.text, 300), id = Number(b.id) || 0;
-  if (!id) { if (!text) throw new Fail(400, 'Write something first.'); await add('client', personId, 'fact', text, 'active'); }
+  if (!id) { if (!text) throw new Fail(400, 'Write something first.'); await add('client', personId, 'fact', text, 'active', true, 'alex'); }
   else {
     if (['active', 'off'].includes(b.status)) await q(`UPDATE client_memory SET status = $3 WHERE id = $1 AND person_id = $2`, [id, personId, b.status]);
     if (text) await reword(id, personId, text, b.was);

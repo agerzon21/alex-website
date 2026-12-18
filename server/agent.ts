@@ -196,6 +196,15 @@ export const writer = (m: Row, me: string, them: string, unsure: string) => (m.d
 /** The text clients accept together with a proposal, once Alex has published one. Until then its subjects are Alex's to answer. */
 const terms = async () => { const t = await newest(); return t ? `# The agreement that clients accept with a proposal\n${t.text}` : '# The agreement\nThere is none yet. For contracts, refunds, warranties, liability or privacy agreements, say only what the facts say and leave the rest to Alex.'; };
 /** What they and Alex agreed so far, only as they can see it themselves: no drafts, no private notes. Without it, a reply couldn't tell what is included. */
+/** Added for the draft that is written as soon as a message arrives (mind.ts autoDrafts). Alex hasn't read it yet; Alex reads, changes and sends it, or not. */
+const ARRIVED = `# Now: a draft written as soon as they wrote
+Alex hasn't read their message yet. Write the reply Alex would most likely send. Where this differs from the above, this counts:
+- Write as "we", for Alex and the small team behind gerz.dev, not as "I".
+- If something that matters for their project is still unknown, ask for it: at most two short questions, the most important first. Never ask for what the conversation already says.
+- Lead to the next step: the FREE consultation call. Say in a few words what it would cover, such as what they need, what it would take and what comes next. Say "Book your FREE consultation", never "the first call is free".
+- Name no price. If they asked what it costs, say at most where the fitting package starts, such as "from $490", and that the call settles the rest.
+- Never promise that somebody picks up the phone, calls back at a certain time or answers at once.`;
+
 async function agreed(personId: number): Promise<string> {
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
@@ -248,11 +257,11 @@ const ODD = 'Not from your price list, and not from you:', DAYS = "Days you have
  * Writes the next reply, or changes the text Alex has in the box. `text` is that text, with every edit Alex made.
  * What Alex typed to this client's assistant (`typed`) also goes into their conversation, and may hold something worth remembering.
  */
-export async function draft(threadId: number, instruction: string, text?: string, typed = false) {
+export async function draft(threadId: number, instruction: string, text?: string, typed = false, auto = false) {
   const c = await context(threadId), open = await one(`SELECT * FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [threadId]);
   const now = text ?? (instruction ? open?.text : '') ?? '', rewrite = !!(now && instruction), past = await examples(c.last?.body ?? c.t.subject, threadId), samples = rewrite || chatName(c.t.channel) ? [] : await fitting({ asked: String(c.last?.body ?? ''), silent: c.silent !== null, first: !c.answered }), notes: string[] = (open?.used?.ask ?? []).filter((x: string) => !counted(x));
   // What is the same every time comes first: OpenAI charges a twentieth for a beginning it has just seen.
-  const wa = chatName(c.t.channel), system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT(wa)}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}`;
+  const wa = chatName(c.t.channel), system = `${BASE}\n\n${c.facts}${wa ? `\n\n${CHAT(wa)}` : ''}${rewrite ? `\n\n${REWRITE}` : ''}${auto ? `\n\n${ARRIVED}` : ''}`;
   const next = c.silent === null ? 'Write the next reply.' : `The last ${wa ? 'message' : 'email'} is Alex's own, sent ${c.silent === 0 ? 'today' : c.silent === 1 ? 'yesterday' : `${c.silent} days ago`}, and they have not answered. Write a short follow-up of ${wa ? 'one or two' : 'two to four'} sentences: name one thing from their idea, ask one easy question, and say that a no is fine too. Do not repeat the earlier ${wa ? 'message' : 'email'}.`;
   const content = `${shown(samples)}${past.length ? `# How Alex answered similar emails\nCopy the manner, not the details.\n${past.map((e) => `<example>\n<they_wrote>${quoted(e.question, 1500)}</they_wrote>\n<alex_answered>${quoted(e.answer, 1800)}</alex_answered>\n</example>`).join('\n')}\n\n` : ''}${c.about}
 ${rewrite ? `\n# The text to change\n<text>\n${now}\n</text>\n${notes.length ? `Earlier notes for Alex:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}` : ''}
@@ -266,7 +275,7 @@ ${rewrite ? `# What Alex wants changed\n${instruction}\n\nReturn the full text w
   // Alex has read the text that gets changed, so it counts too, but not what the last note called out: "Shorter" is no yes to that.
   const seen = rewrite ? (open?.used?.odd ?? []).reduce((s: string, x: string) => s.split(x).join(' '), now) : '', mine = [...siteFacts(), ...c.known.map((r) => String(r.text)), ...c.backed, instruction, seen];
   const odd = unbacked(out.reply, mine).slice(0, 4), days = unnamed(out.reply, [...mine, ...c.days], c.heard).slice(0, 4), own = out.ask_alex.map((x) => str(x, 300)).filter((x) => x && !counted(x));
-  const used = { facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
+  const used = { ...(auto ? { auto: true } : {}), facts: c.known.filter((r) => r.kind === 'fact').length + siteFacts().length, lessons: c.known.filter((r) => r.kind !== 'fact').map((r) => r.text), examples: past.map((e) => str(e.question, 80)), samples: samples.map((x) => x.id), odd: [...odd, ...days],
     ask: [...(odd.length ? [`${ODD} ${odd.join(', ')}. Check it before you send.`] : []), ...(days.length ? [`${DAYS} ${days.join('; ')}. Check ${days.length === 1 ? 'it' : 'them'} before you send.`] : []), ...own].slice(0, 5) };
   const saved = (await one(`INSERT INTO drafts (thread_id, text, ask, used) VALUES ($1,$2,$3,$4) RETURNING id, text, used`, [threadId, tidy(out.reply), instruction || null, JSON.stringify(used)]))!;
   if (!typed) return saved;

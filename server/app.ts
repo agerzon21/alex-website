@@ -27,7 +27,8 @@ import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
-import { likely, loose } from './same.js';
+import { likely, loose, sameAs, timeline } from './same.js';
+import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
 import { line, lineAdmin } from './line.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
@@ -41,12 +42,12 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path.startsWith('instagram/') && /^(GET|HEAD)$/.test(req.method)) return instagram.photo(path.slice(10));
   if (req.method === 'HEAD') return new Response(null, { status: 405 });
   if (path === 'watch' && req.method === 'GET') return watch();
-  if (path === 'whatsapp') return whatsapp.whatsapp(req, url);
-  if (path === 'instagram') return instagram.instagram(req, url);
+  // A message on any channel gets a draft in the background (mind.ts). Only Alex sends it.
+  if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r && req.method === 'POST') await later(autoDrafts()); return r; }
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
-  if (path === 'google/leads') return googleLead(req, (e) => noticed(e, path));
+  if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
   if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
@@ -59,7 +60,9 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
     const card = b.source === 'card'; // The small card asks for no name. What it sends as one is the start of the address.
     if ((!card && (!name || !idea)) || !isEmail(email)) throw new Fail(400, 'Please add your idea, your name and a working email.');
     const note = [card ? `Sent from the small card: wants to know what it would cost.${idea ? '' : ' No idea written yet. Ask what they have in mind.'}` : '', trap ? 'It is in Junk and got no confirmation, because a hidden field was filled in. Robots do that, and some password managers.' : ''].filter(Boolean).join(' ');
-    return json({ ok: true, ...(await leadAnyway(who(req), { name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', was: /^[\w-]{16,64}$/.test(b.was?.key ?? '') && isEmail(str(b.was?.email, 254).toLowerCase()) ? { key: String(b.was.key), email: str(b.was.email, 254).toLowerCase() } : undefined, campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null }, (e) => noticed(e, path))) });
+    const r = json({ ok: true, ...(await leadAnyway(who(req), { name: card ? '' : name, email, said: idea, note, trap, key: /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : '', was: /^[\w-]{16,64}$/.test(b.was?.key ?? '') && isEmail(str(b.was?.email, 254).toLowerCase()) ? { key: String(b.was.key), email: str(b.was.email, 254).toLowerCase() } : undefined, campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: str(b.phone, 40), visit: /^[\w-]{16,40}$/.test(b.visit ?? '') ? b.visit : null }, (e) => noticed(e, path))) });
+    await later(autoDrafts());
+    return r;
   }
   if (path === 'lead/status') { await limit(`status:${who(req)}`, 240, 3600); return json(await confirmationStatus(str((await readJson(req, 500)).id, 80))); }
   if (path === 'sign-in/code') return sendCode(req, str((await readJson(req)).email, 254));
@@ -67,7 +70,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'worker/report') return workerReport(req);
   if (path === 'mail/improvmx' || path === 'mail/resend') {
     const body = await req.text(), m = await (path.endsWith('improvmx') ? fromImprovmx : fromResend)(req, body);
-    if (m) await receive(m);
+    if (m) { await receive(m); await later(autoDrafts()); }
     return json({ ok: true });
   }
   return null;
@@ -114,6 +117,11 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
   if (a === 'projects' && idOf(id) && b === 'files' && !post) return projectZip(idOf(id), url.searchParams.get('name'));
   if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
+  if (a === 'people' && n && !post && b === 'same') return json(await sameAs(n));
+  if (a === 'people' && n && !post && b === 'timeline') return json(await timeline(n, idOf(url.searchParams.get('before') ?? '')));
+  if (a === 'people' && n && !post && b === 'mind') return json(await mind(n));
+  if (a === 'people' && n && !post && b === 'suggest') return json(await suggest(n));
+  if (a === 'people' && n && !post && b === 'prep') return json(await prep(n));
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 
@@ -121,7 +129,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100), most = Math.min(10_000, Math.max(100, idOf(url.searchParams.get('most') ?? '')));
-    const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status FROM threads t JOIN people p ON p.id = t.person_id
+    const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'} ORDER BY t.last_at DESC, t.id DESC LIMIT ${most + 1}`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder]);
     return json({ threads: rows.slice(0, most), more: rows.length > most, ...(await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk FROM threads WHERE unread`)) });
@@ -155,7 +163,10 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
     const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
     const suggest = await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
-    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft: (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null });
+    const draft = (await one(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1`, [n])) ?? null;
+    // After WhatsApp's or Instagram's 24 hours only the prepared message can go. The draft says so, also when it was written in time.
+    if (draft && 'chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) draft.used = { ...draft.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(draft.used?.ask ?? [])] };
+    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && b === 'send' && post) {
@@ -166,6 +177,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     if (!text) return json({ ok: true, learned: [] });
     // The email is out; a problem while learning must not look like a problem with sending. And nobody waits for it: the page asks for the lessons afterwards. One that was open before December 17, 2026 still gets them here.
     const from = await file(n, text).catch((e) => { console.error('learning failed:', e.message); return null; });
+    await later(notice(n)); // What the conversation says about them, for their own assistant.
     return json(body.later === true ? { ok: true, learned: [], learn: from } : { ok: true, learned: from === null ? [] : await learn(n, text, from).catch((e) => { console.error('learning failed:', e.message); return []; }) });
   }
   if (a === 'threads' && n && b === 'learn' && post) return json({ learned: await learn(n, str(body.text, 20_000), idOf(String(body.draft ?? ''))) });
