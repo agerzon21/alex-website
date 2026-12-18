@@ -166,11 +166,14 @@ const ADD_HTML = `Want to add something? Just reply to this email${TEL && `, or 
 /** The subject of the first email a client gets. Later replies repeat it, so the whole conversation stays together in their mailbox. */
 export const FIRST_SUBJECT = 'I got your idea';
 
-/** Goes to the client as soon as an idea is saved. `idea` is empty when someone only asked for a price on the small card. */
+/** Goes to the client as soon as an idea is saved. `idea` is empty when someone only asked for a price on the small card, or pressed "Book your free consultation" on the page for ads with their email alone (`book`). */
 /** `back`: the day Alex is back, while the calendar says they are away. Then nobody is promised an answer within 24 hours. */
-export function confirmation(name: string, idea: string, back = '', /** It came through the form inside a Google ad (leadform.ts). */ google = false): Letter {
+export function confirmation(name: string, idea: string, back = '', /** It came through the form inside a Google ad (leadform.ts). */ google = false, /** From the short form on the page for ads, whose button says "Book your free consultation". */ book = false): Letter {
   const why = `You get this email because this address was entered ${google ? 'into the gerz.dev form in a Google ad' : 'at gerz.dev'}. If that wasn't you, you can ignore it.`, who = first(name), said = tame(idea), next = ['I read it and write back myself, often with a question or two.', 'We talk. The consultation is free.', 'You get one fixed price before I start.'];
-  const opening = said ? "Thanks for telling me what you have in mind. It's in my inbox, and " + (back ? `I'm away for a few days. I'll write back on ${back}.` : "I'll write back within 24 hours.") : "You asked what your idea would cost. Reply with a few words about it, and I'll write back with a price or a question " + (back ? `on ${back}, when I'm back.` : 'within 24 hours.');
+  // Who pressed "Book your free consultation" asked for a talk, not for a price.
+  const opening = said ? "Thanks for telling me what you have in mind. It's in my inbox, and " + (back ? `I'm away for a few days. I'll write back on ${back}.` : "I'll write back within 24 hours.")
+    : book ? "You asked for a free consultation. Reply with a few words about your idea, and I'll write back " + (back ? `on ${back}, when I'm back,` : 'within 24 hours') + ' to find a time to talk.'
+    : "You asked what your idea would cost. Reply with a few words about it, and I'll write back with a price or a question " + (back ? `on ${back}, when I'm back.` : 'within 24 hours.');
   return {
     subject: FIRST_SUBJECT,
     html: page({

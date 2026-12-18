@@ -392,7 +392,7 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean; /** From the form inside a Google ad. Then the email may be empty, when the form only asked for a phone number. */ google?: FromGoogle;
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean; /** From the form inside a Google ad. Then the email may be empty, when the form only asked for a phone number. */ google?: FromGoogle; /** From the short form on the page for ads, whose button says "Book your free consultation" (letters.ts confirmation). */ book?: boolean;
   /** A free website review (review.ts): the subject of the conversation. They get the review by email instead of the usual confirmation. */ review?: string }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string; /** Only for a review: the conversation it is in. */ thread?: number }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await saved(o, key);
   const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
@@ -490,11 +490,11 @@ export async function leadAnyway(from: string, o: Parameters<typeof lead>[0], tr
 }
 /** The mailbox behind an address: what follows a plus, and dots at Gmail, make no difference there. Only for counting; emails go to the address as typed. */
 export const mailbox = (email: string) => { const [, user, host] = email.toLowerCase().match(/^(.*)@([^@]*)$/) ?? ['', email, ''], gmail = /^(gmail|googlemail)\.com$/.test(host), bare = user.replace(/(?!^)\+.*$/, ''); return `${gmail ? bare.replace(/\./g, '') : bare}@${gmail ? 'gmail.com' : host}`; };
-async function confirm(threadId: number, o: { name: string; email: string; said: string; google?: FromGoogle }, back: string): Promise<string | null> {
+async function confirm(threadId: number, o: { name: string; email: string; said: string; google?: FromGoogle; book?: boolean }, back: string): Promise<string | null> {
   // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a seventh of the day's emails.
   await usable(o.email); await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
   if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
-  const mail = confirmation(o.name, o.said, back, !!o.google), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
+  const mail = confirmation(o.name, o.said, back, !!o.google, !!o.book), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
   const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
   await later(keepId(Number(m!.id), id));
   return id;
