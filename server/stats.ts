@@ -12,7 +12,7 @@ const KEEP_STEPS = 90, KEEP_VISITS = 400;
 const TZ = `'America/New_York'`, HERE = (v: string) => `${v}.last_at > now() - interval '100 seconds' AND NOT ${v}.gone AND ${v}.device IS NOT NULL`;
 
 const sourceOf = (referrer: string, utm: string, click: string) => {
-  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/reddit/, 'Reddit'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
+  const names: [RegExp, string][] = [[/google\.|^google$/, 'Google'], [/bing\.|^bing$/, 'Bing'], [/instagram|^ig$/, 'Instagram'], [/facebook|fb\.|^fb$/, 'Facebook'], [/linkedin|lnkd/, 'LinkedIn'], [/reddit/, 'Reddit'], [/youtube|youtu\.be|^yt$/, 'YouTube'], [/spysocial/, 'SpySocial'], [/vero\.photography|^vero$/, 'Vero Photography'], [/wellinhaled/, 'Well Inhaled'], [/whathelped/, 'What Helped'], [/neptolab/, 'NeptoLab'], [/duotrackr/, 'DuoTrackr'], [/grumpyshib/, 'GrumpyShib'], [/chatgpt|openai|perplexity|claude\.ai/, 'AI assistants']], known = (s: string) => names.find(([r]) => r.test(s))?.[1];
   if (utm) return known(utm.toLowerCase()) ?? utm.slice(0, 40).replace(/^./, (c) => c.toUpperCase());
   if (click === 'gclid') return 'Google';
   if (click === 'msclkid') return 'Bing';

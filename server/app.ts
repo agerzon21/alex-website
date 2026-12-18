@@ -119,8 +119,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'spend') return json(await spend(url.searchParams.get('week'), post ? body : null));
-  if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
-  if (a === 'channels') return json(await channels(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
+  // days: a number of days, or 'month' for this month so far.
+  if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
+  if (a === 'channels') return json(await channels(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first', { tests: url.searchParams.has('tests') }));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());

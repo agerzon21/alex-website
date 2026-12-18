@@ -21,6 +21,7 @@
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Picture-ads" }], "destination": "/pages/build-film.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Instagram-ads" }], "destination": "/pages/build-film.html" },
     { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "Reddit-ads" }], "destination": "/pages/build-film.html" },
+    { "source": "/build", "has": [{ "type": "query", "key": "utm_campaign", "value": "YouTube-ads" }], "destination": "/pages/build-film.html" },
     { "source": "/build", "destination": "/pages/build.html" },
     { "source": "/examples/salon", "destination": "/pages/salon.html" },
     { "source": "/login", "destination": "/pages/portal.html" },
