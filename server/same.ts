@@ -203,3 +203,43 @@ export async function timeline(id: number, before: number) {
     FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.folder <> 'junk' AND ($2::bigint = 0 OR (m.created_at, m.id) < (SELECT created_at, id FROM messages WHERE id = $2)) ORDER BY m.created_at DESC, m.id DESC LIMIT 101`, [id, before]);
   return { messages: rows.slice(0, 100).reverse(), more: rows.length > 100 };
 }
+
+/* ---------- Joined by itself: the same number or address exactly (the rehearsal of December 18, 2026) ---------- */
+/**
+ * Somebody new whose phone number (as E.164 digits, TEL) or address (lower case) is exactly that of one other person is joined into them at once, and the conversation says so with Undo.
+ * Only that: a name, an address somebody typed into a message, or two people with that number stay suggestions (sameAs). Never into a client with a project, a proposal or the portal,
+ * whose drafts would know their history: there it stays a suggestion too. Of the two numbers, at least one comes from WhatsApp, which checked it, or the new one came through the form
+ * and the chat it meets is still new (nobody answered it yet), so a number typed into the form can't pull in a conversation Alex already has. `fresh`: the person who just arrived.
+ * Gives the merge, or null. Never throws: arriving must not fail because of this.
+ */
+export async function autoJoin(fresh: number): Promise<{ merge: number; into: number; why: string } | null> {
+  if (process.env.AUTO_JOIN === 'off') return null;
+  try {
+    const rows = await q(`WITH k AS (${KEYS}), off AS (${OFF})
+      SELECT DISTINCT b.id::int AS other, left(a.k, 1) AS kind, a.how AS mine, b.how AS theirs FROM k a JOIN k b ON a.k = b.k AND a.id <> b.id
+      WHERE a.id = $1 AND left(a.k, 1) IN ('p', 'e') AND NOT EXISTS (SELECT 1 FROM off WHERE off.a = a.id AND off.b = b.id)`, [fresh]);
+    const others = [...new Set(rows.map((r) => r.other))];
+    if (others.length !== 1) return null;
+    const other = others[0], why = rows.some((r) => r.kind === 'e') ? 'same email' : 'same phone';
+    const fixed = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM portal_sessions WHERE person_id = h.id))`, [id]));
+    if ((await fixed(fresh)) || (await fixed(other))) return null;
+    // Who stays: the one with an address; else the one who was there first. Who goes must be free to go (loose): a chat or a bounced address, with nothing of their own.
+    const both = await q(`SELECT id::int, email FROM people WHERE id = ANY($1::bigint[])`, [[fresh, other]]), f = both.find((x) => x.id === fresh), o = both.find((x) => x.id === other);
+    if (!f || !o) return null;
+    const [into, from] = !!f.email !== !!o.email ? (f.email ? [fresh, other] : [other, fresh]) : [other, fresh];
+    if (!(await loose(from))) return null;
+    if (why === 'same phone') {
+      const checked = rows.some((r) => r.kind === 'p' && (r.mine === 'chat' || r.theirs === 'chat'));
+      if (!checked) return null;
+      // A number typed into the form meets a chat: only one that nobody has answered yet.
+      const typedNew = rows.every((r) => r.kind !== 'p' || r.mine !== 'chat');
+      if (typedNew && (await one(`SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND m.direction = 'out' AND NOT m.headers ? 'robot'`, [from]))) return null;
+    }
+    const r = await merge(from, { into });
+    await q(`UPDATE merges SET moved = moved || jsonb_build_object('auto', $2::text) WHERE id = $1`, [r.merge, why]);
+    return { merge: r.merge, into, why };
+  } catch (e) { console.error('joining by itself:', (e as Error).message); return null; }
+}
+/** For a conversation that was joined by itself: who it joined, why, and the merge for Undo (people/:id/unmerge). */
+export const joinedBy = (thread: number) => one(`SELECT m.id::int AS merge, m.into_id::int AS into, COALESCE(NULLIF(h.name, ''), h.email) AS name, m.moved->>'auto' AS why FROM merges m JOIN people h ON h.id = m.into_id
+  WHERE m.undone_at IS NULL AND m.moved ? 'auto' AND m.moved->'threads' @> to_jsonb(ARRAY[$1::int]) ORDER BY m.id DESC LIMIT 1`, [thread]);

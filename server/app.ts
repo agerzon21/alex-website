@@ -43,7 +43,7 @@ import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { KINDS, ORIGINS } from '../src/shared/inbox.js';
 import { sawSpam, sortOld } from './sort.js';
-import { CHANNEL as CHANNEL_OF, likely, loose, sameAs, timeline } from './same.js';
+import { CHANNEL as CHANNEL_OF, joinedBy, likely, loose, sameAs, timeline } from './same.js';
 import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
 import { line, lineAdmin } from './line.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
@@ -228,7 +228,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     // After WhatsApp's or Instagram's 24 hours only the prepared message can go. The draft says so, also when it was written in time.
     if ('chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) for (const d of [draft, fresh]) if (d) d.used = { ...d.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(d.used?.ask ?? [])] };
     const channels = await q(`SELECT ${CHANNEL_OF('t')} AS channel, t.id::int AS thread FROM threads t WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC, t.id DESC`, [t.person_id]); // The person's other conversations, for the header.
-    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, fresh, channels });
+    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, fresh, channels, joined: (await joinedBy(n)) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && idOf(id) && b === 'aside') return json(await aside(idOf(id), path.split('/')[3] ?? '', post, body)); // The assistant under the reply box (aside.ts).

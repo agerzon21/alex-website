@@ -544,6 +544,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
           <Menu className="ib-more-menu" label="More" items={more} choose={pick}><Icon n="more" s={20} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
       {t.folder === 'junk' && t.moved_by === 'assistant' && <p className="ib-soft ib-slip ib-moved">Moved to {KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]} by the assistant. <button className="ib-link" onClick={() => move('inbox')}>Move back</button></p>}
+      {t.joined && <p className="ib-soft ib-slip ib-moved ib-joined-to">Joined to {t.joined.name || 'them'}: {t.joined.why}. <button className="ib-link" onClick={() => api(`admin/people/${t.joined.into}/unmerge`, { merge: t.joined.merge }).then(() => { note('They are apart again'); refresh(); load(); }, oops)}>Undo</button></p>}
       <div className="ib-work">
         <div ref={talk} className={`ib-talk${size && !phone ? ' ib-sized' : ''}`} style={size && !phone ? { ['--ib-reply-h' as string]: `${size}px` } : undefined}>
           {!wide && person}

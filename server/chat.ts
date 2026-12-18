@@ -104,7 +104,7 @@ export async function take(c: Channel, w: Word): Promise<Came | null> {
   if (n > A_DAY.one + 1 || (await tally(`${c.mark}:all`, 86_400)) > A_DAY.all) { console.error(`${c.key}: too many messages today, one was not kept`); return null; }
   const x: Word = n > A_DAY.one ? { ...w, body: '', note: `They sent more than ${A_DAY.one} messages today. What comes after this isn't kept.`, files: [] } : w, phone = w.phone ?? '';
   const ours = await c.ours(), name = w.name || w.username || (phone ? `+${phone}` : unnamed(c));
-  return tx(async () => {
+  const came = await tx(async () => {
     await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`${c.mark}:${w.theirs}`]); // The first two messages of somebody new can arrive together.
     const t = await chat(c, ours, w, phone, name);
     await put(c, t.id, x, w.name || t.name);
@@ -112,6 +112,12 @@ export async function take(c: Channel, w: Word): Promise<Came | null> {
     const now = await one(`UPDATE threads SET ${CAME(true)} WHERE id = $1 RETURNING folder` /* Done, and the assistant's own Spam, come back to the inbox (sort.ts). */, [t.id]);
     return now?.folder === 'junk' ? null : { thread: Number(t.id), person: Number(t.person_id), phone: t.name.startsWith('+') ? '' : shown(phone), text: x.body || x.note, sure: t.client };
   }).catch(once);
+  // Somebody new whose number WhatsApp gave is exactly somebody else's: one person at once, and the conversation says so with Undo (same.ts autoJoin).
+  if (came && phone && (await one(`SELECT count(*)::int AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1`, [came.person]))?.n === 1) {
+    const j = await (await import('./same.js')).autoJoin(came.person);
+    if (j && j.into !== came.person) return { ...came, person: j.into };
+  }
+  return came;
 }
 /** Their chat. Somebody new is a new person, even if the number or the name looks known: only Alex says who they are (same.ts). */
 async function chat(c: Channel, ours: string, { theirs, username }: Word, phone: string, name: string): Promise<Row> {

@@ -399,6 +399,8 @@ export async function lead(o: { name: string; email: string; said: string; note:
   // Already here. The page only wants to know which email to follow, if it went out.
   if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 ORDER BY c.id DESC LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
   const { t, warning, fixed, person } = made;
+  // A number typed here that is exactly the one of a new WhatsApp chat: the chat joins this person (same.ts autoJoin). Not for an address anyone could have typed.
+  if (o.phone && !warning && !o.trap && !o.google?.test) await (await import('./same.js')).autoJoin(person);
   if (o.trap) {
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
     return { mail: null, refused: false };
