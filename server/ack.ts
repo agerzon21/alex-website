@@ -20,6 +20,8 @@ const A_DAY = () => Number(process.env.ACKS_A_DAY ?? 60);
 /** Addresses nobody reads, or that send by themselves. Their answers would go nowhere, or start a loop. */
 const NOBODY = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|mailer(-daemon)?|postmaster|bounces?|news(letter)?|info-?noreply|auto(-?reply)?)([+._-][^@]*)?@/i;
 const OURS = /@([\w-]+\.)*gerz\.dev$/i;
+// A Google Voice text forwarded by email: an email reply to it goes out as a text from Alex's number, which Voice forbids for automatic messages.
+const VOICE = /@txt\.voice\.google\.com$/i;
 
 /** What they read. "We", no price, and the day Alex is back while the calendar says he is away. */
 export const ackText = (name: string, back: string, email: boolean) => {
@@ -60,7 +62,7 @@ export async function acks(): Promise<number[]> {
 /** Only a person's own email from an address that works, never what a machine or a list sent. */
 function mailable(r: Row): boolean {
   const h = r.mh ?? {}, from = String(r.from_email ?? '').toLowerCase();
-  return isEmail(from) && from === String(r.email ?? '').toLowerCase() && !r.warning && h.auto !== true && h.auto !== 'true' && !('bulk' in h) && !('reply' in h) && !('other' in h) && !('robot' in h) && !NOBODY.test(from) && !OURS.test(from);
+  return isEmail(from) && from === String(r.email ?? '').toLowerCase() && !r.warning && h.auto !== true && h.auto !== 'true' && !('bulk' in h) && !('reply' in h) && !('other' in h) && !('robot' in h) && !NOBODY.test(from) && !OURS.test(from) && !VOICE.test(from);
 }
 async function byEmail(r: Row, back: string): Promise<boolean> {
   await usable(r.from_email);
