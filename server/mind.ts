@@ -113,6 +113,7 @@ export async function suggest(personId: number) {
 
 /* ---------- Call prep ---------- */
 /** The extra that every call offers. What it costs to run is theirs: a couple of dollars a month, maybe less. */
+const SAID: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', site: 'the form', email: 'email', portal: 'the portal' };
 const DRAFTS = 'drafts', USAGE = 'A small usage cost of its own: a couple of dollars a month, maybe less.';
 /** What has to be known for an estimate, in the order Alex asked for: scope, pages and features, timeline, budget, what they have, who decides. */
 const ESTIMATE = ['goal', 'pages', 'booking', 'payments', 'accounts', 'deadline', 'budget', 'now', 'domain', 'tools', 'decides'];
@@ -123,7 +124,7 @@ export async function prep(personId: number) {
   const name = (k: string) => QUOTE.find((x) => x.key === k)?.name ?? k;
   const known_: { label: string; text: string }[] = [
     { label: 'Who', text: [callName(p), p.company, p.email, p.phone].filter(Boolean).join(', ') },
-    ...d.threads.length ? [{ label: 'Wrote on', text: [...new Set(d.threads.map((t: Row) => t.channel))].join(', ') }] : [],
+    ...d.threads.length ? [{ label: 'Wrote on', text: [...new Set(d.threads.map((t: Row) => SAID[t.channel] ?? t.channel))].join(', ') }] : [],
     ...d.projects.map((x) => ({ label: 'Project', text: `${x.name}: ${x.phase}${x.summary ? `. ${x.summary}` : ''}` })),
     ...d.proposals.filter((x) => x.status !== 'draft').slice(0, 2).map((x) => ({ label: 'Proposal', text: `"${x.title}", ${usd(x.one_time)}${x.monthly ? ` and ${usd(x.monthly)} a month` : ''}, ${x.status}` })),
     ...d.facts.filter((f) => f.value.trim()).map((f) => ({ label: name(f.key), text: f.value })),
@@ -135,8 +136,10 @@ export async function prep(personId: number) {
   // What to say about the reply assistant is written once in scope.ts (offerSay, AI_COST), where the release has it. An older scope.ts gets the plain words.
   const S = scope as Record<string, unknown>, say = (x: (typeof EXTRAS)[number]) => (typeof S.offerSay === 'function' ? String((S.offerSay as (x: unknown) => string)(x)) : 'Offer it in every call: it drafts their replies, and they send them.');
   const extra = (key: string, why?: string) => { const x = EXTRAS.find((e) => e.key === key); return x && { key: x.key, name: x.name, price: x.price, why: why ?? say(x), usage: key === DRAFTS ? (typeof S.AI_COST === 'string' ? `The AI company charges them ${S.AI_COST}.` : USAGE) : null }; };
+  // Never what the package already holds: the release's scope.ts says so with hasIn.
+  const has: string[] = is && typeof S.hasIn === 'function' ? (S.hasIn as (p: unknown) => string[])(is) : [];
   const extras = [extra(DRAFTS), ...o.paid.map((x) => extra(x.key, 'They mentioned it.')), ...(is ? SCOPE[is].not.map((k) => extra(k, 'Fits this package, if they want it.')) : [])]
-    .filter((x, i, l): x is NonNullable<typeof x> => !!x && l.findIndex((y) => y?.key === x.key) === i).slice(0, 5);
+    .filter((x, i, l): x is NonNullable<typeof x> => !!x && !has.includes(x.key) && l.findIndex((y) => y?.key === x.key) === i).slice(0, 5);
   // What to show them on the phone comes from call.ts, where it is written once.
   const showThem = (call as Record<string, unknown>).showThem, show = typeof showThem === 'function' ? ((showThem as (pack: unknown) => string[])(is) ?? []) : [];
   return { package: o.pack ? { name: o.name, from: o.price, sum: o.sum } : null, known: known_.filter((x) => x.text), unknown: missing.map((x) => ({ key: x.key, name: x.name, ask: x.ask })), questions, extras, show };
