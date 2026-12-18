@@ -159,7 +159,8 @@ async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys): Pro
     return false;
   }
 }
-async function send(devices: Row[], notes: Note[], k: Keys) {
+async function send(all: Row[], notes: Note[], k: Keys) {
+  const devices = all.filter((d) => pushHost(d.endpoint)); // An address that got into the database some other way is never called (deliver checks again).
   if (!notes.length || !devices.length) return 0;
   const badge = await needsYou();
   const done = await Promise.all(devices.map(async (d) => { let n = 0; for (const x of notes) if (await deliver(d, x, badge, k)) n++; return n; }));
