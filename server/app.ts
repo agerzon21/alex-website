@@ -43,11 +43,11 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (req.method === 'HEAD') return new Response(null, { status: 405 });
   if (path === 'watch' && req.method === 'GET') return watch();
   // A message on any channel gets a draft in the background (mind.ts). Only Alex sends it.
-  if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r && req.method === 'POST') await later(autoDrafts()); return r; }
+  if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r?.ok && req.method === 'POST') await later(autoDrafts()); return r; } // Only for what Meta signed: a stranger's POST starts no work.
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
-  if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); await later(autoDrafts()); return r; }
+  if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
   if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(autoDrafts()); /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
