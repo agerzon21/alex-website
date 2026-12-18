@@ -5,6 +5,7 @@ import { one, q, tx, type Row } from './db.js';
 import { chatLetter } from './letters.js';
 import { spare, tellAlex, wasAnswered } from './mail.js';
 import { honest } from './shapes.js';
+import { chatKind } from './sort.js';
 import { Fail, parsed, same, sha, str, tally } from './util.js';
 
 /**
@@ -124,7 +125,8 @@ async function chat(c: Channel, ours: string, { theirs, username }: Word, phone:
   }
   // Somebody who wrote to our number before this one is still the same person.
   const p = (await one(`SELECT t.person_id AS id FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE c.theirs = $1 AND t.channel = $2 ORDER BY c.created_at DESC LIMIT 1`, [theirs, c.key])) ?? (await one(`INSERT INTO people (name, phone) VALUES ($1, $2) RETURNING id`, [name, shown(phone) || null]))!;
-  const t = (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, $2, $3) RETURNING id`, [p.id, CHATS[c.key], c.key]))!;
+  const kind = await chatKind(c.key, name, phone); // Alex trying his own number goes straight to Unrelated (sort.ts).
+  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder, kind) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [p.id, CHATS[c.key], c.key, kind ? 'junk' : 'inbox', kind]))!;
   await q(`INSERT INTO contacts (thread_id, ours, theirs, phone, username) VALUES ($1,$2,$3,$4,$5)`, [t.id, ours, theirs, phone || null, username || null]);
   return (await find())!;
 }

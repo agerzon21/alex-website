@@ -4,6 +4,7 @@ import { keepClick, type Click } from './clicks.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
+import { mailKind, type Kind } from './sort.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
@@ -270,11 +271,11 @@ export async function fromResend(req: Request, body: string): Promise<Incoming |
 /** Finds or adds somebody, also by an address they had before. A missing name is only filled in when it is certain that they wrote it themselves. */
 const person = async (email: string, name: string, sure: boolean) => (await one(`SELECT * FROM people p WHERE $1 = ANY(old_emails) AND NOT EXISTS (SELECT 1 FROM people WHERE email = $1) ORDER BY id DESC LIMIT 1`, [email])) ?? (await one(`INSERT INTO people (email, name) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET name = CASE WHEN $3 THEN COALESCE(NULLIF(people.name, ''), EXCLUDED.name) ELSE people.name END RETURNING *`, [email, name || null, sure]))!;
 /** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp or Instagram. */
-async function ownThread(p: Row, subject: string, auto: boolean): Promise<Row> {
+async function ownThread(p: Row, subject: string, kind: Kind | null): Promise<Row> {
   const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
   return (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
     ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp','instagram') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
-    ?? (await one(`INSERT INTO threads (person_id, subject, folder) VALUES ($1, $2, $3) RETURNING id`, [p.id, bare || '(no subject)', auto ? 'junk' : 'inbox']))!;
+    ?? (await one(`INSERT INTO threads (person_id, subject, folder, kind) VALUES ($1, $2, $3, $4) RETURNING id`, [p.id, bare || '(no subject)', kind ? 'junk' : 'inbox', kind]))!;
 }
 /** Addresses that nobody reads. */
 const NOBODY = /^(no-?reply|do-?not-?reply|notifications?)@/i;
@@ -293,13 +294,16 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   const wish = address(h('reply-to')).email, elsewhere = isEmail(wish) && mailbox(wish) !== mailbox(m.from) ? wish : '';
   const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
-  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !known && !(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from])), auto = robot || bulk;
+  const friend = !!known || !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from]));
+  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !friend, auto = robot || bulk;
+  // Where a new conversation goes (sort.ts): Unrelated and its kind, or the inbox. Somebody known stays in the inbox, unless it is Alex himself. An answer to one of ours always continues where it is.
+  const kind = known ? null : (await mailKind({ channel: 'email', from: m.from, name: m.fromName, subject: m.subject, mass, robot, elsewhere }, friend)) ?? (auto ? (robot ? 'other' : 'spam') : null);
   const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m), most = await longest(m, text), cut = text.length > most;
   const note = [elsewhere && `They ask for answers at ${elsewhere}.`, (cut || text.length >= LONGEST - 1) && 'This email is so long that only its beginning is kept here. All of it is in your Gmail.'].filter(Boolean).join(' ');
   // All of it or nothing. If the database fails halfway, ImprovMX sends the email again, and then it has to arrive as if for the first time.
   const at = await tx(async () => {
     let who: Row | undefined; // Whose it is, when it starts or continues a conversation by its sender.
-    const t = known ?? (await ownThread(who = nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, auto)), theirs = known?.email ?? who?.email;
+    const t = known ?? (await ownThread(who = nameless ? (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [str(m.fromName || m.from, 100) || 'Somebody without an address']))! : await person(m.from, m.fromName, m.sure), m.subject, kind)), theirs = known?.email ?? who?.email;
     if (known?.email === m.from) await person(m.from, m.fromName, m.sure);
     const row = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, message_id, in_reply_to, warning, created_at) VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (message_id) DO NOTHING RETURNING id`, [t.id, m.fromName, m.from, m.to, m.subject, words(fresh(text, m.subject) || text, most), (whole && m.html) || null, JSON.stringify({ text: words(text, most), ...(cut ? { cut } : {}), auto, ...(bulk ? { bulk } : {}), proof: m.proof, ...(elsewhere ? { reply: elsewhere } : {}), ...(note ? { note } : {}), ...((known || theirs) && theirs !== m.from ? { other: true } : {}), ...(m.light ? { light: hadFiles(m.headers, m.html) } : {}) }), id, m.inReplyTo, warning, m.date]);
     if (!row) throw new Twice();
@@ -422,7 +426,7 @@ const saved = (o: Parameters<typeof lead>[0], key: string) => tx(async () => {
   const p = o.email ? await person(o.email, o.name, !busy) : (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [o.name || null]))!, warning = busy ? `Sent through ${g ? 'the form in a Google ad' : 'the public form'}. Anyone can type this address there.` : null, note = [o.note, busy && o.phone && shownPhone(p.phone) !== shownPhone(o.phone) ? `Phone typed into the form: ${shownPhone(o.phone)}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
   if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
   if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
-  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap || g?.test ? 'junk' : 'inbox']))!;
+  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder, kind) VALUES ($1, $2, 'site', $3, $4) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap || g?.test ? 'junk' : 'inbox', o.trap ? 'spam' : g?.test ? 'other' : null]))!;
   if (o.click) await keepClick(t.id, o.click);
   if (g) await q(`INSERT INTO google_leads (id, thread_id, campaign_id, click, test) VALUES ($1, $2, $3, NULLIF($4, ''), $5)`, [g.id, t.id, g.campaignId, g.click, g.test]);
   await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email || null, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);

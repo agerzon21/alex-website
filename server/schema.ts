@@ -149,4 +149,5 @@ CREATE INDEX IF NOT EXISTS payments_project ON payments (project_id);
 ALTER TABLE people ADD COLUMN IF NOT EXISTS read_message bigint NOT NULL DEFAULT 0 /* the last message this client has read in the portal, on whatever device */;
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS read_note bigint NOT NULL DEFAULT 0 /* the same for the notes of a request */;
 CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
+ALTER TABLE threads ADD COLUMN IF NOT EXISTS kind text CHECK (kind IN ('inbox','spam','personal','accounts','other')) /* server/sort.ts: in Unrelated (folder 'junk') which kind, NULL there is spam; in the inbox 'inbox' means looked at, it stays */;
 ${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}`;

@@ -1,6 +1,7 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomBytes, type ECDH } from 'node:crypto';
 import { one, q, tx, type Row } from './db.js';
 import { Fail, limit, sha, str } from './util.js';
+import { CODE } from './sort.js';
 
 /**
  * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
@@ -177,13 +178,16 @@ export const unpriced = (s: string, bare = true) => {
   return out + t.slice(i);
 };
 
+/** Sign-in codes, verification and activation emails (sort.ts CODE): never a ring. Not an answer ("Re:"), which a person wrote. */
+const codeMail = (m: Row) => m.channel === 'email' && !/^\s*re\s*:/i.test(m.subject ?? '') && CODE.test(m.subject ?? '');
 async function happened(since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
   // Words from anybody, on every channel. Never Junk, never what a robot or a newsletter sent. Somebody's very first message is a new lead.
-  for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, ${NAME} AS name, NULLIF(h.name, '') AS real, m.created_at AS at, left(m.body, 600) AS body, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
+  for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, m.subject, ${NAME} AS name, NULLIF(h.name, '') AS real, m.created_at AS at, left(m.body, 600) AS body, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
       NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM messages o JOIN threads x ON x.id = o.thread_id WHERE x.person_id = h.id AND o.id < m.id) AS first
       FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
       WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
+    if (codeMail(m)) continue; // A code or an activation link is no news, wherever it landed.
     const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? 'Asked what it would cost' : 'Sent a photo or a file'), first = firstOf(m);
     out.push({ key: `m:${m.id}`, kind: m.first ? 'leads' : 'messages', tag: `thread-${m.thread}`, go: `#${m.thread}`, at: m.at, title: `${m.first ? 'New lead: ' : ''}${m.name} · ${where}`, body: said, chat: true, first,
       bare: m.first ? `New lead${first ? `: ${first}` : ''} · ${where}` : first ? `New message from ${first}` : `New message · ${where}` });

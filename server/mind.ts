@@ -7,6 +7,7 @@ import { agentReady, ask, draft, OUTSIDE, priceFacts, quoted, unmarked, writer }
 import { one, q, type Row } from './db.js';
 import { callName, known, named } from './memory.js';
 import { personPage } from './platform.js';
+import { sortNew, sorting, UNSORTED } from './sort.js';
 import { unbacked } from './promises.js';
 import { Fail, str, tally } from './util.js';
 
@@ -159,18 +160,21 @@ const WAIT = () => Math.max(0, Number(process.env.DRAFT_WAIT_MS ?? 8000)), DRAFT
  * Nor somebody who wrote more than three times in a day without an answer from Alex: a flood is no reason to use up the day's drafts.
  */
 const waiting = () => q(`SELECT t.id::int, x.id::int AS last FROM threads t JOIN LATERAL (SELECT m.id, m.direction, m.created_at FROM messages m WHERE m.thread_id = t.id AND NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true' AND NOT m.headers ? 'bulk' AND m.status <> 'failed' ORDER BY m.created_at DESC, m.id DESC LIMIT 1) x ON true
-  WHERE t.folder = 'inbox' AND t.channel IN ('email','site','whatsapp','instagram') AND x.direction = 'in' AND x.created_at > now() - interval '2 days' AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.created_at >= x.created_at)
+  WHERE t.folder = 'inbox' AND t.channel IN ('email','site','whatsapp','instagram') AND NOT ($1 AND EXISTS (SELECT 1 FROM people h WHERE h.id = t.person_id AND ${UNSORTED('t', 'h')})) AND x.direction = 'in' AND x.created_at > now() - interval '2 days' AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.created_at >= x.created_at)
     AND (SELECT count(*) FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = t.person_id AND m.direction = 'in' AND m.created_at > now() - interval '1 day'
-      AND m.created_at > COALESCE((SELECT max(y.created_at) FROM messages y JOIN threads u ON u.id = y.thread_id WHERE u.person_id = t.person_id AND y.direction = 'out' AND y.status <> 'failed'), 'epoch')) <= ${FLOOD} ORDER BY x.created_at LIMIT 10`);
+      AND m.created_at > COALESCE((SELECT max(y.created_at) FROM messages y JOIN threads u ON u.id = y.thread_id WHERE u.person_id = t.person_id AND y.direction = 'out' AND y.status <> 'failed'), 'epoch')) <= ${FLOOD} ORDER BY x.created_at LIMIT 10`, [sorting()]);
 /**
  * After a message arrives on any channel: a draft is written in the background, never sent. It waits a few seconds first, so a burst of messages gets one draft.
  * Each new message can bring one draft (the claim), at most three before Alex answers, and DRAFTS_A_DAY in all. One per run, so it ends within Vercel's minute.
  */
 export async function autoDrafts(): Promise<number[]> {
-  if (!agentReady() || process.env.AUTO_DRAFTS === 'off' || !(await waiting()).length) return [];
+  if (!agentReady()) return [];
+  // First the assistant says whether somebody new belongs in the inbox at all (sort.ts): nothing in Unrelated gets a draft.
+  const sort = sorting() && !!(await one(`SELECT 1 FROM threads t JOIN people h ON h.id = t.person_id WHERE ${UNSORTED('t', 'h')} LIMIT 1`)), write = process.env.AUTO_DRAFTS !== 'off' && (await waiting()).length > 0;
+  if (!sort && !write) return [];
   // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
   if ((await tally('drafts:run', 60)) > 1) return [];
-  try { return await sweep(); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); }
+  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next run, within Vercel's minute.
 }
 async function sweep(): Promise<number[]> {
   await new Promise((ok) => setTimeout(ok, WAIT()));

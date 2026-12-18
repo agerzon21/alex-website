@@ -18,7 +18,8 @@ import RichBox, { type BoxEl } from './RichBox';
 import { create, note, oops, refresh, remove, useData } from './store';
 import { answered } from './talk';
 import { clock, dayOf, local, nameDay } from './time';
-import { Icon, Mail, PHONE, Select, STAGE_DOT, useMedia } from './ui';
+import { Icon, Mail, Menu, PHONE, Select, STAGE_DOT, useMedia } from './ui';
+import { KIND_HINTS, KIND_NAMES, KINDS, type Kind } from '../shared/inbox';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
@@ -378,7 +379,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   // A photo or a voice note comes a moment after its message.
   const coming = t?.files.some((f: Any) => f.coming && age(t.messages.find((m: Any) => m.id === f.message_id)?.created_at) < 15);
   useEffect(() => { if (!coming) return; const w = setTimeout(load, 4000); return () => clearTimeout(w); }, [coming, t, load]);
-  const move = (folder: string) => { const was = t!.folder; return api(`admin/threads/${id}`, { folder, seen: seen(t) }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? 'Moved to Junk' : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was }).then(changed, oops) }); }, async (e) => { if (e.status === 409) await load(); setFail(e.message); }); };
+  // Unrelated is the folder 'junk', with a kind (server/sort.ts). Undo puts it back as it was, kind and all.
+  const move = (folder: string, kind?: Kind) => { const was = t!.folder, wasKind = t!.kind && t!.kind !== 'inbox' ? t!.kind : 'spam'; return api(`admin/threads/${id}`, { folder, ...(kind ? { kind } : {}), seen: seen(t) }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? `Moved to Unrelated: ${KIND_NAMES[kind ?? 'spam']}` : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was, ...(was === 'junk' ? { kind: wasKind } : {}) }).then(changed, oops) }); }, async (e) => { if (e.status === 409) await load(); setFail(e.message); }); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
@@ -389,7 +391,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>
         <div className="ib-head"><h2><span>{called(t.person)}</span></h2>
           <p><Chan of={t.channel} size="s" /><span>{chat ? `${chatName(t.channel)}${t.chat.username ? ` · @${t.chat.username}` : t.person.phone || t.chat.phone ? ` · ${t.person.phone || `+${String(t.chat.phone).replace(/^\++/, '')}`}` : ''}` : t.channel === 'site' ? 'The form on your site' : subject}</span>{others.map((c) => <a key={c.thread} href={`#${c.thread}`} className="ib-also" aria-label={`Their ${CHAN[c.channel] ?? 'email'} conversation`} title={`Open their ${CHAN[c.channel] ?? 'email'} conversation`}><Chan of={c.channel} size="s" label={false} /></a>)}</p></div>
-        <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>To inbox</button>}{t.folder !== 'junk' && <button className="ib-junk" title="Move to Junk" onClick={() => move('junk')}><Icon n="trash" s={20} /><span>Junk</span></button>}</div></header>
+        <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
+          <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
       <div className="ib-work">
         <div className="ib-talk">

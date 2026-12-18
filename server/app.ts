@@ -32,6 +32,8 @@ import { payWays } from './ways.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
+import { KINDS, ORIGINS } from '../src/shared/inbox.js';
+import { sortOld } from './sort.js';
 import { CHANNEL as CHANNEL_OF, likely, loose, sameAs, timeline } from './same.js';
 import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
 import { line, lineAdmin } from './line.js';
@@ -56,7 +58,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
-  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(autoDrafts()); /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
+  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(sortOld().then(() => autoDrafts())); /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
     const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
     const name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
@@ -144,23 +146,32 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'threads' && !id) {
     await checkDeliveries().catch(() => {});
     await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
+    await sortOld().catch((e) => console.error('inbox sort:', e.message)); // Once after a deploy: what already waits is sorted too (sort.ts).
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100), most = Math.min(10_000, Math.max(100, idOf(url.searchParams.get('most') ?? '')));
-    const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
+    // Where it came from (the dropdown above the list), and in Unrelated which kind. An old junk thread without a kind is spam.
+    const from = ORIGINS.includes(url.searchParams.get('from') ?? '') ? url.searchParams.get('from') : '', kind = folder === 'junk' && !find && (KINDS as string[]).includes(url.searchParams.get('kind') ?? '') ? url.searchParams.get('kind') : '';
+    const rows = await q(`SELECT t.id, t.subject, t.folder, t.kind, t.unread, t.channel, ${CHANNEL_OF('t')} AS origin, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
-      WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'} ORDER BY t.last_at DESC, t.id DESC LIMIT ${most + 1}`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder]);
+      WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'}
+        AND ($2::text = '' OR ${CHANNEL_OF('t')} = $2::text) AND ($3::text = '' OR COALESCE(NULLIF(t.kind, 'inbox'), 'spam') = $3::text) ORDER BY t.last_at DESC, t.id DESC LIMIT ${most + 1}`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder, from, kind]);
     // Where each of them came from, as the page "Where clients come from" reads it. The visit's own number stays here.
     const shown = rows.slice(0, most), came = await cameFrom(shown.map((r) => r.visit_id));
-    return json({ threads: shown.map(({ visit_id, ...r }) => ({ ...r, came: came.get(visit_id) ?? null })), more: rows.length > most, ...(await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk FROM threads WHERE unread`)) });
+    // The red numbers on the tabs: what is unread in each, in Unrelated from the last 7 days. `unread` (the Inbox's) is the admin's own number too, and `junk` the Unrelated one, as before.
+    const n = (await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'done')::int AS done, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk,
+      ${KINDS.map((k) => `count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days' AND COALESCE(NULLIF(kind, 'inbox'), 'spam') = '${k}')::int AS ${k}`).join(', ')} FROM threads WHERE unread`))!;
+    return json({ threads: shown.map(({ visit_id, ...r }) => ({ ...r, came: came.get(visit_id) ?? null })), more: rows.length > most, unread: n.unread, junk: n.junk, counts: { inbox: n.unread, done: n.done, junk: n.junk, ...Object.fromEntries(KINDS.map((k) => [k, n[k]])) } });
   }
   if (a === 'threads' && n && !b) {
     if (post) {
       if (['inbox', 'done', 'junk'].includes(body.folder)) {
+        if (body.kind !== undefined && !(body.folder === 'junk' && (KINDS as string[]).includes(body.kind))) throw new Fail(400, 'Choose Spam, Personal, Accounts & notices or Other.');
         await tx(async () => {
           // What came in since Alex last looked must not disappear together with what is done.
           if (body.folder === 'done' && Number.isInteger(body.seen) && (await newer(n, body.seen))) throw new Fail(409, 'They wrote again. Read that first.');
           // Out of Junk: Alex says that it is no newsletter, so it counts as written by a person from now on.
           if (body.folder === 'inbox') await q(`UPDATE messages SET headers = headers - 'bulk' || '{"auto": false}' WHERE thread_id = $1 AND headers ? 'bulk'`, [n]);
-          await q(`UPDATE threads SET folder = $2 WHERE id = $1`, [n, body.folder]);
+          // Into Unrelated with its kind (Spam when none is said); out of it into the inbox for good: nothing sorts it again. Done keeps what it was.
+          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE kind END WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
         });
         // Junk is no idea, or every robot would make the ads look better than they are.
         await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);
