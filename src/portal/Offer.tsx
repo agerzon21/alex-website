@@ -3,7 +3,7 @@ import { runs } from '../shared/after';
 import { halves, letterOf, monthly, showPartPrices } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { cardsOf, SOON } from '../shared/pay';
-import { groupsOf } from '../shared/groups';
+import { groupsOf, whenLive } from '../shared/groups';
 import { partPrice } from '../shared/discount';
 import { careTax, plusTax, sums, untaxed } from '../shared/tax';
 import { NO_CREDIT } from '../site/pricing';
@@ -39,7 +39,7 @@ export default function Offer({ o }: { o: Proposal }) {
   const gs = groupsOf(o), split = gs.length > 1, gotLine = (x: Proposal['items'][number], i: number) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{priced && x.price !== 0 && <b>{partPrice(x.price, money)}</b>}</li>;
   const ask = () => setDraft('message', 'About the proposal: ');
   const start = home.soon ? `${SOON} I'll write to you when it opens.` : o.deposit > 0 && cards ? (c ? `You pay the ${part} here on your page: ${two(c.first, t.first)}.` : `You pay the ${part}, ${money(t.first)}, by card, here on your page.`) : o.deposit > 0 ? `I write to you about how to pay the ${part}, ${money(t.first)}.` : 'I write to you with the first questions.';
-  const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${two(c?.rest, t.rest)} is due.` : 'It goes live when you say so.'];
+  const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${two(c?.rest, t.rest)} is due${split ? ` ${whenLive(o)}` : ''}.` : 'It goes live when you say so.'];
   // Once it's agreed, the steps stay below where they were read. Up here is only what happens right now.
   const now = l.steps.length ? [start, 'Every step is on your page, and I email you when it is your turn.'] : usual;
   const foot = <div><p className="soft meta">Proposal {o.number} from Gerz.dev LLC{o.sent_at && `, sent ${day(o.sent_at)}`}{yes && o.accepted_name && `, accepted by ${o.accepted_name}`}{yes && o.agreement ? <>, together with <a href={`#agreement/${o.agreement}`}>version {o.agreement} of our agreement</a></> : null}.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></div>;
@@ -61,7 +61,7 @@ export default function Offer({ o }: { o: Proposal }) {
         {t.tax > 0 && <><div><dt>Sales tax{c && ', by card'}<span>{t.rate}%{o.tax?.on?.length ? ` on ${andList(o.tax.on)}${c ? ', at the card price' : ''}` : c && ' of the card price'}, which goes to the state</span></dt><dd>{money(c ? c.tax.total : t.tax)}</dd></div>{c ? <div><dt>Together, by card</dt><dd>{money(c.total)}</dd></div> : <div><dt>Together</dt><dd>{money(t.total)}</dd></div>}</>}
         {c && others && <div><dt>Paid another way ({others})<span>{t.tax > 0 && `${money(o.one_time)} and ${money(t.tax)} sales tax. `}A lower price.</span></dt><dd>{money(t.total)}</dd></div>}
         {o.deposit > 0 && <div className="part"><dt>{rest > 0 ? pay.first : 'All of it'}<span>So that I can start{c && (others ? `. By card, or ${money(t.first)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.first : t.first)}</dd></div>}
-        {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only when it goes live{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
+        {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only {whenLive(o)}{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
       </dl>
         {home.soon && <p className="soft">{SOON} Nothing is due before then.</p>}
         {o.credit_line && <div className="credit"><div className="mock" aria-hidden><i /><i /><span>Made by gerz.dev<b /></span></div><p><b>One small line at the bottom.</b> The price includes a little "gerz.dev" line at the very end of your site. If you'd rather leave it out, that's {money(NO_CREDIT)}{plusTax(careTax(NO_CREDIT, o.tax))} a month. {open ? "Tell me before you accept, and I'll change the proposal." : 'Just tell me.'}</p></div>}
