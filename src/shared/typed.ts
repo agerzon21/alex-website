@@ -39,9 +39,9 @@ export function shownPhone(typed: string | null | undefined): string {
 }
 
 /** One label of a domain: letters, digits and dashes, not at either end. */
-const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/i;
-/** The part before the @, as mail servers really accept it. Dots, but not two in a row, and not at either end. */
-const USER = /^(?!\.)(?!.*\.\.)[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}(?<!\.)$/i;
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+/** The part before the @, as mail servers really accept it. Dots, but not two in a row, and not at either end. No look-behind: iPhones before iOS 16.4 stop at it. */
+const USER = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}$/i;
 
 /** What is wrong with an email address, in plain words, or '' when it can be one. */
 export function emailProblem(typed: string): string {
