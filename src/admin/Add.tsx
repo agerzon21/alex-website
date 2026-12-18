@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { titleOf } from '../shared/change';
+import { nameOf } from '../shared/names';
 import type { CalEvent, Kind, Person, Project, Request } from '../shared/platform';
 import { api } from './api';
 import { useEdit } from './Newer';
@@ -16,16 +17,6 @@ export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?
 let show: (a: Asked | null) => void = () => {};
 /** Opens the form for something new, or for something that exists, from anywhere. */
 export const openAdd = (a: Asked) => show(a);
-/** Addresses that belong to a business, not a person: then its name is the part after the @. */
-const SHARED = /^(info|hello|hi|hey|contact|office|admin|mail|email|sales|team|support|help|bookings?|orders?|enquiries|inquiries|service|reception|studio|shop|store|owner|manager|frontdesk)$/;
-/** Somebody without a name, as from the short form in an ad: the start of their address as words, so dana.whitfield@… is Dana Whitfield. [all, first] */
-export const nameOf = (email?: string | null): [string, string] => {
-  const [box = '', host = ''] = String(email ?? '').toLowerCase().split('@'), own = box.split('+')[0], shared = SHARED.test(own);
-  const words = (shared ? host.split('.')[0] : own).split(/[._-]+/).map((w) => w.replace(/\d+$/, '')).filter(Boolean);
-  if (!words.length || words.some((w) => !/^\p{L}+$/u.test(w))) return [own, own];
-  const all = words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
-  return [all, shared ? all : all.split(' ')[0]];
-};
 export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || nameOf(p.email)[0] || 'Somebody';
 /** Opens the conversation with somebody, also when nobody has written yet. */
 export const writeTo = async (p: Pick<Person, 'id' | 'thread'>) => { try { go(String(p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id)); } catch (e) { oops(e); } };

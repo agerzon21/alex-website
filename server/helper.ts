@@ -4,7 +4,7 @@ import type { Action, Estimate, HelperPage, Line } from '../src/shared/helper.js
 import { type Proposal, QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
 import { plusTax, sums } from '../src/shared/tax.js';
-import { ask, LIMITS, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE, writer } from './agent.js';
+import { ask, LIMITS, nameLine, OUTSIDE, plain, quoted, siteFacts, sure, tidy, VOICE, writer } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, present, REMEMBER, remembered, saveMemory, settle, type Wish, WISHES } from './memory.js';
 import { month } from './money.js';
@@ -57,7 +57,7 @@ async function record(h: Row): Promise<string> {
   let room = 40_000; const told: string[] = [];
   for (const m of mails) { const t = quoted(m.body, 4000); if ((room -= t.length + 60) < 0) break; told.push(`[${on(m.created_at)}, ${writer(m, 'Alex', 'the client', 'NOT VERIFIED, perhaps not from the client')}${m.channel === 'portal' ? ', in the portal' : chatName(m.channel) ? `, on ${chatName(m.channel)}` : ''}]\n${t || '(no text)'}${m.note ? `\n(Remark by our site: ${sure(m.note, 300)})` : ''}`); }
   return `# Who
-${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}. ${h.email ? sure(h.email, 254) : 'No email address yet'}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
+${String(h.name ?? '').trim() ? `${sure(callName(h), 100)}${h.company ? `, ${sure(h.company, 120)}` : ''}.` : `${nameLine(h)}${h.company ? ` Company: ${sure(h.company, 120)}.` : ''}`} ${h.email ? sure(h.email, 254) : 'No email address yet'}${h.phone ? `, ${sure(h.phone, 40)}` : ''}. Stage: ${h.stage}. First contact ${on(h.created_at)}.${h.one_time || h.monthly ? ` Amounts noted: ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}
 ${h.note ? `Alex's note: ${plain(h.note, 4000)}\n` : ''}${visit ? `Came from ${visit.source === 'An ad' ? 'an ad' : sure(visit.source, 80)}${visit.campaign ? `, campaign ${sure(visit.campaign, 80)}` : ''}${visit.landing === GOOGLE_FORM ? '; sent the form inside the ad and never opened the site' : `; ${visit.seconds} seconds on the site`}${visit.projects?.length ? `; opened ${visit.projects.map((x: string) => sure(x, 40)).join(', ')}` : ''}.` : ''}
 
 # What is known for a price

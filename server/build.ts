@@ -3,7 +3,7 @@ import { starts } from '../src/shared/kit.js';
 import { LAUNCH, letterOf, monthly } from '../src/shared/parts.js';
 import { PHASES, QUOTE, type BuildBrief, type Fact, type Person, type PersonPage, type Project, type Proposal } from '../src/shared/platform.js';
 import { NO_CREDIT, PACKAGES, RUNS } from '../src/site/pricing.js';
-import { agentReady, ask, LIMITS, quoted, tidy, VOICE } from './agent.js';
+import { agentReady, ask, LIMITS, nameLine, quoted, tidy, VOICE } from './agent.js';
 import { one, q, type Row } from './db.js';
 import { addLine, callName, keep, known, named, remembered } from './memory.js';
 import { dayOf, named as dayName } from './next.js';
@@ -177,7 +177,7 @@ export async function news(id: number, b: Row): Promise<{ person: { id: number; 
   ]);
   const todo = steps.filter((s) => !LAUNCH.test(s.title)), text = { type: 'string' }; // Going live has its own button, with everything that belongs to it.
   const out = await ask<News>('news', NEWS, `# The project
-"${flat(p.name, 120)}", phase: ${p.phase}. The client is called ${flat(callName(h!).split('@')[0], 60)}.
+"${flat(p.name, 120)}", phase: ${p.phase}. ${h!.name?.trim() ? `The client is called ${flat(callName(h!), 60)}.` : nameLine(h!)}
 
 # Open steps of Alex
 ${points(todo.map((s) => `${s.id}: ${flat(s.title, 200)}`)) || '- none'}
