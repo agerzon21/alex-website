@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { splitPictures, titleOf, withPictures } from '../src/shared/change.js';
+import { PROJECT } from '../src/shared/files.js';
 import { look } from './assistant.js';
-import { one, q, tx, type Row } from './db.js';
+import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { MAY } from './door.js';
 import { later } from './later.js';
 import { alert } from './letters.js';
@@ -65,8 +66,16 @@ async function photo(p: Row, b: Row) {
   await pace(p.id, 'photo', 60, 200);
   const f = given({ name: b.name, data: b.data }); // Only what really is a picture counts as one, whatever its name says.
   if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) no('Only photos can be sent here: JPG, PNG, WebP or GIF.');
-  const saved = await saveFile(p.id, f, 'client', `line:${key}`).catch(async (e) => { if (e?.code === '23505') return was(); throw e; });
-  return { key, name: saved!.name };
+  // The same room as files from the portal (portal.ts, upload): a site that sends without end can't fill the database, which would stop all of gerz.dev.
+  if ((await full()).percent >= NO_ROOM) throw new Fail(507, "Photos can't be taken here right now. Send the request without it, or email it to alex@gerz.dev.");
+  const saved = await tx(async () => {
+    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`line:${p.id}`]);
+    const old = await was(); if (old) return old;
+    const used = Number((await one(`SELECT COALESCE(sum(size), 0)::bigint AS n FROM project_files WHERE project_id = $1 AND "by" = 'client'`, [p.id]))!.n);
+    if (used + f.data.length > PROJECT) throw new Fail(413, 'This project has all the photos it can hold. Send the request without it, or email it to alex@gerz.dev.');
+    return saveFile(p.id, f, 'client', `line:${key}`);
+  });
+  return { key, name: saved.name };
 }
 async function ask(p: Row, b: Row) {
   const key = KEY.test(b.key ?? '') ? String(b.key) : no('This request has no name.'), text = str(b.text, 6000), keys = Array.isArray(b.photos) ? b.photos.filter((k: unknown) => typeof k === 'string' && KEY.test(k)).slice(0, 10) : [];
