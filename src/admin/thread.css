@@ -1,0 +1,136 @@
+/* A conversation, reading first (Thread.tsx). Loaded after inbox.css, richbox.css and aside.css, so on equal terms these win.
+   The messages get the screen; the reply waits folded in one slim bar, and opens as a sheet on a phone or as the lower part on a computer. Any message opens on the whole screen. */
+
+/* The messages, the button back to the newest one, and the line where the new part starts. */
+.ib-read{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
+.ib-read>.ib-mails{flex:1}
+.ib .ib-jump{position:absolute;right:max(16px,calc((100% - 1000px)/2));bottom:14px;z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 11px;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 0 0 1px rgba(16,19,28,.06),0 4px 14px rgba(16,19,28,.16);font-size:15px;font-weight:650}
+.ib .ib-jump:hover{background:#f7f8fb}.ib .ib-jump.ib-jump-new{padding:0 16px 0 12px;background:var(--ink);color:#fff}.ib .ib-jump.ib-jump-new:hover{background:#262c3d}
+.ib-unseen{display:flex;align-items:center;gap:10px;margin:12px 0 0;color:#9a5200;font-size:13px;font-weight:700;line-height:18px}.ib-unseen::before,.ib-unseen::after{content:'';flex:1;height:1px;background:#efc07c}
+
+/* An email: who wrote it, and Open for the whole screen. */
+.ib-mail .ib-who{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}.ib-who>p{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;padding-top:3px}
+.ib .ib-expand{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:32px;margin:-2px -10px 0 0;padding:0 10px;border-radius:8px;color:var(--soft);font-size:14px;font-weight:600}.ib .ib-expand:hover{background:var(--bg);color:var(--ink)}
+.ib-out .ib-expand:hover{background:#cfdaf3}
+.ib-file{align-items:center}.ib-file>.i{flex:none;color:var(--soft)}
+
+/* "Use this as an example?": a quiet line at the end of the answer it is about. */
+.ib-suggest{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:2px 0 8px;padding:6px 6px 6px 12px;border-radius:10px;background:#f4f6ff;box-shadow:inset 0 0 0 1px #d9e0f7;font-size:14px;line-height:1.4}
+.ib-out .ib-suggest{background:#fff;box-shadow:none}
+.ib-suggest>p{flex:1 1 230px;display:flex;align-items:flex-start;gap:8px;min-width:0;color:#3a4250}.ib-suggest>p b{color:var(--ink);font-weight:700}.ib-suggest .i{flex:none;margin-top:1px;color:#3a55c8}
+.ib-suggest .ib-two{display:flex;align-items:center;gap:2px;margin-left:auto}
+.ib .ib-suggest .ib-link{min-height:36px;padding:0 10px;font-weight:600;color:var(--soft)}
+.ib .ib-chip{min-height:36px;padding:0 14px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-size:14px;font-weight:700;white-space:nowrap}.ib .ib-chip:hover{background:var(--bg)}
+.ib-out .ib-suggest .ib-chip{background:var(--ink);color:#fff;box-shadow:none}.ib-out .ib-suggest .ib-chip:hover{background:#262c3d}
+
+/* The header: a call, and More. On a phone the assistant's button moves into More. */
+.ib .ib-tools .ib-call,.ib .ib-tools .ib-more-menu{display:grid;place-items:center;flex:none;width:40px;min-height:40px;padding:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
+.ib .ib-tools .ib-call:hover,.ib .ib-tools .ib-more-menu:hover{background:var(--bg)}
+.ib .ib-tools{align-items:center}
+
+/* The reply, folded: one bar at the bottom, like the field of a chat. What waits in it shows in a word and a line. */
+.ib-reply.ib-folded{max-height:none;overflow:visible;padding:8px max(16px,calc((100% - 1000px)/2));background:#fff}
+.ib-reply.ib-folded>:not(.ib-compose-row,.ib-learned){display:none!important}
+.ib-compose-row{display:flex;gap:8px}.ib-compose-row>.ib-compose-bar{flex:1;min-width:0}
+.ib .ib-compose-draft{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:48px;padding:0 16px 0 13px;border-radius:12px;background:var(--amber);color:#191204;font-weight:750;white-space:nowrap}.ib .ib-compose-draft:hover{background:#ffc95f}
+.ib-reply.ib-folded>.ib-learned{max-height:40vh;overflow:auto;padding-bottom:2px}
+.ib .ib-compose-bar{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 12px 0 14px;border:1px solid var(--edge);border-radius:12px;background:#fff;text-align:left;color:var(--ink)}
+.ib .ib-compose-bar:hover{border-color:#8d96a6;background:#fcfcfd}
+.ib-compose-bar>.i{flex:none;color:var(--soft)}.ib-compose-bar>b{flex:none;font-weight:700}.ib-compose-bar>em{flex:none;white-space:nowrap}.ib-compose-bar>.ib-soft{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ib-drafty.ib-mine{background:#eceef3;color:#3a4250}
+.ib-peek{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--soft);font-size:15px}
+.ib-compose-top{display:none}
+
+/* Open on a computer: as before, with a button that folds it and keeps the words. */
+.ib .ib-hide{display:grid;place-items:center;flex:none;width:48px;min-height:48px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--soft)}.ib .ib-hide:hover{background:var(--bg);color:var(--ink)}
+
+/* The message on the whole screen. On a computer a large page in the middle. */
+.ib-reader{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff;color:var(--ink);font-size:16px;line-height:1.5;overflow:hidden}
+.ib-reader[open]{display:flex;flex-direction:column}
+.ib-reader::backdrop{background:rgba(11,14,23,.5)}
+.ib-reader>header{flex:none;display:flex;align-items:center;gap:2px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(6px + env(safe-area-inset-left));border-bottom:1px solid var(--line)}
+.ib .ib-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;color:var(--ink)}.ib .ib-icon:hover:enabled{background:var(--bg)}
+.ib-count{flex:1;font-size:14px;color:var(--soft);text-align:center;font-variant-numeric:tabular-nums}
+.ib-reader-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.ib-reader-page{max-width:760px;margin:0 auto;padding:22px calc(20px + env(safe-area-inset-right)) 40px calc(20px + env(safe-area-inset-left))}
+.ib-reader-page h2{font-size:22px;font-weight:750;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere;outline:0}
+.ib-reader-who{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin:10px 0 18px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:15px;color:var(--soft)}
+.ib-reader-who>b{color:var(--ink);font-size:16px;font-weight:700}.ib-addr{display:inline-flex;align-items:center;min-width:0;overflow-wrap:anywhere}.ib .ib-copy{width:36px;height:36px;color:var(--soft)}
+.ib-reader-who>time{flex-basis:100%}.ib-reader-who>.ib-sent{flex-basis:100%}
+.ib-reader-text :is(.ib-plain,.ib-marked){max-width:none;font-size:17px;line-height:1.6}.ib-reader-text .ib-link{margin-top:10px}
+.ib-reader-text iframe{display:block;width:100%;height:80px;border:0;background:#fff;color-scheme:only light}
+.ib-reader-pics{display:grid;gap:8px;margin:0 0 18px}.ib-reader-pics a{display:block}.ib-reader-pics img{display:block;max-width:100%;max-height:75vh;border-radius:10px;background:var(--bg)}
+.ib-reader-files{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+.ib-reader>footer{flex:none;display:flex;gap:8px;padding:10px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border-top:1px solid var(--line);background:#fff;overflow-x:auto;scrollbar-width:none}
+.ib .ib-reader>footer>:is(button,a){flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-size:15px;font-weight:650;text-decoration:none;white-space:nowrap}
+.ib .ib-reader>footer>:is(button,a):hover{background:var(--bg)}
+.ib .ib-reader>footer>.ib-go{padding:0 20px 0 16px;box-shadow:none}.ib .ib-reader>footer>.ib-go:hover{background:#ffc95f}
+@media(min-width:801px) and (min-height:501px){
+  .ib-reader{inset:0;width:min(920px,calc(100vw - 64px));height:calc(100dvh - 48px);margin:auto;border-radius:16px;box-shadow:0 24px 64px rgba(4,6,14,.35)}
+  .ib-reader>header{padding:8px 12px;min-height:60px}.ib-reader-page{padding:28px 40px 48px}.ib-reader-page h2{font-size:24px}.ib-reader>footer{padding:12px 16px}
+}
+
+/* Phones, also on their side. The conversation fills the screen, over the tabs (Inbox.tsx), so the bottom keeps room for the home bar unless the keyboard is open. */
+@media(max-width:800px),(max-height:500px){
+  .ib .ib-tools .ib-helper{display:none}
+  .ib .ib-tools .ib-call,.ib .ib-tools .ib-more-menu{width:44px;min-height:44px}
+}
+@media(max-width:429px){.ib .ib-tools .ib-call{display:none}}
+@media(max-width:800px),(max-height:500px){
+  .ib-thread>header{position:relative;z-index:4}
+  .ib .ib-hide{display:none}
+  .ib-reply.ib-folded{padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));max-height:none}
+  .ib-keys .ib-reply.ib-folded{padding-bottom:8px}
+  .ib .ib-compose-bar,.ib .ib-compose-draft{min-height:50px}
+  /* The strip with the stage under the header slides away while reading on, and comes back when going up (Thread.tsx). */
+  .ib-talk>.ib-person{transition:margin-top .22s var(--ease,ease)}
+  .ib-tucked .ib-talk>.ib-person:has(>.ib-more[aria-expanded=false]){margin-top:-47px}
+  .ib .ib-jump{right:12px;bottom:12px}
+  /* Open: a sheet over the whole conversation. Its bar folds it again; Send stays at the bottom. */
+  .ib-reply.ib-open{position:absolute;inset:0;z-index:6;max-height:none;overflow:auto;overscroll-behavior:contain;padding:0 calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));border:0;background:#fff}
+  .ib-reply.ib-open>.ib-compose-top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:4px;min-height:52px;margin:0 calc(-10px - env(safe-area-inset-right)) 10px calc(-10px - env(safe-area-inset-left));padding:4px 12px 4px calc(4px + env(safe-area-inset-left));background:#fff;border-bottom:1px solid var(--line)}
+  .ib-reply.ib-open>.ib-compose-top+*{margin-top:0}
+  .ib .ib-compose-shut{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;color:var(--ink)}
+  .ib-compose-top>b{min-width:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ib-reply.ib-open>:is(.ib-bar,.ib-check){position:sticky;bottom:0;z-index:2;margin-bottom:0}
+  .ib-reply.ib-open>.ib-bar{margin-top:10px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:#fff}
+  .ib-reply.ib-open>.ib-check{margin-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .ib-keys .ib-reply.ib-open>.ib-bar{padding-bottom:10px}.ib-keys .ib-reply.ib-open>.ib-check{margin-bottom:10px}
+  .ib-reply.ib-open>.ib-shut{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
+/* Phones held upright: the letter takes the room the sheet has, the box in it grows, and the rest keeps its size. */
+@media(max-width:800px) and (min-height:501px){
+  .ib-reply.ib-open{display:flex;flex-direction:column}
+  .ib-reply.ib-open>*{flex:none}
+  .ib-reply.ib-open>.ib-letter{flex:1 0 auto;display:flex;flex-direction:column}
+  .ib-reply.ib-open>.ib-letter>*{flex:none}
+  .ib-reply.ib-open>.ib-letter>.rb{flex:1 0 auto;display:flex;flex-direction:column}
+  .ib-reply.ib-open>.ib-letter>.rb>*{flex:none}
+  .ib .ib-reply.ib-open .ib-letter .rb-edit,.ib .ib-reply.ib-open .ib-letter>textarea{flex:1 0 0;min-height:max(96px,15dvh);max-height:none}
+  .ib-reply.ib-open>.ib-bar{margin-top:auto}
+  .ib-reply.ib-open>.as-open{min-height:0}
+  .ib-reply.ib-open .rb-bar{top:52px}
+}
+@media(prefers-reduced-motion:reduce){.ib-talk>.ib-person{transition:none}}
+/* While a finger pulls the conversation aside (the Home Screen app), the list shows behind it. */
+.ib-peek .ib-list{display:flex!important}
+/* On a computer the top edge of the open reply can be dragged, or moved with the arrow keys (Thread.tsx). Then the letter takes the height it is given. */
+.ib-grip{display:none}
+@media(min-width:801px) and (min-height:501px){
+  .ib-grip{display:block;position:relative;z-index:3;flex:none;height:14px;margin:0 0 -14px;cursor:row-resize;touch-action:none}
+  .ib-grip::after{content:'';position:absolute;left:50%;top:5px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:#d3d8e1}
+  .ib-grip:hover::after{background:#8d96a6}.ib-grip:focus-visible{outline:none}.ib-grip:focus-visible::after{background:var(--ink);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
+  /* Until it is dragged, an open reply with its chat leaves the messages a third of the height. */
+  .ib-talk:not(.ib-sized)>.ib-reply.ib-open:has(>.as-open){max-height:min(66%,760px)}
+  .ib-sized .ib-reply.ib-open{height:var(--ib-reply-h);max-height:88%;display:flex;flex-direction:column}
+  .ib-sized .ib-reply.ib-open>*{flex:none}
+  .ib-sized .ib-reply.ib-open>.ib-letter{flex:1 0 auto;display:flex;flex-direction:column}
+  .ib-sized .ib-reply.ib-open>.ib-letter>*{flex:none}
+  .ib-sized .ib-reply.ib-open>.ib-letter>.rb{flex:1 0 auto;display:flex;flex-direction:column}
+  .ib-sized .ib-reply.ib-open>.ib-letter>.rb>*{flex:none}
+  .ib .ib-sized .ib-reply.ib-open .ib-letter .rb-edit,.ib .ib-sized .ib-reply.ib-open .ib-letter>textarea{flex:1 0 0;min-height:72px;max-height:none}
+  .ib-sized .ib-reply.ib-open>.as-open{min-height:0}
+  .ib-sized .ib-reply.ib-open>.ib-bar{position:sticky;bottom:-14px;z-index:2;margin-bottom:-14px;padding:10px 0 14px;background:#fff}
+}
+/* The strip with the stage stays while the reply is folded: aside.css hides it on short phones only to make room for an open reply with its chat. */
+.ib-talk:has(>.ib-reply.ib-folded)>.ib-person:has(>.ib-more[aria-expanded]){display:block}
