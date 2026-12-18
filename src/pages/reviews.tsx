@@ -31,10 +31,10 @@ export const REVIEWS: Page | null = !SHOWN.length ? null : {
     <Part h="How these get here">
       <Points list={[
         ['Only clients.', 'A review can only be written by a client, signed in to their own project page, once the project is live. One per project.'],
-        ['Their words.', 'I read each one before it shows, and I never change a word. I can only show it or leave it out.'],
+        ['Their words.', 'We read each one before it shows, and we never change a word. We can only show it or leave it out.'],
         ['Their yes.', 'It shows only if they said yes, with their first name and business. Never their email or last name.'],
       ]} />
-      {TRUSTPILOT_REVIEW && <p className="fine">Worked with me? You can also leave a review on <Out to={TRUSTPILOT_REVIEW}>Trustpilot</Out>.</p>}
+      {TRUSTPILOT_REVIEW && <p className="fine">Worked with us? You can also leave a review on <Out to={TRUSTPILOT_REVIEW}>Trustpilot</Out>.</p>}
     </Part>
   </>,
   next: ['/prices', '/work/spysocial'],
