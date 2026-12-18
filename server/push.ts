@@ -84,7 +84,7 @@ const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits
 /** Amounts out of what is shown: "$1,490", "$1.5k", "900 dollars", "USD 300". A number never starts inside another one, so a long row of digits and commas costs no more than once. */
 const SEP = String.raw`[ \u00a0\u202f]`, NUM = String.raw`(?<![\d.,])\d(?:(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*\d)?`, PRICE = new RegExp(String.raw`(?:[$€£]\s?${NUM}(?:\s?k\b)?|\b(?:usd|eur)\s?${NUM}|\b${NUM}\s?k?\s?(?:dollars?|bucks|usd|eur(?:os?)?)\b)`, 'gi');
 /*
- * What a client wrote also names amounts without a sign: "budget 1500", "1,500", "1.5k", "500-800". Those go too, but a number that is clearly no money stays:
+ * What a client wrote also names amounts without a sign: "budget 1500", "1,500", "1.5k", "500-800". Those go too (a bare number as "…", see `unpriced`), but a number that is clearly no money stays:
  * a phone number, a date, a time, a year, a zip code, a street number, an order or error number, and a count of things ("1,500 visitors", "200 photos").
  * One regex, read from the left: what starts first wins, and at the same place the first kind listed. The regex has no "i" flag, because zip codes and streets need capitals; W() writes a list of words in any case.
  */
@@ -107,7 +107,8 @@ const NOT_MONEY = [
 ].join('|');
 /** A word just before it that makes even a small number an amount: "budget 80", "pay about 50", "the price is 1999". */
 const SAID = String.raw`\b${W('budget|budgeted|price|priced|cost|costs|costing|pay|paying|paid|spend|spent|afford|charge|charged|quote|quoted|deposit|fee|fees|total|owe|salary|offered|offer')}\b(?:\s*(?:[:=~-]|${W('is|was|of|be|would|will|could|can|around|about|roughly|approximately|approx|max|maximum|up to|under|over|below|above|only|just|me|you|us|them|it|like|at|a|the|my|our|your|between|from|total')}\b\.?)){0,4}\s*~?`;
-const AFTER = String.raw`(?![\d:/%]|[.,]\d|-\d|\s?[aApP]\.?[mM]\b|(?:st|nd|rd|th)\b|\s?${UNITS})`;
+/** What may not follow it either: "pay at 10:30", "budget 80%", "pay 3pm", "the 5th". A unit ("pay 2 people") is ruled out together with the next two, below. */
+const AFTER = String.raw`(?![\d:/%]|[.,]\d|-\d|\s?[aApP]\.?[mM]\b|(?:st|nd|rd|th)\b)`;
 /** Thousands and millions in words, after a number ("1.2 million", "15 тыс", "15 mil dólares") or alone ("fifteen hundred", "two grand"); currencies in words. */
 const MW = String.raw`(?:${W('thousand|million|mil|grand|mln')}\b|(?:тыс|тысяч[а-я]*|млн)\.?(?![а-яё]))`, MULT = String.raw`(?:\s?(?:[kKmM]\b|${MW}))`;
 const CUR = String.raw`(?:${W('dollars|dollar|bucks|usd|euros|euro|eur|grand|pesos|cad|gbp|dólares|dolares')}|долл[а-я]*|руб[а-я]*|грн|гривен[а-я]*|евро)(?![\wа-яё])`;
@@ -116,23 +117,34 @@ const SPOKEN = W('one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve
 const SPELLED = String.raw`\b(?:${SPOKEN}[\s-]+(?:and\s+)?){1,4}${W('hundred|thousand|grand|million')}\b(?:[\s-]+(?:and\s+)?(?:${SPOKEN}|${W('hundred|thousand')})\b)*`;
 const BARE = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d\d)?|\d{1,3}(?:\.\d{3})+(?:,\d\d)?|\d{1,3}(?:${SEP}\d{3})+(?:[.,]\d\d)?|\d{3,6}(?:\.\d\d)?)`;
 const NOT_K = String.raw`(?!\s?(?:${UNITS}|${W('run|race|walk|video|videos|tv|monitor|monitors|display|screen|resolution|camera|footage|gold|uhd')}\b))`;
+/*
+ * V8 optimizes a regex only up to 20 KB of source (kRegExpTooLargeToOptimize); past that, long digit-heavy text is read about four times slower.
+ * So UNITS, 2 KB with every letter as "[aA]", stands in it three times, not six: the three that start at a word or a number share one look after them, and "2-3k" and "15k" are one branch.
+ */
 const MONEY = new RegExp([
-  String.raw`(?<said>${SAID})\d(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*\d${MULT}?${AFTER}`,
   String.raw`\b\d{2,}(?:[.,]\d\d)?\s?(?:\/\s?|${W('per|an|a')}\s+)${W('hour|hr|h|month|mo|year|yr')}\b`, // 80/hr, 99 a month
   // Signed: "$1,500", "$1.2M", "$2-3k", "USD 1 500", "1.2 million dollars", "5-10 thousand dollars", "50€".
   String.raw`[$€£¥₹]\s?${NUM}${MULT}?${TO}?`, String.raw`\b${W('usd|eur|cad|gbp')}\s?${NUM}${MULT}?${TO}?`, String.raw`\b${NUM}${TO}?${MULT}?\s?${CUR}`, String.raw`\b${NUM}\s?[$€£](?!\s?\d)`,
-  String.raw`\b${NUM}${TO}?\s?${MW}(?!\s?${UNITS})`, String.raw`(?<spelled>${SPELLED})(?:\s+${CUR})?(?!\s?${UNITS})`, // 3 thousand, 15 тыс, fifteen hundred
-  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?(?:\s?[kK])?\s?(?:[-–]|${W('to')})\s?\d{1,3}(?:[.,]\d{1,2})?\s?[kK]\b${NOT_K}`, // 2-3k, 5 to 10k
-  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?\s?[kK]\b${NOT_K}`, // 1.5k, 15k
+  // "budget 80", "3 thousand", "15 тыс", "fifteen hundred". The first and the last start at a word, the middle one at a digit, so no two of them start at the same place.
+  String.raw`(?:(?<said>${SAID})\d(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*\d${MULT}?${AFTER}|\b${NUM}${TO}?\s?${MW}|(?<spelled>${SPELLED})(?:\s+${CUR})?)(?!\s?${UNITS})`,
+  String.raw`\b\d{1,3}(?:[.,]\d{1,2})?(?:(?:\s?[kK])?\s?(?:[-–]|${W('to')})\s?\d{1,3}(?:[.,]\d{1,2})?)?\s?[kK]\b${NOT_K}`, // 2-3k, 5 to 10k, 1.5k, 15k
   String.raw`(?<keep>${NOT_MONEY})`,
-  String.raw`(?<![A-Za-z\d.,/:-])${BARE}(?:\s?[-–]\s?${BARE})?\b(?![/:-]\d|[.,]\d)`, // 1500, 1,500, 1 500, 2.500, 1500.00, 500-800
+  // Bare: 1500, 1,500, 1 500, 2.500, 1500.00, 500-800, and a row of groups like "555 0142" in one piece. Each group ends at a space, so a long row is read once, never split two ways.
+  String.raw`(?<bare>(?<![A-Za-z\d.,/:-])(?:\d{3,6}(?:${SEP}\d{2,6})+|${BARE}(?:\s?[-–]\s?${BARE})?)\b(?![/:-]\d|[.,]\d))`,
 ].join('|'), 'g');
+/** A money word right after a bare number makes it an amount after all: "1500 total", "2000 budget". */
+const THEN = new RegExp(String.raw`^\s?${W('total|budget|price|cost|fee|fees|deposit|quote|payment|tops|flat|max|maximum|each|upfront|up front')}\b`);
 /** Digits of other scripts ("１５００", "١٥٠٠") count as theirs, and nothing invisible hides inside a number ("15\u200b00"). */
 const digitOf = (c: string) => { const n = c.codePointAt(0)!; let z = n; while (/\p{Nd}/u.test(String.fromCodePoint(z - 1))) z--; return String((n - z) % 10); };
 const plain = (s: string) => s.replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/(?![0-9])\p{Nd}/gu, digitOf)
   .replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+(?=[\d.,$€£])|(?<=[\d.,$€£])[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+/g, '');
 /** Amounts out of what is shown. `bare` (all but the site alarm, whose "2,900 of 3,000 emails" is no money): numbers without a sign too, as above. */
-export const unpriced = (s: string, bare = true) => (bare ? plain(s).replace(MONEY, (m, ...a) => { const g = a.at(-1) as Record<string, string | undefined>; return g.keep !== undefined || /^an?\s+(?:hundred|thousand|million)$/i.test(g.spelled ?? '') ? m : `${g.said ?? ''}$…`; }) : s.replace(PRICE, '$…'));
+/** A bare number with no money word next to it may as well be a year, a zip code, a room or a card's last digits ("2019", "West Chester 19380", "ending in 4242"): hidden all the same, but as "…", without a "$" that would call it a price. */
+export const unpriced = (s: string, bare = true) => (bare ? plain(s).replace(MONEY, (m, ...a) => {
+  const g = a.at(-1) as Record<string, string | undefined>, at = a.at(-3) as number, all = a.at(-2) as string;
+  if (g.keep !== undefined || /^an?\s+(?:hundred|thousand|million)$/i.test(g.spelled ?? '')) return m;
+  return g.bare !== undefined && !THEN.test(all.slice(at + m.length, at + m.length + 16)) ? '…' : `${g.said ?? ''}$…`;
+}) : s.replace(PRICE, '$…'));
 
 async function happened(since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
