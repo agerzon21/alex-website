@@ -197,10 +197,14 @@ async function answerUpdate(me: Me, id: number, b: Row) {
       WHERE n.id = $1 AND r.id = $2 AND p.person_id = $3 AND r."by" = 'client' AND n.visible AND NOT n.draft AND n.is_update`, [n, id, me.id])) ?? missing();
     if (u.answer) {
       if (u.answer !== answer) throw new Fail(409, 'You answered this already. Write below if something changed.');
-      return { again: true, title: u.title as string, made: u.made ? await one(`SELECT id::int, title, body, status, created_at, done_at, follows::int FROM requests WHERE id = $1`, [u.made]) : null };
+      // A change made by this answer has the same moment as the answer (one transaction); one it was added to is older, so a lost answer sent again says the same.
+      const made = u.made ? await one(`SELECT r.id::int, r.title, r.body, r.status, r.created_at, r.done_at, r.follows::int, r.created_at < n.answered_at AS added FROM requests r, request_notes n WHERE r.id = $1 AND n.id = $2`, [u.made, n]) : undefined;
+      const { added, ...was } = made ?? {};
+      return { again: true, added: !!added, title: u.title as string, made: made ? was : null };
     }
     const SHAPE = `id::int, title, body, status, created_at, done_at, follows::int`;
-    const open = answer === 'change' ? await one(`SELECT ${SHAPE} FROM requests WHERE follows = $1 AND project_id = $2 AND "by" = 'client' AND status IN ('new','working','ready') ORDER BY id DESC LIMIT 1`, [id, u.project]) : null;
+    // Locked, so that Alex closing it at this moment either waits for this note or is seen here, and then a new one is made.
+    const open = answer === 'change' ? await one(`SELECT ${SHAPE} FROM requests WHERE follows = $1 AND project_id = $2 AND "by" = 'client' AND status IN ('new','working','ready') ORDER BY id DESC LIMIT 1 FOR UPDATE`, [id, u.project]) : null;
     if (open) {
       await q(`INSERT INTO request_notes (request_id, who, text, visible) VALUES ($1, 'client', $2, true)`, [open.id, words]);
       await q(`UPDATE requests SET updated_at = now() WHERE id = $1`, [open.id]);
@@ -214,7 +218,7 @@ async function answerUpdate(me: Me, id: number, b: Row) {
     return { again: false, added: false, title: u.title as string, made };
   });
   const made: Row | null = out.made ? { ...out.made, notes: [] } : null;
-  if (out.again) return { answer, request: made };
+  if (out.again) return { answer, request: made, ...(out.added ? { added: true } : {}) };
   // Added to the change that was open: Alex hears of it as of a note.
   if (out.added) { await tell(me, `Note from ${called(me)}: ${out.title}`, 'A client added a note.', `${out.title}\n\n${words}`, admin(`#requests/${made!.id}`), false, true); return { answer, request: made, added: true }; }
   if (made) { const m = made.id as number; await later(look(m).then(() => autoStart(m)), 20_000); }
