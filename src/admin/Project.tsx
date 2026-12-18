@@ -11,6 +11,7 @@ import { Payments, Private } from './Client';
 import { useEdit } from './Newer';
 import { Care, useCareNext } from './Care';
 import { Line } from './Line';
+import { Access } from './Access';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
 import { change, create, hold, mailed, note, oops, refresh, remove, settled, useData } from './store';
@@ -80,6 +81,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
         <div className="col last">
           {p.care && p.phase === 'live' && <Care id={p.id} name={name} />}
           {p.care && p.phase !== 'ended' && <Line id={p.id} name={name} />}
+          <Access id={p.id} name={name} />
           <Files d={d} name={name} />
           <Block title="Note" className="notebox"><Private kind="projects" thing={p} field="private_note" hint="Only you see this." /></Block>
         </div>

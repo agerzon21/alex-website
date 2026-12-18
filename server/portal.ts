@@ -1,3 +1,4 @@
+import { accessPortal } from './access.js';
 import { agreedTo, agreement, withAgreement } from './agreement.js';
 import { runs } from '../src/shared/after.js';
 import { IN_A_DAY, IN_AN_HOUR, LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
@@ -330,6 +331,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (post && path === 'sign-out') return signOut(req);
   const me = await requireClient(req);
   if (more !== undefined) return missing();
+  if (a === 'access') return json(await accessPortal(me, post, post ? await readJson(req, 2000) : null, b, c));
   if (!post) {
     if (path === 'home') return json(await withAgreement(await withCards(await home(me))), 200, await remember(req, 'gerz-portal', String(me.id)));
     if (a === 'files' && id && !c) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());

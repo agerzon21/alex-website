@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react';
+import { NEVER, type AccessLine, type ClientAccess } from '../shared/access';
+import { ApiError, call, near } from './api';
+import { Go, Icon, Row, Top, usePortal } from './ui';
+import './access.css';
+
+/** What we ask for, read once per page. The list is small and changes only when somebody does something. */
+function useAccess() {
+  const [d, setD] = useState<ClientAccess | null>(null), { say } = usePortal();
+  useEffect(() => { let on = true; call<ClientAccess>('access').then((x) => on && setD(x), (e) => on && (e as ApiError).status !== 401 && say((e as ApiError).message, true)); return () => { on = false; }; }, [say]);
+  return [d, setD] as const;
+}
+/** "today", "yesterday" or "on Dec 19". */
+const on = (s: string) => { const t = near(s); return /^(today|yesterday|tomorrow)$/.test(t) ? t : `on ${t}`; };
+const toDo = (d: ClientAccess | null, id?: number) => d?.projects.filter((p) => id === undefined || p.id === id).flatMap((p) => (p.handoff ? [] : p.lines)) ?? [];
+
+/** On Home and under More: a row to the list, while there is something on it. */
+export function AccessRow({ always = false, wrap = false }: { always?: boolean; /** In a list of its own. */ wrap?: boolean }) {
+  const { project } = usePortal(), [d] = useAccess(), mine = toDo(d, project?.id), ask = mine.filter((l) => l.state === 'asked').length, wait = mine.filter((l) => l.state === 'sent').length;
+  if (!d || (!ask && !wait && !(always && d.projects.length))) return null;
+  const row = <Row href="#access" icon="door" title={ask ? 'Give access' : 'Access'} text={ask ? (ask === 1 ? 'One invite to send' : `${ask} invites to send`) : wait ? 'Sent. Waiting for Alex to confirm' : 'What we have access to'} dot={ask > 0} />;
+  return wrap ? <div className="rows acc-row">{row}</div> : row;
+}
+
+/** The page: each invite we ask for, with steps for that service. They say when it is sent; Alex confirms when it arrives. */
+export default function Access() {
+  const [d, setD] = useAccess(), { say } = usePortal(), [busy, setBusy] = useState(0);
+  const tick = async (l: AccessLine, sent: boolean) => {
+    setBusy(l.id);
+    try { setD(await call<ClientAccess>(`access/${l.id}/sent`, { sent })); say(sent ? 'Thank you. Alex confirms it as soon as it arrives.' : 'Marked as not sent yet.'); } catch (e) { if ((e as ApiError).status !== 401) say((e as ApiError).message, true); } finally { setBusy(0); }
+  };
+  const many = (d?.projects.length ?? 0) > 1;
+  return <>
+    <Top title="Access" sub="Each one is an invite inside your own account. The account stays yours, and you can take the invite back any time." back={['#', 'Home']} />
+    <div className="wide body acc">
+      <p className="acc-never"><Icon n="check" /><span>{NEVER}</span></p>
+      {!d ? <p className="soft" role="status">One moment.</p> : !d.projects.length ? <section className="sheet"><h2>Nothing to do here.</h2><p>When the project needs access to one of your accounts, the steps appear here.</p></section>
+        : d.projects.map((p) => <section className="group" key={p.id}>
+          {many && <h2>{p.name}</h2>}
+          {p.handoff && <div className="sheet acc-done"><h3>Handed back {on(p.handoff.done_on)}.</h3><ul>{p.lines.map((l) => <li key={l.id} className={l.removed_on ? 'gone' : 'stays'}><Icon n={l.removed_on ? 'check' : 'more'} /><span><b>{l.name}</b>{l.removed_on ? `Removed ${on(l.removed_on)}` : `Stays: ${l.why}`}</span></li>)}</ul></div>}
+          {!p.handoff && p.lines.map((l) => <Line key={l.id} l={l} busy={busy === l.id} tick={tick} />)}
+        </section>)}
+    </div>
+  </>;
+}
+
+function Line({ l, busy, tick }: { l: AccessLine; busy: boolean; tick: (l: AccessLine, sent: boolean) => void }) {
+  const state = l.state === 'asked' ? 'To do' : l.state === 'sent' ? 'Sent' : l.state === 'got' ? 'Done' : 'Given back';
+  return <article className={`sheet acc-line acc-${l.state}`} aria-labelledby={`acc${l.id}`}>
+    <p className="tag"><b id={`acc${l.id}`}>{l.name}</b><span className={`acc-badge ${l.state}`}>{state}</span></p>
+    {l.role && <p className="acc-role">We get: {l.role}</p>}
+    {l.state === 'asked' || l.state === 'sent' ? <ol className="acc-steps">{l.how.map((s, i) => <li key={i}>{s}</li>)}</ol> : null}
+    {l.state === 'asked' && <div className="acts"><Go icon="check" busy={busy} onClick={() => tick(l, true)}>I sent the invite</Go></div>}
+    {l.state === 'sent' && <><p className="acc-said">You sent it {on(l.sent_on!)}. Alex confirms it as soon as it arrives.</p><button className="link" disabled={busy} onClick={() => tick(l, false)}>I haven't sent it yet</button></>}
+    {l.state === 'got' && <p className="acc-said">Alex has it since {near(l.got_on!)}. {l.why ? `It stays after the project: ${l.why}` : 'At the end of the project, you take it back.'}</p>}
+    {l.state === 'removed' && <p className="acc-said">Given back {on(l.removed_on!)}.</p>}
+  </article>;
+}

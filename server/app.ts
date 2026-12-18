@@ -1,3 +1,4 @@
+import { accessAdmin } from './access.js';
 import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { keepOwner, rememberOwner, requireOwner, sendCode, signIn, signOut, signOutEverywhere } from './auth.js';
@@ -102,6 +103,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
+  if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());

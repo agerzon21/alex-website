@@ -1,0 +1,14 @@
+/* The access list of a project (Access.tsx). */
+.acc-fill{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.acc-fill .btn{display:inline-flex;align-items:center;gap:6px}
+.acc-list>li{display:flex;align-items:flex-start;gap:10px 12px;padding:10px 0}.acc-list>li+li{border-top:1px solid var(--hair)}
+.acc-text{flex:1 1 auto;min-width:0;display:grid;gap:2px;text-align:left;border-radius:8px}.acc-text b{overflow-wrap:anywhere}.acc-text small{font-size:14px;color:var(--soft);overflow-wrap:anywhere}.acc-text:hover b{text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
+.acc-text .acc-days{color:var(--text)}.acc-text .acc-note{font-style:italic}
+.acc-act{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.acc-state{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:650;white-space:nowrap}
+.acc-state.sent{background:#fff2d6;color:#6b4a00}.acc-state.got{background:#e3f3e9;color:var(--good)}.acc-state.removed{background:#eceef3;color:var(--soft)}.acc-state.stays{background:#eef0ff;color:#2f3a8f}
+.access .go.small{min-height:36px;padding:0 14px;border-radius:10px;font-size:15px}
+.acc-warn{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fdeceb;color:var(--bad);font-size:15px;font-weight:600;overflow-wrap:anywhere}.acc-warn .i{flex:none;margin-top:1px}.acc-warn .txt{color:inherit}
+.acc-how{margin:-6px 0 0;padding-left:22px;list-style:decimal;font-size:15px;color:var(--soft)}.acc-how li+li{margin-top:2px}
+.acc-hand{display:grid;gap:10px}.acc-hand li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 0;border-top:1px solid var(--hair)}.acc-hand li>div{flex:1 1 10em;min-width:0;display:grid}.acc-hand small{color:var(--soft);font-size:14px}.acc-hand input{flex:1 1 14em;min-width:0}.acc-hand .i{color:var(--good)}
+.acc-check{margin:0;padding:14px;border-radius:10px;background:var(--bg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:800px){.access .go.small{min-height:44px}.acc-act .btn.small{min-height:44px}}
