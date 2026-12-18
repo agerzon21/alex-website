@@ -22,6 +22,8 @@ const STATE: Record<string, string> = { ELIGIBLE: 'Running', LIMITED: 'Running, 
 const WHY: Record<string, string> = { BUDGET_CONSTRAINED: 'its budget runs out', BIDDING_STRATEGY_LEARNING: 'bidding is still learning', SEARCH_VOLUME_LIMITED: 'few people search for its words', HAS_ADS_DISAPPROVED: 'some ads are not approved', HAS_ADS_LIMITED_BY_POLICY: 'some ads are limited by a policy', BIDDING_STRATEGY_LIMITED: 'its bidding is limited', MOST_ADS_UNDER_REVIEW: 'most ads are still being reviewed' };
 const why = (r: string) => WHY[r] ?? r.toLowerCase().replace(/_/g, ' ');
 const MISSING: Record<string, string> = { nets: 'the networks', words: 'the search terms of Search campaigns', 'pmax words': 'the search terms of Performance Max', camps: 'budgets and status', share: 'how often Search ads could show', places: 'where Performance Max showed' };
+/** What is copied stays one line each, whatever Google's text holds: a line break in it would paste as a second blocked word. */
+const line = (s: string) => s.replace(/\s+/g, ' ').trim();
 const and = (l: string[]) => (l.length < 3 ? l.join(' and ') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 
 /** One hue for what was spent, on one scale for every row, so where the money goes shows at a glance. The number beside it is the value. */
@@ -69,7 +71,7 @@ function Searches({ words }: { words: Word[] }) {
   const [on, setOn] = useState<string[]>([]), [all, setAll] = useState(false), [camp, setCamp] = useState(''), names = [...new Set(words.map((w) => w.campaign))];
   const list = words.filter((w) => !camp || w.campaign === camp), shown = all ? list : list.slice(0, 25), key = (w: Word) => `${w.campaign}|${w.words}`;
   const picked = [...new Set(words.filter((w) => on.includes(key(w))).map((w) => w.words))];
-  const copy = () => navigator.clipboard.writeText(picked.map((w) => `"${w.replace(/"/g, '')}"`).join('\n')).then(() => note(`${many(picked.length, 'blocked word', 'blocked words')} copied. Paste them in Google Ads`), () => note('Copying is blocked in this browser', { bad: true }));
+  const copy = () => navigator.clipboard.writeText(picked.map((w) => `"${line(w).replace(/"/g, '')}"`).join('\n')).then(() => note(`${many(picked.length, 'blocked word', 'blocked words')} copied. Paste them in Google Ads`), () => note('Copying is blocked in this browser', { bad: true }));
   if (!words.length) return <p className="quiet-line">Once people click an ad, what they typed into Google shows up here with what it cost.</p>;
   return <>
     {names.length > 1 && <div className="ga-camps" role="group" aria-label="Campaign">{['', ...names].map((n) => <button key={n} type="button" aria-pressed={camp === n} onClick={() => setCamp(n)}>{n || 'All'}</button>)}</div>}
@@ -84,7 +86,7 @@ function Searches({ words }: { words: Word[] }) {
 
 const TYPE: Record<string, string> = { WEBSITE: 'Site', MOBILE_APPLICATION: 'App', YOUTUBE_VIDEO: 'YouTube video' };
 /** As Google Ads takes them in a list of excluded placements: a site's address, an app's code, a YouTube video's address. */
-const excluded = (p: Place) => (p.type === 'YOUTUBE_VIDEO' ? `youtube.com/video/${p.place}` : p.place);
+const excluded = (p: Place) => (p.type === 'YOUTUBE_VIDEO' ? `youtube.com/video/${p.place}` : p.place).replace(/\s+/g, '');
 /** Where Performance Max showed in the last 7 days. Ticked ones are copied for exclusion; nothing changes in Google by itself. */
 function Places({ list }: { list: Place[] }) {
   const [on, setOn] = useState<string[]>([]), [all, setAll] = useState(false), shown = all ? list : list.slice(0, 15), picked = list.filter((p) => on.includes(p.place));
