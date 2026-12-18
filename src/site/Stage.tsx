@@ -11,13 +11,12 @@ import { WHATSAPP } from '../shared/contact';
 import { Ways } from './Ways';
 import Quick from './Quick';
 import { Fan, Tiles } from './Film';
-import { SLIDES } from './Slides';
+import Bands from './Bands';
 import { HEADLINE } from './copy';
 import { useStopped } from './still';
 
-const Booked = SLIDES.pay;
 /** To the made-up salon with its working booking. The campaign goes along in the address. */
-const Try = () => { const [q, setQ] = useState(''); useEffect(() => setQ(location.search), []); return <a className="try" href={`/examples/salon${q}`}>Try a booking site<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a>; };
+const Try = () => { const [q, setQ] = useState(''); useEffect(() => setQ(location.search), []); return <a className="try" href={`/examples/salon${q}`}>Try its booking<svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h15M13 6l6 6-6 6" /></svg></a>; };
 /** One sentence on each line. iPhones before iOS 16.4 can't look back in a pattern, (?<=...), and stop the whole script over it. */
 const lines = (OPENING?.line ?? HEADLINE).match(/\S.*?([.?!](?= |$)|$)/g)!;
 
@@ -251,7 +250,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
       <header className="intro">
         <h1 className={lines.length === 2 ? 'two-lines' : ''}>{lines.map((l) => <span key={l}>{l} </span>)}</h1>
         {OPENING ? <div className="offer"><p>{OPENING.offer}</p>{OPENING.small && <small>{OPENING.small}</small>}</div> : from && <p>{`You came from ${PROJECTS.find((p) => p.id === from)!.name}. I made it, and these too.`}</p>}
-        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. {AD === 'film' ? 'Write to us instead, we' : 'Write to me instead, I'} answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{WHATSAPP && <div className="direct" role="group" aria-label="Or WhatsApp or call"><Ways only={['whatsapp', 'call']} /></div>}{AD === 'Booking-sites' && <Try />}</div></div>}
+        {OPENING && <div className="quick">{AD === 'film' && <Fan />}<div className={AD === 'film' ? 'blank' : undefined}><noscript><p className="no-js">The form needs JavaScript. {AD === 'film' ? 'Write to us instead, we' : 'Write to me instead, I'} answer within 24 hours: <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></noscript><Quick example={OPENING.example} small={OPENING.after ?? 'I answer within 24 hours.'} />{WHATSAPP && <div className="direct" role="group" aria-label="Or WhatsApp or call"><Ways only={['whatsapp', 'call']} /></div>}</div></div>}
       </header>
       {/* Before the strips, so the Tab key goes from Close on into the project. */}
       {open && <button className="cta see-all" onClick={() => more ? turn(1) : onStart()}>{more ? 'Everything it does' : ADS ? <Book /> : 'Tell me your idea'}<Arrow /></button>}
@@ -259,7 +258,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
       {open && <i className="veil" aria-hidden />}
       {open && <p className="sr" role="status">{PROJECTS[at].name}</p>}
       <div id="pieces" className="strips" style={place.row} onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !open) { still.current = null; focus(null); } }}>
-        {AD === 'Booking-sites' && <a className="booked" href="#pricing" aria-label="A calendar, a card, and a finished booking: Friday at 11, booked and paid. See the prices"><Booked /></a>}
+        {AD === 'Booking-sites' && <Bands>A made-up salon. <Try /></Bands>}
         {PROJECTS.map((p, i) => {
           const Scene = SCENES[p.id], on = shown === p.id, panel = on && (deep || !!open);
           return (

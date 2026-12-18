@@ -23,7 +23,7 @@ const locked = (html: string) => {
  * Pieces that aren't on every page, and how their styles begin. Each piece is always drawn into the HTML (a project: its place on the stage), so where it isn't, its styles can't match anything and stay out of the page.
  * A piece that comes back, such as the card for calls, brings them along again by itself.
  */
-const PIECES: [there: string, styles: string][] = [['class="ib"', 'ib'], ['id="reach-card"', 'reach-card|reach-head|reach-tel|reach-note|quickly'], ['class="proof"', 'proof(?!-)|read'], ['data-ad="film"', 'film|fan|tile|blank|on-paper'], ['class="how-it"', 'how-it|proof-it']]
+const PIECES: [there: string, styles: string][] = [['class="ib"', 'ib'], ['class="bands"', 'bands|bd'], ['id="reach-card"', 'reach-card|reach-head|reach-tel|reach-note|quickly'], ['class="proof"', 'proof(?!-)|read'], ['data-ad="film"', 'film|fan|tile|blank|on-paper'], ['class="how-it"', 'how-it|proof-it']]
 const WORLDS: [there: string, styles: string][] = [['data-id="wellinhaled"', 'inhaled|vapes?|lab'], ['data-id="whathelped"', 'helped|cap|log'], ['data-id="grumpyshib"', 'grumpy|give'], ['data-id="duotrackr"', 'duo'], ['data-id="neptolab"', 'nepto|lineup']]
 /** The styles without the rules for these names. What stands in brackets, such as :not(.log), doesn't count: the rest of it may still match. */
 const without = (css: string, names: RegExp): string => {
@@ -40,6 +40,8 @@ const without = (css: string, names: RegExp): string => {
     }
     const head = css.slice(i, Math.max(open, i)), body = css.slice(open + 1, j), whole = css.slice(i, j + 1)
     i = j + 1
+    // An animation that begins with a piece's name and a dash, such as bd-drop, goes with it. Others, such as tile, may belong to something else.
+    if (/^\s*@keyframes/.test(head) && /-/.test(head.trim().slice(11)) && names.test(`.${head.trim().split(/\s+/)[1]}`)) continue
     if (open < 0 || /^\s*@(?!media|supports|container)/.test(head)) kept += whole
     else if (/^\s*@/.test(head)) { const rest = without(body, names); if (rest.trim()) kept += `${head}{${rest}}` }
     else {
