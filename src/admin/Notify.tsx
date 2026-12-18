@@ -12,7 +12,7 @@ const KINDS: [Kind, string, string][] = [
   ['leads', 'New leads', 'Somebody writes for the first time.'],
   ['requests', 'Requests that need you', 'A client asks for a change, or a change waits for your OK.'],
   ['deals', 'Proposals and signatures', 'A proposal accepted and signed or turned down, a design approved.'],
-  ['money', 'Payments', 'Paid by card, or a card that was declined.'],
+  ['money', 'Payments', 'Paid by card, or a card that was declined. Also your tax and filing dates, 14 and 3 days before.'],
   ['alarm', 'Site alarm', "Something on the site, or on a client's site, stopped working."],
 ];
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ v: String(h), label: h === 0 ? 'Midnight' : h === 12 ? 'Noon' : `${h % 12} ${h < 12 ? 'am' : 'pm'}` }));

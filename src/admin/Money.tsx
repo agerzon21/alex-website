@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import Papers from './Agreement';
+import Deadlines from './Deadlines';
 import { api } from './api';
 import { later, note, oops, refresh, useData } from './store';
 import { OwedBlock } from './Owed';
@@ -37,6 +38,7 @@ export default function Money() {
         <Field label="How often?" group><Seg className="full" label="How often?" value={f.repeats} items={[['month', 'Monthly'], ['year', 'Yearly'], ['once', 'Once']]} set={(repeats) => setF({ ...f, repeats })} /></Field>
         <button className="go">Add</button></form>
         {usual.length > 0 && f.kind === 'out' && <div className="usual" role="group" aria-label="Often paid for"><span>Often:</span>{usual.map(([label, repeats]) => <button key={label} type="button" onClick={() => { setF({ ...f, label, repeats }); amount.current?.focus(); }}>{label}</button>)}</div>}</Block>
+      <Deadlines />
       <Year now={v.month} open={setM} />
       <Papers />
     </main>

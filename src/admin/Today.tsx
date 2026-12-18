@@ -13,6 +13,7 @@ import { offer } from './desk';
 import { linkTo, step, VERB } from './where';
 import { Badge, NotifyNudge } from './NotifyBits';
 import { OwedLine } from './Owed';
+import { DueTodo } from './Deadlines';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
@@ -31,20 +32,22 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
   // What waits comes as "Name: what to do"; the name gets its own line here.
   const named = (n: Next): Row => { const who = d.next.find((x) => x.person && n.what.startsWith(`${x.person}: `))?.person ?? d.next.find((x) => same(x, n))?.person ?? null, what = who && n.what.startsWith(`${who}: `) ? n.what.slice(who.length + 2) : n.what; return { ...n, person: who, what: what[0].toUpperCase() + what.slice(1) }; };
   const rest = d.next.filter((n) => n.card || !d.waiting.some((w) => same(w, n))), now1 = rest.filter((n) => n.urgent), waiting = [...now1.filter((n) => n.where === 'event'), ...now1.filter((n) => n.card), ...d.waiting.map(named), ...now1.filter((n) => n.where !== 'event' && !n.card)], after = rest.filter((n) => !n.urgent), c = d.counts;
+  // The business's own tax and filing dates: from 14 days before under After that, from 3 days before (or late) under Needs you.
+  const dl = d.deadlines ?? [], dlNow = dl.filter((x) => x.urgent), dlLater = dl.filter((x) => !x.urgent), need = waiting.length + dlNow.length;
   // Who waits for an answer is on top already.
   const news = d.news.filter((n) => n.where !== 'thread' || !waiting.some((w) => w.where === 'thread' && w.id === n.id));
   const numbers: [string, string, string][] = ([[c.leads, c.leads === 1 ? 'lead' : 'leads', '#clients'], [c.clients, c.clients === 1 ? 'client' : 'clients', '#clients'], [c.building, 'being built', '#clients'], [c.requests, c.requests === 1 ? 'open request' : 'open requests', '#requests']] as [number, string, string][]).filter(([n]) => n > 0).map(([n, l, to]) => [String(n), l, to]);
   return (
     <main className="pg">
       <Alarm />
-      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {waiting.length === 0 ? (after.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : waiting.length === 1 ? 'One thing needs you.' : `${waiting.length} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}<OwedLine o={d.owed} /></div>
+      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {need === 0 ? (after.length + dlLater.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : need === 1 ? 'One thing needs you.' : `${need} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}<OwedLine o={d.owed} /></div>
         <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}{c.monthly > 0 && <li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li>}</ul></header>
       <div className="day3">
         <div className="col">
-          <Block title="Needs you">{waiting.length ? <ul className="todos">{waiting.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={i === 0} />)}</ul> : null}
-            {waiting.length === 0 && <p className="quiet-line">{after.length ? 'All answered. What comes next is below.' : <>New ideas from the site and emails show up here. Somebody called? <button className="txt" onClick={() => openAdd({ what: 'client' })}>Add them</button></>}</p>}
+          <Block title="Needs you">{need ? <ul className="todos">{waiting.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={i === 0} />)}{dlNow.map((x, i) => <DueTodo key={x.key} d={x} main={!waiting.length && i === 0} />)}</ul> : null}
+            {need === 0 && <p className="quiet-line">{after.length + dlLater.length ? 'All answered. What comes next is below.' : <>New ideas from the site and emails show up here. Somebody called? <button className="txt" onClick={() => openAdd({ what: 'client' })}>Add them</button></>}</p>}
           </Block>
-          {after.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!waiting.length && i === 0} />)}</ul></Block>}
+          {after.length + dlLater.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!need && i === 0} />)}{dlLater.map((x, i) => <DueTodo key={x.key} d={x} main={!need && !after.length && i === 0} />)}</ul></Block>}
           {!!c.spam && <p className="quiet-line"><a className="txt" href="#inbox/spam">The assistant moved {c.spam} to Spam</a></p>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
           <NotifyNudge />
@@ -54,7 +57,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
         {(news.length > 0 || !d.news.length) && <Block title="Lately" className="lately">{news.length ? <ul className="news">{news.slice(0, all ? 40 : 7).map((n, i) => <li key={i}><a href={linkTo(n.where, n.id)}><span>{whole(n.text)}</span><time>{since(n.when)}</time></a></li>)}</ul> : <p className="quiet-line">What clients do shows up here: new ideas, answers, approvals.</p>}{news.length > 7 && <button className="txt" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}</Block>}
       </div>
       <Checked />
-      <Badge n={waiting.length} />
+      <Badge n={need} />
     </main>
   );
 }

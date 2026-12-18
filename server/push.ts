@@ -2,6 +2,7 @@ import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomB
 import { one, q, tx, type Row } from './db.js';
 import { Fail, limit, sha, str } from './util.js';
 import { codeMail, HOLD, judged, judgingNow, MOVABLE } from './sort.js';
+import { dueReminders } from './deadlines.js';
 
 /**
  * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
@@ -227,11 +228,19 @@ async function happened(since: Date): Promise<Thing[]> {
   return out.sort((a, b) => +new Date(a.at) - +new Date(b.at));
 }
 
+/**
+ * The business's own tax and filing dates (deadlines.ts), 14 and 3 days before each: under Payments, as money that is owed. Each counts for its day and the next,
+ * and is claimed in push_sent like everything else, so it comes once. Its moment is now: in quiet hours it waits for the end of them, as it isn't news that came in then.
+ */
+async function reminded(now: Date): Promise<Thing[]> {
+  return (await dueReminders(now).catch(() => [])).map((d) => ({ key: d.id, kind: 'money' as const, tag: `deadline-${d.key}`, go: '#money/deadlines', at: now, title: d.title, body: d.body, bare: d.title, first: '', label: d.body }));
+}
+
 /** The number on the app's icon: what Today calls "Needs you" (src/admin/Today.tsx counts it the same way). */
 async function needsYou(): Promise<number | undefined> {
   try {
     const { today } = await import('./platform.js'), d: any = await today(), same = (a: Row, b: Row) => a.where === b.where && a.id === b.id;
-    return d.waiting.length + d.next.filter((n: Row) => (n.card || !d.waiting.some((w: Row) => same(w, n))) && n.urgent).length;
+    return d.waiting.length + d.next.filter((n: Row) => (n.card || !d.waiting.some((w: Row) => same(w, n))) && n.urgent).length + (d.deadlines ?? []).filter((x: Row) => x.urgent).length;
   } catch { return undefined; }
 }
 
@@ -283,7 +292,7 @@ export async function scan(now = new Date()) {
   const devices = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE vapid = $1 ORDER BY id`, [k.pub]); if (!devices.length) return;
   const s = await settings(), since = new Date(Math.max(+now - WINDOW, +new Date(s.since ?? 0)));
   if (Math.random() < 0.05) await q(`DELETE FROM push_sent WHERE at < now() - interval '3 days'`);
-  const all = (await happened(since)).filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
+  const all = [...(await happened(since)), ...(await reminded(now))].filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
   if (!all.length) return;
   const told = new Set((await q(`SELECT key FROM push_sent WHERE key = ANY($1)`, [all.map((t) => t.key)])).map((r) => r.key)), wait = await waits(all.filter((t) => !told.has(t.key))), fresh = all.filter((t) => !told.has(t.key) && !wait.has(t.key));
   if (wait.size) again2();

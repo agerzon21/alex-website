@@ -28,6 +28,7 @@ import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
 import { googleReview } from './reviews.js';
 import { MOVED_TO_SPAM } from './sort.js';
+import { soonDue } from './deadlines.js';
 
 const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
 const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
@@ -143,7 +144,7 @@ async function siblings(p: Row): Promise<Row[]> {
 }
 export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
-  const [open, names, events, counts, news] = await Promise.all([
+  const [open, names, events, counts, news, deadlines] = await Promise.all([
     matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
@@ -159,10 +160,11 @@ export async function today() {
         UNION ALL SELECT CASE WHEN (y.paid_at AT TIME ZONE '${TZ}')::date = y.paid_on THEN y.paid_at ELSE LEAST(now(), (y.paid_on + time '12:00') AT TIME ZONE '${TZ}') END, 'paid: ' || y.label || ', ' || ${SUM}, 'project', p.id::int, p.person_id FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NOT NULL
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
+    soonDue(dayOf(now)), // The business's own tax and filing dates, from 14 days before (deadlines.ts). Apart from `next`, which is about people.
   ]);
   const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed() };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed(), deadlines };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {

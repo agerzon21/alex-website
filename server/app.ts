@@ -20,6 +20,7 @@ import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyw
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { owed } from './owed.js';
 import { costs, integrations, saveOther, setPrice } from './costs.js';
+import { deadlinesAdmin } from './deadlines.js';
 import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
@@ -132,6 +133,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'costs' && id === 'other' && post) return json(await saveOther(idOf(b) || null, body)); // Other and temporary costs (costs.ts).
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());
+  if (a === 'deadlines' && !id) return json(await deadlinesAdmin(post, body)); // The business's own tax and filing dates (deadlines.ts).
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : { ...(await month(url.searchParams.get('month') ?? '')), owed: await owed() }); // What is owed is now, whichever month is shown.
 
