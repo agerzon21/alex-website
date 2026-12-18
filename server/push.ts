@@ -130,7 +130,7 @@ const MONEY = new RegExp([
   String.raw`\b\d{1,3}(?:[.,]\d{1,2})?(?:(?:\s?[kK])?\s?(?:[-–]|${W('to')})\s?\d{1,3}(?:[.,]\d{1,2})?)?\s?[kK]\b${NOT_K}`, // 2-3k, 5 to 10k, 1.5k, 15k
   String.raw`(?<keep>${NOT_MONEY})`,
   // Bare: 1500, 1,500, 1 500, 2.500, 1500.00, 500-800, and a row of groups like "555 0142" in one piece. Each group ends at a space, so a long row is read once, never split two ways.
-  String.raw`(?<bare>(?<![A-Za-z\d.,/:-])(?:\d{3,6}(?:${SEP}\d{2,6})+|${BARE}(?:\s?[-–]\s?${BARE})?)\b(?![/:-]\d|[.,]\d))`,
+  String.raw`(?<bare>(?<![A-Za-z\d.,/:-])(?:(?<row>\d{3,6}(?:${SEP}\d{2,6})+)|${BARE}(?:\s?[-–]\s?${BARE})?)\b(?![/:-]\d|[.,]\d))`,
 ].join('|'), 'g');
 /** A money word right after a bare number makes it an amount after all: "1500 total", "2000 budget". */
 const THEN = new RegExp(String.raw`^\s?${W('total|budget|price|cost|fee|fees|deposit|quote|payment|tops|flat|max|maximum|each|upfront|up front')}\b`);
@@ -138,13 +138,44 @@ const THEN = new RegExp(String.raw`^\s?${W('total|budget|price|cost|fee|fees|dep
 const digitOf = (c: string) => { const n = c.codePointAt(0)!; let z = n; while (/\p{Nd}/u.test(String.fromCodePoint(z - 1))) z--; return String((n - z) % 10); };
 const plain = (s: string) => s.replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/(?![0-9])\p{Nd}/gu, digitOf)
   .replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+(?=[\d.,$€£])|(?<=[\d.,$€£])[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+/g, '');
-/** Amounts out of what is shown. `bare` (all but the site alarm, whose "2,900 of 3,000 emails" is no money): numbers without a sign too, as above. */
-/** A bare number with no money word next to it may as well be a year, a zip code, a room or a card's last digits ("2019", "West Chester 19380", "ending in 4242"): hidden all the same, but as "…", without a "$" that would call it a price. */
-export const unpriced = (s: string, bare = true) => (bare ? plain(s).replace(MONEY, (m, ...a) => {
-  const g = a.at(-1) as Record<string, string | undefined>, at = a.at(-3) as number, all = a.at(-2) as string;
-  if (g.keep !== undefined || /^an?\s+(?:hundred|thousand|million)$/i.test(g.spelled ?? '')) return m;
-  return g.bare !== undefined && !THEN.test(all.slice(at + m.length, at + m.length + 16)) ? '…' : `${g.said ?? ''}$…`;
-}) : s.replace(PRICE, '$…'));
+/** The same regex, read at one place only. */
+const AT = new RegExp(MONEY.source, 'y');
+/*
+ * A number may still start after a space inside a row that reads as one number, like "111 111,1 111 111,1", and each start reads to the row's end: 100 KB of it took 20 seconds.
+ * So a row longer than any amount ("1 000 000 000 000 000 000" has 25 characters) goes first, whole, as "…": then no start reads further than 28 characters.
+ * LONG finds each row once, from its own start: never after a digit, nor at three digits after a digit, a dot or a comma and a space. What goes on after a dash, a slash or a colon ("-2000") goes with it.
+ */
+const ROW = String.raw`\d(?:[\d,.]|${SEP}(?=\d{3}(?!\d)))*`, LONG = new RegExp(String.raw`(?<!\d)(?!(?<=[\d.,]${SEP})\d{3}(?!\d))(?<row>${ROW})(?<to>\s?[-–/:]\s?${ROW})?`, 'g');
+const long = (s: string): string => s.replace(LONG, (x, row: string, to?: string): string => (row.length > 28 ? '…' : to && to.length > 28 ? row + long(to) : x));
+/** A number in groups of three: "150 000". */
+const GROUPED = new RegExp(String.raw`^\d{1,3}(?:${SEP}\d{3})+$`);
+/** What one match shows instead. */
+const instead = (m: RegExpExecArray, t: string) => {
+  const g = m.groups!, end = m.index + m[0].length;
+  if (g.keep !== undefined || /^an?\s+(?:hundred|thousand|million)$/i.test(g.spelled ?? '')) return m[0];
+  return g.bare !== undefined && !THEN.test(t.slice(end, end + 16)) ? '…' : `${g.said ?? ''}$…`;
+};
+/** Amounts out of what is shown. `bare` (all but the site alarm, whose "2,900 of 3,000 emails" is no money): numbers without a sign too, as above.
+ * A bare number with no money word next to it may as well be a year, a zip code, a room or a card's last digits ("2019", "West Chester 19380", "ending in 4242"): hidden all the same, but as "…", without a "$" that would call it a price. */
+export const unpriced = (s: string, bare = true) => {
+  if (!bare) return long(s).replace(PRICE, '$…');
+  const t = long(plain(s)); let out = '', i = 0, m: RegExpExecArray | null;
+  for (MONEY.lastIndex = 0; (m = MONEY.exec(t)); ) {
+    const end = m.index + m[0].length;
+    if (m.groups!.row !== undefined) {
+      // A row whose last group starts more than itself: an amount ("1500 dollars", "80/hr", "1500 total"), or a range ("2000 -3000"). A count or a time stays in the row ("150 000 pm" shows no "000").
+      const last = end - /\d+$/.exec(m[0])![0].length; AT.lastIndex = last; const n = AT.exec(t);
+      if (n && n.groups!.keep === undefined && (AT.lastIndex > end || n.groups!.bare === undefined || THEN.test(t.slice(end, end + 16)))) {
+        // One number in groups of three goes as one with it: "150 000 -200 000" and "150 000/mo" are "…" and "$…", never "… -200 …".
+        if (GROUPED.test(m[0])) { if (AT.lastIndex > end) { out += t.slice(i, m.index) + instead(n, t); i = MONEY.lastIndex = AT.lastIndex; continue; } }
+        // Any other row ends before it: "call 555 0142 1500 dollars" is "call … $…" and "555 0142 1500 total" "… $… total", never one "…" that makes a phone number and a price one thing.
+        else { out += `${t.slice(i, m.index)}…${t.slice(last - 1, last)}`; i = MONEY.lastIndex = last; continue; }
+      }
+    }
+    out += t.slice(i, m.index) + instead(m, t); i = end;
+  }
+  return out + t.slice(i);
+};
 
 async function happened(since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
