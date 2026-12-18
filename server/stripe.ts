@@ -109,9 +109,9 @@ async function unsaid(project: number): Promise<string | undefined> {
     AND EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly) AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly AND paid_on IS NOT NULL)`, [project]);
   return p && toldFor(p as Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, rateFor(await taxOn(), p as { tax_rate: number | null }, 'care') > 0);
 }
-/** Adds the monthly choice to a client's page, and whether they can pay by card. */
-export async function withCards<T extends Row>(h: T): Promise<T> {
-  const plans = await plansOf(h.projects.map((p: Row) => p.id)), wait = await confirming(h.projects.flatMap((p: Row) => p.payments.filter((y: Row) => !y.paid_on).map((y: Row) => y.id)));
+/** Adds the monthly choice to a client's page, and whether they can pay by card. `look`: Alex only looks at it from the admin (portal.ts asClient), so nothing is asked, saved or sent (`confirming`). */
+export async function withCards<T extends Row>(h: T, look = false): Promise<T> {
+  const plans = await plansOf(h.projects.map((p: Row) => p.id)), wait = await confirming(h.projects.flatMap((p: Row) => p.payments.filter((y: Row) => !y.paid_on).map((y: Row) => y.id)), look);
   return { ...h, ...(cards() ? { cards: true } : {}), projects: await Promise.all(h.projects.map(async (p: Row) => { const plan = plans.get(p.id) ?? null, costs = await unsaid(p.id); return { ...p, plan, ...(costs ? { costs } : {}), ...(wait.size ? { payments: p.payments.map((y: Row) => (wait.has(y.id) ? { ...y, confirming: true, ...(wait.get(y.id) === 'check' ? { check: true } : {}) } : y)) } : {}), care: !!plan && plan.what === 'care' && ['active', 'late', 'ending', 'hand'].includes(plan.state) }; })) };
 }
 
@@ -245,14 +245,16 @@ async function overdue(c: Row) {
  * The payments of these whose money is on its way: their checkout page is complete or being paid, and Stripe's message hasn't arrived yet.
  * Their page shows "Confirming your payment" for them instead of a Pay button, on any device, also when they never came back from Stripe's page.
  * Only pages that are still open are asked about, a few seconds at most; if Stripe doesn't answer, the button stays, and a tap on it still asks Stripe first (`checkout`).
+ * `look`: Alex looks at the client's page from the admin. Then only what is already known here counts: Stripe isn't asked, nothing is saved, and the late-message email waits for the client's own page.
  */
-export async function confirming(ids: number[]): Promise<Map<number, 'wait' | 'check'>> {
+export async function confirming(ids: number[], look = false): Promise<Map<number, 'wait' | 'check'>> {
   const out = new Map<number, 'wait' | 'check'>();
   if (!ids.length || !cards()) return out;
   const open = await q(`SELECT c.id, c.payment_id::int AS pay, c.waiting_since, c.status, c.cents, c.first_on::text FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.payment_id = ANY($1::bigint[]) AND c.what = 'pay' AND c.status IN ('open','odd') AND y.paid_on IS NULL`, [ids]);
   for (const c of open) if (c.status === 'odd') out.set(c.pay, 'check'); // Paid, but not what it should be: Alex looks at it, and no Pay button takes it twice (`checkout`).
   await Promise.all(open.filter((c) => c.status === 'open' && !out.has(c.pay)).map(async (c) => {
-    if (c.waiting_since) { out.set(c.pay, 'wait'); await overdue(c); return; }
+    if (c.waiting_since) { out.set(c.pay, 'wait'); if (!look) await overdue(c); return; }
+    if (look) return; // Just looking: no question to Stripe, no count of questions, nothing saved.
     // Stripe is asked a few times a minute per page at most, however often the page loads. Past that the button stays, and a tap still asks Stripe first.
     if ((await tally(`ask:${c.id}`, 60)) > 6) return;
     const s = await sessionOf(c.id, 4000).catch((e) => { console.error('stripe:', e.status, e.message); return null; });

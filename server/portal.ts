@@ -393,10 +393,10 @@ async function upload(me: Me, id: number, b: Row) {
 export async function asClient(req: Request, person: number, path: string): Promise<Response> {
   if (req.method !== 'GET') throw new Fail(403, READ_ONLY);
   const [a, b, more] = path.split('/'), id = idOf(b);
-  const me = (await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon FROM people h WHERE h.id = $1`, [person])) as Me | undefined;
+  const me = (await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon, CASE WHEN NOT h.pay_soon AND h.pay_opened_at > now() - interval '14 days' THEN h.pay_opened_at END AS opened FROM people h WHERE h.id = $1`, [person])) as Me | undefined;
   if (!me || more !== undefined) return missing();
   me.email ??= ''; // Somebody who only wrote on WhatsApp or Instagram can't sign in, but Alex can still see what their page would show.
-  if (a === 'home' && !b) return json(await withAgreement(await withCards(await home(me, true))), 200, { 'cache-control': 'no-store' });
+  if (a === 'home' && !b) return json(await withAgreement(await withCards(await home(me, true), true)), 200, { 'cache-control': 'no-store' });
   if (a === 'files' && id) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
   if (a === 'agreement' && id) return json((await agreement(id)) ?? missing());
   if (a === 'access' && !b) return json(await accessPortal(me, false, null, undefined, undefined));
