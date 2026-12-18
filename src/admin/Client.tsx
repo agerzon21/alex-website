@@ -61,7 +61,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   const askIt = () => run('ask', async () => { setLetter((await api<{ text: string }>(`admin/people/${p.id}/questions`, {})).text); requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); });
   const draftIt = () => run('draft', () => writeProposal(p.id));
   const invite = () => run('invite', async () => { await api(`admin/people/${p.id}/invite`, {}); note(`The invitation went to ${p.email}`); refresh(); });
-  const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
+  const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || p.name || p.email || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);

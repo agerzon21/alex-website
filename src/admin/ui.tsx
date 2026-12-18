@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as Pointer, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as Pointer, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { addDays, addMonths, clock, longDay, monthName, nameDay, readClock, shortDay, today, weekday } from './time';
 import { drop, keep, useNotes } from './store';
 
@@ -146,9 +146,12 @@ export const Bones = ({ n = 4, h = 64, style }: { n?: number; h?: number; style?
 export const Loading = ({ children }: { children: ReactNode }) => <main className="pg" aria-busy="true"><p className="hush" role="status">Loading</p>{children}</main>;
 export const STAGE_DOT: Record<string, string> = { new: 'blue', talking: 'violet', quoted: 'amber', won: 'green', lost: 'gray' };
 
+/** An address that may break only after its @, so a narrow line never cuts a name in two. */
+export const Mail = ({ to }: { to: string }) => <>{to.split('@').map((x, i) => (i ? <Fragment key={i}>@<wbr />{x}</Fragment> : x))}</>;
+
 export function Notes() {
   const notes = useNotes();
-  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={() => keep(n.id, true)} onPointerLeave={() => keep(n.id, false)} onFocus={() => keep(n.id, true)} onBlur={() => keep(n.id, false)}><span>{n.text}</span>{n.undo && <button onClick={() => { drop(n.id, true); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
+  return <div className="notes" role="status" aria-live="polite">{notes.map((n) => <div key={n.id} className={`note${n.bad ? ' bad' : ''}`} onPointerEnter={() => keep(n.id, true)} onPointerLeave={() => keep(n.id, false)} onFocus={() => keep(n.id, true)} onBlur={() => keep(n.id, false)}><span><Mail to={n.text} /></span>{n.undo && <button onClick={() => { drop(n.id, true); n.undo!(); }}>Undo</button>}{n.go && <a href={n.go.to} onClick={() => drop(n.id)}>{n.go.text}</a>}<button className="ico" aria-label="Close this note" onClick={() => drop(n.id)}><Icon n="x" s={16} /></button></div>)}</div>;
 }
 
 /** Drag with a mouse or a pen. Fingers scroll, and have a button for the same thing. Drop targets carry data-drop. */

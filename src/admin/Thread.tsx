@@ -15,7 +15,7 @@ import { photoOf, type Photo } from './photo';
 import { create, note, oops, refresh, remove, useData } from './store';
 import { answered } from './talk';
 import { clock, dayOf, local, nameDay } from './time';
-import { PHONE, useMedia } from './ui';
+import { Mail, PHONE, useMedia } from './ui';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
@@ -271,7 +271,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{p.phone}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
-        <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.name && <span>{p.email}</span>}</p>{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
+        <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.email && <span><Mail to={p.email} /></span>}</p>{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
         <textarea ref={box} value={text} readOnly={busy === 'write' || busy === 'send'} onChange={(e) => put({ text: e.target.value, used })} onKeyDown={keys} placeholder={busy === 'write' ? '' : `Write to ${nameless(p) ? 'them' : name.split(' ')[0]}`} aria-label="Your reply" rows={3} />
         {photo && <div className="ib-photo"><img src={photo.url} alt="The photo you send" />{!check && <button className="ib-link" onClick={() => setPhoto(null)}>Remove the photo</button>}</div>}
@@ -284,7 +284,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
       {english && <div className="ib-tongue" role="status"><p>They wrote in <b>{lang}</b>, and this is in English.</p>{ready.agent && <button className="ib-next" disabled={!!busy} onClick={() => into('Keep everything it says. ')}>Write it in {lang}</button>}</div>}
       {check ? (
         <div className="ib-check" role="group" aria-label="Check before sending" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setCheck(false); box.current?.focus(); } }}>
-          <div><p>Send this to <b>{name}</b>{chat ? onChat(p, t.channel) : p.name && p.email && <> at <b>{p.email}</b></>}?</p>
+          <div><p>Send this to <b>{name}</b>{chat ? onChat(p, t.channel) : p.email && <> at <b><Mail to={p.email} /></b></>}?</p>
             {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
             {other && <p className="ib-warn">{lastIn.reply ? `They ask for answers at ${lastFrom}` : `Their last email came from ${lastFrom}`}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
             {english && <p className="ib-warn">This is in English, and they wrote in {lang}.</p>}

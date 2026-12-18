@@ -16,10 +16,20 @@ export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?
 let show: (a: Asked | null) => void = () => {};
 /** Opens the form for something new, or for something that exists, from anywhere. */
 export const openAdd = (a: Asked) => show(a);
-export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || p.email || 'Somebody';
+/** Addresses that belong to a business, not a person: then its name is the part after the @. */
+const SHARED = /^(info|hello|hi|hey|contact|office|admin|mail|email|sales|team|support|help|bookings?|orders?|enquiries|inquiries|service|reception|studio|shop|store|owner|manager|frontdesk)$/;
+/** Somebody without a name, as from the short form in an ad: the start of their address as words, so dana.whitfield@… is Dana Whitfield. [all, first] */
+export const nameOf = (email?: string | null): [string, string] => {
+  const [box = '', host = ''] = String(email ?? '').toLowerCase().split('@'), own = box.split('+')[0], shared = SHARED.test(own);
+  const words = (shared ? host.split('.')[0] : own).split(/[._-]+/).map((w) => w.replace(/\d+$/, '')).filter(Boolean);
+  if (!words.length || words.some((w) => !/^\p{L}+$/u.test(w))) return [own, own];
+  const all = words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+  return [all, shared ? all : all.split(' ')[0]];
+};
+export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || nameOf(p.email)[0] || 'Somebody';
 /** Opens the conversation with somebody, also when nobody has written yet. */
 export const writeTo = async (p: Pick<Person, 'id' | 'thread'>) => { try { go(String(p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id)); } catch (e) { oops(e); } };
-export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || p.email || 'them';
+export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || nameOf(p.email)[1] || 'them';
 /** A new call starts at the first time Alex can talk (Calendar, "You can talk"), not at 10 in the morning. */
 export const callAt = (times?: string[]) => (times?.[0] ? local(times[0]) : {});
 
@@ -34,7 +44,7 @@ function Foot({ left, save, busy, close }: { left?: ReactNode; save: string; bus
   return <footer>{left}<i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>{save}</button></footer>;
 }
 const usePeople = () => useData<{ people: Person[] }>('admin/people').data?.people ?? [];
-const peopleItems = (l: Person[]) => l.map((p) => ({ v: String(p.id), label: called(p), hint: p.company ?? (p.name ? p.email ?? undefined : undefined) }));
+const peopleItems = (l: Person[]) => l.map((p) => ({ v: String(p.id), label: called(p), hint: p.company ?? p.email ?? undefined }));
 
 function ClientForm({ person, close }: { person?: Person; close: () => void }) {
   const [f, setF] = useState({ name: person?.name ?? '', email: person?.email ?? '', phone: person?.phone ?? '', company: person?.company ?? '', note: '', one_time: person?.one_time ?? 0, monthly: person?.monthly ?? 0 }), [busy, setBusy] = useState(false), edit = useEdit('people', person);

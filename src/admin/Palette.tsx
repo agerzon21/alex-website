@@ -21,11 +21,11 @@ export default function Palette({ close, pages, signOut }: { close: () => void; 
     const open: Hit[] = pages.map(([k, title, icon]) => ({ key: k, group: 'Go to', title, icon, run: to(k) })).concat({ key: 'out', group: 'Go to', title: 'Sign out', icon: 'exit', run: signOut });
     if (!words.length) return [...actions, ...open];
     return [
-      ...(people ?? []).filter((p) => ok(p.name, p.email, p.company, p.phone, p.note, p.source)).slice(0, 6).map((p) => ({ key: `c${p.id}`, group: 'Clients', title: called(p), sub: p.company ?? (p.name ? p.email ?? undefined : undefined), icon: 'clients', dot: STAGE_DOT[p.stage], run: to(`client/${p.id}`) })),
+      ...(people ?? []).filter((p) => ok(p.name, p.email, p.company, p.phone, p.note, p.source)).slice(0, 6).map((p) => ({ key: `c${p.id}`, group: 'Clients', title: called(p), sub: p.company ?? p.email ?? undefined, icon: 'clients', dot: STAGE_DOT[p.stage], run: to(`client/${p.id}`) })),
       ...(projects ?? []).filter((p) => ok(p.name, p.summary, p.url, p.kind)).slice(0, 5).map((p) => ({ key: `p${p.id}`, group: 'Projects', title: p.name, sub: p.summary, icon: 'guide', run: to(`project/${p.id}`) })),
       ...(requests ?? []).filter((r) => ok(r.title, r.body, r.person, r.project)).slice(0, 5).map((r) => ({ key: `r${r.id}`, group: 'Requests', title: r.title, sub: `${r.person}, ${r.project}`, icon: 'requests', run: to(`requests/${r.id}`) })),
       ...(events ?? []).filter((e) => ok(e.title, e.person, e.note)).slice(0, 5).map((e) => ({ key: `e${e.from}${e.id}`, group: 'Dates', title: e.title, sub: nameDay(dayOf(e.starts_at)), icon: 'calendar', run: to(e.from ? eventHome(e).slice(1) : `calendar/event/${e.id}`) })),
-      ...mail.slice(0, 6).map((t) => ({ key: `t${t.id}`, group: 'Conversations', title: t.name || t.email, sub: t.subject, icon: 'inbox', run: to(String(t.id)) })),
+      ...mail.slice(0, 6).map((t) => ({ key: `t${t.id}`, group: 'Conversations', title: called(t), sub: t.subject, icon: 'inbox', run: to(String(t.id)) })),
       ...[...actions, ...open].filter((h) => ok(h.title)),
     ];
   }, [find, people, projects, requests, events, mail, pages, signOut]);

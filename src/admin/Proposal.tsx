@@ -108,7 +108,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const answered = clash?.now.status === 'accepted', moved = !!clash && clash.fields.includes('status');
   // A draft shows the tax that counts now. Sending fixes it.
   const tax = locked ? p.tax : offerTax(page.tax, who, v), t = sums({ ...v, tax });
-  const paper = <Paper liveOn={liveOn} p={{ ...p, ...v, tax }} who={called(who)} deal={!!deal?.agreement} />;
+  const paper = <Paper liveOn={liveOn} p={{ ...p, ...v, tax }} who={who.name || who.email || called(who)} deal={!!deal?.agreement} />;
   return (
     <main className="pg proposal">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>

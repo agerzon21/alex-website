@@ -28,9 +28,9 @@ export function Same({ d }: { d: PersonPage }) {
   return (
     <Block title="Do you know them?" className={list.length && !wait ? 'asking same' : 'same'}>
       {wait ? <p role="status">This is {called(wait)}. Their messages move there as soon as the note with Undo is gone.</p> : <>
-        {list.map((x) => <div key={x.id} className="maybe"><p>{x.why ? 'This could be' : 'Is this'} <b>{called(x)}</b>{x.why ? '.' : '?'} <span>{[x.why, x.name && x.email].filter(Boolean).join(', ')}</span></p><div className="actions"><button className="btn solid" onClick={() => join(x)}>Same person</button><button className="btn" onClick={() => not(x)}>{x === picked ? 'Cancel' : 'Somebody else'}</button></div></div>)}
+        {list.map((x) => <div key={x.id} className="maybe"><p>{x.why ? 'This could be' : 'Is this'} <b>{called(x)}</b>{x.why ? '.' : '?'} <span>{[x.why, x.email].filter(Boolean).join(', ')}</span></p><div className="actions"><button className="btn solid" onClick={() => join(x)}>Same person</button><button className="btn" onClick={() => not(x)}>{x === picked ? 'Cancel' : 'Somebody else'}</button></div></div>)}
         {!list.length && <p className="quiet-line">{p.email ? <>Emails to {p.email} come back. If they wrote again from the right address, find that one here, and the two become one.</> : <>{first(p)} is new here, because they wrote on {on}.</>}</p>}
-        {all.length > 0 && !picked && <Select label="Find them in your list" none="Find them in your list" value="" find="Name or email" items={all.map((x) => ({ v: String(x.id), label: called(x), hint: x.company ?? (x.name ? x.email ?? undefined : undefined) }))} set={(v) => pick(all.find((x) => String(x.id) === v) ?? null)} />}
+        {all.length > 0 && !picked && <Select label="Find them in your list" none="Find them in your list" value="" find="Name or email" items={all.map((x) => ({ v: String(x.id), label: called(x), hint: x.company ?? x.email ?? undefined }))} set={(v) => pick(all.find((x) => String(x.id) === v) ?? null)} />}
       </>}
     </Block>
   );
