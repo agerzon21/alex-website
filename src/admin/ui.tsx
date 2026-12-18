@@ -125,12 +125,12 @@ export function Dollars({ value, set, label, ...o }: { value: number; set: (n: n
 export const Switch = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) => <button type="button" role="switch" aria-checked={on} className="switch" onClick={() => set(!on)}><i aria-hidden /><span>{children}</span></button>;
 export const Tick = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => <button type="button" role="checkbox" aria-checked={on} aria-label={label} className="tick" onClick={() => set(!on)}><i><Icon n="check" s={15} /></i></button>;
 
-/** A window in front of the page. It can't be closed by accident once something was typed. */
+/** A window in front of the page. It can't be closed by accident once something was typed: not by a tap beside it, and not by Escape. Chrome closes it at a second Escape all the same, and then it is closed here too. */
 export function Sheet({ title, close, children, wide = false }: { title: string; close: () => void; children: ReactNode; wide?: boolean }) {
   const el = useRef<HTMLDialogElement>(null), touched = useRef(false), id = useId(), down = useRef(false);
   useLayoutEffect(() => { const d = el.current!; d.showModal(); (d.querySelector<HTMLElement>('[data-first]') ?? d.querySelector<HTMLElement>('.sheetbody>:not(header) :is(input,textarea,button)'))?.focus(); return () => d.close(); }, []);
   return (
-    <dialog ref={el} className={`sheet${wide ? ' widesheet' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); if (e.target === el.current && Date.now() - popShut > 80 && !el.current!.querySelector('.pop')) close(); }} onInput={() => { touched.current = true; }} onPointerDown={(e) => { down.current = e.target === el.current; }} onClick={(e) => { if (e.target === el.current && down.current && !touched.current) close(); }}>
+    <dialog ref={el} className={`sheet${wide ? ' widesheet' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); if (!e.cancelable) return close(); if (e.target !== el.current || Date.now() - popShut <= 80 || el.current!.querySelector('.pop')) return; if (!touched.current) close(); }} onInput={() => { touched.current = true; }} onPointerDown={(e) => { down.current = e.target === el.current; }} onClick={(e) => { if (e.target === el.current && down.current && !touched.current) close(); }}>
       <div className="sheetbody"><header><h2 id={id}>{title}</h2><button type="button" className="ico" aria-label="Close" onClick={close}><Icon n="x" /></button></header>{children}</div>
     </dialog>
   );
