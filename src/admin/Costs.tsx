@@ -3,6 +3,7 @@ import './costs.css';
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { monthName } from './time';
+import { go } from './where';
 import { Block, Bones, Field, Icon, Loading, Seg, Select, Trouble } from './ui';
 
 type Cell = { key: string; name: string; cents: number; about: boolean; basis: string };
@@ -19,7 +20,7 @@ const shift = (m: string, n: number) => new Date(Date.UTC(Number(m.slice(0, 4)),
 
 export default function Costs() {
   const { data: d, fail, again } = useData<Data>('admin/costs'), [pick, setPick] = useState(''), [edit, setEdit] = useState('');
-  const head = (say: React.ReactNode) => <header className="head"><div><h1>Costs</h1><p className="lead">{say}</p></div></header>;
+  const head = (say: React.ReactNode) => <header className="head"><div><h1>Costs</h1><p className="lead">{say}</p></div><Switch on="costs" /></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={220} /><Bones n={5} h={56} /></Loading>;
   const now = d.months.at(-1)!, m = d.months.find((x) => x.month === pick) ?? now, plans = d.services.filter((s) => s.cost === 'plan');
   return (
@@ -74,11 +75,14 @@ function PriceForm({ s, now, done }: { s: Data['services'][number]; now: string;
   </form>;
 }
 
+/** Both pages are one place in the rail, so each has the way to the other at its top. */
+const Switch = ({ on }: { on: 'costs' | 'integrations' }) => <Seg className="cs-switch" label="Show" value={on} items={[['costs', 'Costs'], ['integrations', 'Integrations']]} set={(v) => go(v)} />;
+
 const STATE: Record<Tile['state'], [string, string]> = { ok: ['Connected', 'check'], off: ['Not set up', 'minus'], bad: ['Failing', 'x'], look: ['Needs a look', 'alert'], unknown: ['Can\'t check', 'help'] };
 /** Every service the site runs on, and one press to the right page there. */
 export function Integrations() {
   const { data, fail, again } = useData<{ services: Tile[] }>('admin/integrations', 60_000);
-  const head = <header className="head"><div><h1>Integrations</h1><p className="lead">Everything this site runs on. One press opens the right page there; you sign in there as usual. What each costs is under <a href="#costs">Costs</a>.</p></div></header>;
+  const head = <header className="head"><div><h1>Integrations</h1><p className="lead">Everything this site runs on. One press opens the right page there; you sign in there as usual. What each costs is under <a href="#costs">Costs</a>.</p></div><Switch on="integrations" /></header>;
   if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head}<Bones n={6} h={150} /></Loading>;
   return <main className="pg costs">{head}
     <ul className="cs-tiles">{data.services.map((s) => { const [word, icon] = STATE[s.state]; return <li key={s.key} className={`cs-tile ${s.state}`}>

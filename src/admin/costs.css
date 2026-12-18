@@ -24,3 +24,8 @@
 .cs-tile .btn .i{flex:none}
 @media (max-width:520px){.cs-ends span:nth-last-child(2n){visibility:hidden}.cs-days{gap:3px;height:170px}}
 @media (forced-colors:active){.cs-days .day>i{background:CanvasText}.cs-days .day[aria-pressed=true]>i{background:Highlight}.cs-state{border:1px solid}}
+.costs .sum{white-space:nowrap}
+.cs-form.form.line{grid-template-columns:minmax(120px,.8fr) minmax(200px,1.2fr) minmax(200px,1.2fr) auto}
+.cs-form .select{width:100%}
+@media (max-width:700px){.cs-form.form.line{grid-template-columns:1fr}}
+@media (max-width:520px){.costs table :is(th,td):nth-child(3){display:none}}
