@@ -76,7 +76,7 @@ async function renew(a: Awaited<ReturnType<typeof account>>): Promise<string | n
   try {
     // The key goes in the address, as Meta wants it. Neither the address nor the key is ever written to the log.
     const r = await ask(IG, `${HOST()}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(a.key)}`, ''), key = str(r.access_token, 4000);
-    if (key && (await whose(key).catch(() => null))?.id === a.id) { const until = new Date(Date.now() + (Number(r.expires_in) || 60 * 86_400) * 1000).toISOString(); if (await keep(key, { ...a, until, at: new Date().toISOString() }, a.seen)) return until; return null; }
+    if (key && (await whose(key).catch(() => null))?.id === a.id) { const n = Number(r.expires_in), until = new Date(Date.now() + (n >= 86_400 && n <= 90 * 86_400 ? n : 60 * 86_400) * 1000).toISOString(); /* A wrong number from Meta counts as 60 days. */ if (await keep(key, { ...a, until, at: new Date().toISOString() }, a.seen)) return until; return null; }
     failed = 'Meta gave a new key that doesn\'t work, so the old one stays.';
   } catch (e) { if (!(e instanceof Silent)) failed = (e as Error).message; }
   // Meta says no to a key that is less than a day old: that is no news, and it asks again next time. So does a moment without an answer.
