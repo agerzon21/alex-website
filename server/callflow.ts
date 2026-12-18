@@ -93,18 +93,18 @@ ${clean(v.said || '(nothing written down)', 8000)}
   return { text, estimate: await estimate(id) };
 }
 
-/** In their email conversation, or a new one, like any reply of Alex's. Not twice within a minute. */
+/** In their email conversation, or a new one, like any reply of Alex's. Only once. */
 async function sendRecap(id: number, b: Row) {
   const e = await estimate(id), text = str(b.text, 20_000); isDone(e);
   if (!text) no('Write the recap first.');
   const h = await person(e.person_id);
   if (!h.email) no(NO_EMAIL);
   const thread = (await one(`SELECT id::int FROM threads WHERE person_id = $1 AND folder <> 'junk' AND channel NOT IN ('whatsapp','instagram') ORDER BY last_at DESC LIMIT 1`, [h.id]))?.id ?? (await insert('threads', { person_id: h.id, subject: 'After our call' }));
-  const was = await one(`SELECT recap_sent_at FROM estimates WHERE id = $1`, [id]);
-  const sent = await one(`UPDATE estimates SET recap_sent_at = date_trunc('milliseconds', now()), recap = $2 WHERE id = $1 AND (recap_sent_at IS NULL OR recap_sent_at < now() - interval '60 seconds') RETURNING recap_sent_at`, [id, text]);
-  if (!sent) throw new Fail(409, 'You sent the recap a moment ago.');
+  // Once: a second tab, or a page left open, must not send them a second recap. Anything later is an ordinary reply in the conversation.
+  const sent = await one(`UPDATE estimates SET recap_sent_at = date_trunc('milliseconds', now()), recap = $2 WHERE id = $1 AND recap_sent_at IS NULL RETURNING recap_sent_at`, [id, text]);
+  if (!sent) throw new Fail(409, 'The recap went already. Write anything more in your conversation with them.');
   try { await sendReply(Number(thread), text); }
-  catch (err) { await q(`UPDATE estimates SET recap_sent_at = $2 WHERE id = $1 AND recap_sent_at = $3`, [id, was?.recap_sent_at ?? null, sent.recap_sent_at]); throw err; }
+  catch (err) { await q(`UPDATE estimates SET recap_sent_at = NULL WHERE id = $1 AND recap_sent_at = $2`, [id, sent.recap_sent_at]); throw err; }
   return { estimate: await estimate(id), thread: Number(thread) };
 }
 
@@ -164,9 +164,12 @@ const HEADS: Record<string, keyof Parsed> = { 'parts': 'parts', 'scope': 'scope'
 const none = (s: string) => /^(none|nothing|n\/a|-)\.?$/i.test(s.trim());
 /** The answer in the form the prompt asks for. Whatever stands before "PROPOSAL FOR" is Claude's talk and is skipped. */
 export function parseAnswer(raw: string, number: string, version: number): Parsed {
-  const t = raw.replace(/\r\n?/g, '\n').replace(/\*\*/g, ''), at = t.search(new RegExp(`PROPOSAL FOR\\s+${number}\\b`, 'i'));
+  // The last one: the answer ends with it, and a pasted chat can hold the prompt's own example of it further up.
+  const t = raw.replace(/\r\n?/g, '\n').replace(/\*\*/g, ''), at = [...t.matchAll(new RegExp(`PROPOSAL FOR\\s+${number}(?![\\w-])`, 'gi'))].at(-1)?.index ?? -1;
   if (at < 0) no(`Paste the answer that starts with "PROPOSAL FOR ${number}".`);
-  const head = t.slice(at).split('\n')[0], v = Number(head.match(/VERSION\s+(\d+)/i)?.[1] ?? version);
+  // Without its version, an answer to an older sheet would pass for the newest.
+  const head = t.slice(at).split('\n')[0], v = Number(head.match(/VERSION\s+(\d+)/i)?.[1]);
+  if (!v) no(`Paste the whole first line too: "PROPOSAL FOR ${number}, VERSION ${version}".`);
   if (v !== version) throw new Fail(409, `That answer is for version ${v}. The sheet is at version ${version}: copy the prompt again.`);
   const out: Parsed = { title: '', weeks: null, parts: [], scope: [], without: [], questions: [], notes: [] };
   let into: keyof Parsed | null = null;
@@ -184,6 +187,7 @@ export function parseAnswer(raw: string, number: string, version: number): Parse
       const [name, price = '', ...rest] = point.split('|').map((x) => x.trim()), n = Number(price.replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1'));
       if (!name || !/\d/.test(price) || !Number.isFinite(n)) no(`This part has no price in whole dollars: "${point.slice(0, 120)}". Write it as "- name | 500 | one sentence".`);
       if (!Number.isInteger(n)) no(`Prices are in whole dollars: "${point.slice(0, 120)}".`);
+      if (Math.abs(n) > 10_000_000) no(`A price goes up to $10,000,000: "${point.slice(0, 120)}".`);
       if (n < 0 && !/^discount$/i.test(name)) no(`Only the discount is below zero: "${point.slice(0, 120)}".`);
       out.parts.push({ text: name.slice(0, 200), price: n, detail: rest.join(' | ').slice(0, 1000) });
     } else (out[into] as string[]).push(point.slice(0, 500));
