@@ -44,10 +44,11 @@ export const cardCents = (keep: number): number => cardOf(keep).item;
  */
 export const cardSql = (keep: string, rate = '0') => {
   const ok = (c: string) => `${1000 - CARD.perMille} * (${c}) - ${CARD.perMille} * round((${c}) * r / 100) >= 1000 * (k + ${CARD.cents})`;
-  return `(SELECT CASE WHEN k <= 0 THEN 0 WHEN ${ok('c - 1')} THEN c - 1 WHEN ${ok('c')} THEN c ELSE c + 1 END FROM (SELECT k, r, ceil((1000 * (k + ${CARD.cents}) - 14.5) / (${1000 - CARD.perMille} - ${CARD.perMille / 100} * r))::int AS c FROM (SELECT (${keep})::int AS k, GREATEST((${rate})::numeric, 0) AS r) a) b)`;
+  // Counted in numeric, not int: 1000 × the cents of $21,475 is past what an int holds, and the database would refuse the payment.
+  return `(SELECT (CASE WHEN k <= 0 THEN 0 WHEN ${ok('c - 1')} THEN c - 1 WHEN ${ok('c')} THEN c ELSE c + 1 END)::int FROM (SELECT k, r, ceil((1000 * (k + ${CARD.cents}) - 14.5) / (${1000 - CARD.perMille} - ${CARD.perMille / 100} * r)) AS c FROM (SELECT round((${keep})::numeric) AS k, GREATEST((${rate})::numeric, 0) AS r) a) b)`;
 };
 /** The tax on a card line in SQL, counted like `taxOf`. */
-export const cardTaxSql = (item: string, rate: string) => `round((${item}) * GREATEST((${rate})::numeric, 0) / 100)::int`;
+export const cardTaxSql = (item: string, rate: string) => `round((${item})::numeric * GREATEST((${rate})::numeric, 0) / 100)::int`;
 /** What Stripe keeps of a charge of so many cents. */
 export const feeOn = (cents: number) => (cents > 0 ? Math.round((cents * CARD.perMille) / 1000) + CARD.cents : 0);
 
@@ -71,9 +72,12 @@ export function cardsOf(o: { one_time: number; deposit: number; tax?: OfferTax |
   return { first: d(f.total), rest: d(r.total), total: d(f.total + r.total), price: { first: d(f.item), rest: d(r.item), total: d(f.item + r.item) }, tax: { first: d(f.tax), rest: d(r.tax), total: d(f.tax + r.tax) } };
 }
 
-/** Where else money can be sent. Alex sets them under Money; Zelle waits for the business bank account. */
+/**
+ * Where else money can be sent. Alex sets them under Money. All start empty: Venmo's and Cash App's terms don't allow business payments to a personal
+ * account, so nothing is named until Alex fills one in (December 18, 2026). A value Alex has saved stays, because the saved setting wins.
+ */
 export interface Ways { zelle: string; venmo: string; cashapp: string }
-export const WAYS: Ways = { zelle: '', venmo: '@Alex-Gerzon', cashapp: '$AlexGerzon' };
+export const WAYS: Ways = { zelle: '', venmo: '', cashapp: '' };
 export const WAY_NAMES: [keyof Ways, string][] = [['zelle', 'Zelle'], ['venmo', 'Venmo'], ['cashapp', 'Cash App']];
 /** "a, b or c": joined item by item, so a comma inside one, as in "Name, LLC", stays where it is. */
 export const orList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`);

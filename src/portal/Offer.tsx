@@ -49,7 +49,7 @@ export default function Offer({ o }: { o: Proposal }) {
       <section className="group"><h2>What it costs</h2><dl className="costs">
         {c ? <div><dt>The whole project, by card<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(c.price.total)}</dd></div>
           : <div><dt>The whole project<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(o.one_time)}</dd></div>}
-        {t.tax > 0 && <><div><dt>Sales tax{c && ', by card'}<span>{t.rate}%{c && ' of the card price'}, which I pass on to the state</span></dt><dd>{money(c ? c.tax.total : t.tax)}</dd></div>{c ? <div><dt>Together, by card</dt><dd>{money(c.total)}</dd></div> : <div><dt>Together</dt><dd>{money(t.total)}</dd></div>}</>}
+        {t.tax > 0 && <><div><dt>Sales tax{c && ', by card'}<span>{t.rate}%{c && ' of the card price'}, which goes to the state</span></dt><dd>{money(c ? c.tax.total : t.tax)}</dd></div>{c ? <div><dt>Together, by card</dt><dd>{money(c.total)}</dd></div> : <div><dt>Together</dt><dd>{money(t.total)}</dd></div>}</>}
         {c && others && <div><dt>Paid another way ({others})<span>{t.tax > 0 && `${money(o.one_time)} and ${money(t.tax)} sales tax. `}A lower price.</span></dt><dd>{money(t.total)}</dd></div>}
         {o.deposit > 0 && <div className="part"><dt>{rest > 0 ? pay.first : 'All of it'}<span>So that I can start{c && (others ? `. By card, or ${money(t.first)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.first : t.first)}</dd></div>}
         {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only when it goes live{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
