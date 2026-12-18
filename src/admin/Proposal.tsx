@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSeo, runs } from '../shared/after';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, points, type Letter } from '../shared/parts';
-import type { Kind, PersonPage, Proposal } from '../shared/platform';
+import type { Kind, Person, PersonPage, Proposal } from '../shared/platform';
 import { DECIDED, extrasOf, hasIn, isSuggested, keysIn, notIn, packOf, toOffer, weeksFor, type Extra } from '../shared/scope';
 import { cardsOf, orList, SOON } from '../shared/pay';
 import { groupName, groupsOf, MOST_GROUPS, type Group } from '../shared/groups';
@@ -14,11 +14,19 @@ import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import { changedTo, Choose, fromHere, maybe, typed } from './Newer';
-import { change, create, note, oops, patch, refresh, useData } from './store';
-import { addDays, longDay, since, shortDay, today } from './time';
+import { change, create, hold, note, oops, patch, refresh, useData } from './store';
+import { addDays, dayOf, longDay, since, shortDay, today } from './time';
 import { Area, Block, DateField, Dollars, Field, Icon, PHONE, Seg, Switch, useMedia } from './ui';
 import { go } from './where';
 
+/**
+ * Opens their payments. The server emails them what is open, once ever (platform.ts `opened`), so it waits for the end of Undo, and the note says whether an email goes.
+ * Also from the proposal's switch.
+ */
+export function openPay(person: Person, open: number) {
+  const name = first(person), told = person.pay_open_told_at;
+  hold('people', person, { pay_soon: false }, `${name} can pay now. ${told ? `They had the email that payment is open on ${shortDay(dayOf(told))}, so no second one goes.` : !open ? 'Nothing of theirs is open yet, so no email goes: the email after their yes says how to pay.' : !person.email ? 'They have no email address, so tell them another way.' : `${name} gets an email with what is open, once this note goes.`}`, name);
+}
 /** What the assistant was not sure about, until the page is closed. */
 export const unsure = new Map<number, string[]>();
 export const state = (p: Proposal) => (p.status === 'draft' ? 'draft' : p.status === 'accepted' ? `accepted${p.answered_at ? ` ${since(p.answered_at)}` : ''}` : p.status === 'declined' ? 'declined' : p.seen_at ? `seen ${since(p.seen_at)}` : `sent${p.sent_at ? ` ${since(p.sent_at)}` : ''}, not opened yet`);
@@ -159,7 +167,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
             <Field label="Good until" group><DateField label="Good until" value={f.valid_until} set={(valid_until) => put({ valid_until })} /></Field>
             <div className="f wide"><Switch on={f.credit_line} set={(on) => put({ credit_line: on, monthly: Math.max(0, f.monthly + (on ? -NO_CREDIT : NO_CREDIT)) })}>{!f.credit_line && f.monthly < NO_CREDIT ? 'No gerz.dev line in their footer, at no cost.' : <>The small gerz.dev line stays in their footer. Turn this off only if they asked: it's {money(NO_CREDIT)} more a month.</>}</Switch></div>
             <div className="f wide"><Switch on={f.card_pricing === 'dual'} set={(on) => put({ card_pricing: on ? 'dual' : 'single' })}>{f.card_pricing === 'dual' ? <>Two prices. {cardsOf({ ...f, tax }) ? <>{money(cardsOf({ ...f, tax })!.total)} by card{others ? <>, {money(t.total)} paid another way ({others}), a lower price.</> : '. No other way to pay is set up under Money, so they see only the card price.'}</> : 'The card price, and a lower one for paying another way.'}</> : 'One price, whatever way they pay.'}</Switch>
-              <Switch on={!!who.pay_soon} set={(on) => change('people', who, { pay_soon: on }, on ? `${name}'s payments open soon` : `${name} can pay now`)}>{who.pay_soon ? `Payment opens soon: ${name} can't pay by card, until you open it on their page.` : 'Payment is open once they accept.'}</Switch></div>
+              <Switch on={!!who.pay_soon} set={(on) => (on ? change('people', who, { pay_soon: true }, `${name}'s payments open soon`) : openPay(who, page.payments.filter((x) => !x.paid_on && !x.monthly).length))}>{who.pay_soon ? `Payment opens soon: ${name} can't pay by card, until you open it on their page.` : 'Payment is open once they accept.'}</Switch></div>
             <div className="f wide"><button type="button" className="txt" onClick={() => { setChoosing(true); scrollTo(0, 0); }}>Start over</button></div>
           </form>}
           {(!narrow || side === 'look') && <div className="look">{!narrow && <p className="soft">What {name} sees</p>}{paper}</div>}

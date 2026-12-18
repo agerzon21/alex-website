@@ -12,7 +12,7 @@ import { asShown, keepBoth } from './clash.js';
 import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
 import { later } from './later.js';
-import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
+import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, openedLetter, proposalLetter } from './letters.js';
 import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
@@ -100,7 +100,7 @@ export const open = async (now = new Date()) => things(await matters(null), now)
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.pay_open_told_at, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, ARRAY(SELECT x.c FROM (SELECT ${CHANNEL('t')} AS c, max(t.last_at) AS at FROM threads t WHERE t.person_id = h.id GROUP BY 1 ORDER BY 2 DESC) x) AS channels, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
@@ -197,7 +197,26 @@ async function savePerson(id: number, b: Row) {
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;
   if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) WHEN ${slip} THEN NULL ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' OR (${slip}) THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
-  return person(id);
+  const told = set.pay_soon === false && old.pay_soon ? await opened(id) : {};
+  return { ...(await person(id)), ...told };
+}
+/**
+ * Alex opened their payments. The proposal, "What we agreed" and their page all said "I'll write to you when it opens": this is that email, with what is open.
+ * One ever: the moment it went out is claimed in the database first, so a second press, a second tab or opening again later sends nothing. If it doesn't go out, the claim is given back.
+ * `told`: 'nothing' when nothing of theirs is open (their yes brings the email about paying), 'before' when they had it already. `emailed`: whether it went out now.
+ */
+async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emailed?: boolean }> {
+  await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
+  const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
+    WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.id`, [id]);
+  if (!open.length) return { told: 'nothing' };
+  const h = await one(`UPDATE people SET pay_open_told_at = now() WHERE id = $1 AND NOT pay_soon AND pay_open_told_at IS NULL RETURNING email, name`, [id]);
+  if (!h) return { told: 'before' };
+  const w = await ways(), others = waysNamed(w), dated = open.filter((y) => y.due), sum = (y: Row) => whole(y as { amount: number; tax: number });
+  const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null }));
+  const emailed = await tellClient(h.email, openedLetter(h.name ?? '', rows, { cards: cards(), others, ways: !!others, several: new Set(open.map((y) => y.project_id)).size > 1, ...(cards() && dated.length === 1 && open.length === 1 ? { pay: dated[0].link } : {}) }));
+  if (!emailed) await q(`UPDATE people SET pay_open_told_at = NULL WHERE id = $1`, [id]);
+  return { emailed };
 }
 async function newPerson(b: Row) {
   const email = str(b.email, 254).toLowerCase(), name = str(b.name, 100);

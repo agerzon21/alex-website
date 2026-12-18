@@ -33,7 +33,7 @@ import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
  */
 const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
-interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean }
+interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean; /** Alex opened them lately (two weeks), so their page says since when. */ opened?: string | null }
 const called = (me: Me) => me.name || me.email;
 const admin = (where = '') => `https://www.gerz.dev/admin${where}`;
 
@@ -63,7 +63,7 @@ async function signOut(req: Request) {
 }
 /** Every route below the sign-in passes through here. Checked anew each time, so taking somebody's access away works at once. */
 async function requireClient(req: Request): Promise<Me> {
-  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
+  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon, CASE WHEN NOT h.pay_soon AND h.pay_opened_at > now() - interval '14 days' THEN h.pay_opened_at END AS opened FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
   if (!me) throw new Fail(401, 'Please sign in.');
   return me as Me;
 }
@@ -97,7 +97,7 @@ async function home(me: Me) {
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
   const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : me.opened ? { opened: new Date(me.opened).toISOString() } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
     // Only a project made by a proposal for several says which group it is, and which proposal pays for it.
     projects: projects.map(({ paid_with, offer_group, ...p }) => ({ ...p, ...(paid_with ? { paid_with } : {}), ...(offer_group ? { offer_group } : {}), steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })), ...reviewed(p.id) })),
   };

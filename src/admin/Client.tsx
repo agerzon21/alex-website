@@ -13,7 +13,7 @@ import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
 import { Choose, fromHere, typed } from './Newer';
-import Editor, { pickedKind, state } from './Proposal';
+import Editor, { openPay, pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Same } from './Same';
 import { chatName } from '../shared/chats';
@@ -109,7 +109,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
-          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} /></Block>}
+          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} open={d.payments.filter((x) => !x.paid_on && !x.monthly).length} /></Block>}
         </div>
         <div className="col last">
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
@@ -198,9 +198,9 @@ function Facts({ id, facts, asks, must, total, settled, reading }: { id: number;
 }
 
 /** Whether a client can pay yet. "Opens soon" is for the time before the money has a place to go, such as a new business account: no card payment at all until Alex opens it. */
-export function Soon({ person }: { person: Person }) {
+export function Soon({ person, open }: { person: Person; /** Their payments that aren't paid yet, monthly ones left out. */ open: number }) {
   const name = first(person);
-  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link.</p><div className="actions"><button className="btn solid" onClick={() => change('people', person, { pay_soon: false }, `${name} can pay now`)}>Open payments</button></div></div>
+  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link. Opening them emails {name} what is open, once.</p><div className="actions"><button className="btn solid" onClick={() => openPay(person, open)}>Open payments</button></div></div>
     : <p className="quiet-line" style={{ marginTop: 10 }}><button className="txt" onClick={() => change('people', person, { pay_soon: true }, `${name}'s payments open soon`)}>Not ready to take money yet? Let payments open soon</button></p>;
 }
 /** What became of a payment, in a few words. */
