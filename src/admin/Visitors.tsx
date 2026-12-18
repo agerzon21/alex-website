@@ -6,6 +6,7 @@ import { useData } from './store';
 import { shortDay, since } from './time';
 import Told from './Told';
 import { differ } from './adwords';
+import type { Data as Sources } from './sources';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import './visitors.css';
 
@@ -29,6 +30,36 @@ function Now({ d }: { d: Live | undefined }) {
     {l.length ? <ul>{l.slice(0, 4).map((t) => { const p = t.pages?.at(-1), part = p && p.path !== '/' && p.path !== '/build' ? `the page “${pageName(p.path)}”` : place(p?.steps.filter(([w]) => !/:|^(sent|mail|tel|text|whatsapp|instagram|privacy|page)$/.test(w)).at(-1)?.[0] ?? t.last_section ?? 'stage'); return <li key={t.id}><b>{origin(t)}</b>{gadget(t) && `, ${gadget(t)}`}. Looking at {part}, {span(t.seconds)} so far.</li>; })}{l.length > 4 && <li>And {l.length - 4} more.</li>}</ul>
       : <p>{d?.last ? `The last visit was ${since(d.last)}.` : 'The first visit shows up here within seconds.'}</p>}</div>
     <dl><div><dt>People today</dt><dd>{d ? num(d.people) : '–'}</dd></div><div><dt>Ideas today</dt><dd>{d ? num(d.ideas) : '–'}</dd></div><div><dt>Spent today</dt><dd>{d?.cents != null ? usd(d.cents) : '–'}</dd></div></dl></section>;
+}
+
+/**
+ * Everything at a glance, in plain words: what Google Analytics' home page would show, and what the ads cost against what came of them.
+ * The visits are this page's own numbers (server/stats.ts); the cost per idea, call and client come from "Where clients come from" (server/channels.ts),
+ * which counts everybody who wrote in the period, by the form, email, WhatsApp or Instagram. The parts below go into each of them.
+ */
+function Overview({ d, live, ch }: { d: Stats; live: Live | undefined; ch: Sources | undefined }) {
+  const n = d.now, all = scope(d, 'all'), before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`, t = ch?.total, paid = (ch?.rows ?? []).filter((r) => r.paid && (r.cost ?? 0) > 0).sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0));
+  const each = (k: number) => (!t?.cost ? '–' : k ? usd(Math.round(t.cost / k)) : 'none yet'), top = <T,>(l: T[], f: (x: T) => string) => (l.length ? l.slice(0, 3).map(f).join(', ') : '–');
+  const tiles: [string, string, string][] = [
+    ['Visitors', num(n.people), n.people ? `${num(n.people - n.came_back)} new, ${num(n.came_back)} returning` : `${num(d.was.people)} ${before}`],
+    ['Sent an idea', num(n.ideas), `${num(d.was.ideas)} ${before}`],
+    ['Ads cost', t ? (t.cost ? usd(t.cost) : '$0') : '–', paid.length ? paid.map((r) => `${r.name.replace(/ ads?$/i, '')} ${usd(r.cost ?? 0)}`).join(', ') : 'Nothing spent'],
+    ['Per idea', t?.cost && t.ideas ? each(t.ideas) : '–', !t?.cost ? 'Once ads cost something' : t.ideas || t.calls || t.won ? `${each(t.calls)} a call, ${each(t.won)} a client` : 'No idea, call or client from it yet'],
+  ];
+  const facts: [string, string][] = [
+    ['Right now', live ? (live.here.length ? `${num(live.here.length)} on the site` : 'Nobody on the site') : '–'],
+    ['The way to an idea', all.people ? `${num(all.people)} came, ${num(all.stayed)} stayed, ${num(all.started)} started the form, ${num(all.sent)} sent it` : '–'],
+    ['Came from', top(d.sources, (x) => `${source(x.source)} ${num(x.people)}`)],
+    ['Pages', top(d.pages, (x) => `${pageName(x.path)} ${num(x.people)}`)],
+    ['Devices', top(d.devices, (x) => `${x.device === '?' ? 'Unknown' : x.device} ${share(x.people, n.people)}`)],
+    ['Countries', top(d.countries ?? [], (x) => `${land(x.country)} ${num(x.people)}`)],
+    ['Typical visit', n.visits ? span(n.seconds) : '–'],
+    ...(t ? [['Calls and clients', `${many(t.calls, 'booked call')}, ${many(t.won, 'new client')} from ${many(t.ideas, 'person', 'people')} who wrote`] as [string, string]] : []),
+  ];
+  return <section className="block vz-over" aria-label="At a glance">
+    <dl className="vz-tiles">{tiles.map(([l, v, sub]) => <div key={l}><dt>{l}</dt><dd>{v}</dd><dd className="sub">{sub}</dd></div>)}</dl>
+    <dl className="vz-facts">{facts.map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>
+  </section>;
 }
 
 /** Buttons in one row that can be pushed sideways on a phone. */
@@ -115,25 +146,25 @@ function Ready({ live, days, set }: { live: Live | undefined; days: number; set:
 
 const Switch = ({ on }: { on: 'visitors' | 'channels' }) => <Seg className="cs-switch" label="Show" value={on} items={[['visitors', 'Visitors'], ['channels', 'Where clients come from']] as const} set={(v) => go(v)} />;
 export default function Visitors() {
-  const [days, setDays] = useState(7), { data, fail, again } = useData<Stats>(`admin/stats?days=${days}`, 60_000), live = useData<Live>('admin/stats/now', 15_000).data, [kept, setKept] = useState<Stats | null>(null), [pick, setPick] = useState(''), [who, setWho] = useState('');
+  const [days, setDays] = useState(7), { data, fail, again } = useData<Stats>(`admin/stats?days=${days}`, 60_000), ch = useData<Sources>(`admin/channels?days=${days}&touch=first`, 60_000).data, live = useData<Live>('admin/stats/now', 15_000).data, [kept, setKept] = useState<Stats | null>(null), [pick, setPick] = useState(''), [who, setWho] = useState('');
   if (data && data !== kept) setKept(data); const d = data ?? kept;
   const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><div className="ch-pick"><Switch on="visitors" /><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={112} /><div className="two"><Bones n={1} h={420} /><Bones n={1} h={420} /></div></Loading>;
   const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
   const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.filter((a) => a.people).length > 1 ? list.filter((a) => a.people).map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
-  const k = views.some(([v]) => v === pick) ? pick : views[0][0], before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`;
+  const k = views.some(([v]) => v === pick) ? pick : views[0][0];
   const checks = <Checks d={d} show={() => { setWho('checks'); requestAnimationFrame(() => document.getElementById('visits')?.scrollIntoView({ block: 'start' })); }} />;
   if (!d.now.visits && !list.length && who !== 'checks') return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}{checks}<Now d={live} /><Ready live={live} days={days} set={setDays} /><Told /></main>;
   return (
     <main className="pg vz" aria-busy={!data}>
       {head(<Say d={d} when={when} />)}
       {checks}
+      <Overview d={d} live={live} ch={ch} />
       <Now d={live} />
       <div className="two vz-first">
         <Block title="From the first look to an idea">{views.length > 1 && <Chips label="Whose way" value={k} set={setPick} items={views} />}<Path d={d} k={k} /></Block>
         <div className="vz-col"><Block title="What to do"><Advice list={advise(d)} /></Block><Block title="Campaigns"><Campaigns list={list} words={d.ads.words} seen={d.ads.seen} /></Block></div>
       </div>
-      <dl className="tiles">{([['People', num(d.now.people), `${num(d.was.people)} ${before}`], ['Came back', num(d.now.came_back), `${share(d.now.came_back, d.now.people)} of them`], ['Sent an idea', num(d.now.ideas), `${num(d.was.ideas)} ${before}`], ['Typical visit', span(d.now.seconds), d.now.visits < 5 ? 'so far' : 'half stay longer']] as const).map(([l, v, s]) => <div key={l}><dt>{l}</dt><dd>{v}</dd><dd className="sub">{s}</dd></div>)}</dl>
       <div className="two vz-low">
         <div className="vz-col"><Visits days={days} who={who} setWho={setWho} /><Days d={d} />{d.projects.length > 0 && <Block title="Projects they looked at"><Rows none="" list={d.projects.map((p) => [PRODUCT[p.id] ?? p.id, num(p.people)])} /></Block>}</div>
         <div className="vz-col"><Block title="Where they left" act={views.length > 1 ? <span className="soft">{views.find(([v]) => v === k)![1]}</span> : undefined}><Left key={k} d={d} k={k} /></Block>
