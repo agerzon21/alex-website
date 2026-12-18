@@ -72,7 +72,9 @@ async function conclude(seen: Partial<Record<Name, Seen>>) {
   const back = over.filter((p) => (p.bad || client(p)) && (p.key === 'email' || (p.told_at && +new Date(p.told_at) >= +new Date(p.since))));
   if (!back.length) return;
   const since = new Date(Math.min(...back.map((p) => +new Date(p.since)))).toISOString(), ideas = back.every(client) ? 0 : (await one(`SELECT count(*)::int AS n FROM messages WHERE subject = 'From your website' AND direction = 'in' AND created_at > $1`, [since]))!.n;
-  const m = report(back.length === 1 ? again(back[0]) : 'It works again', back.map((p, i) => ({ title: again(p), lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : [])] })));
+  // The email about it said to pause the ads, so this one says to start them again.
+  const paused = back.some((p) => /Pause the ads/.test(String(p.todo)));
+  const m = report(back.length === 1 ? again(back[0]) : 'It works again', back.map((p, i) => ({ title: again(p), lines: [['', `It was noticed on ${clock(p.since)}.`], ...(i === back.length - 1 && ideas ? [['', `Since then, ${ideas === 1 ? 'one idea' : `${ideas} ideas`} came in. Check in the inbox that everybody has an answer.`] as [string, string]] : []), ...(i === back.length - 1 && paused ? [['', 'If you paused the ads, turn them on again.'] as [string, string]] : [])] })));
   if (!(await tellAlex(m, undefined, 'always'))) await q(`UPDATE watch_problems SET open = true WHERE key = ANY($1)`, [back.map((p) => p.key)]);
 }
 
