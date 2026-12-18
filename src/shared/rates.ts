@@ -13,7 +13,7 @@ const GROUPS: [string, string[]][] = [
   ['Bookings and payments', ['booking', 'contracts', 'pay', 'classes', 'packs', 'gifts', 'sms', 'calendar', 'shop', 'digital']],
   ['Signing in', ['room', 'accounts', 'desk', 'admin']],
   ['Between people', ['live', 'posts', 'ratings', 'rewards']],
-  ['On the phone', ['push', 'offline', 'ipad']],
+  ['On the phone', ['stores', 'push', 'offline', 'ipad']],
   ['Pages and words', ['pages', 'texts', 'language', 'moved', 'import']],
   ['Lists, maps and numbers', ['tidy', 'map', 'chart', 'visits']],
 ];

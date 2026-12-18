@@ -50,6 +50,7 @@
     { "source": "/demo/posts", "destination": "/demo/posts/index.html" },
     { "source": "/demo/ratings", "destination": "/demo/ratings/index.html" },
     { "source": "/demo/rewards", "destination": "/demo/rewards/index.html" },
+    { "source": "/demo/stores", "destination": "/demo/stores/index.html" },
     { "source": "/demo/push", "destination": "/demo/push/index.html" },
     { "source": "/demo/offline", "destination": "/demo/offline/index.html" },
     { "source": "/demo/ipad", "destination": "/demo/ipad/index.html" },

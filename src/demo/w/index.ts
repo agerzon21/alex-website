@@ -25,6 +25,7 @@ import * as d_live from './live';
 import * as d_posts from './posts';
 import * as d_ratings from './ratings';
 import * as d_rewards from './rewards';
+import * as d_stores from './stores';
 import * as d_push from './push';
 import * as d_offline from './offline';
 import * as d_ipad from './ipad';
@@ -72,6 +73,7 @@ export const WIDGETS: Record<string, { default: ComponentType; photos?: boolean 
   'posts': d_posts,
   'ratings': d_ratings,
   'rewards': d_rewards,
+  'stores': d_stores,
   'push': d_push,
   'offline': d_offline,
   'ipad': d_ipad,

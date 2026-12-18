@@ -1,0 +1,40 @@
+/* Fernway, the made-up plant nursery: its website made into an app for both stores. */
+.w-stores-own{display:grid;gap:12px}
+.w-stores-site{display:grid;gap:12px;padding:16px 14px 18px;background:#fbfaf6;color:#171a22}
+.w-stores-brand{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2f7d4f}
+.w-stores h3{font-size:22px;line-height:1.15}
+.w-stores h4{margin:0;font-size:19px;line-height:1.2}
+.w-stores-plants{display:grid;gap:8px}
+.w-stores-plants li{display:flex;align-items:center;gap:10px}.w-stores-plants .stand-in{flex:none;width:48px}.w-stores-plants .stand-in span{display:none}
+.w-stores-plants li>span{display:grid;line-height:1.25}.w-stores-plants small{font-size:14px;color:#5b6272}
+.w-stores-steps{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px;font-weight:600;color:var(--soft)}
+.w-stores-steps li{display:flex;align-items:center;gap:6px}
+.w-stores-steps i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor;font-style:normal;font-size:13px}
+.w-stores-steps [aria-current]{color:var(--text)}.w-stores-steps [aria-current] i{background:#f2f4f9;color:#0b0e17;box-shadow:none}
+.w-stores-steps .done i{background:#2f7d4f;color:#fff;box-shadow:none}
+.w-stores-box{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#fff;color:#171a22;font-size:16px;line-height:1.45}
+.w-stores-box>.btn{align-self:flex-start}
+.w-stores-soft{font-size:15px;color:#4b5263}
+.w-stores-hues{display:flex;gap:8px}.w-stores-hues .chip{padding:4px 9px}
+.w-stores-icon{display:inline-grid;place-items:center;flex:none;border-radius:22%;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.w-stores-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.w-stores-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.w-stores-state{display:grid;gap:6px}
+.w-stores-state li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding:10px 12px;border-radius:12px;background:#f3f4f7;font-size:15px}
+.w-stores-state .review span{color:#8a5a00}.w-stores-state .live{background:#eaf4e6}.w-stores-state .live span{color:#24521f;font-weight:650}
+/* The phone */
+.w-stores-home{display:flex;flex-direction:column;gap:18px;min-height:100%;padding:26px 18px 22px;background:linear-gradient(170deg,#cfe3d6,#e9e1cf 60%,#d9c8b4);color:#171a22}
+.w-stores-time{font-size:56px;font-weight:700;line-height:1;text-align:center;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.w-stores-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;text-align:center}
+.w-stores-grid li{display:grid;justify-items:center;gap:4px}.w-stores-grid small{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.w-stores-other{display:block;width:56px;height:56px;border-radius:22%}
+.w-stores-mine{display:block;border-radius:22%}
+@media(prefers-reduced-motion:no-preference){.w-stores-mine{animation:w-stores-in .4s var(--ease)}@keyframes w-stores-in{from{transform:scale(.4);opacity:0}}}
+.w-stores-open{margin-top:auto;align-self:center}
+.w-stores-app,.w-stores-listing{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:18px 14px 16px;background:#fff;color:#171a22}
+.w-stores-app .w-stores-site{padding:0;background:transparent}
+.w-stores-app>.lnk,.w-stores-listing>.lnk{margin-top:auto;align-self:center}
+.w-stores-bar{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid #eceef2;font-size:17px}
+.w-stores-top{display:flex;gap:14px;align-items:center}.w-stores-top>div{display:grid;gap:4px;justify-items:start;min-width:0}
+.w-stores-get{display:inline-block;padding:5px 18px;border-radius:999px;background:#0a66d8;color:#fff;font-weight:700;font-size:15px}.w-stores-get.off{background:#e6e8ee;color:#5b6272}
+@container (min-width:760px){.w-stores-site{padding:20px 22px}}
