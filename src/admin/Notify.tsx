@@ -51,18 +51,18 @@ export default function Notifications() {
     <main className="pg notify">
       <header className="head"><div><h1>Notifications</h1><p className="lead">A notification on your phone or computer when somebody writes, pays or needs you.</p></div></header>
       <div className="notify-grid">
-        <Block title={`This ${HERE_NAME}`}><ThisDevice p={p} set={put} /></Block>
-        <Block title="What tells you"><ul className="push-list">{KINDS.map(([k, b, small]) => <li key={k}><Switch on={s.kinds[k]} set={(v) => kind(k, v)}><Two b={b} small={small} /></Switch></li>)}</ul></Block>
-        <Block title="On the lock screen"><ul className="push-list">
+        <Block title={`This ${HERE_NAME}`} className="n-dev"><ThisDevice p={p} set={put} /></Block>
+        <Block title="What tells you" className="n-kinds"><ul className="push-list">{KINDS.map(([k, b, small]) => <li key={k}><Switch on={s.kinds[k]} set={(v) => kind(k, v)}><Two b={b} small={small} /></Switch></li>)}</ul></Block>
+        <Block title="On the lock screen" className="n-lock"><ul className="push-list">
           <li><Switch on={s.text} set={(text) => save({ ...s, text }, { text })}><Two b="Show message text on the lock screen" small={s.text ? 'Like "Rosa Delgado · WhatsApp: Yes! After 2 works for me".' : 'Only "New message from Rosa".'} /></Switch></li>
           <li><Switch on={s.amounts} set={(amounts) => save({ ...s, amounts }, { amounts })}><Two b="Show prices and amounts" small={s.amounts ? 'Payments say how much.' : 'Payments and messages never show an amount.'} /></Switch></li>
         </ul></Block>
-        <Block title="Quiet hours"><ul className="push-list">
+        <Block title="Quiet hours" className="n-quiet"><ul className="push-list">
           <li><Switch on={s.quiet.on} set={(on) => quiet({ on })}><Two b="Quiet hours" small={s.quiet.on ? 'What comes meanwhile waits. Afterwards one notification says what came.' : 'Off. Notifications come at any hour.'} /></Switch></li>
           {s.quiet.on && <li className="push-hours"><label><span>From</span><Select label="Quiet from" value={String(s.quiet.from)} items={HOURS} set={(v) => quiet({ from: Number(v) })} /></label><label><span>Until</span><Select label="Quiet until" value={String(s.quiet.to)} items={HOURS} set={(v) => quiet({ to: Number(v) })} /></label></li>}
           {s.quiet.on && <li className="push-alarm"><span>The site alarm</span><Seg label="The site alarm during quiet hours" className="full" value={s.quiet.alarm ? 'comes' : 'waits'} items={[['comes', 'Comes anyway'], ['waits', 'Waits too']] as const} set={(v) => quiet({ alarm: v === 'comes' })} /></li>}
         </ul></Block>
-        <Block title="Devices" count={p.devices.length}>{p.devices.length ? <ul className="rowlist">{p.devices.map((d) => <li key={d.id}><div><span><b>{d.name}{d.this ? ' (this one)' : ''}</b><small>{[d.old ? 'Needs Turn on again' : d.failed >= 3 ? `The last ${d.failed} didn't arrive` : d.used_at ? `Last one ${since(d.used_at)}` : 'Nothing sent yet', `added ${since(d.created_at)}`].join(', ')}</small></span>{!d.this && <button className="btn small" onClick={() => remove(d.id, d.name)}>Remove</button>}</div></li>)}</ul> : <p className="quiet-line">No device gets notifications yet.</p>}
+        <Block title="Devices" count={p.devices.length} className="n-devs">{p.devices.length ? <ul className="rowlist">{p.devices.map((d) => <li key={d.id}><div><span><b>{d.name}{d.this ? ' (this one)' : ''}</b><small>{[d.old ? 'Needs Turn on again' : d.failed >= 3 ? `The last ${d.failed} didn't arrive` : d.used_at ? `Last notification ${since(d.used_at)}` : 'Nothing sent yet', `added ${since(d.created_at)}`].join(', ')}</small></span>{!d.this && <button className="btn small" onClick={() => remove(d.id, d.name)}>Remove</button>}</div></li>)}</ul> : <p className="quiet-line">No device gets notifications yet.</p>}
           {others.length > 0 && <p className="quiet-line">Lost a phone? Remove it here.</p>}
           <p className="quiet-line">Up to {p.most} devices. Each one turns on by itself, from its own Notifications page.</p></Block>
       </div>
