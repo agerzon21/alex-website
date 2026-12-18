@@ -1,4 +1,4 @@
-import { useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { Marked, type Look } from '../shared/Marked';
 import { fromPaste, fromPastedText, richPaste, safeHref } from '../shared/markup';
 
@@ -79,4 +79,11 @@ export function useFormat(box: Box, { channel, who, off }: { channel?: string | 
   </div>;
   const view = (text: string) => preview && <div className="fm-preview" aria-live="polite"><p className="fm-as">As {who} sees it{channel === 'whatsapp' ? ' on WhatsApp' : channel === 'instagram' ? ' on Instagram, without bold or italic' : ''}</p>{text.trim() ? <Marked text={text} look={look} /> : <p className="fm-empty">Nothing written yet.</p>}</div>;
   return { keys, paste, editing: !preview, bar, view };
+}
+
+/** A growing text box for words a client reads by email and on their page (a request's answer, a note about something to try), with the same toolbar, shortcuts, pasting and preview. */
+export function FormatArea({ value, who, min = 2, onKeyDown, ...o }: { value: string; who: string; min?: number } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const el = useRef<HTMLTextAreaElement>(null), f = useFormat(el, { who, off: o.disabled || o.readOnly });
+  useLayoutEffect(() => { const e = el.current; if (!e || !f.editing) return; const fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }; fit(); let w = e.clientWidth; const r = new ResizeObserver(() => { if (e.clientWidth !== w) { w = e.clientWidth; fit(); } }); r.observe(e); return () => r.disconnect(); }, [value, f.editing]);
+  return <div className="fm-area"><textarea ref={el} rows={min} value={value} hidden={!f.editing} onKeyDown={(e) => { if (!f.keys(e)) onKeyDown?.(e); }} onPaste={f.paste} {...o} />{f.view(value)}{f.bar}</div>;
 }
