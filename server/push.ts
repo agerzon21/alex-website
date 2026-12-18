@@ -139,7 +139,7 @@ async function needsYou(): Promise<number | undefined> {
 
 /* ---------- Sending ---------- */
 interface Note { title: string; body: string; tag: string; go: string; renotify: boolean; urgent: boolean; ttl: number }
-const MAX = 10;
+const MAX = 10, EACH = 6, LOUD = 30, GAP = 1000;
 /** One message to one device. Apple and Google take 4 KB; ours stays far below. Gone (404, 410): the device is forgotten. Never says more than that a push failed. */
 async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys): Promise<boolean> {
   try {
@@ -197,7 +197,17 @@ export async function scan(now = new Date()) {
   for (const t of ours) groups.set(t.tag, [...(groups.get(t.tag) ?? []), t]);
   // Messages have keys m: and n:. The rest counts for "quietly" but not for "3 new messages".
   const before = new Map((await q(`SELECT tag, count(*)::int AS n, count(*) FILTER (WHERE key ~ '^[mn]:')::int AS chats FROM push_sent WHERE tag = ANY($1) AND at > now() - interval '${BURST}' AND NOT key = ANY($2) GROUP BY tag`, [[...groups.keys()], [...mine]])).map((r) => [r.tag, { n: r.n as number, chats: r.chats as number }]));
-  const notes = [...groups.values()].map((g) => compose(g, before.get(g[0].tag) ?? { n: 0, chats: 0 }, s));
+  // A flood, such as a robot sending the form from many addresses, rings at most EACH times in one look and LOUD times in ten minutes.
+  // The rest, oldest first, goes into one notification that only counts it and changes quietly. The site alarm always rings.
+  const rung = (await one(`SELECT count(DISTINCT tag)::int AS n FROM push_sent WHERE at > now() - interval '10 minutes' AND tag NOT IN ('quiet', 'more') AND NOT key = ANY($1)`, [[...mine]]))!.n;
+  const gs = [...groups.values()].sort((x, y) => +new Date(x.at(-1)!.at) - +new Date(y.at(-1)!.at)), calm = gs.filter((g) => g[0].kind !== 'alarm');
+  const extra = calm.slice(0, Math.max(0, calm.length - Math.max(0, Math.min(EACH, LOUD - rung))));
+  const notes = gs.filter((g) => !extra.includes(g)).map((g) => compose(g, before.get(g[0].tag) ?? { n: 0, chats: 0 }, s));
+  if (extra.length) {
+    await q(`UPDATE push_sent SET tag = 'more' WHERE key = ANY($1)`, [extra.flat().map((t) => t.key)]);
+    const n = (await one(`SELECT count(*)::int AS n FROM push_sent WHERE tag = 'more' AND at > now() - interval '10 minutes'`))!.n;
+    notes.push({ title: 'More came in', body: `${n} more in the last ten minutes. Open the admin to see ${n === 1 ? 'it' : 'them'}.`, tag: 'more', go: '#today', renotify: false, urgent: false, ttl: 86_400 });
+  }
   if (waited.length) {
     const count = new Map<Kind, number>(); for (const t of waited) count.set(t.kind, (count.get(t.kind) ?? 0) + 1);
     notes.unshift({ title: 'While it was quiet', body: `${[...count].map(([x, n]) => `${n} ${WORDS[x][n === 1 ? 0 : 1]}`).join(', ')}.`, tag: 'quiet', go: '#today', renotify: true, urgent: false, ttl: 86_400 });
@@ -205,24 +215,30 @@ export async function scan(now = new Date()) {
   await send(devices, notes, k);
 }
 
-let busy: Promise<void> | null = null, again = false, looked = 0;
-/** Tells what is new. A call while one runs makes it look once more afterwards, so nothing waits for the next one. Never throws. */
-export function pushes(): Promise<void> {
+let busy: Promise<void> | null = null, again = -1, began = 0, looked = 0;
+/**
+ * Tells what is new. A call while one runs makes it look once more afterwards, so nothing waits for the next one. Never throws.
+ * `gap`: a look that a call from outside starts waits until GAP after the last one began. A robot's form gets "thanks" all the same (app.ts), so a flood of them starts at most one look a second here.
+ */
+export function pushes(gap = 0): Promise<void> {
   if (!keys()) return Promise.resolve();
-  if (busy) { again = true; return busy; }
-  busy = (async () => { do { again = false; await scan().catch(() => console.error('a push failed')); } while (again); })().finally(() => { busy = null; });
+  if (busy) { again = Math.max(again, gap); return busy; }
+  let wait = gap;
+  busy = (async () => {
+    do { again = -1; const rest = began + wait - Date.now(); if (rest > 0) await new Promise((ok) => setTimeout(ok, rest)); began = Date.now(); await scan().catch(() => console.error('a push failed')); wait = again; } while (wait >= 0);
+  })().finally(() => { busy = null; });
   return busy;
 }
 const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
 /**
  * For app.ts, after every call that was let in: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours.
- * A stranger's POST that was turned away (a wrong signature or key) starts nothing.
+ * A stranger's POST that was turned away (a wrong signature or key) starts nothing. One that hears "thanks" all the same (a robot's form, a sign-in code) does, but never more than one look a second.
  */
 export function pushAfter(req: Request, status: number): Promise<void> {
   if (!keys() || status >= 400) return Promise.resolve();
   const url = new URL(req.url), path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/|\/$/g, ''); // As in app.ts.
-  if (req.method === 'POST' && ARRIVES.test(path)) return pushes();
-  if (LOOKS.test(path) && Date.now() - looked > 600_000) { looked = Date.now(); return pushes(); }
+  if (req.method === 'POST' && ARRIVES.test(path)) return pushes(GAP);
+  if (LOOKS.test(path) && Date.now() - looked > 600_000) { looked = Date.now(); return pushes(GAP); }
   return Promise.resolve();
 }
 
