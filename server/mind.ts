@@ -96,7 +96,8 @@ export async function suggest(personId: number) {
 
   let one_time: S<number> = null, monthly: S<number> = null;
   if (!d.projects.length) {
-    const base = accepted ?? (last?.status === 'sent' ? last : undefined);
+    // A quote is never undercut: the newest proposal that wasn't turned down, else the highest amount Alex named in the newest message with one.
+    const base = accepted ?? d.proposals.find((o) => o.status !== 'declined'), named = [...msgs].reverse().find((m) => m.direction === 'out' && /\$\s?\d/.test(m.body)), said = named ? Math.max(0, ...[...String(named.body).matchAll(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?![\d,]*\s?(?:a|per|\/)\s?(?:month|mo)\b)/gi)].map((x) => Number(x[1].replace(/,/g, '')))) : 0;
     if (base) { one_time = { value: base.one_time, why: short(`From "${base.title}"`), from: 'proposal' }; monthly = { value: base.monthly, why: short(`From "${base.title}"`), from: 'proposal' }; }
     else if (msgs.some((m) => m.direction === 'in')) {
       const kind = kindOf(d), o = call.likely(d, kind);
@@ -104,6 +105,10 @@ export async function suggest(personId: number) {
         one_time = { value: o.sum, why: short(`"${o.name}" from ${usd(o.price)}${o.paid.length ? `, with ${o.paid.length === 1 ? 'one extra' : `${o.paid.length} extras`}` : ''}`), from: 'package' };
         if (o.pack.care) monthly = { value: o.pack.care, why: 'Care, if they choose it', from: 'package' };
       }
+      if (said >= 100 && (!one_time || one_time.value < said)) one_time = { value: said, why: `You named ${usd(said)} in a message`, from: 'conversation' };
+      // Nothing lower than what Alex noted already.
+      if (one_time && p.one_time > one_time.value) one_time = null;
+      if (monthly && p.monthly > monthly.value) monthly = null;
     }
     if (one_time && one_time.value === p.one_time) one_time = null;
     if (monthly && monthly.value === p.monthly) monthly = null;
