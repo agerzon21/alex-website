@@ -17,7 +17,7 @@ export const PACKAGES: Package[] = [
     features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table', true), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop', true), f('Rewards that bring people back', 'prize', true), f('Store listing and review handled', 'stores')],
   },
 ];
-/** Takes the middle place on the page that ads lead to (see ads.ts): the same price, shown through Vero's private side. */
+/** The $1,490 package on the site: the home page, the pages ads lead to (ads.ts) and /prices, shown through Vero's private side. The brain site above stays for proposals. */
 export const RUNS: Package = {
   name: 'A website that runs your business', from: 1490, line: 'Bookings, contracts and payments, in one place.', example: 'vero', seen: 'The private side of Vero Photography, with made-up clients', care: 99,
   features: [f('Clients book and pay online', 'pay'), f('Reminders by email, sent for you', 'remind'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox, with AI drafts', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],

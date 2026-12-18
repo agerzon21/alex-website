@@ -22,8 +22,9 @@ export const ADS = AD !== null;
 export const CAMPAIGN = AD === 'film' ? (typeof location === 'undefined' ? undefined : inAddress() ?? undefined) : AD && AD !== 'any' ? AD : undefined;
 /** What each campaign promises comes first, in the prices too. */
 const [SITE, , APP] = PACKAGES;
+/** The home page shows the three packages Alex sells (December 18, 2026): a basic website, the one that runs a business from one place, and an app. The brain site stays a package for proposals only. */
 const ORDER: Record<Campaign | 'any', Package[]> = { 'Booking-sites': [RUNS, SITE, APP], 'App-ideas': [APP, SITE, RUNS], 'New-website': [SITE, RUNS, APP], film: [SITE, RUNS, APP], any: [SITE, RUNS, APP] };
-export const PACKS: Package[] = AD ? ORDER[AD] : PACKAGES;
+export const PACKS: Package[] = AD ? ORDER[AD] : [SITE, RUNS, APP];
 
 /** Only the work that fits the search. */
 const WORK: Record<Campaign | 'any', string[]> = { 'Booking-sites': ['vero'], 'App-ideas': ['spysocial'], 'New-website': ['vero'], film: ['spysocial', 'vero'], any: ['vero', 'spysocial'] };

@@ -6,7 +6,7 @@ import OneInbox from '../site/OneInbox';
 import Line from '../site/Line';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
-const DAY = '2026-12-16', NOW = '2026-12-17', VERO_SYNC = '2026-12-18', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
+const DAY = '2026-12-16', NOW = '2026-12-17', VERO_SYNC = '2026-12-18', [SITE, , APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
 const items = (l: { text: string; extra?: true }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}><Line x={x} /></li>)}</ul>;
 /** The same small print as under the prices on the home page. */
 const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p>;
@@ -83,17 +83,17 @@ export const PRICES: Page = {
   teaser: 'What you get, and what others charge', h1: `A small business website from ${WEB}, paid once.`,
   lead: <p>One fixed price before we start, half to begin and half at launch. Here is what is in it, when it isn't enough, and what others charge.</p>,
   actions: <Go>Ask for your price</Go>, sideKind: 'prices',
-  side: <ul className="tags">{([[SITE.from, 'A website', '#6f7f4e', '#fff', 3], [RUNS.from, 'With booking, payments or search', '#3a3580', '#fff', 4], [APP.from, 'An app and everything around it', '#f39a1d', '#10131c', 5]] as const).map(([n, t, c, on, w]) => <li key={t} style={{ background: c, color: on, flexGrow: w }}><span>from</span><b>{dollars(n)}</b><em>{t}</em></li>)}</ul>,
+  side: <ul className="tags">{([[SITE.from, 'A website', '#6f7f4e', '#fff', 3], [RUNS.from, 'Your whole business in one place', '#3a3580', '#fff', 4], [APP.from, 'An app and everything around it', '#f39a1d', '#10131c', 5]] as const).map(([n, t, c, on, w]) => <li key={t} style={{ background: c, color: on, flexGrow: w }}><span>from</span><b>{dollars(n)}</b><em>{t}</em></li>)}</ul>,
   body: <>
     <Part h="What you get">
       <Price from={WEB} name={SITE.name}><p>{SITE.line}</p>{items(SITE.features)}</Price>
-      <Price from={BOOK} name="A website that does more"><p>{BRAIN.line} Or it runs your bookings, contracts and payments. The price starts at the same place.</p>{items([BRAIN.features[0], BRAIN.features[2], BRAIN.features[4], ...RUNS.features.slice(0, 4)])}</Price>
+      <Price from={BOOK} name={RUNS.name}><p>The website above, and one place for the rest: bookings, payments and contracts, every message from email, Instagram and WhatsApp in one inbox with an assistant that drafts your replies, and your own admin on your phone.</p>{items(RUNS.features)}</Price>
       <Price from={PHONE_APP} name={APP.name}><p>{APP.line}</p>{items(APP.features)}</Price>
     </Part>
     <Show k="mix" note="The public side of Vero Photography, a website we designed and built."><Window host="vero.photography" src="/play/vw-gallery2.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-gallery2.webp" alt="The galleries of Vero Photography on a phone" /></Show>
     <Part h={`When ${WEB} is enough`}>
       <p>When people should find you, see what you do, and write or call. A page for each thing you offer, your photos, your hours, and a form that lands in your inbox. For many small businesses that is all a website has to do.</p>
-      <p><b>It isn't enough when</b> people should book, sign or pay on the site, sign in to something of their own, or search through a lot of items. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>, or <a href="/examples/salon">try a made-up one</a>.</p>
+      <p><b>It isn't enough when</b> people should book, sign or pay on the site, or when every message should land in one place. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>, or <a href="/examples/salon">try a made-up one</a>.</p>
     </Part>
     <Part h="What others charge" id="compare">
       <p>Ask three people what a small business website costs and you get three very different numbers. They are selling different things.</p>
