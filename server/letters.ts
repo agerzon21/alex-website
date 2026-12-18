@@ -413,3 +413,32 @@ export const careStartedLetter = (name: string, o: { project: string; cents: num
 /** Care will end: by "Cancel care" on their page, or in Stripe's page. The end date, and the handover. */
 export const careEndsLetter = (name: string, o: { project: string; ends: string }): Letter => toClient({ subject: `Your care for ${line(o.project, 60)} ends on ${o.ends}`, label: 'Your care', name, title: 'Care is cancelled.',
   say: [`You cancelled care for ${line(o.project, 80)}. It runs until ${o.ends}, and nothing more is charged.`, 'Until then everything stays as it is. After that it goes on without us: the site, the code and the accounts are yours. We hand over the code with a short guide and remove our access.', 'Changed your mind? "Keep care" on your page, under Payments, takes it back before that day.'], button: 'Open your page', at: 'payments' });
+/* ---------- A free call booked at gerz.dev/call (server/booking.ts) ---------- */
+export type CallMail = 'booked' | 'moved' | 'cancelled' | 'day' | 'hour';
+/**
+ * The booking's emails, in "we": the time in their own zone with New York's beside it, how we meet, the recording line, and the links to move or cancel (`manage`, which carries its own token).
+ * `when` and `ny` are ready-made words (src/shared/slots.ts whenIn). The meeting link is Alex's own (a setting or the event), never something a stranger typed; their idea is tamed.
+ */
+export function callLetter(kind: CallMail, o: { name: string; when: string; ny: string; same: boolean; link: string | null; phone: string; record: boolean; idea: string; manage: string; book: string }): Letter {
+  const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', idea = tame(o.idea, 300);
+  const time = o.same ? `${o.when} (New York time)` : `${o.when}, your time (${o.ny} in New York, where Alex is)`;
+  const how = o.link ? `Join with this link: ${o.link}` : o.phone ? `Alex calls you at ${shownPhone(o.phone)}. If you'd rather meet on video, reply and we send a link.` : 'We send the link to join before the call. If you\'d rather talk on the phone, reply with your number.';
+  const howHtml = o.link ? `Join with this link: <a class="k" href="${esc(o.link)}" style="color:#2b4fd8">${esc(o.link.replace(/^https:\/\//, ''))}</a>` : esc(how);
+  const record = o.record ? 'We record and transcribe the call to write your estimate. Tell us if you\'d rather not.' : 'We won\'t record the call. We take notes instead.';
+  const T: Record<CallMail, { subject: string; title: string; say: string }> = {
+    booked: { subject: `Your free call with gerz.dev: ${o.when}`, title: 'Your call is booked.', say: 'Thanks for booking a free call with us. It takes about 30 minutes: we listen to your idea, ask a few questions, and tell you how we would build it.' },
+    moved: { subject: `Your call moved: ${o.when}`, title: 'Your call moved.', say: 'Your free call with us is at the new time below. The old time is free again.' },
+    cancelled: { subject: 'Your call with gerz.dev is cancelled', title: 'Your call is cancelled.', say: 'You cancelled your free call with us. Nothing else happens. If you want to talk after all, pick a new time whenever it suits you.' },
+    day: { subject: `Tomorrow: your free call with gerz.dev`, title: 'Your call is tomorrow.', say: 'A short reminder of your free call with us.' },
+    hour: { subject: `In an hour: your free call with gerz.dev`, title: 'Your call is in an hour.', say: 'Your free call with us starts soon.' },
+  };
+  const t = T[kind], gone = kind === 'cancelled', why = 'You get this email because a call was booked with this address at gerz.dev/call. If that wasn\'t you, you can cancel it with the link above, or ignore this email.';
+  const facts: [string, string][] = gone ? [['Was', time]] : [['When', time], ['How', how], ...(idea ? [['About', idea] as [string, string]] : [])];
+  const factsHtml = box(facts.map(([k, v]) => `<b>${esc(k)}</b><br>${k === 'How' ? howHtml : lines(v)}`).join('<br><br>'));
+  const links = gone ? '' : p(`Need another time? <a class="k" href="${esc(o.manage)}" style="color:#2b4fd8">Move or cancel the call</a>.${kind === 'booked' || kind === 'moved' ? ' The calendar file is attached.' : ''}`);
+  return {
+    subject: t.subject,
+    html: page({ label: 'Your call', body: h1(t.title) + p(esc(hi)) + p(esc(t.say)) + factsHtml + (gone ? button('Pick a new time', o.book) : p(esc(record)) + links) + p(`Anything to add${gone ? '' : ' before the call'}? Just reply to this email${TEL && `, or call or WhatsApp Alex at ${OUR_TEL}`}.`, 'margin-bottom:0'), foot: esc(why) }),
+    text: `${hi}\n\n${t.say}\n\n${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${gone ? `Pick a new time: ${o.book}` : `${record}\n\nNeed another time? Move or cancel the call: ${o.manage}`}\n\nAnything to add${gone ? '' : ' before the call'}? Just reply to this email${TEL && `, or call or WhatsApp Alex at ${TEL_SHOWN}`}.\n\nGerz.dev LLC\ngerz.dev\n\n${why}`,
+  };
+}

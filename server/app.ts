@@ -27,6 +27,8 @@ import { costs, integrations, saveOther, setPrice } from './costs.js';
 import { deadlinesAdmin } from './deadlines.js';
 import { connections } from './connections.js';
 import { talk } from './talk.js';
+import { booking, bookingAdmin, busyEvents, tick } from './booking.js';
+import { transcripts } from './transcripts.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
 import { estimates } from './estimates.js';
@@ -75,14 +77,18 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (path === 'reviews' && req.method === 'GET') return json(await shown()); // Approved reviews only, for the build of gerz.dev/reviews (reviews.ts).
   if (path === 'where' && req.method === 'GET') return where(req); // The visitor's US state for a few words on the pages, never stored (where.ts).
+  // Booking a free call (booking.ts): the free times for anybody, and the reminders for Vercel's cron and anybody else, which say nothing.
+  if (path === 'book/slots' && req.method === 'GET') return booking(req, path);
+  if (path === 'tick' && req.method === 'GET') { await later(tick().catch((e) => noticed(e, path)), 50_000); return json({ ok: true }); }
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
+  if (path === 'book' || path.startsWith('book/')) return booking(req, path);
   if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
-  if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
+  if (path === 't') { const r = await track(req); await later(hourly(true)); await later(tick()); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
   if (path === 'ads/bing') return takeBing(req, url); // Once a day from the script in Microsoft Advertising (bing.ts).
-  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(sortOld().catch((e) => console.error('inbox sort:', e.message)).then(() => autoDrafts())); /* A fault in the sorting never stops the hour's draft. */ /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
+  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(tick()); await later(sortOld().catch((e) => console.error('inbox sort:', e.message)).then(() => autoDrafts())); /* A fault in the sorting never stops the hour's draft. */ /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
     const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
     const name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
@@ -124,7 +130,7 @@ function photoOf(v: any) {
 
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
   // An agent key reads only (agentkeys.ts): what would change something in passing is left out below, and Postgres refuses any write.
-  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', ro = readingOnly(), body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
+  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', ro = readingOnly(), body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') || a === 'transcripts' ? MAX_BODY : 100_000) : {};
   // Asked whenever the admin opens: the moment to keep a session that is used (auth.ts). One cookie per answer: a lasting token that is missing comes with the next one.
   if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, emails: owners(), agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
@@ -164,6 +170,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'talk') return json(await talk(post ? body : null));
   if (a === 'signed' && idOf(id) && !b && !post) return json(await signedCopy(idOf(id)), 200, { 'x-robots-tag': 'noindex, nofollow' });
+  if (a === 'booking' || a === 'busy') return json(await bookingAdmin(a, id, b, post, body)); // Booking hours, the week, busy times (booking.ts).
+  if (a === 'transcripts') return json(await transcripts(id, b, post, body, url)); // The words of a call, for Alex alone (transcripts.ts).
+  if (a === 'events' && !id && !post) { const r = await platform(req, path, url, body); if (!r) throw new Fail(404, 'Not found.'); const j = await r.json() as { events: unknown[] }; return json({ events: [...j.events, ...(await busyEvents(url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '').catch(() => []))] }); } // Alex's busy times stand in the calendar too.
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
   if (a === 'care-terms' && !id) return json({ terms: (post ? await publishCare(body) : await newestCare()) ?? null, ...(post ? {} : { draft: careDraft() }) }); // The Care terms (careterms.ts).
   if (a === 'ways' && !id) return json(await payWays(post ? body : null));

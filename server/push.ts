@@ -59,7 +59,7 @@ export function pushHost(endpoint: unknown) {
 }
 
 /* ---------- What Alex chose ---------- */
-export const KINDS = ['messages', 'leads', 'requests', 'deals', 'money', 'alarm'] as const;
+export const KINDS = ['messages', 'leads', 'requests', 'deals', 'money', 'alarm', 'calls'] as const;
 type Kind = (typeof KINDS)[number];
 export interface Settings { kinds: Record<Kind, boolean>; /** Message text on the lock screen. */ text: boolean; /** Prices and amounts in what is shown. */ amounts: boolean; quiet: { on: boolean; from: number; to: number; /** The site alarm comes all the same. */ alarm: boolean }; since: string | null }
 const hourOr = (v: unknown, d: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23 ? (v as number) : d);
@@ -188,7 +188,7 @@ async function happened(since: Date, now = new Date()): Promise<Thing[]> {
   for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, m.subject, m.from_email, m.from_name, ${NAME} AS name, NULLIF(h.name, '') AS real, h.email AS address, m.created_at AS at, left(${UNREF('m.body')}, 600) AS body, m.headers->>'note' LIKE '%Book your free consultation%' AS book, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
       NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM messages o JOIN threads x ON x.id = o.thread_id WHERE x.person_id = h.id AND o.id < m.id) AS first
       FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
-      WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
+      WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND NOT m.headers ? 'booked' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
     if (m.channel === 'email' && codeMail(m.from_email, m.from_name, m.subject)) continue; // A code or an activation link from a service is no news, wherever it landed. A person's words about a code still ring (sort.ts codeMail).
     if (!m.real && m.address) m.name = nameOf(m.address)[0] || m.name; // The name the inbox shows (Add.tsx called): the short form asks for none, so dana.whitfield@… is Dana Whitfield.
     const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? (m.book ? 'Asked for a free consultation' : 'Asked what it would cost') : 'Sent a photo or a file'), first = firstOf(m);
@@ -233,6 +233,18 @@ async function happened(since: Date, now = new Date()): Promise<Thing[]> {
     const first = /@|^\+?\d/.test(c.name) ? '' : c.name.trim().split(/\s+/)[0] ?? '', t = `${left} to answer ${c.name}`;
     out.push({ key: `c6:${c.place}:${c.id}:${+new Date(c.arrived)}`, kind: c.place === 'request' && !c.note ? 'requests' : 'messages', tag: `clock-${c.place}-${c.id}`, go: c.place === 'thread' ? `#${c.id}` : `#requests/${c.id}`, at: new Date(c.warn), title: t, body: short(c.words), bare: `${left} to answer ${first || 'a client'}`, first, loud: true });
   }
+  // Calls booked, moved or cancelled at gerz.dev/call (booking.ts). The booking's own message in the inbox doesn't ring as well (above).
+  const when = (t: string) => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ });
+  for (const b of await q(`SELECT b.id::int, b.name, b.idea, b.starts_at, b.created_at, b.moved_at, b.moves, b.cancelled_at, b.cancelled_by, b.person_id::int AS person, NULLIF(b.name, '') AS real FROM call_bookings b
+      WHERE b.created_at > $1 OR b.moved_at > $1 OR (b.cancelled_at > $1 AND b.cancelled_by = 'them') ORDER BY b.id DESC LIMIT 50`, [at])) {
+    const base = { kind: 'calls' as const, tag: `call-${b.id}`, go: b.person ? `#client/${b.person}` : '#calendar', first: firstOf(b) }, name = short(b.name, 60), t = when(b.starts_at);
+    if (+new Date(b.created_at) > +since) out.push({ ...base, key: `cb:${b.id}`, at: b.created_at, title: `Call booked: ${name} · ${t}`, body: short(b.idea), bare: `Call booked · ${t}` });
+    if (b.moved_at && +new Date(b.moved_at) > +since) out.push({ ...base, key: `cm:${b.id}:${b.moves}`, at: b.moved_at, title: `Call moved: ${name} · ${t}`, body: '', bare: `A call moved · ${t}` });
+    if (b.cancelled_at && b.cancelled_by === 'them' && +new Date(b.cancelled_at) > +since) out.push({ ...base, key: `cc:${b.id}`, at: b.cancelled_at, title: `Call cancelled: ${name} · ${t}`, body: '', bare: `A call was cancelled · ${t}` });
+  }
+  // Sunday evening: fill in next week, so nobody books a time Alex is busy (#193). Once a week, and not after Alex looked.
+  const wk = await (await import('./booking.js')).weekNote().catch(() => null);
+  if (wk && +wk.at > +since) out.push({ key: wk.key, kind: 'calls', tag: 'week', go: '#calendar/week', at: wk.at, title: "Fill in next week's calendar", body: 'Add your work and personal times, so nobody books them.', bare: "Fill in next week's calendar", first: '' });
   // The site's own check (watch.ts): something is broken, here or on a client's site in care.
   for (const w of await q(`SELECT key, title, means, since AS at FROM watch_problems WHERE open AND bad AND since > $1 ORDER BY since DESC LIMIT 20`, [at])) {
     out.push({ key: `w:${w.key}:${+new Date(w.at)}`, kind: 'alarm', tag: `alarm-${sha(w.key).slice(0, 12)}`, go: '#today', at: w.at, title: `Site alarm: ${short(w.title, 90)}`, body: short(w.means ?? ''), bare: `Site alarm: ${short(w.title, 90)}`, first: '' });
@@ -291,7 +303,7 @@ async function send(all: Row[], notes: Note[], k: Keys) {
   return done.reduce((a, b) => a + b, 0);
 }
 
-const WORDS: Record<Kind, [string, string]> = { messages: ['message', 'messages'], leads: ['new lead', 'new leads'], requests: ['request', 'requests'], deals: ['answer from a client', 'answers from clients'], money: ['payment', 'payments'], alarm: ['site alarm', 'site alarms'] };
+const WORDS: Record<Kind, [string, string]> = { messages: ['message', 'messages'], leads: ['new lead', 'new leads'], requests: ['request', 'requests'], deals: ['answer from a client', 'answers from clients'], money: ['payment', 'payments'], alarm: ['site alarm', 'site alarms'], calls: ['call', 'calls'] };
 /** One notification for all that came in one conversation: the newest, with how many there were in the last few minutes. */
 function compose(group: Thing[], before: { n: number; chats: number }, s: Settings): Note {
   const t = group.at(-1)!, n = group.length + before.n, chats = group.filter((x) => x.chat).length + before.chats, many = t.chat && chats > 1;
@@ -375,7 +387,7 @@ function look(gap: number): Promise<void> {
   })().finally(() => { busy = null; });
   return busy;
 }
-const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|review|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble)$/;
+const ARRIVES = /^(whatsapp|instagram|mail\/(improvmx|resend)|lead|review|book|book\/(move|cancel)|google\/leads|worker\/report|stripe|portal\/.+|pay\/.+)$/, LOOKS = /^(t|ads|watch|trouble|tick)$/;
 /**
  * For app.ts, after every call that was let in: what came from outside is told at once; visits and the hourly look only every ten minutes, for what waited for the end of quiet hours.
  * A stranger's POST that was turned away (a wrong signature or key) starts nothing. One that hears "thanks" all the same (a robot's form, a sign-in code) does, but never more than one look a second.
