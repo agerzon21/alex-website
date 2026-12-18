@@ -23,13 +23,15 @@ function Prompt({ r }: { r: Request }) {
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 4000); return () => clearTimeout(t); }, [copied]);
   // The text is there before the press, so copying works in Safari too. Where copying is blocked, it is shown and marked, so one key does it.
   const copy = () => navigator.clipboard.writeText(p!.text).then(() => { setCopied(true); note('The prompt is copied. Paste it into Claude Code'); }, () => { setSee(true); requestAnimationFrame(() => box.current && getSelection()?.selectAllChildren(box.current)); note('Copying is blocked in this browser. The text is marked, so copy it yourself', { bad: true }); });
+  // The same text as a file, made here: nothing more is asked of the server. A blob: link that is only downloaded is no load, so the admin's CSP needs nothing new.
+  const download = () => { const u = URL.createObjectURL(new Blob([p!.text], { type: 'text/markdown;charset=utf-8' })), x = document.createElement('a'); x.href = u; x.download = p!.name; x.hidden = true; document.body.append(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000); note(`Downloaded ${p!.name}`); };
   return (
     <div className="loopcard">
       <h3>For Claude Code</h3>
       <p className="soft">Their words, the project, the tasks, what must not change and how to test. It ends with the handoff to paste back here.</p>
       {fail && <p className="warn" role="alert">{fail} <button className="txt" onClick={again}>Try again</button></p>}
       {p && p.held.length > 0 && <div className="loopheld" role="alert"><p><b>Read this first. It is left out, because it reads like orders for software:</b></p><ul>{p.held.map((x, i) => <li key={i}><b>{x.where}:</b> {x.text}</li>)}</ul></div>}
-      <div className="loopacts"><button className="btn" disabled={!p} onClick={copy}><Icon n={copied ? 'check' : 'copy'} s={18} />{copied ? 'Copied' : 'Copy the prompt'}</button><button className="txt" disabled={!p} aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Hide it' : 'See it'}</button></div>
+      <div className="loopacts"><button className="btn" disabled={!p} onClick={copy}><Icon n={copied ? 'check' : 'copy'} s={18} />{copied ? 'Copied' : 'Copy the prompt'}</button><button className="btn" disabled={!p} onClick={download}><Icon n="download" s={18} />Download</button><button className="txt" disabled={!p} aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Hide it' : 'See it'}</button></div>
       {see && p && <pre ref={box} tabIndex={0} className="looppre" aria-label="The prompt">{p.text}</pre>}
     </div>
   );

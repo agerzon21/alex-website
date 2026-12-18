@@ -110,7 +110,9 @@ export async function prompt(id: number): Promise<{ text: string; name: string; 
     part('When you are done', 'End with a handoff in exactly this form. Alex pastes it into the admin, and the client gets a short update made from it once Alex says yes. Plain words, no passwords or keys:',
       [`Request #${r.id}: what it is about, in a few plain words`, 'What changed: what the client can see now, in their words.', 'Preview link: the address where they can try it, or "none".', 'What to check: what the client should look at on the preview.', 'Open questions: what you need from Alex or from them, or "none".'].join('\n')),
   ].filter(Boolean).join('\n\n');
-  return { text: `${body}\n`, name: `request-${r.id}-prompt.md`, held };
+  // The file name for Download: the number and a few words of the title, in letters, digits and dashes only.
+  const short = String(r.title ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'change';
+  return { text: `${body}\n`, name: `request-${r.id}-${short}.md`, held };
 }
 
 /* ---------- And back: the handoff becomes an update ---------- */
