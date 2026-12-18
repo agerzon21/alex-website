@@ -108,7 +108,7 @@
   .ib-reply.ib-open>.ib-letter>.rb>*{flex:none}
   .ib .ib-reply.ib-open .ib-letter .rb-edit,.ib .ib-reply.ib-open .ib-letter>textarea{flex:1 0 0;min-height:max(96px,15dvh);max-height:none}
   .ib-reply.ib-open>.ib-bar{margin-top:auto}
-  .ib-reply.ib-open>.as-open{min-height:0}
+  .ib-reply.ib-open>.as-open{flex:0 1 auto}
   .ib-reply.ib-open .rb-bar{top:52px}
 }
 @media(prefers-reduced-motion:reduce){.ib-talk>.ib-person{transition:none}}
@@ -120,17 +120,17 @@
   .ib-grip{display:block;position:relative;z-index:3;flex:none;height:14px;margin:0 0 -14px;cursor:row-resize;touch-action:none}
   .ib-grip::after{content:'';position:absolute;left:50%;top:5px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:#d3d8e1}
   .ib-grip:hover::after{background:#8d96a6}.ib-grip:focus-visible{outline:none}.ib-grip:focus-visible::after{background:var(--ink);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
-  /* Until it is dragged, an open reply with its chat leaves the messages a third of the height. */
-  .ib-talk:not(.ib-sized)>.ib-reply.ib-open:has(>.as-open){max-height:min(66%,760px)}
+  /* Until it is dragged, an open reply with its chat takes under three quarters of the height, so the messages keep the rest; the chat gives way first, then the box. */
+  .ib-talk:not(.ib-sized)>.ib-reply.ib-open:has(>.as-open){height:min(72%,800px);max-height:none;display:flex;flex-direction:column}
   .ib-sized .ib-reply.ib-open{height:var(--ib-reply-h);max-height:88%;display:flex;flex-direction:column}
-  .ib-sized .ib-reply.ib-open>*{flex:none}
-  .ib-sized .ib-reply.ib-open>.ib-letter{flex:1 0 auto;display:flex;flex-direction:column}
-  .ib-sized .ib-reply.ib-open>.ib-letter>*{flex:none}
-  .ib-sized .ib-reply.ib-open>.ib-letter>.rb{flex:1 0 auto;display:flex;flex-direction:column}
-  .ib-sized .ib-reply.ib-open>.ib-letter>.rb>*{flex:none}
-  .ib .ib-sized .ib-reply.ib-open .ib-letter .rb-edit,.ib .ib-sized .ib-reply.ib-open .ib-letter>textarea{flex:1 0 0;min-height:72px;max-height:none}
-  .ib-sized .ib-reply.ib-open>.as-open{min-height:0}
-  .ib-sized .ib-reply.ib-open>.ib-bar{position:sticky;bottom:-14px;z-index:2;margin-bottom:-14px;padding:10px 0 14px;background:#fff}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>*{flex:none}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.ib-letter{flex:1 0 auto;display:flex;flex-direction:column}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.ib-letter>*{flex:none}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.ib-letter>.rb{flex:1 0 auto;display:flex;flex-direction:column}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.ib-letter>.rb>*{flex:none}
+  .ib :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open)) .ib-letter .rb-edit,.ib :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open)) .ib-letter>textarea{flex:1 0 0;min-height:72px;max-height:none}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.as-open{flex:0 1 auto}
+  :is(.ib-sized .ib-reply.ib-open,.ib-talk>.ib-reply.ib-open:has(>.as-open))>.ib-bar{position:sticky;bottom:-14px;z-index:2;margin-bottom:-14px;padding:10px 0 14px;background:#fff}
 }
 /* The strip with the stage stays while the reply is folded: aside.css hides it on short phones only to make room for an open reply with its chat. */
 .ib-talk:has(>.ib-reply.ib-folded)>.ib-person:has(>.ib-more[aria-expanded]){display:block}
