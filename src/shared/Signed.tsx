@@ -9,7 +9,7 @@ import './signed.css';
 export interface SignedCopy { record: string; fingerprint: string; made_later: boolean; kept_at: string | null }
 interface Pay { label: string; amount: number; sales_tax: number; total: number; by_card: number | null; due: string }
 interface Rec {
-  seller: { name: string; state: string; signer: string; email: string; web: string }; made: string; made_later: boolean;
+  seller: { name: string; state: string; signer: string; email: string; web: string }; made: string; made_later: boolean; made_note?: string;
   proposal: { id: number; number: string; title: string; intro: string; parts: { text: string; detail: string; price: number; group?: string }[]; needs: string[]; steps: string[]; without: string[]; after: string; weeks: number | null; valid_until: string | null; sent_at: string | null; credit_line: boolean; monthly: number };
   price: { one_time: number; sales_tax: { rate: number; on: string[] | null; amount: number } | null; total: number; by_card: { total: number; sales_tax: number } | null };
   payments: Pay[]; terms: Record<string, string>; projects: { id: number; name: string }[];
@@ -49,7 +49,7 @@ export default function Signed({ copy, mine }: { copy: SignedCopy; /** The clien
         <p className="sc-kicker">Signed copy</p>
         <h1 id="sc-title">{o.title}</h1>
         <p className="sc-lead">Proposal {o.number}, accepted by {r.client.signed_as || 'the client'}{r.accepted_at.utc ? ` on ${date(r.accepted_at.utc)}` : ''}.</p>
-        {r.made_later && <p className="sc-later"><b>{r.made}.</b> This proposal was accepted before signed copies were kept, or the copy could not be written at that moment. It was put together afterwards from what was stored with the acceptance.</p>}
+        {r.made_later && <p className="sc-later"><b>{r.made}.</b> This proposal was accepted before signed copies were kept, or the copy could not be written at that moment. It was put together afterwards from what was stored with the acceptance.{r.made_note ? ` ${r.made_note}` : ''}</p>}
         <div className="sc-acts"><button type="button" className="sc-btn" onClick={() => print()}>Print or save as PDF</button><button type="button" className="sc-btn" onClick={download}>Download the record</button></div>
       </header>
 

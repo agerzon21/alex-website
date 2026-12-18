@@ -38,8 +38,10 @@ async function record(id: number, later: boolean) {
   if (!o) return null;
   // The copy kept with the yes counts first: it is what was on the client's screen. The proposal itself can't change once accepted either.
   const c: Row = o.copy ?? {}, of = <T>(k: string): T => (Object.hasOwn(c, k) ? c[k] : o[k]);
-  const at = iso(o.at ?? o.answered_at), tax: OfferTax | null = o.tax ?? null, p = { one_time: Number(of('one_time')), deposit: Number(of('deposit')), tax, card_pricing: o.card_pricing };
-  const t = sums(p), card = cardsOf(p), names = halves(p), rest = p.one_time - p.deposit;
+  // The tax and the card prices too, as they were counted at the yes (portal.ts keeps tax.once, tax.total and by_card), so a later change to how they are counted can't change an old copy.
+  const at = iso(o.at ?? o.answered_at), tax: OfferTax | null = (o.copy ? c.tax : o.tax) ?? null, p = { one_time: Number(of('one_time')), deposit: Number(of('deposit')), tax, card_pricing: of<string>('card_pricing') };
+  const counted = sums(p), kept: Row = c.tax ?? {}, card: ReturnType<typeof cardsOf> = c.by_card?.tax ? c.by_card : cardsOf(p), names = halves(p), rest = p.one_time - p.deposit;
+  const t = { ...counted, ...(typeof kept.once === 'number' ? { tax: kept.once } : {}), ...(typeof kept.total === 'number' ? { total: kept.total } : {}) };
   const payments = [
     ...(p.deposit > 0 ? [{ label: names.first, amount: p.deposit, sales_tax: t.cents.first / 100, total: t.first, by_card: card?.first ?? null, due: at ? `By ${longDay(inDays(7, at))}, 7 days after acceptance` : '7 days after acceptance' }] : []),
     ...(rest > 0 ? [{ label: names.second, amount: rest, sales_tax: t.cents.rest / 100, total: t.rest, by_card: card?.rest ?? null, due: 'When it goes live' }] : []),
@@ -50,6 +52,8 @@ async function record(id: number, later: boolean) {
     person_id: o.person_id as number,
     body: {
       record: 'Signed copy of an accepted proposal', format: 1, seller: SELLER, made: later ? LATER : NOW, made_later: later,
+      // A copy made later says which of its facts are from then rather than from the yes.
+      ...(later ? { made_note: `The client's account name and company${projects.length ? ' and the names of the projects' : ''} are as they were when this copy was made.${o.copy ? '' : " No copy of the proposal was stored with this acceptance, so the proposal's own stored fields were used, and the email is the account's when this copy was made."}` } : {}),
       proposal: {
         id, number: `G-${100 + id}`, title: of<string>('title'), intro: of<string>('intro') ?? '', parts: list(of('items')).map((x: Row) => ({ text: String(x.text ?? ''), detail: String(x.detail ?? ''), price: Number(x.price) || 0, ...(x.group ? { group: String(x.group) } : {}) })),
         needs: list(of('needs')), steps: list(of('steps')), without: list(of('without')), after: of<string>('after') ?? '', weeks: of('weeks') ?? null, valid_until: of<string | null>('valid_until') ?? null,
@@ -87,6 +91,7 @@ export async function signedCopy(id: number, person?: number) {
 /** Once a day (watch.ts): every accepted proposal without a copy gets one, so none waits for somebody to open it. */
 export async function backfillSigned(most = 50) {
   const ids = (await q(`SELECT o.id::int FROM proposals o WHERE o.status = 'accepted' AND NOT EXISTS (SELECT 1 FROM signed_copies s WHERE s.proposal_id = o.id) ORDER BY o.id LIMIT $1`, [most])).map((x) => x.id as number);
-  for (const id of ids) await keepSigned(id, true);
-  return ids.length;
+  let made = 0;
+  for (const id of ids) made += Number(await keepSigned(id, true).catch((e: Error) => { console.error(`signed copy of ${id}:`, e.message); return false; })); // One that can't be made doesn't hold up the others.
+  return made;
 }
