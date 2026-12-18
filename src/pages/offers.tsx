@@ -5,14 +5,14 @@ import { VERO } from '../site/numbers';
 import OneInbox from '../site/OneInbox';
 import { Ask, Facts, Go, Out, Part, Phone, Points, Price, Show, Table, Window } from './parts';
 
-const DAY = '2026-12-16', NOW = '2026-12-17', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
+const DAY = '2026-12-16', NOW = '2026-12-17', VERO_SYNC = '2026-12-18', [SITE, BRAIN, APP] = PACKAGES, WEB = dollars(SITE.from), BOOK = dollars(RUNS.from), PHONE_APP = dollars(APP.from);
 const items = (l: { text: string }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}>{x.text}</li>)}</ul>;
 /** The same small print as under the prices on the home page. */
 const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p>;
 const How = () => <ol className="how"><li><b>Tell me what you need.</b> A sentence is enough. I answer within 24 hours.</li><li><b>We talk.</b> The consultation is free. You get one fixed price before I start.</li><li><b>I build it.</b> You pay half to start. You see it grow and tell me what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
 
 export const PHOTOGRAPHERS: Page = {
-  path: '/photographers', name: 'Websites for photographers', kind: 'offer', color: '#5f6e43', project: 'vero', published: DAY, changed: DAY, about: ['Vero Photography', 'https://vero.photography'],
+  path: '/photographers', name: 'Websites for photographers', kind: 'offer', color: '#5f6e43', project: 'vero', published: DAY, changed: VERO_SYNC, about: ['Vero Photography', 'https://vero.photography'],
   title: 'Photographer website with contracts, payments and galleries',
   description: `I built Vero Photography's website: galleries, contracts signed online, card payments and photo delivery in one place. What it does, and what yours costs.`,
   image: '/shots/share-photographers-2.jpg', imageAlt: "Vero Photography's website: photos, contracts and payments in one place",
@@ -27,10 +27,11 @@ export const PHOTOGRAPHERS: Page = {
       <p>Two things that usually come from separate places. A site beautiful enough to sell her photographs, and a way to run the work that follows once somebody says yes.</p>
       <p>Now the request, the contract, the payment and the gallery belong to the same booking. Clients see one look from the first visit to the last photo, and she doesn't type the same details twice.</p>
     </Part>
-    <Show k="win" note="The home page opens inside a photo. Scroll, and you were looking through her camera."><Window host="vero.photography" src="/shots/vero-photography-camera.webp" alt="The home page after scrolling: the photo turns out to be on the screen of a camera, under the words Wedding and Portrait Photographer" /></Show>
+    <Show k="win" note="The home page opens inside a photo. Scroll, and you were looking through her camera, with her prints all around it."><Window host="vero.photography" src="/play/vw-home.webp" alt="The home page after scrolling: the photo turns out to be on the screen of a camera, under the words Wedding and Portrait Photographer, with her prints scattered around it and a gold Book a Session button" /></Show>
     <Part h="What visitors see">
       <Points list={[
-        ['Photos first.', 'Five galleries in neat rows, nothing cropped. Every screen gets the size it needs, so it stays quick on a phone.'],
+        ['Photos first.', 'Five galleries, each opening on its own cover like a magazine, then the photos in neat rows, nothing cropped. Every screen gets the size it needs, so it stays quick on a phone.'],
+        ['A wedding page that answers first.', 'Three packages, a slider that shows what their day comes to, and the questions couples ask, answered like a chat.'],
         ['A request, not a riddle.', 'The form asks for the session, the date and the place, and says what it takes to reserve the day: a signed contract and a retainer.'],
         ['Something Google can read.', 'Every public photo has its own page, title and description.'],
       ]} />
@@ -48,6 +49,7 @@ export const PHOTOGRAPHERS: Page = {
     <Part h="What she gets">
       <p>Email, Instagram and the contact form arrive in one inbox. An assistant, an optional add-on, sums up each conversation, says what is still missing and drafts a reply. She edits it and sends it. Nothing goes out without her.</p>
       <p>New photos go into a Google Drive folder, the way she already worked. The site picks them up, and she decides which ones go public.</p>
+      <p>Her admin opens on today: what needs her now. It goes on her iPhone like an app, and tells her when a request, a signed contract or a payment comes in.</p>
     </Part>
     <Part h="HoneyBook, or your own?" id="compare">
       <p>If contracts, invoices and photo delivery are all you need, take HoneyBook or something like it. It is ready today, it has galleries with a print store now, and you don't need me. Your own site makes sense when the website should be part of it too, in your look, and when you want to own the whole thing.</p>
@@ -87,7 +89,7 @@ export const PRICES: Page = {
       <Price from={BOOK} name="A website that does more"><p>{BRAIN.line} Or it runs your bookings, contracts and payments. The price starts at the same place.</p>{items([BRAIN.features[0], BRAIN.features[2], BRAIN.features[4], ...RUNS.features.slice(0, 4)])}</Price>
       <Price from={PHONE_APP} name={APP.name}><p>{APP.line}</p>{items(APP.features)}</Price>
     </Part>
-    <Show k="mix" note="The public side of Vero Photography, a website I designed and built."><Window host="vero.photography" src="/play/vw-gallery.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-gallery.webp" alt="The galleries of Vero Photography on a phone" /></Show>
+    <Show k="mix" note="The public side of Vero Photography, a website I designed and built."><Window host="vero.photography" src="/play/vw-gallery2.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-gallery2.webp" alt="The galleries of Vero Photography on a phone" /></Show>
     <Part h={`When ${WEB} is enough`}>
       <p>When people should find you, see what you do, and write or call. A page for each thing you offer, your photos, your hours, and a form that lands in your inbox. For many small businesses that is all a website has to do.</p>
       <p><b>It isn't enough when</b> people should book, sign or pay on the site, sign in to something of their own, or search through a lot of items. That starts at {BOOK}. Read <a href="/booking">when your own booking site makes sense</a>, or <a href="/examples/salon">try one that I made up</a>.</p>
@@ -359,7 +361,7 @@ export const LEAVE: Page = {
       ]} />
       <p className="fine">Sources: Wix on <Out to="https://support.wix.com/en/article/transferring-your-wix-domain-away-from-wix-2477749">transferring</Out> and <Out to="https://support.wix.com/en/article/connecting-a-wix-domain-to-an-external-site">pointing</Out>, Squarespace on <Out to="https://support.squarespace.com/hc/en-us/articles/205812338-Transferring-a-domain-away-from-Squarespace">transferring</Out>.</p>
     </Part>
-    <Show k="mix" note="Vero Photography, a website I designed and built. She had another website before this one."><Window host="vero.photography" src="/play/vw-gallery.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-photos.webp" alt="A couple's delivered photos on a phone" /></Show>
+    <Show k="mix" note="Vero Photography, a website I designed and built. She had another website before this one."><Window host="vero.photography" src="/play/vw-gallery2.webp" alt="A gallery of portraits on Vero Photography" /><Phone src="/play/va-photos.webp" alt="A couple's delivered photos on a phone" /></Show>
     <Part h="Your place on Google" id="google">
       <p>Google knows each page by its address. So the rule is simple: every old address has to lead somewhere sensible.</p>
       <Points list={[
