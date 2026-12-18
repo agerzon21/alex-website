@@ -223,7 +223,6 @@ export const writer = (m: Row, me: string, them: string, unsure: string) => (m.d
 
 /** The text clients accept together with a proposal, once Alex has published one. Until then its subjects are Alex's to answer. */
 const terms = async () => { const t = await newest(); return t ? `# The agreement that clients accept with a proposal\n${t.text}` : '# The agreement\nThere is none yet. For contracts, refunds, warranties, liability or privacy agreements, say only what the facts say and leave the rest to Alex.'; };
-/** What they and Alex agreed so far, only as they can see it themselves: no drafts, no private notes. Without it, a reply couldn't tell what is included. */
 /** Added for the draft that is written as soon as a message arrives (mind.ts autoDrafts). Alex hasn't read it yet; Alex reads, changes and sends it, or not. */
 const ARRIVED = `# Now: a draft written as soon as they wrote
 Alex hasn't read their message yet. Write the reply Alex would most likely send. Where this differs from the above, this counts:
@@ -234,7 +233,12 @@ Alex hasn't read their message yet. Write the reply Alex would most likely send.
 - Never promise that somebody picks up the phone, calls back at a certain time or answers at once.
 - On WhatsApp people can start with a ready button. If their message is only "I need a new website", "I have an idea for an app" or "I want online booking for my business", it is their first message: answer warmly and ask the first one or two questions that matter for that kind of project. If it is "Book a free consultation", offer the times under "When Alex can talk" and ask which one suits them.`;
 
-async function agreed(personId: number): Promise<string> {
+/**
+ * What they and Alex agreed so far, only as they can see it themselves: no drafts, no private notes. Without it, a reply couldn't tell what is included.
+ * `mine` is the same with only what Alex wrote down: an answer read from their emails or typed by them (a budget, "as agreed, $500") is still theirs, so it backs no amount and no day in a draft.
+ * `theirs` is those answers, which count as heard from them, as their emails do.
+ */
+async function agreed(personId: number): Promise<{ text: string; mine: string; theirs: string }> {
   const others = waysNamed(await ways());
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
@@ -244,12 +248,13 @@ async function agreed(personId: number): Promise<string> {
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
   // What this proposal names counts for them, also where the price list says something else.
   const after = (o: Row) => { const { care, line } = monthly(o as Proposal, NO_CREDIT), other = runs(o as Proposal)?.all, a = (n: number) => `${dollars(n)}${plusTax(careTax(n, o.tax))} a month`; return ` After launch, for them instead of the price list: looking after it ${care ? `is ${a(care)}, only if they choose it` : 'has no price yet, so ask Alex'}${line ? `; leaving out the gerz.dev line is ${a(line)}` : ''}${other ? `; other companies charge ${other}` : ''}.${o.after?.trim() ? ` Alex wrote about it: ${quoted(o.after, 600)}` : ''}`; };
-  return [
+  const told = (known: Fact[]) => [
     ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${cardsOf(o as Proposal) ? (others ? `; that is a lower price for paying another way (${others}), and by card it is ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start by card)` : ''}` : `; their page shows only the card price, ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start)` : ''}, because no other way to pay is set up`) : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
     ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${y.dual ? `${dollars(byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }))} by card${y.tax ? ', sales tax included' : ''}${others ? `, or ${dollars(y.amount)}${plusTax(y.tax)} paid another way (${others}), a lower price` : ''}` : `${dollars(y.amount)}${plusTax(y.tax)}`}: ${y.paid_on ? `paid ${y.paid_on}${y.charged && y.charged !== whole(y as { amount: number; tax: number }) ? `, ${dollars(y.charged)} by card` : ''}` : y.pay_soon ? 'payment opens soon, nothing can be paid yet' : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
-    ...list('Already known, so never ask for it again:', facts.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
+    ...list('Already known, so never ask for it again:', known.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
   ].join('\n') || 'Nothing is agreed yet.';
+  return { text: told(facts), mine: told(facts.filter((f) => f.by === 'me')), theirs: facts.filter((f) => f.by !== 'me').map((f) => f.value).join('\n') };
 }
 
 /** Everything the assistant may know about one conversation. The automatic confirmation is mentioned, not quoted: Alex didn't write it. */
@@ -262,8 +267,8 @@ async function context(threadId: number) {
   // A day counts as named by Alex only from what Alex wrote or confirmed. One learned from their own words after a reply (mind.ts notice) is still theirs.
   const ownDays = (await q(`SELECT text FROM client_memory WHERE person_id = $1 AND status = 'active' AND source IS DISTINCT FROM 'reply'`, [t.person_id])).map((r) => String(r.text)).join('\n');
   return {
-    t, known, list, /** What Alex said to them so far, and what is agreed. */ backed: [deal, pay, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))],
-    /** The days that Alex's notes name, and those that they or the times for a call name. */ days: [String(t.note ?? ''), ownDays], heard: [listed(times), ...real.filter((m) => m.direction === 'in').map((m) => String(m.body).slice(0, 6000))], answered: real.some((m) => m.direction === 'out'), last: [...real].reverse().find((m) => m.direction === 'in'),
+    t, known, list, /** What Alex said to them so far, and what is agreed, as Alex wrote it down. */ backed: [deal.mine, pay, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))],
+    /** The days that Alex's notes name, and those that they or the times for a call name. */ days: [String(t.note ?? ''), ownDays], heard: [listed(times), deal.theirs, ...real.filter((m) => m.direction === 'in').map((m) => String(m.body).slice(0, 6000))], answered: real.some((m) => m.direction === 'out'), last: [...real].reverse().find((m) => m.direction === 'in'),
     silent: real.at(-1)?.direction === 'out' ? Math.floor((Date.now() - +new Date(real.at(-1)!.created_at)) / DAY) : null,
     facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${pay}\n\n${await terms()}`,
     about: `# About this person
@@ -272,7 +277,7 @@ Private, for you: act on it, but never write about it.${t.one_time || t.monthly 
 ${memory}
 
 # What is agreed with them
-${deal}
+${deal.text}
 
 Today is ${new Date().toLocaleDateString('en-US', { dateStyle: 'full', timeZone: 'America/New_York' })}.
 ${times.length ? `
