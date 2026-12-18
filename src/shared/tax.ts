@@ -8,7 +8,12 @@ import type { Kind, Proposal } from './platform.js';
  * A rate is percent: 6 means 6%. What counts for one client is decided when a proposal is sent, and stays with it.
  */
 export interface TaxSetting { on: boolean; rate: number; /** What it is charged on. */ sites: boolean; apps: boolean; care: boolean; /** Dollars of the monthly care that are hosting. Stated by itself, hosting isn't taxed in Pennsylvania. */ hosting: number }
-export const TAX: TaxSetting = { on: false, rate: 6, sites: true, apps: true, care: true, hosting: 20 };
+/**
+ * Websites and their care are taxed in Pennsylvania when the site is handed over to the client; apps are custom software, which isn't
+ * (PA DOR, "Taxability of Canned Computer Software, Digital Goods, and Related Services", pa.gov: "the sale of custom software and any
+ * related services to custom software is not subject to sales tax"). Hosting stated by itself isn't taxed either. Alex's decision #142.
+ */
+export const TAX: TaxSetting = { on: false, rate: 6, sites: true, apps: false, care: true, hosting: 20 };
 /** Fixed at sending: the rate for the project, the rate for care, and the hosting inside care. */
 export interface OfferTax { rate: number; care: number; hosting: number }
 type Who = { tax_rate: number | null };

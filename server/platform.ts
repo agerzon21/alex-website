@@ -228,9 +228,9 @@ export async function onlyOpen(id: number): Promise<string | undefined> {
 async function launched(id: number): Promise<{ label: string; amount: number; card?: number; due: string; link?: string; soon?: boolean } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, dual, due_on::text AS due`, [id, inDays(7)]);
-  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]), soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
-  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; dual: boolean }) } : {}), due: named(y.due), link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
+  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7)]);
+  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]), soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: named(y.due), link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:

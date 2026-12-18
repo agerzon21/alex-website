@@ -292,7 +292,9 @@ export const acceptedLetter = (name: string, o: { id: number; number: string; ti
   const two = (what: string, card: number | undefined, keep: number): [string, string][] => (c && card ? [[`${what}, by card`, usd(card)], [`Or by ${OTHER_WAYS}`, usd(keep)]] : [[what, usd(keep)]]);
   const rows: [string, string][] = o.deposit && rest ? [...two('Now, so that I can start', c?.first, t.first), ...two('When it goes live', c?.rest, t.rest)] : two(o.deposit ? 'Once, before I start' : 'Once', c?.total, t.total);
   const all: [string, string][] = o.deposit && rest ? two('Together, once', c?.total, t.total) : [];
-  if (t.tax) rows.unshift(['The price', usd(o.one_time)], [`Sales tax, ${t.rate}%`, usd(t.tax)], ...all); else rows.push(...all); // With tax, the sum comes right after what it adds up.
+  // With tax, the sum comes right after what it adds up. With two prices, a card pays the tax on the card price, so both are stated.
+  if (t.tax && c) rows.unshift(['The price, by card', usd(c.price.total)], [`Sales tax, ${t.rate}%, by card`, usd(c.tax.total)], [`By ${OTHER_WAYS}`, `${usd(o.one_time)} and ${usd(t.tax)} sales tax`], ...all);
+  else if (t.tax) rows.unshift(['The price', usd(o.one_time)], [`Sales tax, ${t.rate}%`, usd(t.tax)], ...all); else rows.push(...all);
   const title = `${what(o.title)} (${o.number})`;
   return toClient({ subject: `What we agreed: ${what(o.title)}`, label: 'Your project', name, title: "Let's build it.", say: ['Thank you for saying yes. This is what we agreed:',
     o.soon ? `Payment opens on your page soon. Nothing to pay yet: I'll write to you when it opens.${!o.deposit ? " Meanwhile I'll write to you with the first questions." : ''}` : !o.deposit ? "I'll write to you with the first questions." : cards ? `You can pay the ${half} by card${pay ? ', without signing in' : ', on your page'}${due && `. It is due by ${due}`}.${c ? ` By ${OTHER_WAYS} it costs less, and your page shows how.` : ''} Rather pay another way? Just reply.` : `I'll write to you about how to pay the ${half}.`,

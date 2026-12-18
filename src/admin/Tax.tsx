@@ -20,7 +20,7 @@ export function Tax() {
     {f && <form className="form" onSubmit={(e) => { e.preventDefault(); save(true); }}>
       <Field label="Rate, in percent" hint="Pennsylvania: 6"><input value={f.rate} inputMode="decimal" required onChange={(e) => setF({ ...f, rate: e.target.value })} /></Field>
       <Field label="Hosting in a month of care" hint="Not taxed" group><Dollars label="Hosting in a month of care" value={f.hosting} set={(hosting) => setF({ ...f, hosting })} /></Field>
-      <div className="f wide"><span>Charge it on</span>{([['sites', 'Websites, and changes to them'], ['apps', 'Apps'], ['care', 'Monthly care']] as const).map(([k, l]) => <Switch key={k} on={f[k]} set={(v) => setF({ ...f, [k]: v })}>{l}</Switch>)}</div>
+      <div className="f wide"><span>Charge it on</span>{([['sites', 'Websites, and changes to them'], ['apps', "Apps (custom software isn't taxed in Pennsylvania)"], ['care', 'Monthly care']] as const).map(([k, l]) => <Switch key={k} on={f[k]} set={(v) => setF({ ...f, [k]: v })}>{l}</Switch>)}</div>
       <p className="soft wide">{t.on ? '' : 'Turn it on only once you have your sales tax license. '}What was sent, accepted or started before keeps its numbers. To change a proposal that is out already, press “Change it” there and send it again.</p>
       <div className="actions wide"><button className="go" disabled={busy}>{t.on ? 'Save' : 'Turn it on'}</button>{t.on && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}>Turn it off</button>}</div>
     </form>}

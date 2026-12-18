@@ -5,7 +5,7 @@ import type { Want } from './rates.js';
 import { callFirst, checks, EXTRAS, extrasOf, keysIn, linesOf, NO_CHARGE, notIn, packOf, REVIEWS, SCOPE, weeksFor, PAGES, type Pack } from './scope.js';
 import { QUOTE, type Kind, type PersonPage, type Project, type Proposal } from './platform.js';
 import { listed } from './talk.js';
-import { byCard, WAY_NAMES } from './pay.js';
+import { byCard, orList, WAY_NAMES } from './pay.js';
 import { careBy, careCents, plusTax, sums, whole } from './tax.js';
 
 /**
@@ -135,7 +135,7 @@ export function letters(d: PersonPage, mails: Mail[], picked?: Kind | null): Let
   const paid = d.payments.filter((x) => x.paid_on && !x.monthly), first = paid.length === 1 ? paid[0] : undefined, show = building?.preview_url ?? '';
   const due = d.payments.filter((x) => !x.paid_on && !x.monthly && x.due_on).sort((a, b) => a.due_on!.localeCompare(b.due_on!))[0];
   // Alex's other ways to pay, as set under Money: "Venmo (@Alex-Gerzon) or Cash App ($AlexGerzon)". An older server sends none.
-  const handles = WAY_NAMES.filter(([k]) => d.ways?.[k]).map(([k, n]) => `${n} (${d.ways![k]})`).join(', ').replace(/, ([^,]*)$/, ' or $1');
+  const handles = orList(WAY_NAMES.filter(([k]) => d.ways?.[k]).map(([k, n]) => `${n} (${d.ways![k]})`)); // A handle may have a comma of its own, such as "Name, LLC".
   const call = d.events.some((e) => e.kind === 'call' && days(e.starts_at) < 0), name = (x?: Project) => x?.name ?? '[name of the site]', site = live ?? running[0];
   // The server says whose turn it is (server/next.ts).
   const turn = building && p.next?.what.match(/^Remind them, it was their turn: (.+)$/)?.[1];

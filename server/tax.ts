@@ -1,4 +1,4 @@
-import { cardSql } from '../src/shared/pay.js';
+import { cardSql, cardTaxSql } from '../src/shared/pay.js';
 import { careCents, kindRate, rateFor, TAX, taxCents, type TaxSetting } from '../src/shared/tax.js';
 import type { Kind } from '../src/shared/platform.js';
 import { one, q, type Row } from './db.js';
@@ -14,9 +14,15 @@ export const percent = (v: unknown): number => { const n = Math.round(Number(v) 
 export const TOTAL = `(y.amount * 100 + y.tax_cents)`;
 /** What really came in: with two prices a card paid more than TOTAL (`card_cents`). Refunds are in the same cents, because Stripe gives back what the card paid. */
 export const GOT = `COALESCE(y.card_cents, ${TOTAL})`;
-/** What a card is asked for: the card price of a payment with two prices, or else its price (src/shared/pay.ts). */
-export const CARD_TOTAL = `CASE WHEN y.dual AND NOT y.monthly THEN ${cardSql(TOTAL)} ELSE ${TOTAL} END`;
-export const KEPT_TAX = `CASE WHEN y.dispute = 'lost' THEN 0 ELSE y.tax_cents - round(y.refunded_cents::numeric * y.tax_cents / GREATEST(${GOT}, 1))::int END`;
+/** Two prices, card first (src/shared/pay.ts). The card line is counted from the price before tax, and a card payer pays the tax on the card line. */
+const TWO = `(y.dual AND NOT y.monthly)`, RATE = `CASE WHEN y.tax_cents > 0 THEN y.tax_rate ELSE 0 END`, ITEM = cardSql('y.amount * 100', RATE);
+/** The sales tax a card is asked for: on the card line with two prices, or else the payment's own. */
+export const CARD_TAX = `CASE WHEN ${TWO} THEN ${cardTaxSql(ITEM, RATE)} ELSE y.tax_cents END`;
+/** What a card is asked for, tax included: the card price of a payment with two prices, or else its price. */
+export const CARD_TOTAL = `CASE WHEN ${TWO} THEN ${ITEM} + ${cardTaxSql(ITEM, RATE)} ELSE ${TOTAL} END`;
+/** The sales tax that really came in: what the card paid of it (`card_tax_cents`), or the payment's own. Refunds give it back in proportion. */
+export const TAX_IN = `COALESCE(y.card_tax_cents, y.tax_cents)`;
+export const KEPT_TAX = `CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TAX_IN} - round(y.refunded_cents::numeric * ${TAX_IN} / GREATEST(${GOT}, 1))::int END`;
 /** The tax on a payment Alex writes down: the rate, and the cents. `taxed` false leaves it out. */
 export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0, hosting?: number): Promise<Row> {
   const s = await setting(), p = taxed ? (await one(`SELECT p.kind, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [project]))! : null, who = { tax_rate: p?.tax_rate ?? null };

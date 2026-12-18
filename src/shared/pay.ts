@@ -6,36 +6,76 @@ import { sums, whole, type OfferTax } from './tax.js';
  * a surcharge is not allowed on debit cards, and Stripe's page can't tell a debit card from a credit card before it is typed.
  *
  * Each proposal says which it is (`card_pricing`), and so does each payment made from it (`dual`). Older proposals and payments have one price.
- * Sales tax is counted on the price we keep (tax.ts), and the card price covers the tax too, so what Stripe pays out is exactly what Zelle would bring.
  * Monthly care by card stays one price: a subscription has one amount.
+ *
+ * Sales tax goes on what the client actually pays (Alex's decision of December 18, 2026, from 61 Pa. Code § 33.2; docs/redesign/BUSINESS-SETUP.md):
+ * the card price is the price, and the other one is a cash discount on the spot, stated separately. So a card payer pays the tax on the card price,
+ * and somebody paying by Zelle, Venmo or Cash App pays it on the lower price (tax.ts). Stripe's line "Sales tax (6%)" is 6% of the card line, to the cent.
+ * Stripe takes its share of the whole charge, tax included, and the tax goes to the state. What stays with us is still exactly the lower price, or a cent more.
  */
 export type CardPricing = 'single' | 'dual';
 /** Stripe's US card price: 2.9% and 30 cents of what is charged. */
 export const CARD = { perMille: 29, cents: 30 } as const;
 
-/** The card price, in cents, that leaves exactly `keep` cents after Stripe's share. Rounded up, because rounding down would leave us short: $2,050 is $2,111.54. */
-export const cardCents = (keep: number): number => (keep > 0 ? Math.ceil(((Math.round(keep) + CARD.cents) * 1000) / (1000 - CARD.perMille)) : 0);
-/** The same in SQL, for the cents of payment `y` with its tax, so the database checks what Stripe was asked for by the same rule. */
-export const cardSql = (cents: string) => `CASE WHEN (${cents}) > 0 THEN ceil(((${cents}) + ${CARD.cents}) * 1000 / ${1000 - CARD.perMille}.0)::int ELSE 0 END`;
+/** The sales tax on so many cents, in cents, the way tax.ts counts it (`taxCents`). A rate is percent: 6 means 6%. */
+export const taxOf = (cents: number, rate: number) => (rate > 0 && cents > 0 ? Math.round(Number(((cents * rate) / 100).toFixed(6))) : 0);
+/** Whether a card line of `item` cents, with its tax, leaves `keep` cents after Stripe: item + tax - Stripe's 2.9% of both - 30 cents - the tax >= keep, counted in tenths of a cent so nothing is rounded. */
+const enough = (item: number, rate: number, keep: number) => (1000 - CARD.perMille) * item - CARD.perMille * taxOf(item, rate) >= 1000 * (keep + CARD.cents);
+/**
+ * The card line in cents for a price of `keep` cents before tax: the smallest one that leaves exactly `keep` after Stripe and the tax.
+ * Solved exactly: the left side of `enough` grows by at least 942 with every cent, and the tax is within half a cent of rate × item,
+ * so the answer lies within 0.031 cent of (1000 × (keep + 30) ∓ 14.5) / (971 − 0.29 × rate). That leaves one or two whole cents to try.
+ * $2,050 without tax is $2,111.54 by card. With 6% tax it is $2,115.33 and $126.92 tax, together $2,242.25; by Zelle it is $2,050 and $123, together $2,173.
+ */
+export function cardOf(keep: number, rate = 0): { item: number; tax: number; total: number } {
+  const k = Math.round(keep), r = rate > 0 ? rate : 0;
+  if (!(k > 0)) return { item: 0, tax: 0, total: 0 };
+  let item = Math.max(1, Math.ceil((1000 * (k + CARD.cents) - 14.5) / (1000 - CARD.perMille - (CARD.perMille * r) / 100)) - 1);
+  while (!enough(item, r, k)) item++;
+  const tax = taxOf(item, r);
+  return { item, tax, total: item + tax };
+}
+/** The card price in cents without tax. $2,050 is $2,111.54: rounded up, because rounding down would leave us short. */
+export const cardCents = (keep: number): number => cardOf(keep).item;
+/**
+ * The same card line in SQL, so the database checks what Stripe was asked for by the same rule. `keep` and `rate` are SQL expressions.
+ * Postgres counts numeric exactly, and round() goes half away from zero, like Math.round for these positive amounts.
+ */
+export const cardSql = (keep: string, rate = '0') => {
+  const ok = (c: string) => `${1000 - CARD.perMille} * (${c}) - ${CARD.perMille} * round((${c}) * r / 100) >= 1000 * (k + ${CARD.cents})`;
+  return `(SELECT CASE WHEN k <= 0 THEN 0 WHEN ${ok('c - 1')} THEN c - 1 WHEN ${ok('c')} THEN c ELSE c + 1 END FROM (SELECT k, r, ceil((1000 * (k + ${CARD.cents}) - 14.5) / (${1000 - CARD.perMille} - ${CARD.perMille / 100} * r))::int AS c FROM (SELECT (${keep})::int AS k, GREATEST((${rate})::numeric, 0) AS r) a) b)`;
+};
+/** The tax on a card line in SQL, counted like `taxOf`. */
+export const cardTaxSql = (item: string, rate: string) => `round((${item}) * GREATEST((${rate})::numeric, 0) / 100)::int`;
 /** What Stripe keeps of a charge of so many cents. */
 export const feeOn = (cents: number) => (cents > 0 ? Math.round((cents * CARD.perMille) / 1000) + CARD.cents : 0);
 
+type Due = { amount: number; tax?: number; tax_rate?: number | null; dual?: boolean };
+/** A payment by card, in cents: the card line, its tax and both together. Tax only where the payment has tax. */
+export const cardFor = (y: Due) => cardOf(Math.round(y.amount * 100), y.tax ? y.tax_rate ?? 0 : 0);
 /** What a payment costs by card, in dollars, tax included. With one price that is the price. */
-export const byCard = (y: { amount: number; tax?: number; dual?: boolean }) => (y.dual ? cardCents(Math.round(whole(y) * 100)) / 100 : whole(y));
+export const byCard = (y: Due & { tax_rate: number | null | undefined }) => (y.dual ? cardFor(y).total / 100 : whole(y));
+/** The tax a card payer pays on it, in dollars. */
+export const cardTax = (y: Due & { tax_rate: number | null | undefined }) => (y.dual ? cardFor(y).tax / 100 : y.tax ?? 0);
 /** What actually came in for a paid one: the card price when a card paid it, or the price. */
 export const paidSum = (y: { amount: number; tax?: number; charged?: number | null }) => y.charged ?? whole(y);
 
-/** The card prices of a proposal, payment by payment, the way the payments are made from it when it is accepted (portal.ts): every card payment is a charge of its own. Null with one price. */
-export function cardsOf(o: { one_time: number; deposit: number; tax?: OfferTax | null; card_pricing?: string | null }): { first: number; rest: number; total: number } | null {
+/**
+ * The card prices of a proposal, payment by payment, the way the payments are made from it when it is accepted (portal.ts): every card payment is a charge of its own.
+ * In dollars: `first`, `rest` and `total` with tax, `price` without it, and `tax`. Null with one price.
+ */
+export function cardsOf(o: { one_time: number; deposit: number; tax?: OfferTax | null; card_pricing?: string | null }) {
   if (o.card_pricing !== 'dual' || !(o.one_time > 0)) return null;
-  const t = sums(o), first = o.deposit > 0 ? cardCents(o.deposit * 100 + t.cents.first) : 0, rest = o.one_time > o.deposit ? cardCents((o.one_time - o.deposit) * 100 + t.cents.rest) : 0;
-  return { first: first / 100, rest: rest / 100, total: (first + rest) / 100 };
+  const rate = sums(o).rate, f = o.deposit > 0 ? cardOf(o.deposit * 100, rate) : cardOf(0), r = o.one_time > o.deposit ? cardOf((o.one_time - o.deposit) * 100, rate) : cardOf(0), d = (c: number) => c / 100;
+  return { first: d(f.total), rest: d(r.total), total: d(f.total + r.total), price: { first: d(f.item), rest: d(r.item), total: d(f.item + r.item) }, tax: { first: d(f.tax), rest: d(r.tax), total: d(f.tax + r.tax) } };
 }
 
 /** Where else money can be sent. Alex sets them under Money; Zelle waits for the business bank account. */
 export interface Ways { zelle: string; venmo: string; cashapp: string }
 export const WAYS: Ways = { zelle: '', venmo: '@Alex-Gerzon', cashapp: '$AlexGerzon' };
 export const WAY_NAMES: [keyof Ways, string][] = [['zelle', 'Zelle'], ['venmo', 'Venmo'], ['cashapp', 'Cash App']];
+/** "a, b or c": joined item by item, so a comma inside one, as in "Name, LLC", stays where it is. */
+export const orList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`);
 /** How the lower price is named, wherever it shows. */
 export const OTHER_WAYS = 'Zelle, Venmo or Cash App';
 /** "$2,111.54 by card, or $2,050 by Zelle, Venmo or Cash App." */

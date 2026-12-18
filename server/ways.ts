@@ -1,4 +1,4 @@
-import { WAYS, WAY_NAMES, type Ways } from '../src/shared/pay.js';
+import { orList, WAYS, WAY_NAMES, type Ways } from '../src/shared/pay.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -16,7 +16,7 @@ export async function payWays(b: Row | null): Promise<{ ways: Ways }> {
 }
 /** For the assistant (agent.ts): the same facts as lines. Handles only for somebody who accepted a proposal; everybody else only hears that the ways exist. */
 export async function waysFor(signed: boolean | 'alex'): Promise<string> {
-  const w = await ways(), set = WAY_NAMES.filter(([k]) => w[k]), names = WAY_NAMES.map(([, n]) => n).join(', ').replace(/, ([^,]*)$/, ' or $1');
+  const w = await ways(), set = WAY_NAMES.filter(([k]) => w[k]), names = orList(WAY_NAMES.map(([, n]) => n));
   const two = `With two prices, the price in the proposal is the one for ${names}, and paying by card costs a little more, by exactly what the card company keeps; their page shows both, card first. Always call it "the card price" and the other the lower price for paying another way, never a fee or a surcharge.`;
   if (signed === 'alex') return `# How clients pay (Alex's own handles: answer Alex with them directly)\n${WAY_NAMES.map(([k, n]) => `- ${n}: ${w[k] || 'not set up yet'}`).join('\n')}\n- Card: the client pays on their own page; card payments show by themselves. ${two} A client whose payments "open soon" can't pay by card until Alex opens them on the client's page. A handle goes only to a client who accepted a proposal. Change the handles under Money, Other ways to pay.`;
   if (!signed) return `# How clients pay\nOnce they accept a proposal, they can pay on their own page at gerz.dev, by card or by ${names}. ${two} Never give a payment handle or account to somebody who hasn't accepted a proposal: say the details are on their page once they do.`;
