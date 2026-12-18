@@ -24,7 +24,7 @@ import { ways } from './ways.js';
 import { owed } from './owed.js';
 import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
-import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
+import { Fail, isEmail, json, NO_EMAIL, str, UNREF } from './util.js';
 import { nameOf } from '../src/shared/names.js';
 import { autoStart, publishing } from './worker.js';
 import { googleReview } from './reviews.js';
@@ -38,7 +38,7 @@ const REAL = `NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 't
 /** A closed email address says nothing about WhatsApp or Instagram: whoever was last written to there can still be reached. */
 const CHATTED = (thread: string) => `EXISTS (SELECT 1 FROM threads WHERE id = ${thread} AND channel IN ('whatsapp','instagram'))`;
 /** The newest real message of a conversation, or our remark when somebody only asked for a price. */
-const LAST = `(SELECT COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') AS body, m.direction, m.status, m.created_at FROM messages m WHERE m.thread_id = t.id AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
+const LAST = `(SELECT COALESCE(NULLIF(${UNREF('m.body')}, ''), m.headers->>'note', '') AS body, m.direction, m.status, m.created_at FROM messages m WHERE m.thread_id = t.id AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
 const ACTIVE = `('planning','design','building','review')`;
 /**
  * New people without a proposal where Alex wrote last: since when, in which conversation, and how often. Emails within two days of each other are one time, so a "PS" is no reminder.
@@ -55,7 +55,7 @@ const SILENT = `(SELECT h.id::int AS person_id, h.name, w.at, w.thread::int, w.t
 /** Everything open for these people, or for everybody. What it means is decided in next.ts. */
 async function matters(ids: number[] | null): Promise<Matter[]> {
   const rows = await q(`SELECT x.* FROM (
-      SELECT t.person_id::int, t.id::int, CASE WHEN t.channel IN ('site','whatsapp','instagram') THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(CASE WHEN t.channel IN ('whatsapp','instagram') THEN COALESCE(NULLIF(m.body, ''), m.headers->>'note', '') ELSE m.body END, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' WHEN t.channel IN ('whatsapp','instagram') THEN 'lost' ELSE 'failed' END AS kind
+      SELECT t.person_id::int, t.id::int, CASE WHEN t.channel IN ('site','whatsapp','instagram') THEN 'their message' ELSE COALESCE(NULLIF(t.subject, ''), 'their message') END AS title, m.created_at AS at, NULL::text AS due, (SELECT left(CASE WHEN t.channel IN ('whatsapp','instagram') THEN COALESCE(NULLIF(${UNREF('m.body')}, ''), m.headers->>'note', '') ELSE ${UNREF('m.body')} END, 400) FROM messages m WHERE m.thread_id = t.id AND m.direction = 'in' AND ${REAL} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS words, CASE WHEN t.unread THEN 'unread' WHEN m.direction = 'in' THEN 'unanswered' WHEN t.channel IN ('whatsapp','instagram') THEN 'lost' ELSE 'failed' END AS kind
         FROM threads t JOIN LATERAL ${LAST} m ON true WHERE t.folder = 'inbox' AND (m.status IN ('failed','bounced') OR ((t.unread OR m.direction = 'in') AND NOT (m.direction = 'in' AND EXISTS (SELECT 1 FROM proposals WHERE person_id = t.person_id AND status <> 'draft' AND sent_at > m.created_at AND (NOT t.unread OR created_at > m.created_at))) AND NOT EXISTS (SELECT 1 FROM events WHERE person_id = t.person_id AND kind = 'call' AND outcome IN ('proposal','again','done') AND starts_at > m.created_at))) -- A proposal is an answer too, and so is a call. What nobody has opened is only answered by a proposal that was begun after it.
       UNION ALL SELECT p.person_id::int, r.id::int, r.title, r.created_at, NULL, NULL, CASE WHEN r.status = 'ready' THEN 'preview' WHEN r.level = 'flagged' THEN 'flagged' ELSE 'request' END
         FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.status = 'new' OR (r.status = 'ready' AND r.approved_at IS NULL)
@@ -125,7 +125,7 @@ export async function personPage(id: number) {
   const [f, projects, proposals, asked, events, payments, threads, visit, portal, lost] = await Promise.all([
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
     q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.label, y.id`, [id]),
-    q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
+    q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(${UNREF('m.body')}, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
   return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ways: await ways(), reviewed: (await q(`SELECT project_id::int AS id FROM reviews WHERE person_id = $1`, [id])).map((r) => r.id), google_review: googleReview(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
@@ -149,8 +149,8 @@ export async function today() {
     matters(null), q(`SELECT id::int, name, email FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
-    q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
-        SELECT m.created_at AS "when", CASE WHEN m.body = '' AND t.channel = 'whatsapp' THEN 'wrote on WhatsApp' WHEN m.body = '' AND t.channel = 'instagram' THEN 'wrote on Instagram' WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
+    q(`SELECT x."when", x.text, x."where", x.id, x.person_id::int AS person FROM (
+        SELECT m.created_at AS "when", CASE WHEN ${UNREF('m.body')} = '' AND t.channel = 'whatsapp' THEN 'wrote on WhatsApp' WHEN ${UNREF('m.body')} = '' AND t.channel = 'instagram' THEN 'wrote on Instagram' WHEN m.body = '' AND m.headers->>'note' LIKE '%Book your free consultation%' THEN 'asked for a free consultation' WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(${UNREF('m.body')}, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
         UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client' AND r.message_id IS NULL -- Their message is there already.
         UNION ALL SELECT n.created_at, 'added a note to: ' || r.title, 'request', r.id::int, p.person_id FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id WHERE n.who = 'client'
         UNION ALL SELECT o.answered_at, CASE o.status WHEN 'accepted' THEN 'accepted the proposal: ' ELSE 'said no to the proposal: ' END || o.title, 'proposal', o.id::int, o.person_id FROM proposals o WHERE o.status IN ('accepted','declined') AND o.answered_at IS NOT NULL
@@ -166,7 +166,7 @@ export async function today() {
   const name = new Map(names.map((p) => [p.id, (p.name || (p.email && nameOf(p.email)[0]) || p.email) as string])), // The name the inbox shows (Add.tsx called): dana.whitfield@… is Dana Whitfield there and here.
     all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed(), deadlines };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news: news.map(({ person, ...n }) => ({ ...n, text: `${name.get(person) ?? 'Somebody'} ${n.text}` })), owed: await owed(), deadlines };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {

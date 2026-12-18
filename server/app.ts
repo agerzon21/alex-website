@@ -38,7 +38,7 @@ import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { payWays } from './ways.js';
-import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
+import { Fail, isCheck, isEmail, json, limit, readJson, str, UNREF, who } from './util.js';
 import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { KINDS, ORIGINS } from '../src/shared/inbox.js';
@@ -180,7 +180,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const from = ORIGINS.includes(url.searchParams.get('from') ?? '') ? url.searchParams.get('from') : '', kind = folder === 'junk' && !find && (KINDS as string[]).includes(url.searchParams.get('kind') ?? '') ? url.searchParams.get('kind') : '';
     if (folder === 'junk' && !find && (!kind || kind === 'spam')) await sawSpam(); // Alex looked at Spam: Today's line "The assistant moved N to Spam" starts again (sort.ts).
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.kind, t.unread, t.channel, ${CHANNEL_OF('t')} AS origin, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
-      LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
+      LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(${UNREF('body')}, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'}
         AND ($2::text = '' OR ${CHANNEL_OF('t')} = $2::text) AND ($3::text = '' OR COALESCE(NULLIF(t.kind, 'inbox'), 'spam') = $3::text) ORDER BY t.last_at DESC, t.id DESC LIMIT ${most + 1}`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder, from, kind]);
     // Where each of them came from, as the page "Where clients come from" reads it. The visit's own number stays here.

@@ -68,6 +68,8 @@ export function channelOf(c: Came): { channel: Channel; detail: string | null } 
 export const refOf = (visit: string) => visit.replace(/^early/, '').slice(0, 8).toUpperCase();
 /** Finds the code in what somebody wrote: only as the link wrote it, so that no ordinary word after "ref" counts as one (server/channels.ts). */
 export const REF = /\(ref ([A-Z2-7]{8})\)/;
+/** Their words without the code, for previews, notifications and the assistant's prompts. The stored message keeps it, for the reports. */
+export const unref = (s: string) => s.replace(/[ \t]*\(ref [A-Z2-7]{8}\)/g, '').trim();
 
 /**
  * The plan for each paid place, as Alex approved it (docs/redesign/ads: PLAN.md, META-PLAN.md, CHANNELS-TEST.md, YOUTUBE-PLAN.md). Days in New York, money in cents.

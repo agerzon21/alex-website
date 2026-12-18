@@ -8,6 +8,8 @@ import { VALID_DAYS } from '../src/shared/estimate.js';
 import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
+import { unref } from '../src/shared/channels.js';
+import { nameOf } from '../src/shared/names.js';
 import { phoneOf, shownPhone } from '../src/shared/typed.js';
 import { toHtml, toPlain, updateLink, type May } from '../src/shared/markup.js';
 
@@ -213,7 +215,7 @@ export function notice(o: { name: string; email: string; phone: string; idea: st
   // The link to their page comes after the one to answer in the plain text, and without a colon before it: programs that take the first link after a colon find the conversation.
   const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}\n` : ''}${o.phone ? `Phone: ${shown}` : ''}`.trim(), page2 = o.profile ? `\n\nTheir page in the admin is ${o.profile}` : '';
   return {
-    subject: `New idea from ${line(name || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`,
+    subject: `New idea from ${line(name || nameOf(o.email)[0] || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`, // The name the admin shows for dana.whitfield@… (Dana Whitfield), not the address.
     html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
     text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}${page2}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
   };
@@ -233,7 +235,7 @@ export function stillWaiting(list: { id: number; name: string; phone: string; wh
 /** Tells Alex that somebody they are in touch with wrote an email, with the way to the right conversation. */
 export function wroteBack(o: { name: string; email: string; text: string; files: number; warning: string | null; url: string }): Letter {
   if (o.warning) o = { ...o, name: tame(o.name, 100), text: tame(o.text, 3000) }; // As in `notice`: anybody can write to Alex.
-  const who = line(o.name || o.email, 60), files = o.files ? `${o.files} ${o.files === 1 ? 'file' : 'files'}` : '', said = cut(o.text.trim(), 3000);
+  const who = line(o.name || o.email, 60), files = o.files ? `${o.files} ${o.files === 1 ? 'file' : 'files'}` : '', said = cut(unref(o.text), 3000);
   return {
     subject: `${who} wrote back: ${said ? line(said) : files || '(no text)'}`,
     html: page({ label: 'New email', body: h1(`${who} wrote back.`) + (o.name ? p(esc(o.email)) : '') + (o.warning ? p(esc(o.warning)) : '') + (said ? box(lines(said)) : '') + (files ? p(`With ${files}.`) : '') + button('Answer in the admin', o.url), foot: ADMIN }),
@@ -242,7 +244,7 @@ export function wroteBack(o: { name: string; email: string; text: string; files:
 }
 /** Tells Alex about a message on WhatsApp or Instagram. An answer to this email would go nowhere, so it says where to answer. */
 export function chatLetter(o: { on: string; name: string; phone: string; text: string; url: string }): Letter {
-  const who = line(o.name, 60), said = cut(o.text.trim(), 3000), phone = o.phone, foot = `Answer in the admin, not from your mailbox. ${o.on} allows an answer for 24 hours.`;
+  const who = line(o.name, 60), said = cut(unref(o.text), 3000), phone = o.phone, foot = `Answer in the admin, not from your mailbox. ${o.on} allows an answer for 24 hours.`;
   return {
     subject: `${who} on ${o.on}: ${line(said) || '(no text)'}`,
     html: page({ label: o.on, body: h1(`${who} wrote on ${o.on}.`) + (phone ? p(esc(phone)) : '') + box(lines(said)) + button('Answer in the admin', o.url), foot }),

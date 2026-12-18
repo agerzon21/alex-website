@@ -1,4 +1,5 @@
 import { KINDS } from '../src/shared/inbox.js';
+import { unref } from '../src/shared/channels.js';
 import { one, q, tx } from './db.js';
 import { mailbox } from './mail.js';
 import { str, tally } from './util.js';
@@ -136,7 +137,7 @@ export async function sortNew(most = 3): Promise<number[]> {
     if ((await tally('sort:day', 86_400)) > SORTS_A_DAY()) continue;
     // Their first message, and what else came from the same address and could be verified: a forged "Re:" from somebody else can't speak for them.
     const said = (await q(`SELECT body FROM messages WHERE thread_id = $1 AND direction = 'in' AND (id = (SELECT min(id) FROM messages WHERE thread_id = $1 AND direction = 'in') OR (warning IS NULL AND from_email IS NOT DISTINCT FROM $2)) ORDER BY created_at, id LIMIT 3`, [t.id, t.m?.from_email ?? null])).map((x) => x.body ?? '').join('\n\n');
-    const v = await ask<{ kind: string; sure: boolean }>('sort', SORT, `<message>\nChannel: ${t.channel === 'site' ? 'the form on the website' : t.channel}\nFrom: ${str(t.m?.from_name || t.name, 100)} ${str(t.m?.from_email, 200)}\nSubject: ${bare(str(t.m?.subject, 300))}\n\n${bare(str(said, 3000))}\n</message>`, SHAPE, 'low').catch((e) => { console.error('sort:', e.message); return null; });
+    const v = await ask<{ kind: string; sure: boolean }>('sort', SORT, `<message>\nChannel: ${t.channel === 'site' ? 'the form on the website' : t.channel}\nFrom: ${str(t.m?.from_name || t.name, 100)} ${str(t.m?.from_email, 200)}\nSubject: ${bare(str(t.m?.subject, 300))}\n\n${bare(str(unref(said), 3000))}\n</message>`, SHAPE, 'low').catch((e) => { console.error('sort:', e.message); return null; });
     // Not if Alex answered meanwhile.
     if (v?.sure && (KINDS as string[]).includes(v.kind) && (await tx(() => one(`UPDATE threads t SET folder = 'junk', kind = $2, moved_by = 'assistant', moved_at = now() WHERE id = $1 AND folder = 'inbox' AND kind = 'inbox' AND moved_by IS NULL AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'out' AND y.status <> 'failed' AND NOT y.headers ? 'robot') RETURNING id`, [t.id, v.kind])))) moved.push(t.id);
   }

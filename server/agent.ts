@@ -1,4 +1,5 @@
 import { chatName } from '../src/shared/chats.js';
+import { unref } from '../src/shared/channels.js';
 import OpenAI from 'openai';
 import { type Fact, type Kind, type Person, type Proposal, QUOTE, type Request } from '../src/shared/platform.js';
 import { leftOut, named, starts } from '../src/shared/kit.js';
@@ -206,7 +207,8 @@ export const tidy = (s: string) => s.replace(/\r\n?/g, '\n')
 /** The same without bold and italic, for what shows no formatting: titles, summaries, facts, notes for Alex. */
 export const unmarked = (s: string) => tidy(s).replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, '$1').replace(/(?<![*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu, '$1');
 /** What a stranger wrote, with nothing invisible in it, unable to close its own tag or start a heading and pass for Alex. */
-export const quoted = (s: unknown, max: number) => plain(s, max).replace(/^([ \t]*)(#+)(?=\s|[A-Z][a-z])/gm, '$1($2)');
+/** Their words for the model: without the code a link from the site put in them (src/shared/channels.ts unref), which means nothing to it. */
+export const quoted = (s: unknown, max: number) => plain(typeof s === 'string' ? unref(s) : s, max).replace(/^([ \t]*)(#+)(?=\s|[A-Z][a-z])/gm, '$1($2)');
 /** The same on one line, for names and answers. */
 export const sure = (v: unknown, max: number) => quoted(v, max).replace(/\s*\n\s*/g, ' / ');
 /** Their name for a prompt. Without one, a first name read from the address, marked as a guess; for info@… or a random string no name at all, never "unknown". */

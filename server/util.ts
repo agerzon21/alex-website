@@ -10,6 +10,8 @@ export const token = () => randomBytes(32).toString('base64url');
 export const same = (a: string, b: string) => { const x = Buffer.from(sha(a)), y = Buffer.from(sha(b)); return timingSafeEqual(x, y); };
 export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\u0000/g, '').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : ''); // Never half an emoji at the end.
 /** An apostrophe is fine in front of the @: pat.o'brien@example.com. */
+/** The same as unref in src/shared/channels.ts, in SQL: a message's words without the code a link from the site put in them. */
+export const UNREF = (x: string) => `btrim(regexp_replace(${x}, '[ \t]*\\(ref [A-Z2-7]{8}\\)', '', 'g'))`;
 export const isEmail = (s: string) => s.length < 255 && /^[^\s@<>",;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(s);
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

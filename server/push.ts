@@ -1,6 +1,6 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomBytes, type ECDH } from 'node:crypto';
 import { one, q, tx, type Row } from './db.js';
-import { Fail, limit, sha, str } from './util.js';
+import { Fail, limit, sha, str, UNREF } from './util.js';
 import { nameOf } from '../src/shared/names.js';
 import { codeMail, HOLD, judged, judgingNow, MOVABLE } from './sort.js';
 import { dueReminders } from './deadlines.js';
@@ -183,13 +183,13 @@ export const unpriced = (s: string, bare = true) => {
 async function happened(since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
   // Words from anybody, on every channel. Never Junk, never what a robot or a newsletter sent. Somebody's very first message is a new lead.
-  for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, m.subject, m.from_email, m.from_name, ${NAME} AS name, NULLIF(h.name, '') AS real, h.email AS address, m.created_at AS at, left(m.body, 600) AS body, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
+  for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, m.subject, m.from_email, m.from_name, ${NAME} AS name, NULLIF(h.name, '') AS real, h.email AS address, m.created_at AS at, left(${UNREF('m.body')}, 600) AS body, m.headers->>'note' LIKE '%Book your free consultation%' AS book, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
       NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM messages o JOIN threads x ON x.id = o.thread_id WHERE x.person_id = h.id AND o.id < m.id) AS first
       FROM messages m JOIN threads t ON t.id = m.thread_id JOIN people h ON h.id = t.person_id
       WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
     if (m.channel === 'email' && codeMail(m.from_email, m.from_name, m.subject)) continue; // A code or an activation link from a service is no news, wherever it landed. A person's words about a code still ring (sort.ts codeMail).
     if (!m.real && m.address) m.name = nameOf(m.address)[0] || m.name; // The name the inbox shows (Add.tsx called): the short form asks for none, so dana.whitfield@… is Dana Whitfield.
-    const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? 'Asked what it would cost' : 'Sent a photo or a file'), first = firstOf(m);
+    const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? (m.book ? 'Asked for a free consultation' : 'Asked what it would cost') : 'Sent a photo or a file'), first = firstOf(m);
     out.push({ key: `m:${m.id}`, thread: m.thread, kind: m.first ? 'leads' : 'messages', tag: `thread-${m.thread}`, go: `#${m.thread}`, at: m.at, title: `${m.first ? 'New lead: ' : ''}${m.name} · ${where}`, body: said, chat: true, first,
       bare: m.first ? `New lead${first ? `: ${first}` : ''} · ${where}` : first ? `New message from ${first}` : `New message · ${where}` });
   }
