@@ -7,7 +7,7 @@ import { agentReady, ask, draft, OUTSIDE, priceFacts, quoted, unmarked, writer }
 import { one, q, type Row } from './db.js';
 import { callName, known, named } from './memory.js';
 import { personPage } from './platform.js';
-import { sortNew, sorting, UNSORTED } from './sort.js';
+import { judge, MOVABLE, moveSpam, sortNew, sorting, UNSORTED } from './sort.js';
 import { unbacked } from './promises.js';
 import { Fail, str, tally } from './util.js';
 
@@ -159,31 +159,40 @@ const WAIT = () => Math.max(0, Number(process.env.DRAFT_WAIT_MS ?? 8000)), DRAFT
  * Conversations whose newest message is theirs, from the last two days, with no draft since. Only the inbox: what the spam check put in Junk, newsletters and robots cost nothing.
  * Nor somebody who wrote more than three times in a day without an answer from Alex: a flood is no reason to use up the day's drafts.
  */
-const waiting = () => q(`SELECT t.id::int, x.id::int AS last FROM threads t JOIN LATERAL (SELECT m.id, m.direction, m.created_at FROM messages m WHERE m.thread_id = t.id AND NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true' AND NOT m.headers ? 'bulk' AND m.status <> 'failed' ORDER BY m.created_at DESC, m.id DESC LIMIT 1) x ON true
+const waiting = () => q(`SELECT t.id::int, x.id::int AS last, EXISTS (SELECT 1 FROM people h WHERE h.id = t.person_id AND ${MOVABLE('t', 'h')}) AS movable FROM threads t JOIN LATERAL (SELECT m.id, m.direction, m.created_at FROM messages m WHERE m.thread_id = t.id AND NOT m.headers ? 'robot' AND COALESCE(m.headers->>'auto', '') <> 'true' AND NOT m.headers ? 'bulk' AND m.status <> 'failed' ORDER BY m.created_at DESC, m.id DESC LIMIT 1) x ON true
   WHERE t.folder = 'inbox' AND t.channel IN ('email','site','whatsapp','instagram') AND NOT ($1 AND EXISTS (SELECT 1 FROM people h WHERE h.id = t.person_id AND ${UNSORTED('t', 'h')})) AND x.direction = 'in' AND x.created_at > now() - interval '2 days' AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.created_at >= x.created_at)
     AND (SELECT count(*) FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = t.person_id AND m.direction = 'in' AND m.created_at > now() - interval '1 day'
       AND m.created_at > COALESCE((SELECT max(y.created_at) FROM messages y JOIN threads u ON u.id = y.thread_id WHERE u.person_id = t.person_id AND y.direction = 'out' AND y.status <> 'failed'), 'epoch')) <= ${FLOOD} ORDER BY x.created_at LIMIT 10`, [sorting()]);
 /**
  * After a message arrives on any channel: a draft is written in the background, never sent. It waits a few seconds first, so a burst of messages gets one draft.
  * Each new message can bring one draft (the claim), at most three before Alex answers, and DRAFTS_A_DAY in all. One per run, so it ends within Vercel's minute.
+ * A draft that finds obvious spam from somebody new moves it to Unrelated (sort.ts moveSpam). Until that is decided, the arrival's push waits (sort.ts judge): only while it could move something.
  */
-export async function autoDrafts(): Promise<number[]> {
+export function autoDrafts(): Promise<number[]> {
+  let free = () => {}; judge(new Promise<void>((ok) => { free = ok; }));
+  return drafting(free).finally(free);
+}
+async function drafting(free: () => void): Promise<number[]> {
   if (!agentReady()) return [];
   // First the assistant says whether somebody new belongs in the inbox at all (sort.ts): nothing in Unrelated gets a draft.
   const sort = sorting() && !!(await one(`SELECT 1 FROM threads t JOIN people h ON h.id = t.person_id WHERE ${UNSORTED('t', 'h')} LIMIT 1`)), write = process.env.AUTO_DRAFTS !== 'off' && (await waiting()).length > 0;
   if (!sort && !write) return [];
   // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
   if ((await tally('drafts:run', 60)) > 1) return [];
-  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next run, within Vercel's minute.
+  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(free); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next run, within Vercel's minute.
 }
-async function sweep(): Promise<number[]> {
+async function sweep(free: () => void): Promise<number[]> {
+  if (!(await waiting()).some((w) => w.movable)) free(); // Only people Alex knows wait: nothing to hold a push for.
   await new Promise((ok) => setTimeout(ok, WAIT()));
   // The day's cap before a message is claimed: one that waited for it gets its turn later.
   if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) return [];
   for (const w of await waiting()) {
     if ((await tally(`draft:${w.id}:${w.last}`, 7 * 86_400)) > 1) continue; // Somebody else has it.
     if ((await one(`SELECT count(*)::int AS n FROM drafts d WHERE d.thread_id = $1 AND (d.used->>'auto')::boolean AND d.created_at > COALESCE((SELECT max(created_at) FROM messages WHERE thread_id = $1 AND direction = 'out'), 'epoch')`, [w.id]))!.n >= PER_TURN) continue;
-    await draft(w.id, '', undefined, false, true);
+    if (!w.movable) free();
+    const d = await draft(w.id, '', undefined, false, true);
+    // The same answer said whether it is obvious spam: no second question to the model. Unsure stays in the inbox.
+    if (w.movable && d?.used?.spam === true) await moveSpam(w.id, w.last).catch((e) => console.error('spam move:', e.message));
     return [w.id];
   }
   return [];

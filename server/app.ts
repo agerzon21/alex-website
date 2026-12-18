@@ -173,7 +173,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
           // Out of Junk: Alex says that it is no newsletter, so it counts as written by a person from now on.
           if (body.folder === 'inbox') await q(`UPDATE messages SET headers = headers - 'bulk' || '{"auto": false}' WHERE thread_id = $1 AND headers ? 'bulk'`, [n]);
           // Into Unrelated with its kind (Spam when none is said); out of it into the inbox for good: nothing sorts it again. Done keeps what it was, and counts as looked at: when they write again it comes back to the inbox, and nothing sorts it away.
-          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE COALESCE(kind, 'inbox') END WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
+          // Moved by hand: the assistant never moves it again (sort.ts moveSpam).
+          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE COALESCE(kind, 'inbox') END, moved_by = 'alex' WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
         });
         // Junk is no idea, or every robot would make the ads look better than they are.
         await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);

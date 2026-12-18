@@ -1,7 +1,7 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomBytes, type ECDH } from 'node:crypto';
 import { one, q, tx, type Row } from './db.js';
 import { Fail, limit, sha, str } from './util.js';
-import { codeMail } from './sort.js';
+import { codeMail, judged } from './sort.js';
 
 /**
  * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
@@ -281,6 +281,7 @@ function compose(group: Thing[], before: { n: number; chats: number }, s: Settin
 export async function scan(now = new Date()) {
   const k = keys(); if (!k) return;
   const devices = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE vapid = $1 ORDER BY id`, [k.pub]); if (!devices.length) return;
+  await judged(); // While the assistant decides whether somebody new is obvious spam (sort.ts), at most half a minute: what it moves to Unrelated rings nobody.
   const s = await settings(), since = new Date(Math.max(+now - WINDOW, +new Date(s.since ?? 0)));
   if (Math.random() < 0.05) await q(`DELETE FROM push_sent WHERE at < now() - interval '3 days'`);
   const all = (await happened(since)).filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
