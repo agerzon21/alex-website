@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shownPhone } from '../shared/typed';
-import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
+import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Project, type Proposal, type Stage } from '../shared/platform';
 import { callOf, missing, needed } from '../shared/call';
 import { kindOf, letters } from '../shared/kit';
 import { byCard, SOON } from '../shared/pay';
@@ -75,7 +75,11 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   // They have a price, so nothing is missing for one.
   const settled = d.projects.length > 0 || d.proposals.some((x) => x.status === 'sent' || x.status === 'accepted');
   const owed = d.payments.filter((x) => !x.paid_on).reduce((t, x) => t + whole(x), 0);
-  const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{d.projects.map((x) => <li key={x.id}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : ''}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
+  // One proposal can make several projects (src/shared/groups.ts). They stand together: the one with the payments first, then those it pays for.
+  const payerOf = (x: Project) => (x.paid_with ? d.proposals.find((o) => o.id === x.paid_with) : undefined), paidBy = (x: Project) => d.projects.filter((y) => y.paid_with && payerOf(y)?.project_id === x.id);
+  const ordered = d.projects.filter((x) => !(x.paid_with && d.projects.some((y) => y.id === payerOf(x)?.project_id))).flatMap((x) => [x, ...paidBy(x)]);
+  const together = (x: Project) => { const o = payerOf(x), n = paidBy(x).length; return o ? `Paid with ${o.number}` : n ? `Has the payments for ${n + 1} projects` : ''; };
+  const projects = <Block title="Projects" count={d.projects.length} act={<button className="txt" onClick={() => openAdd({ what: 'project', person_id: p.id })}>Add</button>}>{d.projects.length ? <ul className="rowlist">{ordered.map((x) => <li key={x.id} className={x.paid_with && ordered.some((y) => y.id === payerOf(x)?.project_id) ? 'sibrow' : undefined}><a href={`#project/${x.id}`} className="projrow"><span><b>{x.name}</b><small>{[x.due_on && x.phase !== 'live' ? `Ready ${due(x.due_on).text}` : x.live_on ? `Live since ${shortDay(x.live_on)}` : '', together(x)].filter(Boolean).join('. ')}</small></span><PhaseLine phase={x.phase} small /></a></li>)}</ul> : <p className="quiet-line">A project starts here once they say yes.</p>}</Block>;
   const proposals = <Block title="Proposals" count={d.proposals.length} act={<button className="txt" onClick={blank}>Add</button>}>{d.proposals.length ? <ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${p.id}/proposal/${x.id}`}><span><b>{x.title || 'Untitled'}</b><small>{x.number}, {state(x)}</small></span><em>{x.one_time ? money(x.one_time) : worth(x)}</em></a></li>)}</ul> : <p className="quiet-line">{settled ? 'None yet.' : must.length ? `${must.length} ${must.length === 1 ? 'answer is' : 'answers are'} still missing for a good price.` : 'You know enough. The assistant can write a first draft.'}</p>}</Block>;
   return (
     <main className="pg">

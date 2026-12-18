@@ -165,3 +165,12 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 @media(max-width:800px),(pointer:coarse){.fm-tool{flex:0 1 44px;width:44px;min-width:34px;height:44px}.fm-see{min-height:44px}}
 
 .soonline p{max-width:70ch}.soonline .actions{margin-top:10px;justify-content:flex-start}
+
+/* One proposal, several projects (src/shared/groups.ts): each project of the proposal is a box of its own parts. */
+.pgroup{display:grid;gap:6px;margin-top:10px;padding:14px 16px 12px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line)}.pgroup+.pgroup{margin-top:12px}.pgroup>.items{margin-top:6px}.pgroup>.txt{justify-self:start}
+.pgrouptop{display:flex;align-items:center;gap:8px}.pgroupname{flex:1;min-width:0;font-weight:750;font-size:17px}
+.movegroup{display:flex;align-items:center;gap:8px;font-size:14px}.movegroup select{min-height:40px;max-width:100%;min-width:0;flex:1}
+.paper .pgroup{display:block;margin-top:26px;padding:0;box-shadow:none}.paper .pgroup h3{font-size:17px;font-weight:750;overflow-wrap:anywhere}.paper .pgroup ul{margin-top:8px}
+.relrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.sibs{margin:-4px 0 14px;color:var(--soft)}.sibs a{font-weight:650;color:var(--text)}
+.rowlist li.sibrow{margin-left:22px;border-left:2px solid var(--line);padding-left:8px}
+@media (max-width:600px){.pgroup{padding:12px 10px 10px;margin-left:-6px;margin-right:-6px}}

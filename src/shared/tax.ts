@@ -1,5 +1,6 @@
 import { NO_CREDIT, PACKAGES, RUNS } from '../site/pricing.js';
 import { letterOf } from './parts.js';
+import { groupKind, groupsOf, type Group } from './groups.js';
 import type { Kind, Proposal } from './platform.js';
 
 /**
@@ -14,8 +15,12 @@ export interface TaxSetting { on: boolean; rate: number; /** What it is charged 
  * related services to custom software is not subject to sales tax"). Hosting stated by itself isn't taxed either. Alex's decision #142.
  */
 export const TAX: TaxSetting = { on: false, rate: 6, sites: true, apps: false, care: true, hosting: 20 };
-/** Fixed at sending: the rate for the project, the rate for care, and the hosting inside care. */
-export interface OfferTax { rate: number; care: number; hosting: number }
+/**
+ * Fixed at sending: the rate for the project, the rate for care, and the hosting inside care.
+ * `part`: a proposal for several projects where only some are taxed (a website is, an app isn't): the dollars of the price that are taxed, and `on` names
+ * those projects. The price stays one, so the taxed dollars are the taxed parts' share of it. Left out: the rate is on the whole price, as before.
+ */
+export interface OfferTax { rate: number; care: number; hosting: number; part?: number; on?: string[] }
 type Who = { tax_rate: number | null };
 
 /** The tax on whole dollars, in cents. */
@@ -31,18 +36,33 @@ export const kindRate = (s: TaxSetting | null | undefined, who: Who, kind: Kind)
 
 /** The kind of project: from the package it names, or else from its words. */
 const KINDS: Record<string, Kind> = { [PACKAGES[0].name]: 'website', [PACKAGES[1].name]: 'business', [PACKAGES[2].name]: 'app', [RUNS.name]: 'business' };
+/** The kind of project one group of a proposal makes (groups.ts). */
+export const kindOfGroup = (g: Group): Kind => groupKind(g, KINDS);
 type Offer = Pick<Proposal, 'title' | 'items' | 'intro' | 'needs' | 'steps' | 'without' | 'after'>;
 export function kindOf(o: Offer): Kind {
   const pack = o.items.map((x) => KINDS[x.text]).find(Boolean), s = `${o.title} ${letterOf(o).intro}`.toLowerCase();
   return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other');
 }
-export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line'>): OfferTax | null {
-  const rate = kindRate(s, who, kindOf(o)), care = o.monthly || o.credit_line ? rateFor(s, who, 'care') : 0; // With the gerz.dev line, it says what leaving that out costs.
-  return rate || care ? { rate, care, hosting: s!.hosting } : null;
+export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'>): OfferTax | null {
+  const care = o.monthly || o.credit_line ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // With the gerz.dev line, it says what leaving that out costs.
+  let rate = kindRate(s, who, kindOf(o)), part: Pick<OfferTax, 'part' | 'on'> = {};
+  // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price.
+  if (groups.length > 1) {
+    const rates = groups.map((g) => kindRate(s, who, groupKind(g, KINDS))), add = (l: Proposal['items']) => l.reduce((t, x) => t + x.price, 0), all = add(o.items), taxed = groups.filter((_, i) => rates[i] > 0);
+    rate = Math.max(...rates);
+    if (rate && taxed.length < groups.length && all > 0) {
+      const dollars = Math.min(o.one_time, Math.round((o.one_time * add(taxed.flatMap((g) => g.items))) / all));
+      if (!dollars) rate = 0; else if (dollars < o.one_time) part = { part: dollars, on: taxed.map((g) => g.name) };
+    }
+  }
+  return rate || care ? { rate, care, hosting: s!.hosting, ...part } : null;
 }
+/** The rate a payment of this proposal is taxed with, on its whole amount: the rate, or with only a part taxed, the rate of that share. Six places, like the database. */
+export const payRate = (o: Pick<Proposal, 'one_time'> & { tax?: OfferTax | null }) => { const t = o.tax; return !t?.rate ? 0 : t.part == null || !(o.one_time > 0) ? t.rate : Number(((t.rate * t.part) / o.one_time).toFixed(6)); };
 /** What a proposal comes to, in dollars. The second tax is what the first leaves, so both payments add up to the cent. */
 export function sums(o: Pick<Proposal, 'one_time' | 'deposit'> & { tax?: OfferTax | null }) {
-  const rate = o.tax?.rate ?? 0, all = taxCents(o.one_time, rate), first = taxCents(o.deposit, rate), rest = all - first, d = (amount: number, cents: number) => whole({ amount, tax: cents / 100 });
+  // With only a part taxed, the first payment carries its share of the tax.
+  const rate = o.tax?.rate ?? 0, part = o.tax?.part, all = taxCents(part ?? o.one_time, rate), first = part == null ? taxCents(o.deposit, rate) : o.one_time > 0 ? Math.round((all * o.deposit) / o.one_time) : 0, rest = all - first, d = (amount: number, cents: number) => whole({ amount, tax: cents / 100 });
   return { rate, tax: all / 100, cents: { first, rest }, total: d(o.one_time, all), first: d(o.deposit, first), rest: d(o.one_time - o.deposit, rest) };
 }
 /** "plus $1.74 sales tax", or nothing. */

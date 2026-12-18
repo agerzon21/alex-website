@@ -100,6 +100,9 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]'
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS without jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS after text NOT NULL DEFAULT '';
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS line_at timestamptz;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS paid_with bigint REFERENCES proposals ON DELETE SET NULL /* one proposal for several projects (src/shared/groups.ts): the proposal that pays for this one; its payments are on the first project */;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS offer_group text /* the group of that proposal this project was made from */;
+CREATE INDEX IF NOT EXISTS projects_paid_with ON projects (paid_with) WHERE paid_with IS NOT NULL;
 CREATE TABLE IF NOT EXISTS acceptances (proposal_id bigint PRIMARY KEY, person_id bigint NOT NULL, email text NOT NULL, name text NOT NULL, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'acceptances_fixed') THEN

@@ -5,20 +5,26 @@ import { day, daysTo, money, near, setDraft } from './api';
 import { SAFE } from './cards';
 import { isLive, type Pay, type Proj } from './logic';
 import { kept, PayButton, PlanPart, receiptOf } from './Pay';
-import { Empty, Icon, Top, usePortal } from './ui';
+import { Empty, Go, Icon, Top, usePortal } from './ui';
 
 /** What happened to a paid one afterwards, in plain words. */
 const after = (x: Pay) => ({ part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'your bank is looking into it', lost: 'your bank took it back' } as Record<string, string>)[x.state];
 /** "Open: $2,111.54 by card, or $2,050 paid another way (Zelle).", card first. With one price, or no other way set up, one sum: "$2,050 is open." */
 const said = (card: number, keep: number, state: string, open: string, others: string) => (Math.abs(card - keep) < 0.005 ? `${money(keep)} ${state}.` : others ? `${open}: ${money(card)} by card, or ${money(keep)} paid another way (${others}).` : `${money(card)} by card ${state}.`);
 export default function Payments() {
-  const { home, project } = usePortal(), [all, setAll] = useState(false), p = project!, others = home.others ?? '', wait = !!home.soon, cards = !!home.cards && !wait, open = p.payments.filter((x) => !x.paid_on).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), paid = p.payments.filter((x) => x.paid_on).sort((a, b) => b.paid_on!.localeCompare(a.paid_on!) || b.id - a.id);
+  const { home, project, pick } = usePortal(), [all, setAll] = useState(false), p = project!, others = home.others ?? '', wait = !!home.soon, cards = !!home.cards && !wait, open = p.payments.filter((x) => !x.paid_on).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), paid = p.payments.filter((x) => x.paid_on).sort((a, b) => b.paid_on!.localeCompare(a.paid_on!) || b.id - a.id);
   const dated = open.filter((x) => x.due_on), sum = (l: Pay[], f: (x: Pay) => number) => l.reduce((n, x) => n + f(x), 0), left = sum(open, whole), soon = sum(dated, whole), soonCard = sum(dated, byCard), got = paid.reduce((n, x) => n + kept(x), 0), late = dated.filter((x) => daysTo(x.due_on!) < 0);
   // One amber button on the page: the payment that is due first. One without a date, or far away, can be paid too, but nobody is pushed.
   const now = open.find((x) => x.due_on && daysTo(x.due_on) <= 14);
   const past = paid.length > 0 && <section className="group"><h2>Paid</h2><ul className="paid">{(all ? paid : paid.slice(0, 6)).map((x) => <li key={x.id}><Icon n={kept(x) ? 'check' : 'back'} /><div><b>{x.label}</b><span>{day(x.paid_on!)}{x.method && `, ${x.method}`}{x.tax > 0 && `, with ${money(x.tax)} sales tax`}{after(x) && `, ${after(x)}`}</span>{home.cards && x.card && <a className="link" href={receiptOf(x)} target="_blank" rel="noreferrer">Receipt</a>}</div><b>{money(paidSum(x))}</b></li>)}{paid.length > 1 && <li className="sum"><span /><div><b>Paid so far</b></div><b>{money(got)}</b></li>}</ul>{!all && paid.length > 6 && <button className="link" onClick={() => setAll(true)}>Show all {paid.length}</button>}</section>, main = !!p.plan || open.length > 0;
   const notes = <p className="soft">{cards && soon > 0 && !home.ways ? 'Rather pay another way than by card, or something doesn\'t look right?' : "Something doesn't look right?"} <a href="#messages" onClick={() => cards && soon > 0 && setDraft('message', 'About the payment: ')}>Write to me</a></p>;
   const top = wait && open.length ? SOON : left && !soon ? `Nothing to pay right now. ${money(left)} ${isLive(p) ? 'is still to come' : 'when it goes live'}.` : left ? (!late.length ? said(cards ? soonCard : soon, soon, 'is open', 'Open', others) : sum(late, whole) < soon ? said(cards ? soonCard : soon, soon, 'is open, and some of it is late', 'Open, and some of it is late', others) : said(cards ? soonCard : soon, soon, 'is late', 'Late', others)) : p.payments.length ? 'Everything is paid. Thank you.' : 'What is paid and what is open.';
+  // A project that another one's proposal pays for (src/shared/groups.ts) has no payments of its own. It says where they are.
+  const payer = p.paid_with ? home.proposals.find((o) => o.id === p.paid_with) : undefined, with1 = payer && home.projects.find((x) => x.id === payer.project_id);
+  if (payer && !p.payments.length && !p.plan) return <>
+    <Top title="Payments" sub={`Paid with proposal ${payer.number}${with1 ? `, together with ${with1.name}` : ''}.`} />
+    <div className="wide body two even"><div><section className="sheet"><h2>No payments of its own.</h2><p>Proposal {payer.number} has one price for {with1 ? <>“{with1.name}” and “{p.name}”</> : 'all its projects'}. Its payments are {with1 ? <>with “{with1.name}”</> : 'with the first project'}.</p>{with1 && <div className="acts"><Go onClick={() => { pick(with1.id); scrollTo({ top: 0 }); }}>See those payments</Go></div>}</section></div><div>{notes}</div></div>
+  </>;
   return <>
     <Top title="Payments" sub={top} />
     <div className="wide body two even"><div>

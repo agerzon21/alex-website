@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { flat } from '../shared/markup';
 import { DESIGN, LAUNCH } from '../shared/parts';
+import { PHASES } from '../shared/platform';
 import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
 import { AccessRow, AccessTurn, useAccessToDo } from './Access';
@@ -13,7 +14,8 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : 
 /** One page that always says where the project is and what comes next. */
 export default function Home() {
   const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), access = useAccessToDo(), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main && (t.kind !== 'message' || t.asks));
-  const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => (t.kind !== 'offer' || t.offer.project_id === x.id) && t.kind !== 'message').length })).filter((o) => o.n);
+  // Every other project that is still going on, with what comes next there: one yes can make two projects, and both belong on this page.
+  const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => (t.kind !== 'offer' || t.offer.project_id === x.id) && t.kind !== 'message').length })).filter((o) => o.n || o.x.phase !== 'ended');
   const who = first(home.me.name), next = p?.steps.filter((s) => s.who === 'me' && !s.done_at) ?? [], fix = p?.deliverables.find((d) => d.status === 'changes'), agreed = home.proposals.find((o) => o.status === 'accepted');
   const url = web(p?.url), fresh = live && !!p?.live_on && daysTo(p.live_on) > -7, passed = p?.phase === 'review' && p.deliverables.some((d) => d.status === 'accepted' && d.kind === 'link' && !DESIGN.test(d.title)) && !next.some((s) => !LAUNCH.test(s.title));
   return <>
@@ -27,7 +29,7 @@ export default function Home() {
         {p && (main || !access?.ask) && <AccessRow n={access} wrap />}
         {main && live && <div className="rows"><Row href="#changes" icon="pen" title="Want something changed?" text="Tell me in your own words" /></div>}
         {rest.length > 0 && <section className="group"><h2>{main ? 'After that' : 'Also open'}</h2><div className="rows">{rest.map((t) => <Row key={t.key} icon={t.kind === 'answer' || t.kind === 'message' ? 'chat' : t.kind === 'offer' ? 'offer' : t.kind === 'payment' ? 'card' : t.kind === 'step' ? 'check' : 'window'} title={turnName(t)} text={turnDue(t)} href={t.kind === 'payment' ? '#payments' : t.kind === 'message' ? '#messages' : t.kind === 'answer' ? `#changes/${t.request.id}` : undefined} onClick={() => { setBig(t.key); toTop(); }} />)}</div></section>}
-        {others.length > 0 && <section className="group"><h2>On your other projects</h2><div className="rows">{others.map(({ x, n }) => <Row key={x.id} icon={x.kind === 'app' ? 'phone' : 'window'} title={x.name} text={n === 1 ? 'One thing is waiting for you' : `${n} things are waiting for you`} dot onClick={() => { pick(x.id); scrollTo({ top: 0 }); }} />)}</div></section>}
+        {others.length > 0 && <section className="group"><h2>On your other projects</h2><div className="rows">{others.map(({ x, n }) => <Row key={x.id} icon={x.kind === 'app' ? 'phone' : 'window'} title={x.name} text={n ? (n === 1 ? 'One thing is waiting for you' : `${n} things are waiting for you`) : whatNext(x)} dot={n > 0} onClick={() => { pick(x.id); scrollTo({ top: 0 }); }} />)}</div></section>}
         {p && live && <Care p={p} above={main?.kind === 'answer' ? main.request.id : 0} />}
         {p && <Plan p={p} />}
         {!p && home.proposals.filter((o) => o.status !== 'sent' || late(o)).length > 0 && <section className="group"><h2>Your proposals</h2><div className="rows">{home.proposals.filter((o) => o.status !== 'sent' || late(o)).map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={o.status === 'accepted' ? 'Agreed' : o.status === 'declined' ? 'You said no' : 'This price has run out'} />)}</div></section>}
@@ -36,6 +38,9 @@ export default function Home() {
     </div>
   </>;
 }
+
+/** What comes next on a project where nothing waits for them: the next step, whoever's it is, or where it stands. */
+const whatNext = (x: Proj) => { const s = x.steps.find((y) => !y.done_at); return x.phase === 'paused' ? 'On pause' : s && !isLive(x) ? `Next: ${s.title}` : isLive(x) ? 'Live' : PHASES.find((y) => y.key === x.phase)?.client ?? ''; };
 
 /** The latest word from Alex, with a face to it. */
 function Latest() {

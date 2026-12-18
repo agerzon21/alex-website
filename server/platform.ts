@@ -1,6 +1,7 @@
 import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
+import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
@@ -122,9 +123,14 @@ async function projectPage(id: number) {
   const p = await project(id);
   const [who, steps, deliverables, files, asked, payments, proposals, events] = await Promise.all([
     person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
-    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 ORDER BY o.id DESC`, [id]), calendar(...YEARS, { project: id }),
+    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR o.id = $2 ORDER BY o.id DESC`, [id, p.paid_with ?? null]), calendar(...YEARS, { project: id }),
   ]);
-  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null };
+  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null, siblings: await siblings(p) };
+}
+/** The other projects one yes made, when a proposal was for several (src/shared/groups.ts): the first one, which has the payments, and those that name it. Only this client's. */
+async function siblings(p: Row): Promise<Row[]> {
+  return q(`SELECT ${PROJECT} FROM projects p, (SELECT o.id, o.project_id FROM proposals o WHERE o.status = 'accepted' AND o.person_id = $2 AND (o.id = $3 OR (o.project_id = $1 AND EXISTS (SELECT 1 FROM projects x WHERE x.paid_with = o.id)))) o
+    WHERE p.person_id = $2 AND p.id <> $1 AND (p.paid_with = o.id OR p.id = o.project_id) ORDER BY p.id`, [p.id, p.person_id, p.paid_with ?? null]);
 }
 export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
@@ -297,7 +303,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   if (kind === 'payments') {
     const all = { ...old, ...set };
     if (all.monthly) set.dual = false;
-    else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE project_id = $1 AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
+    else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE (project_id = $1 OR id = (SELECT paid_with FROM projects WHERE id = $1)) AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
     if (old && set.dual === old.dual) delete set.dual;
   }
   if (old) await update(kind, id, set); else id = await insert(kind, set);
@@ -312,7 +318,12 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
 const PARTS = ['intro', 'needs', 'steps', 'without', 'after'] as const;
 const proposal = async (id: number) => (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [id])) ?? gone('proposal');
 const lines: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 20).map((x) => str(x, 400).replace(/\s+/g, ' ')).filter(Boolean));
-const items: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 40).map((x) => ({ text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number })).filter((x) => x.text));
+/** A part can name the project it belongs to (src/shared/groups.ts). Without a name it is the proposal's own, and the field is left out, so a proposal without groups is stored as before. */
+const items: Parse = (v) => {
+  const l: { text: string; detail: string; price: number; group?: string }[] = (Array.isArray(v) ? v : []).slice(0, 40).map((x) => { const group = groupName(x?.group); return { text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number, ...(group ? { group } : {}) }; }).filter((x) => x.text);
+  if (new Set(l.map((x) => (x.group ?? '').toLowerCase())).size > MOST_GROUPS) no(`One proposal makes at most ${MOST_GROUPS} projects.`);
+  return JSON.stringify(l);
+};
 const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
 /** One after the other, so that two tabs can't both believe they were first. */
 const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });

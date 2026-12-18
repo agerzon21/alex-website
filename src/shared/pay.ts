@@ -1,4 +1,4 @@
-import { sums, whole, type OfferTax } from './tax.js';
+import { payRate, whole, type OfferTax } from './tax.js';
 
 /**
  * Two prices, the way Vero Photography does it (her migration 054): the card price, and a lower price for paying another way. Clients read them as two prices,
@@ -68,7 +68,7 @@ export const paidSum = (y: { amount: number; tax?: number; charged?: number | nu
  */
 export function cardsOf(o: { one_time: number; deposit: number; tax?: OfferTax | null; card_pricing?: string | null }) {
   if (o.card_pricing !== 'dual' || !(o.one_time > 0)) return null;
-  const rate = sums(o).rate, f = o.deposit > 0 ? cardOf(o.deposit * 100, rate) : cardOf(0), r = o.one_time > o.deposit ? cardOf((o.one_time - o.deposit) * 100, rate) : cardOf(0), d = (c: number) => c / 100;
+  const rate = payRate(o), f = o.deposit > 0 ? cardOf(o.deposit * 100, rate) : cardOf(0), r = o.one_time > o.deposit ? cardOf((o.one_time - o.deposit) * 100, rate) : cardOf(0), d = (c: number) => c / 100;
   return { first: d(f.total), rest: d(r.total), total: d(f.total + r.total), price: { first: d(f.item), rest: d(r.item), total: d(f.item + r.item) }, tax: { first: d(f.tax), rest: d(r.tax), total: d(f.tax + r.tax) } };
 }
 

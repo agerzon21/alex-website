@@ -146,3 +146,6 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .upd-done{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;margin-top:.875rem;padding-top:.75rem;border-top:1px solid var(--line);color:var(--mut)}.upd-done>span{display:inline-flex;align-items:center;gap:.375rem}.upd-done .i{width:1.25rem;height:1.25rem;color:var(--good)}
 @media (max-width:559px){.upd{margin-right:0}.upd .acts>:is(.go,.calm){flex:1 1 100%}}
 .words>.tight{margin-top:.25rem}.words em{font-style:italic}.words strong{font-weight:700}
+/* One proposal, several projects: each project of the proposal is a part of its own, under its name. */
+.project-part{margin-top:1.25rem;padding-top:1rem;border-top:2px solid var(--line)}.project-part:first-of-type{margin-top:.75rem}.ptitle{font-size:1.0625rem;font-weight:750;letter-spacing:.01em;color:var(--mut);text-transform:none;overflow-wrap:anywhere}.project-part .items{margin-top:.375rem}.project-part+.items{margin-top:.5rem;border-top:1px solid var(--line)}
+.others-line{color:var(--mut)}
