@@ -15,11 +15,14 @@ var TOKEN = 'PASTE_TOKEN';
 function main() {
   var tz = AdsApp.currentAccount().getTimeZone(), days = [], camps = [], delivery = {};
   for (var back = 13; back >= 0; back--) {
-    var d = dayOf(back, tz), it = AdsApp.campaigns().forDateRange(d.short, d.short).get();
-    while (it.hasNext()) {
-      var c = it.next(), s = c.getStats();
-      if (s.getImpressions() || s.getClicks() || s.getCost()) days.push({ day: d.iso, campaign: c.getName(), id: String(c.getId()), clicks: s.getClicks(), views: s.getImpressions(), cents: Math.round(s.getCost() * 100), conv: s.getConversions() });
-    }
+    // Today may still be tomorrow for the account when its time zone has no name here: then today is left for the next run.
+    try {
+      var d = dayOf(back, tz), it = AdsApp.campaigns().forDateRange(d.short, d.short).get();
+      while (it.hasNext()) {
+        var c = it.next(), s = c.getStats();
+        if (s.getImpressions() || s.getClicks() || s.getCost()) days.push({ day: d.iso, campaign: c.getName(), id: String(c.getId()), clicks: s.getClicks(), views: s.getImpressions(), cents: Math.round(s.getCost() * 100), conv: s.getConversions() });
+      }
+    } catch (e) { if (back > 0) throw e; Logger.log('Today not read: ' + e); }
   }
   // Why a campaign doesn't show: Microsoft only lets a script filter by it.
   ['ELIGIBLE', 'LIMITED_BY_BUDGET', 'CAMPAIGN_OUT_OF_BUDGET', 'CAMPAIGN_SUSPENDED', 'CAMPAIGN_PAUSED', 'HOLD'].forEach(function (k) {
