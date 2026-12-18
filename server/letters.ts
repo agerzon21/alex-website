@@ -58,6 +58,7 @@ function webAddress(word: string): Piece {
   if (!WEB.test(word)) {
     if (!/[.\u3002\uFF0E\uFF61]/.test(word)) return null;
     if (word.includes('@')) return null; // An email address, as plain text.
+    if (/^\d{1,3}(?:[.。．｡]\d{1,3}){3}(?:[:/?#]|$)/.test(word)) return { warn: 'an IP address instead of a name', shown: word }; // 185.10.2.3/admin, which mail programs link by themselves
     const m = word.match(DOMAIN);
     if (!m && !/^www[.\u3002\uFF0E\uFF61]/i.test(word)) return null;
     const labels = word.split(/[/?#:]/)[0].split(DOTS), last = labels.at(-1)!;
@@ -73,6 +74,8 @@ function webAddress(word: string): Piece {
   if (u.username || u.password || /@/.test(word.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])) return { warn: 'a name or password before the address', shown };
   if (/^[\d.]+$/.test(host) || host.startsWith('[')) return { warn: 'an IP address instead of a name', shown };
   if (!host.includes('.') || !/^(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})$/.test(host.split('.').at(-1)!)) return { warn: 'not a public address', shown };
+  // Names that only work inside a home or an office network, or never: a router at router.local is no place a stranger should send Alex.
+  if (/\.(?:local|localhost|localdomain|internal|intranet|lan|home|corp|private|test|example|invalid|onion|arpa)$/.test(host)) return { warn: 'not a public address', shown };
   if (host.split('.').some((b) => b.startsWith('xn--'))) return { warn: 'look-alike letters, shown as the browser reads them', shown };
   // What it says is where it goes: the address as a browser reads it, without the slash a browser adds to a bare domain.
   const link = u.pathname === '/' && !u.search && !u.hash && !/\/$/.test(word) ? u.href.replace(/\/$/, '') : u.href;
@@ -92,7 +95,9 @@ export function safeLinks(s: string, max = 6000): { html: string; text: string }
   for (const part of clean.split(/(\s+)/)) {
     if (!part || /^\s+$/.test(part)) { html += esc(part).replace(/\n/g, '<br>'); text += part; continue; }
     const [head, core, tail] = around(part), got = webAddress(core);
-    if (!got) { html += esc(part); text += part; continue; }
+    // Not a link of ours. A mail program may still link it by itself (a.b_c.com, аpple.Com, an address over 2000 characters), so anything like an address
+    // loses that look the way tame() does it. An email address alone stays whole: a mail program can only start a new email with it.
+    if (!got) { const w = /^[^@:/\\?#]+@[^@:/\\?#]+$/.test(core) ? part : plainWord(part); html += esc(w); text += w; continue; }
     if ('link' in got) { html += `${esc(head)}<a class="k" href="${esc(got.link)}" style="color:#2b4fd8;text-decoration:underline">${esc(got.link)}</a>${esc(tail)}`; text += `${head}${got.link}${tail}`; continue; }
     const safe = got.shown.replace(DOTS, ' (dot) ');
     html += `${esc(head)}${esc(safe)}${esc(tail)} <span class="m" style="font-size:13px;font-weight:600;color:#b4232c">(not linked: ${esc(got.warn)})</span>`;
@@ -175,7 +180,7 @@ export function confirmation(name: string, idea: string, back = '', /** It came 
 const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversation together and sends from alex@gerz.dev.';
 /**
  * Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what.
- * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. So links stay in the admin.
+ * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. Since December 18 its safe web addresses are links all the same (safeLinks), because Alex wants to open them; the rest stays plain.
  */
 export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string; /** Their page in the admin, where a click on the address leads. */ profile?: string }): Letter {
   const name = tame(o.name, 100), said = tame(o.said ?? ''), idea = safeLinks(o.idea, 6000), tel = phoneOf(o.phone).dial, shown = shownPhone(o.phone);
