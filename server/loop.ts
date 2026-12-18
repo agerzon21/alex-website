@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { agentReady, ask, LIMITS, quoted, tidy, VOICE } from './agent.js';
+import { agentReady, ask, LIMITS, quoted, unmarked, VOICE } from './agent.js';
 import { clean, flat, nice } from './build.js';
 import { one, q, tx, type Row } from './db.js';
 import { updateLetter } from './letters.js';
@@ -156,7 +156,7 @@ ${clean(r.body || r.title, 2000)}
 ${said}
 </handoff>`, { type: 'object', additionalProperties: false, required: ['what', 'update', 'link'], properties: { what: { type: 'string' }, update: { type: 'string' }, link: { type: ['string', 'null'] } } }, 'low');
   // No address in the text: the only link the client gets is the one checked below, which Alex sees beside the draft. An email would make any other one clickable.
-  const update = light(str(out?.update, 3000)).replace(/^(hi|hello|hey)\b[^\n]{0,60}\n+/i, '').replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, '(link left out)'), link = linkIn(out?.link, raw), what = tidy(str(out?.what, 800)) || 'Nothing I could make out.';
+  const update = light(str(out?.update, 3000)).replace(/^(hi|hello|hey)\b[^\n]{0,60}\n+/i, '').replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, '(link left out)'), link = linkIn(out?.link, raw), what = unmarked(str(out?.what, 800)) || 'Nothing I could make out.';
   // The handoff stays with the request, for Alex only, without what looks like a password. A new one replaces the draft that waited.
   return tx(async () => {
     await q(`SELECT id FROM requests WHERE id = $1 FOR UPDATE`, [id]);
