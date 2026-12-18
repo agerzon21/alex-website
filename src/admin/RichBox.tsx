@@ -214,7 +214,8 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
       if (t.startsWith('format')) { no(); if (t === 'formatBold') mark('b'); else if (t === 'formatItalic') mark('i'); return; }
       const R = readNow(), s = selOf(R);
       if (composing.current || e.isComposing || !s) { snap('in', s); return; }
-      const [a, b] = s, [la, ca] = X.pos(R.lines, a), [lb] = X.pos(R.lines, b), many = la !== lb;
+      // `many`: across lines, or all of it (in a box of one item too), which the lines handle themselves.
+      const [a, b] = s, [la, ca] = X.pos(R.lines, a), [lb] = X.pos(R.lines, b), many = la !== lb || (a === 0 && b > a && b === X.total(R.lines));
       if (t === 'insertParagraph' || t === 'insertLineBreak') { if (no()) op((L) => X.enter(L, a, b)); return; }
       if (/^insertFrom(Paste|Drop|Yank|PasteAsQuotation)$/.test(t)) { if (no()) insert(fromTransfer(e.dataTransfer)); return; }
       if (t === 'deleteByDrag') { no(); return; }

@@ -71,9 +71,18 @@ function flat(l: Inline[], f: Omit<Run, 't'>, out: Run[]): Run[] {
  */
 export function runsOf(s: string): Run[] {
   // The email keeps the first 20,000 letters (markup.ts), and a line longer than that is read as plain words: a huge paste stays quick.
-  if (s.length > LONGEST) return s ? [{ t: s }] : [];
-  return asRead(s) ?? held(s);
+  if (s.length > LONGEST || stars(s)) return s ? [{ t: s }] : [];
+  // A line is read many times over while a change settles (written out, read again, compared): the last few readings are kept, as copies.
+  let r = recent.get(s);
+  if (!r) { r = asRead(s) ?? held(s); recent.set(s, r); if (recent.size > 24) recent.delete(recent.keys().next().value!); }
+  return r.map((x) => ({ ...x }));
 }
+const recent = new Map<string, Run[]>();
+/**
+ * 600 stars in a row or more: markup.ts looks up to 600 letters ahead from each of them for a closing mark, and such a line never reads the same way
+ * twice, so every letter typed would cost seconds (Safari most). Nobody writes that; the box shows it as plain words.
+ */
+function stars(s: string) { for (let i = 0, n = 0; i < s.length; i++) { if (s.charCodeAt(i) !== 42) n = 0; else if (++n >= 600) return true; } return false; }
 /**
  * markup.ts's own reading, with each address in the letters it was typed with: its pieces are found again in the line, mark by mark. An address
  * runs on as far as markup.ts lets it (stars right after it are part of it there, so they are here too). Null if a piece is not where it should be.
@@ -248,6 +257,8 @@ export function pos(lines: Line[], off: number): [number, number] {
 const blank = (k: Kind = 'p'): Line => ({ k, r: [] });
 /** Takes out what lies between two places and puts other lines there. The first line keeps its kind, unless it was empty before. */
 export function splice(lines: Line[], a: number, b: number, frag: Line[]): { lines: Line[]; at: number } {
+  // Everything selected, and taken out or written over: the box starts again from an empty line, not inside the list it began with.
+  if (a <= 0 && b > a && b >= total(lines)) { lines = [blank()]; a = b = 0; }
   const L = lines.slice(), [la, ca] = pos(L, a), [lb, cb] = pos(L, b), A = L[la], head = cut(A.r, 0, ca), tail = cut(L[lb].r, cb);
   const f = frag.length ? frag : [blank()], s = starts(L)[la];
   let out: Line[], at: number;
