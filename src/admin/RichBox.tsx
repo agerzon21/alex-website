@@ -28,7 +28,7 @@ export default RichBox;
 /** The plain text box with marks, as it was before. */
 function Plain({ value, onChange, format, onKeyDown, fwd, rich, ...o }: Props & { fwd: ForwardedRef<BoxEl>; rich?: () => void }) {
   return <>
-    <textarea {...o} ref={(e) => give(fwd, e as BoxEl | null)} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (!format.keys(e)) onKeyDown?.(e); }} onPaste={format.paste} hidden={!format.editing} />
+    <textarea {...o} ref={(e) => give(fwd, e as BoxEl | null)} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (format.keys(e)) { if (e.key.toLowerCase() === 'k') e.stopPropagation(); } else onKeyDown?.(e); }} onPaste={format.paste} hidden={!format.editing} />
     {format.view(value)}{format.bar}
     {rich && <p className="rb-switch"><button type="button" className="ib-link" onClick={rich}>Show the formatting in the box</button></p>}
   </>;
@@ -272,7 +272,8 @@ function Rich({ value, onChange, format, readOnly, placeholder, onKeyDown, fwd, 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = (e.metaKey || e.ctrlKey) && !e.altKey, k = e.key.toLowerCase();
     if (mod && !e.shiftKey && (k === 'b' || k === 'i')) { e.preventDefault(); mark(k); return; }
-    if (mod && !e.shiftKey && k === 'k') { e.preventDefault(); openLink(); return; }
+    // Cmd+K is also the admin's Search (main.tsx), which would open over the link's address and take its keys: in the box it is the link only.
+    if (mod && !e.shiftKey && k === 'k') { e.preventDefault(); e.stopPropagation(); openLink(); return; }
     if (mod && (k === 'z' || (k === 'y' && !e.shiftKey))) { e.preventDefault(); undo(k === 'z' && !e.shiftKey); return; }
     onKeyDown?.(e);
   };
