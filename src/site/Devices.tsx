@@ -4,7 +4,7 @@ import { Chip } from './Does';
 import { reducedMotion } from './loop';
 import { Status } from './Phone';
 import { onDevice, screen } from './pic';
-import type { ProjectId } from './projects';
+import { PROJECTS, type ProjectId } from './projects';
 
 
 /** A recording over its own first frame, so a browser that won't play it still shows a picture. */
@@ -76,13 +76,13 @@ export function Device({ kind, shots, light, host, wait, films = true }: { /** R
 
 /** How wide the pictures are shown where a window and an iPhone stand together: on small screens the window makes room and the iPhone is small. */
 const TOGETHER: Partial<Record<Kind, string>> = { web: onDevice('min(84vw, 552px)', 1600), ios: onDevice('120px', 700) };
-const HOST: Partial<Record<ProjectId, string>> = { spysocial: 'spysocial.app', vero: 'vero.photography' };
-/** Vero's pages are white, so the clock on its phones is dark. */
-export const isLight = (id: ProjectId) => id === 'vero';
+const host = (id: ProjectId) => PROJECTS.find((p) => p.id === id)?.host ?? '';
+/** These pages are white, so the clock on their phones is dark. */
+export const isLight = (id: ProjectId) => id === 'vero' || id === 'neptolab';
 
 /** The devices of one feature, standing still: for the tour. */
 export function Still({ id, f, now }: { id: ProjectId; f: Feature; now: boolean }) {
-  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now' }]} light={isLight(id)} host={HOST[id]!} wait={0} films={now} />)}</>;
+  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now' }]} light={isLight(id)} host={host(id)} wait={0} films={now} />)}</>;
 }
 
 interface Props { id: ProjectId; at: number; go: (n: number) => void; running: boolean; /** Somebody chose a part, so it stays. */ held: boolean; hold: (on: boolean) => void; /** Words and the pause button. */ words: boolean; films: boolean }
@@ -109,7 +109,7 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
   };
   return (
     <div className={`play${words ? ' worded' : ''}`} data-mode={f.web ? 'web' : 'duo'} data-ios={f.ios ? '' : undefined}>
-      <div className="devs" aria-hidden>{(['web', 'droid', 'ios'] as Kind[]).map((k) => list.some((x) => x[k]) && <Device key={k} kind={k} shots={stack(k)} light={isLight(id)} host={HOST[id]!} wait={k === 'droid' ? 1500 : 1000} films={films} />)}</div>
+      <div className="devs" aria-hidden>{(['web', 'droid', 'ios'] as Kind[]).map((k) => list.some((x) => x[k]) && <Device key={k} kind={k} shots={stack(k)} light={isLight(id)} host={host(id)} wait={k === 'droid' ? 1500 : 1000} films={films} />)}</div>
       {words && (
         <div className="words-on">
           <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3 aria-level={2}><Chip g={f.g} k={f.k} />{f.title}</h3><p>{f.text}</p></div>

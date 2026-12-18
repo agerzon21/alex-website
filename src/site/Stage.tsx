@@ -236,7 +236,7 @@ export default function Stage({ open, setOpen, from, onLook, onStart }: Props) {
     strip.style.setProperty('--keep', `${Math.max(0, y + strip.clientHeight - strip.scrollHeight)}px`); strip.scrollTop = y;
   }, [tab]);
   // The same object until something in it changes, so scrolling from one world to the next only draws those two again.
-  const shows = useMemo(() => Object.fromEntries(PROJECTS.filter((p) => FEATURES[p.id]).map((p) => [p.id, { at: parts[p.id]!, go: gos.current[p.id], held, hold, ask }])) as Partial<Record<ProjectId, Show>>, [parts, held, ask]);
+  const shows = useMemo(() => Object.fromEntries(PROJECTS.filter((p) => FEATURES[p.id]).map((p) => [p.id, { at: parts[p.id] ?? 0, go: gos.current[p.id], held, hold, ask }])) as Partial<Record<ProjectId, Show>>, [parts, held, ask]);
   const turn = (i: number) => { const s = open && isPhone() ? stage.current!.querySelector<HTMLElement>('.strip.on') : null; stay.current = s && s.scrollTop; setTab(i); if (i === 1 && shown && FEATURES[shown]) { setAsk(null); hold(false); if (open) gos.current[shown](0); } };
   /** The big projects first lead on to all their parts. */
   const more = !!open && !!FEATURES[open] && tab !== 1;

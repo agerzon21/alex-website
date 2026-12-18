@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import Log from './Log';
 import Devices from './Devices';
+import { FEATURES } from './features';
 import Tour from './Tour';
 import { Capsule, Lineup, useHearts, Vape, Vapes, Wheel } from './heroes';
 import type { ProjectId } from './projects';
@@ -42,6 +43,15 @@ const Card: FC<{ running: boolean }> = ({ running }) => {
 const useShow = (show: SceneProps['show'], first: number) => {
   const [at, go] = useState(first), [held, hold] = useState(false);
   return show ?? { at, go, held, hold, ask: null };
+};
+/** True while "What it does" stands over a smaller world (Parts), so the world steps back behind it (.busy in stories.css). */
+const busy = (id: ProjectId, { open, tour, demo, mini }: SceneProps) => !mini && !!FEATURES[id] && (!!demo || (open && !!tour && !isPhone()));
+/** "What it does" of a smaller project, as Vero's: its devices beside the details, and in full screen on a computer the tour. On a phone the tour is in the details. */
+const Parts: FC<SceneProps & { id: ProjectId }> = ({ id, show, open, tour, demo, mini, running, panel }) => {
+  const s = useShow(show, 0);
+  if (mini || !FEATURES[id]) return null;
+  if (open && tour && !isPhone()) return <Tour id={id} ask={s.ask} onAt={s.go} />;
+  return demo ? <Devices id={id} at={s.at} go={s.go} held={s.held} hold={s.hold} running={running} films={open || !!panel} words={!!panel} /> : null;
 };
 /** The rays behind an opened project on a phone, as high as the screen. They are part of the background, which costs nothing. A copy that turns covers them once the phone has shown that it has time for it, and goes for good when it turns out that it hasn't. */
 let spare = true;
@@ -239,7 +249,8 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
 };
 
 /** He flies by himself, never past the edges of what you can see or, on a phone, behind the name and the Open button, and chases the pointer when there is one. On a computer he also flies above the open details, around their corner and never over the name. */
-const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
+const Grumpy: FC<SceneProps> = (props) => {
+  const { pointer, running, panel, open, mini } = props;
   const root = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), dog = useRef<HTMLImageElement>(null), name = useRef<HTMLParagraphElement>(null);
   const at = useRef({ x: 0, y: 0, vx: 0, tilt: 0, t: 0, size: 0, ready: false }), show = !!panel && !mini, { step, ui } = useHearts(show);
   useLoop((t) => {
@@ -276,17 +287,19 @@ const Grumpy: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     step(c, k, dt, L, tall ? W : R, far, show && !tall ? H - (phone ? 125 : 215) : 0, mini ? 0 : phone ? (show ? Math.max(0, 64 - y0) : 60) : 66 + H * 0.07, { x: d.x, y: d.y, r: r * 0.95 }, H, tall ? H - 80 - y0 : undefined);
   }, running);
   return (
-    <div className="grumpy" ref={root}>
+    <div className={`grumpy${busy('grumpyshib', props) ? ' busy' : ''}`} ref={root}>
       <canvas ref={cv} className="fill sky" />
       <img ref={dog} className="grumpy-dog" src="/worlds/shiba.svg" alt="The GrumpyShib mascot, a flying Shiba in a cape" />
       <p ref={name} className="mark grumpy-mark">GrumpyShib</p>
       {ui}
+      <Parts id="grumpyshib" {...props} />
     </div>
   );
 };
 
 const FACES = ['#f29d1f', '#1c86e0', '#e8518d', '#57b82b', '#7c5cf0', '#17a497'];
-const Duo: FC<SceneProps> = ({ pointer, running }) => {
+const Duo: FC<SceneProps> = (props) => {
+  const { pointer, running } = props;
   const cv = useRef<HTMLCanvasElement>(null), eyes = useRef<HTMLDivElement>(null), trail = useTrail(pointer, 0.16, 0.2);
   useLoop((t) => {
     const { c, w, h, m, u, full: tall } = fit2d(cv.current!), p = trail(t), px = p.x * w, py = p.y * h, R = u * 0.34, bx = m / 2 / w, by = tall ? (0.62 * u - (pointer.current!.scroll ?? 0) * h / sizeOf(cv.current!).h) / h : 0.46;
@@ -311,15 +324,17 @@ const Duo: FC<SceneProps> = ({ pointer, running }) => {
     eyes.current!.style.setProperty('--ex', `${Math.cos(a) * far * 4.4}%`); eyes.current!.style.setProperty('--ey', `${Math.sin(a) * far * 4.4}%`);
   }, running);
   return (
-    <div className="duo"><canvas ref={cv} className="fill sky" />
+    <div className={`duo${busy('duotrackr', props) ? ' busy' : ''}`}><canvas ref={cv} className="fill sky" />
       <div className="duo-bird" ref={eyes}><img src="/worlds/duotrackr.svg" alt="DuoTrackr's owl" /><i /><i /></div>
       <p className="mark duo-mark"><b>Duo</b>Trackr</p>
+      <Parts id="duotrackr" {...props} />
     </div>
   );
 };
 
 /** The logo's nested circles at the size of the screen. The smallest one sits exactly under the pointer. */
-const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
+const Nepto: FC<SceneProps> = (props) => {
+  const { pointer, running, panel, open, mini } = props;
   const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer, 0.12, 0.05, panel && !isPhone() ? beside(Math.hypot(innerWidth, innerHeight) * 0.05, open) : 0.5);
   useLoop((t) => {
     const { c, w, h, m, u, full: tall } = fit2d(cv.current!), p = trail(t), r0 = Math.hypot(m, u) * 0.62 / 13, N = tall ? Math.min(40, Math.ceil(Math.hypot(Math.max(m / 2, w - m / 2), h - u / 2) * 1.03 / r0)) : 13, R = r0 * N, cx = tall ? m / 2 : w / 2, cy = tall ? u / 2 : h / 2;
@@ -333,9 +348,10 @@ const Nepto: FC<SceneProps> = ({ pointer, running, panel, open, mini }) => {
     }
   }, running);
   return (
-    <div className="nepto"><canvas ref={cv} className="fill sky" />
+    <div className={`nepto${busy('neptolab', props) ? ' busy' : ''}`}><canvas ref={cv} className="fill sky" />
       {open && !mini ? <Lineup /> : <Wheel />}
       <p className="mark nepto-mark"><img src="/worlds/neptolab.svg" alt="" />NeptoLab</p>
+      <Parts id="neptolab" {...props} />
     </div>
   );
 };
