@@ -41,10 +41,12 @@ export async function googleLead(req: Request, trouble: (e: Error) => Promise<un
   if ((await tally('googlelead:all', 3600)) > AN_HOUR) return answer(503, 'Too many leads this hour. Send it again later.');
   const test = b.is_test === true, campaignId = number(b.campaign_id), names = (await one(`SELECT value FROM settings WHERE key = 'ads_campaigns'`))?.value ?? {};
   const campaign = test ? '' : str(names[campaignId] ?? (campaignId && campaignId !== '0' ? `Campaign ${campaignId}` : ''), 60), you = read(b.user_column_data), hash = sha(`google-lead:${id}`).slice(0, 40);
-  const note = [test ? 'A test from Google Ads ("Send test data"). Nobody got an email because of it. Delete this person when you have looked at it.' : `Sent through the form inside a Google ad${campaign ? ` (${campaign})` : ''}, without opening the site.`,
-    you.email ? '' : 'No email address in it: call or text them.'].filter(Boolean).join(' ');
   try {
-    await lead({ ...you, note, key: '', campaign, came: { source: 'google', click: 'gclid' }, click: null, visit: test ? null : `gl-${hash.slice(0, 32)}`,
+    // A test asks Alex to delete its person. So it never lands on somebody who is already here, such as a client whose address was typed into it: it gets a person of its own without the address.
+    const known = test && !!you.email && !!(await one(`SELECT 1 FROM people WHERE email = $1 OR $1 = ANY(old_emails)`, [you.email]));
+    const note = [test ? `A test from Google Ads ("Send test data"). Nobody got an email because of it. Delete this person when you have looked at it.${known ? ` Its address ${you.email} belongs to somebody already here, so it was left off.` : ''}` : `Sent through the form inside a Google ad${campaign ? ` (${campaign})` : ''}, without opening the site.`,
+      you.email ? '' : 'No email address in it: call or text them.'].filter(Boolean).join(' ');
+    await lead({ ...you, ...(known ? { email: '' } : {}), note, key: '', campaign, came: { source: 'google', click: 'gclid' }, click: null, visit: test ? null : `gl-${hash.slice(0, 32)}`,
       google: { id: hash, campaignId, click: /^[\w-]{10,300}$/.test(str(b.gcl_id, 300)) ? str(b.gcl_id, 300) : '', test } });
     return answer(200);
   } catch (e: any) {
