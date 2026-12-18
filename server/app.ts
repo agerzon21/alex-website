@@ -1,6 +1,6 @@
 import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
-import { rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
+import { keepOwner, rememberOwner, requireOwner, sendCode, signIn, signOut } from './auth.js';
 import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
 import { careRoute } from './care.js';
@@ -84,7 +84,8 @@ function photoOf(v: any) {
 
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
   const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
-  if (a === 'me') return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, await rememberOwner(req));
+  // Asked whenever the admin opens: the moment to keep a session that is used (auth.ts). One cookie per answer: a lasting token that is missing comes with the next one.
+  if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));

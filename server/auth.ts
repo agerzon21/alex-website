@@ -34,6 +34,17 @@ export async function signIn(req: Request, code: string) {
   await q(`INSERT INTO sessions (token_hash, expires_at) VALUES ($1, now() + $2 * interval '1 day')`, [sha(t), DAYS]);
   return json({ ok: true }, 200, { 'set-cookie': cookie(t, DAYS * 86400) });
 }
+/**
+ * Opened at least once a month, the admin stays signed in, also as an app on a phone's Home Screen, which keeps its own cookies apart from the browser's.
+ * A session with fewer than `RENEW` days left gets `DAYS` again, on the same token. Never past `MOST` days after its code was typed: then a code again, so a copied cookie runs out for sure.
+ * Only a session that is still good is renewed, and signing out deletes it as before. The cookie for the answer, if it was renewed.
+ */
+const RENEW = 30, MOST = 365;
+export async function keepOwner(req: Request): Promise<string | null> {
+  const t = read(req);
+  const r = t ? await one(`UPDATE sessions SET expires_at = LEAST(now() + $2 * interval '1 day', created_at + $3 * interval '1 day') WHERE token_hash = $1 AND expires_at > now() AND expires_at < now() + $4 * interval '1 day' AND expires_at < created_at + $3 * interval '1 day' RETURNING floor(extract(epoch FROM expires_at - now()))::int AS age`, [sha(t), DAYS, MOST, RENEW]) : undefined;
+  return r && r.age > 0 ? cookie(t!, r.age) : null;
+}
 /** Lets this browser ask for codes later without sharing the limits that strangers can use up. */
 export const rememberOwner = (req: Request) => remember(req, 'gerz', OWNER);
 /** Every admin route passes through here, so none can forget to check. */
