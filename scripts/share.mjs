@@ -2,7 +2,7 @@
  * Makes the pictures people see when somebody sends a link to the site (og:image), 1200 x 630, from the finished site and its project pictures.
  *   npm run build && node scripts/share.mjs [word]     all of them, or only those whose name contains the word
  * Messages show them about 300 px wide, and some apps cut a square out of the middle. So what matters stands in the middle 630 px, in big letters.
- * Apps keep a picture for a long time. When one changes, raise ROUND, run this, and change the names in the pages; check-pages.mjs finds the ones forgotten.
+ * Apps keep a picture for a long time. When all change, raise ROUND, or give a single one its own `round`, run this, and change the names in the pages; check-pages.mjs finds the ones forgotten.
  * Needs Playwright with its browser, which isn't part of this project: PLAYWRIGHT=<folder with node_modules and browsers>. Without it, the copy of the phone tests is used.
  */
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ const INK = '#0b0e17', PAPER = '#f7f0e3';
 /** `say`: one short line, as it breaks. `art`: what stands below it, or a function that photographs the finished site. */
 const PICTURES = {
   home: { say: ['These all started', 'as an idea.'], art: (b) => strips(b, '/', ['spysocial', 'vero', 'whathelped']) },
-  build: { say: ['You have the idea.', "I'll build it."], art: (b) => strips(b, '/build', ['vero', 'spysocial']) },
+  build: { say: ['You have the idea.', "We'll build it."], round: 3, art: (b) => strips(b, '/build', ['vero', 'spysocial']) },
   salon: { whole: salon },
   prices: { say: [`A website from ${dollars(SITE.from)},`, 'paid once.'], color: INK, art: `<div class="tags">${[[SITE.from, 'A website', '#6f7f4e', '#fff'], [RUNS.from, 'With booking', '#3a3580', '#fff'], [APP.from, 'An app', '#f39a1d', '#10131c']].map(([n, t, c, on]) => `<div style="background:${c};color:${on}"><small>from</small><b>${dollars(n)}</b><span>${t}</span></div>`).join('')}</div>` },
   booking: { say: ['Your own booking site,', 'or just an app?'], color: '#1d6b52', art: async (b) => phones(...await booking(b)) },
@@ -33,6 +33,7 @@ const PICTURES = {
   yours: { say: ['Who owns', 'your website?'], color: PAPER, art: list(['The address', 'The design', 'The code', 'The accounts']) },
   'leave-wix': { say: ['Leave Wix,', 'keep your address'], color: PAPER, art: list(['Your address', 'Your words', 'Your photos'], ['The design']) },
   'designer-gone': { say: ['Web designer', 'disappeared?'], color: PAPER, art: list(['The domain', 'The hosting', 'The files', 'The Google profile']) },
+  review: { say: ['Free website review,', 'in about a minute'], color: PAPER, art: list(['Phone layout', 'Speed', 'Being found', 'Contact paths']) },
   seo: { say: ['Can people', 'find you?'], color: PAPER, art: `<div class="seek"><p><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg>who can fix my roof</p><b>A page that answers it</b><b>A profile that is right</b></div>` },
   apps: { say: ['What does an app', 'for a business cost?'], color: '#b9460f', art: phones('/play/a-online.webp', '/play/b-item.webp') },
   spysocial: { say: ['A party game, built', 'by one person'], color: '#2f5fb3', art: phones('/play/a-lobby.webp', '/play/b-fake.webp') },
@@ -96,7 +97,7 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const BASE = `http://127.0.0.1:${server.address().port}`, b = await createRequire(path.join(KIT, 'x.js'))('playwright').chromium.launch({ executablePath: path.join(browsers, shell, exe), args: ['--in-process-gpu'] });
 try {
   const p = await b.newPage({ viewport: { width: 1200, height: 630 } });
-  for (const [name, { say, art, color = INK, whole }] of Object.entries(PICTURES)) {
+  for (const [name, { say, art, color = INK, whole, round = ROUND }] of Object.entries(PICTURES)) {
     if (!name.includes(only)) continue;
     const inside = whole ? `<img src="data:image/png;base64,${(await whole(b)).toString('base64')}" style="display:block;width:1200px">` : `<h1>${say.join('<br>')}</h1><div class="art" style="background:${color}">${typeof art === 'string' ? art : await art(b)}</div><div class="ribbon">${RIBBON}</div>`;
     await p.goto(`${BASE}/blank`); await p.setContent(`<style>${CSS}</style>${inside}`, { waitUntil: 'networkidle' });
@@ -105,7 +106,7 @@ try {
       const h = document.querySelector('h1'); if (!h) return; let s = 84; while (h.offsetWidth > 594) h.style.fontSize = `${--s}px`;
       h.style.top = `${(240 - h.offsetHeight) / 2 - 2}px`;
     });
-    const file = path.join(HERE, `public/shots/share-${name}-${ROUND}.jpg`);
+    const file = path.join(HERE, `public/shots/share-${name}-${round}.jpg`);
     let quality = 88; do { await p.screenshot({ path: file, type: 'jpeg', quality }); quality -= 6; } while (fs.statSync(file).size > 200_000 && quality > 50);
     console.log(path.relative(HERE, file), `${Math.round(fs.statSync(file).size / 1000)} KB`);
   }

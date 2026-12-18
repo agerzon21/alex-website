@@ -1,0 +1,35 @@
+/* Stride, the made-up running club app: Stride Plus, paid through the store, restored on another phone. */
+.w-digital-app{position:relative;display:flex;flex-direction:column;gap:12px;min-height:100%;padding:24px 18px 22px;--acc:#e4572e}
+.w-digital-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.w-digital-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:17px}
+.w-digital-plus{padding:3px 10px;border-radius:999px;background:#191c24;color:#ffd7c9;font-size:13px;font-weight:700}
+.w-digital h3{font-size:25px}.w-digital h4{font-size:20px;line-height:1.2}
+.w-digital-dim{color:#5b6272;font-size:15px}
+.w-digital-tiles{display:grid;gap:8px}
+.w-digital-tile{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 14px;border-radius:14px;background:#f3f4f7;text-align:left}
+.w-digital-tile b{display:block;line-height:1.2}.w-digital-tile small{display:block;font-size:13.5px;color:#5b6272}
+.w-digital-tile>span:nth-child(2){flex:1;min-width:0}
+.w-digital-tile .ic{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:#fff3ee;color:#b2401c}
+.w-digital-tile.locked .ic{background:#191c24;color:#fff}
+button.w-digital-tile{box-shadow:inset 0 0 0 1.5px #e1e4ea}
+@media(hover:hover){button.w-digital-tile:hover{background:#eceef2}}
+.w-digital-tile .go{color:#8a909c;font-size:22px}
+.w-digital-app .btn{background:var(--acc)}.w-digital-app .btn.q{background:transparent;color:#171a22}
+.w-digital-restore{display:grid;gap:6px;margin-top:auto;padding-top:10px;border-top:1px solid #eceef2}
+.w-digital-ok{padding:10px 14px;border-radius:12px;background:#eaf4e6;color:#24521f;font-weight:600;font-size:15px}
+.w-digital-plans{display:grid;gap:8px}.w-digital-plans li{display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:#fff3ee}
+.w-digital-bar{height:8px;border-radius:9px;background:#f6d3c6;overflow:hidden}.w-digital-bar i{display:block;height:100%;border-radius:9px;background:var(--acc)}
+/* The sheets */
+.w-digital-dimmer{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(10,12,18,.42)}
+.w-digital-sheet{display:grid;gap:12px;padding:20px 18px 24px;border-radius:24px 24px 0 0;background:#fff}
+.w-digital-sheet ul{display:grid;gap:4px;padding-left:1.1em;list-style:disc;font-size:15px}
+.w-digital-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.w-digital-pick .chip{display:grid;gap:0;min-height:72px;border-radius:14px;padding:8px}.w-digital-pick small{font-size:13px;font-weight:500;opacity:.8}
+.w-digital-fine{font-size:13.5px;color:#5b6272;line-height:1.4}
+.w-digital-store{display:grid;gap:12px;padding:18px 18px 26px;border-radius:24px 24px 0 0;background:#f1f2f6;box-shadow:0 -1px 0 #d9dce3}
+.w-digital-store .w-digital-sys{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;color:#5b6272}
+.w-digital-store dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;padding:12px 14px;border-radius:14px;background:#fff;font-size:14.5px}.w-digital-store dt{color:#5b6272}.w-digital-store dd{text-align:right;font-weight:600;overflow-wrap:anywhere}
+.w-digital-store .btn{background:#2563eb}
+.w-digital-done{display:grid;place-items:center;gap:6px;padding:16px 0;font-weight:700}.w-digital-done i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#2563eb;color:#fff;font-style:normal;font-size:26px}
+@media(prefers-reduced-motion:no-preference){.w-digital-sheet,.w-digital-store{animation:w-digital-up .3s var(--ease)}@keyframes w-digital-up{from{transform:translateY(40px);opacity:0}}.w-digital-dimmer{animation:w-digital-fade .2s}@keyframes w-digital-fade{from{opacity:0}}}
+.w-digital h4{margin:0}

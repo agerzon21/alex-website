@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { EMAIL, TEL } from '../shared/contact';
 import { inQuiet, isPhone, lerp, reducedMotion, useLoop } from './loop';
 import { createFlow } from './flow';
-import { CAMPAIGN, OPENING as AD_OPENING, PACKS, WE } from './ads';
+import { CAMPAIGN, OPENING as AD_OPENING, PACKS } from './ads';
 import Book from './Book';
 import Reach from './Ways';
 import { Free } from './Free';
@@ -15,7 +15,7 @@ import Build from './Build';
 import { useStopped } from './still';
 import { NONE, OF_PACK, theirs, unwritten, write, type AnyKind, type Kind, type Wrote } from './wish';
 import When, { SOON, whenSaid } from './When';
-import { emailGuess, emailProblem, phoneOf, shownPhone } from '../shared/typed';
+import { emailGuess, emailProblem, phoneOf, phoneTyping, shownPhone } from '../shared/typed';
 
 /** In the order people see. `test` looks at the beginnings of words, so "carpet" has nothing to do with pets. The first one that fits wins, a plain website last. */
 const KINDS: { key: Kind; label: string; hint: string; test: RegExp; color: string; idea: string }[] = [
@@ -81,7 +81,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   }, seen && !stopped);
   const [hint, setHint] = useState(''), [lines, setLines] = useState(0), box = useRef<HTMLTextAreaElement>(null);
   /** Which fields say what is wrong with them: after they were left, or after a try to send. Then they say it as people type, until it is right. */
-  const [marks, setMarks] = useState<{ email?: boolean; tel?: boolean; guess?: boolean }>({}), mailBox = useRef<HTMLInputElement>(null), telBox = useRef<HTMLInputElement>(null), uid = useId();
+  const [nope, setNope] = useState(false), [marks, setMarks] = useState<{ email?: boolean; tel?: boolean; guess?: boolean }>({}), mailBox = useRef<HTMLInputElement>(null), telBox = useRef<HTMLInputElement>(null), uid = useId();
   const mailSays = emailProblem(email), telSays = phoneOf(tel).error, guessed = !mailSays && marks.guess ? emailGuess(email) : '';
   // The browser stops at these too, before anything is sent, and the field says why (onInvalid). An empty email is the browser's own "required".
   useEffect(() => { mailBox.current?.setCustomValidity(email.trim() ? mailSays : ''); telBox.current?.setCustomValidity(telSays); }, [email, mailSays, telSays]);
@@ -103,7 +103,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     if (sentOne) again(); // The next idea.
     s.current.beat = 1;
     setIdea(head + now.own); setWrote(now.wrote);
-    setHint(on.includes(true) ? 'Here it is. Change anything you like.' : 'Tell me in your own words.');
+    setHint(on.includes(true) ? 'Here it is. Change anything you like.' : 'Tell us in your own words.');
     requestAnimationFrame(() => {
       const f = form.current, b = box.current, how = reducedMotion() ? 'instant' as ScrollBehavior : 'smooth'; if (!f || !b) return;
       // On a phone the keyboard would cover what was just written, so the line under it gets the focus there.
@@ -184,7 +184,7 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
   return (
     <section id="start" className="idea" ref={root} onPointerMove={move} style={{ '--c': kind.color } as CSSProperties}>
       <canvas ref={cv} className="fill" aria-hidden />
-      <noscript><div className="no-js"><h2>What do you want to build?</h2><p>The form needs JavaScript. {WE ? 'Write to us instead, we' : 'Write to me instead, I'} answer within 24 hours: <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></noscript>
+      <noscript><div className="no-js"><h2>What do you want to build?</h2><p>The form needs JavaScript. Write to us instead, we answer within 24 hours: <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p></div></noscript>
       {state === 'done' ? <div className="thanks"><Sent name={name} email={email} mail={mail} refused={refused} back={back} again={() => { again(true); requestAnimationFrame(() => { const i = root.current?.querySelector<HTMLInputElement>('.send input[type=email]'); i?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }); i?.focus({ preventScroll: true }); i?.select(); }); }} /><button className="more-ideas" onClick={() => { again(); setIdea(''); setPicked(null); setTicks({}); setHeld(null); setWrote(null); setHint(''); }}>Send another idea</button></div> : <form ref={form} data-slot="gerz.draft" onSubmit={submit} onFocus={typing}>
         <div className="asking"><h2>What do you want to build?</h2>{small && <div className="peek"><div className="mock" key={kind.key} aria-hidden {...{ inert: '' }}><Build {...build} /></div><button type="button" aria-label="Go to the phone and pick parts" onClick={look}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 4v15M6 13l6 6 6-6" /></svg></button></div>}</div>
         {chosen && <div className="plate"><img src={PLATE[chosen.example]} alt="" /><p><b>{chosen.name}</b>from {dollars(chosen.from)}</p><a href="#pricing">Change</a><button type="button" onClick={() => setPack(null)} disabled={waiting}>Remove</button></div>}
@@ -195,10 +195,10 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
         <div className="send"><input data-field="name" onInvalid={toMistake} aria-label="Your name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" enterKeyHint="next" onKeyDown={onward} readOnly={waiting} required />
           <div className="field"><input ref={mailBox} data-field="email" onInvalid={unsaid('email')} type="email" inputMode="email" aria-label="Your email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => email.trim() && setMarks((l) => ({ ...l, email: true, guess: true }))} autoComplete="email" autoCapitalize="none" spellCheck={false} enterKeyHint="send" readOnly={waiting} required maxLength={254} aria-invalid={marks.email && !!mailSays} aria-describedby={marks.email && mailSays ? `${uid}-mail` : guessed ? `${uid}-guess` : undefined} />
             <div aria-live="polite">{marks.email && mailSays ? <p id={`${uid}-mail`} className="says bad">{mailSays}</p> : guessed ? <p id={`${uid}-guess`} className="says">Did you mean <button type="button" onClick={() => { setEmail(guessed); setMarks((l) => ({ ...l, guess: false })); mailBox.current?.focus(); }}>{guessed}</button>?</p> : null}</div></div>
-          <div className="field"><input ref={telBox} data-field="tel" onInvalid={unsaid('tel')} type="tel" inputMode="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => setTel(e.target.value)} onBlur={() => { if (!tel.trim()) return; setMarks((l) => ({ ...l, tel: true })); if (phoneOf(tel).dial.startsWith('+1') && !tel.trim().startsWith('+')) setTel(shownPhone(tel)); }} autoComplete="tel" enterKeyHint="send" readOnly={waiting} maxLength={40} aria-invalid={marks.tel && !!telSays} aria-describedby={marks.tel && telSays ? `${uid}-tel` : undefined} />
-            <div aria-live="polite">{marks.tel && telSays && <p id={`${uid}-tel`} className="says bad">{telSays}</p>}</div></div>
-          <When value={soon} by={by} set={setSoon} setBy={setBy} disabled={waiting} />{/* Not `disabled` while sending: that would throw the keyboard's focus away. */}<button type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? <>Sending<i className="dots" aria-hidden><b /><b /><b /></i></> : state === 'slow' ? 'Try again' : AD_OPENING ? <Book /> : 'Send it to me'}<Arrow to="send" /></button></div>
-        {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">{AD_OPENING ? `${WE ? 'We' : 'I'} answer within 24 hours.` : <>Book your <Free /> consultation: I answer within 24 hours.</>} <a href="/privacy">Privacy</a></p>}
+          <div className="field"><input ref={telBox} data-field="tel" onInvalid={unsaid('tel')} type="tel" inputMode="tel" aria-label="Phone, optional" placeholder="Phone (optional)" value={tel} onChange={(e) => { const el = e.target, t = phoneTyping(el.value, tel); setNope(t.refused); setTel(el.selectionStart === el.value.length ? t.value : el.value.replace(/[^\d\s().+\-/]/g, '')); }} onBlur={() => { setNope(false); if (!tel.trim()) return; setMarks((l) => ({ ...l, tel: true })); if (phoneOf(tel).dial.startsWith('+1') && !tel.trim().startsWith('+')) setTel(shownPhone(tel)); }} autoComplete="tel" enterKeyHint="send" readOnly={waiting} maxLength={40} aria-invalid={marks.tel && !!telSays} aria-describedby={marks.tel && telSays ? `${uid}-tel` : undefined} />
+            <div aria-live="polite">{marks.tel && telSays ? <p id={`${uid}-tel`} className="says bad">{telSays}</p> : nope && <p className="says">Only numbers here, please.</p>}</div></div>
+          <When value={soon} by={by} set={setSoon} setBy={setBy} disabled={waiting} />{/* Not `disabled` while sending: that would throw the keyboard's focus away. */}<button type="submit" aria-disabled={state === 'busy'}>{state === 'busy' ? <>Sending<i className="dots" aria-hidden><b /><b /><b /></i></> : state === 'slow' ? 'Try again' : AD_OPENING ? <Book /> : 'Send it'}<Arrow to="send" /></button></div>
+        {state === 'slow' ? <p className="small fail" role="alert">This is taking longer than usual. Try again, or <a href={letter}>send it as an email instead</a>.</p> : fail ? <p className="small fail" role="alert">{fail} <a href={letter}>Send it as an email instead</a>.</p> : <p className="small">{AD_OPENING ? 'We answer within 24 hours.' : <>Book your <Free /> consultation: we answer within 24 hours.</>} <a href="/privacy">Privacy</a></p>}
       </form>}
       <div className="mock-wrap" tabIndex={-1} role="group" aria-label="Put your project together"><div className="mock" ref={phone}><Build {...build} /></div>
         <p aria-hidden>{count === 6 ? 'A whole project, for one fixed price.' : count ? 'Watch it come together.' : 'Go on, tick what you need.'}</p><p className="sr" aria-live="polite">{count ? `${count} of 6 selected` : ''}</p></div>

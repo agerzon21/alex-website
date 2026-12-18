@@ -1,0 +1,14 @@
+/* Reviews (Reviews.tsx): one card per review, the client's words as they wrote them. */
+.rvpage .seg .n{position:static;margin-left:2px}
+.rv-list{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr));align-items:start}
+.rv{display:flex;flex-direction:column;gap:14px;min-width:0;padding:20px 22px 22px;border-radius:14px;background:#fff}
+.rv.pending{box-shadow:inset 3px 0 0 var(--amber)}
+.rv-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}.rv-top .soft{font-size:15px}.rv-top a{color:var(--text);font-weight:650}
+.rv-stars{display:flex;gap:2px;font-size:24px;line-height:1;color:#d3d8e0}.rv-stars .on{color:var(--amber)}
+.rv-said{margin:0;font-size:18px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;color:var(--text)}
+.rv-name{display:grid;gap:6px}.rv-name label{font-weight:650;font-size:15px}.rv-name small{font-size:14px}.rv-name small.bad{color:var(--bad);font-weight:600}
+.rv-field{display:flex;gap:8px}.rv-field input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:16px}
+.rv-field input[aria-invalid=true]{border-color:var(--bad)}
+.rv-no{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.rv-acts{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:800px),(max-height:500px){.rv{padding:16px 16px 18px}.rv-acts>*{flex:1 1 auto}.rvpage .head{flex-direction:column}.rvpage .seg{width:100%}.rvpage .seg button{flex:1;padding:0 8px}}

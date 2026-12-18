@@ -1,0 +1,28 @@
+/* Stride, the made-up running club app: the owner's admin page, and the app it changes. */
+.w-admin-page{display:grid;gap:16px;padding:16px 18px 20px;font-size:16px}
+.w-admin-page h3{font-size:24px}.w-admin-page h4{margin:0;font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8a5a3c}
+.w-admin-dim{color:#5b6272;font-size:15px}
+.w-admin-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.w-admin-tiles p{padding:10px 12px;border-radius:12px;background:#f3f4f7;font-size:14px;color:#4b5263;line-height:1.3}.w-admin-tiles b{display:block;font-size:24px;color:#171a22;font-variant-numeric:tabular-nums}
+.w-admin-tiles .hot{background:#fff3ee}
+@container (min-width:760px){.w-admin-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.w-admin-tiles p{padding:8px 10px;font-size:13px}.w-admin-tiles b{font-size:21px}}
+.w-admin-page textarea{height:74px}
+.w-admin-sec{display:grid;gap:10px;padding-top:14px;border-top:1px solid #eceef2}
+.w-admin-sec .seg{gap:6px}.w-admin-sec .chip{font-size:15px;padding-inline:12px}
+.w-admin-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.w-admin-msg{display:flex;gap:10px;padding:12px;border-radius:14px;background:#f3f4f7}.w-admin-msg>div{flex:1;min-width:0}.w-admin-msg b{display:block}
+.w-admin-ok{padding:10px 14px;border-radius:12px;background:#eaf4e6;color:#24521f;font-weight:600;font-size:15px}
+.w-admin-page .btn.q{color:#171a22}
+/* Kit's phone */
+.w-admin-app{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:24px 18px 22px;--acc:#e4572e}
+.w-admin-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:17px}
+.w-admin-app h3{font-size:25px}
+.w-admin-hello{padding:14px 16px;border-radius:16px;background:#f3f4f7;font-size:17px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.w-admin-card{display:grid;gap:6px;padding:16px;border-radius:16px;background:#fff3ee}.w-admin-card h4{margin:0;font-size:20px;line-height:1.2}
+.w-admin-kick{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b2401c}
+.w-admin-app .btn{background:var(--acc)}.w-admin-app .btn.q{background:transparent;color:#171a22}
+.w-admin-chat{display:grid;gap:8px}
+.w-admin-b{max-width:85%;padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.w-admin-b.me{justify-self:end;background:var(--acc);color:#fff;border-bottom-right-radius:5px}
+.w-admin-b.them{justify-self:start;background:#f3f4f7;border-bottom-left-radius:5px}.w-admin-b small{display:block;font-size:12.5px;font-weight:700;color:#5b6272}
+@media(prefers-reduced-motion:no-preference){.w-admin-flash{animation:w-admin-flash 1.4s ease-out}@keyframes w-admin-flash{from{box-shadow:0 0 0 3px #ffb938;background:#fff1d6}}.w-admin-b.them{animation:w-admin-in .3s var(--ease)}@keyframes w-admin-in{from{opacity:0;transform:translateY(6px)}}}

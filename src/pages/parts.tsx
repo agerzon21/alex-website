@@ -6,7 +6,7 @@ import { screen } from '../site/pic';
 
 export { Arrow };
 /** The pages about prices and services lead to the form on the page for ads: it answers the same search, and ad visitors don't land on the home page with Well Inhaled. page.ts adds the campaign they came with. */
-export const Go = ({ to = '/build#start', children = 'Tell me your idea' }: { to?: string; children?: ReactNode }) => <a className="cta" href={to}>{children}<Arrow /></a>;
+export const Go = ({ to = '/build#start', children = 'Tell us your idea' }: { to?: string; children?: ReactNode }) => <a className="cta" href={to}>{children}<Arrow /></a>;
 export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} rel="noopener">{children}</a>;
 
 interface Shot { src: string; alt: string; /** On the first screen, so it loads right away. */ first?: boolean }

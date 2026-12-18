@@ -19,6 +19,7 @@ import { change, create, note, oops, refresh, useData } from './store';
 import { addDays, clock, dayOf, local, moment, nameDay, shortDay, today } from './time';
 import { Area, DateField, Field, Icon, Seg, Select, Sheet, TimeField } from './ui';
 import { go } from './where';
+import { WithMic } from './Mic';
 
 /** The price list, with what Alex chose there for them, or else with what they seem to want. */
 const pricesFor = (id: number, o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return linkTo(o && chosenFor(id) || (pack ? { pack, keys: [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), more: o.more } : undefined)); };
@@ -58,7 +59,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
       {asks.length > 0 && <section><header><h3>Ask them</h3><Select label="Questions for" className="inline" value={kind} items={KINDS.map(([v, l]) => ({ v, label: v === 'other' ? 'Something else' : l }))} set={(v) => setKind(v as Kind)} /></header>
         <ol>{asks.map(({ key, say, ticks }) => { const v = answer(key, ticks); return <li key={key} role="group" aria-label={say}><b>{say}</b><div className="call-ticks">{ticks.map((t) => <button type="button" key={t} aria-pressed={v.on.includes(t)} onClick={() => put(key, { ...v, on: ticks.filter((x) => v.on.includes(x) !== (x === t)) })}>{t}</button>)}<Area data-saves="" min={1} value={v.text} maxLength={900} placeholder="Or type it" aria-label={`Answer: ${say}`} onChange={(e) => put(key, { ...v, text: e.target.value })} /></div></li>; })}</ol></section>}
       {!asks.length && prep && prep.questions.length > 0 && <section><h3>Ask them</h3><ol className="call-questions">{prep.questions.map((q) => <li key={q}>{q}</li>)}</ol></section>}
-      <section><h3>Your notes</h3><Area data-saves="" min={2} value={answer('note').text} maxLength={4000} placeholder="Anything else they say" aria-label="Your notes" onChange={(e) => put('note', { on: [], text: e.target.value })} /></section>
+      <section><h3>Your notes</h3><WithMic><Area data-saves="" min={2} value={answer('note').text} maxLength={4000} placeholder="Anything else they say" aria-label="Your notes" onChange={(e) => put('note', { on: [], text: e.target.value })} /></WithMic></section>
       {offer && <section className="call-offer"><h3>Probably “{offer.name}”</h3><p><b>From {money(offer.price)}</b>{offer.paid.length > 0 && <>, or {money(offer.sum)} with what they mention</>}</p>
         {offer.first.length > 0 && <ul>{offer.first.map((x) => <li key={x}>{x}</li>)}</ul>}
         {show.length === 1 && <p><b>Show them:</b> {show[0]}</p>}{show.length > 1 && <><p><b>Show them:</b></p><ul>{show.map((x) => <li key={x}>{x}</li>)}</ul></>}
@@ -66,7 +67,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
       {prep && extras.length > 0 && <section className="call-extras"><h3>Offer too</h3><ul>{extras.map((x) => <li key={x.key} className={x.key === 'drafts' ? 'call-first' : undefined}><p><b>{x.name}</b> <span>{money(x.price)}</span></p>{x.key === 'drafts' && <p>{x.why}</p>}{x.usage && <p className="soft">{x.usage}</p>}</li>)}</ul></section>}
       {later && <section className="call-say"><h3>Then say what comes after</h3>{later.say.map((x) => <p key={x}>{x}</p>)}</section>}
       {later && <section ref={awkward}><h3>If they ask</h3><dl>{[[EVERYTHING, later.answer], ...AWKWARD].map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>{offer?.weeks && <p className="soft">Only for you: about {offer.weeks} weeks{offer.mark}.</p>}</section>}
-      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<a className="txt" href={pricesFor(p.id, offer)}>Price list</a><span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
+      <footer>{!settled && <button type="button" className="txt" onClick={() => awkward.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>If they ask</button>}<a className="txt" href={pricesFor(p.id, offer)}>Price list</a><a className="txt" href={`#client/${p.id}/estimate`}>Worksheet</a><span role="status" className={state === 'waiting' ? 'late' : 'soft'}>{{ '': '', saving: 'Saving', saved: 'Saved', waiting: 'No connection. Kept on this device.' }[state]}</span><a className="btn solid" href={`#client/${p.id}/after${call ? `/${call.id}` : ''}`}>How did it go?</a></footer>
     </div></Sheet>
   );
 }

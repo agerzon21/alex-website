@@ -1,0 +1,77 @@
+/* The demos at /demo: the reading pages' ink and type around a light stage. One button, one kind of choice, two frames, few effects. Each widget brings its own file, with every rule under .w-<slug>. */
+@import '../site/archivo.css';
+@import '../site/base.css';
+
+body{font-size:18px;line-height:1.5}
+a{text-underline-offset:.18em;text-decoration-thickness:1px}
+
+/* Header */
+.dm-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:0 var(--gut);border-bottom:1px solid var(--line)}
+.dm-home{display:inline-flex;align-items:baseline;gap:12px;min-height:44px;padding-top:10px;text-decoration:none;font-size:24px}.dm-home span{font-size:17px;font-weight:600;color:var(--soft)}
+.dm-count{font-size:15px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(hover:hover){.dm-home:hover span{color:var(--text);text-decoration:underline}}
+
+/* One demo: the words, then the stage. On a wide screen the words stay on the left. */
+.dm-one{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;padding:24px var(--gut) 56px;max-width:1760px;margin:0 auto}
+.dm-group{font-size:15px;font-weight:600;color:#ffc75c;letter-spacing:.01em}
+.dm-one h1,.dm-list h1{margin-top:8px;font-size:clamp(32px,3.4vw,58px);font-stretch:88%}
+.dm-what{max-width:34em;margin-top:12px;font-size:clamp(18px,1.25vw,22px);line-height:1.45;color:#d3d9e6}
+.dm-why{font-size:18px;color:#c6cedd}.dm-why b{color:#fff}
+.dm-try{margin-top:22px}.dm-try h2{font-size:15px;font-weight:650;letter-spacing:0;color:var(--soft)}.dm-try ol{margin:8px 0 0;padding-left:1.3em;display:grid;gap:4px;font-size:17px;color:#d3d9e6}
+.dm-near{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:30px}.dm-near a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 14px;border-radius:12px;background:var(--deep);text-decoration:none;font-weight:600;font-size:16px;line-height:1.3;overflow-wrap:anywhere}.dm-near a+a{text-align:right}.dm-near small{font-size:13px;font-weight:500;color:var(--soft)}
+@media(hover:hover){.dm-near a:hover{background:#1c2236}}
+.dm-stage{min-width:0;padding:14px;border-radius:22px;background:var(--deep);scroll-margin-top:12px}
+.dm-tools{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;margin-bottom:14px}.dm-tools p{font-size:15px;line-height:1.3;color:var(--soft)}
+.dm-credit{margin-top:12px;font-size:14px;color:var(--soft)}
+.dm-w{container-type:inline-size;min-width:0}
+@media(max-width:600px){.dm-stage{margin:0 calc(-1 * var(--gut));padding:12px 10px 14px;border-radius:0}}
+@media(min-width:1100px){
+  .dm-one{grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto 1fr;gap:28px clamp(36px,3.5vw,64px);padding-top:36px}
+  .dm-say{grid-column:1;grid-row:1}.dm-more{grid-column:1;grid-row:2}.dm-stage{grid-column:2;grid-row:1/span 2;align-self:start;padding:18px 22px 22px}
+}
+
+/* The list at /demo */
+.dm-list{padding:28px var(--gut) 72px;max-width:1760px;margin:0 auto}
+.dm-list section{margin-top:40px}.dm-list h2{font-size:clamp(22px,1.6vw,28px);font-stretch:92%}
+.dm-list ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;margin-top:14px}
+.dm-list a{display:flex;flex-direction:column;gap:6px;height:100%;padding:16px 18px;border-radius:14px;background:var(--deep);text-decoration:none}.dm-list a b{font-size:19px;line-height:1.25}.dm-list a span{font-size:16px;line-height:1.4;color:var(--soft)}
+@media(hover:hover){.dm-list a:hover{background:#1c2236}.dm-list a:hover b{text-decoration:underline}}
+
+/* The one button. Dark on the light stage, light on the dark page. */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 18px;border-radius:12px;background:#191c24;color:#fff;font-weight:650;line-height:1.2;text-align:center;transition:background .2s,transform .2s var(--ease)}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.42;cursor:default;transform:none}
+.btn.q{background:transparent;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}
+.dm-tools .btn{flex:none;background:#f2f4f9;color:#0b0e17}
+@media(hover:hover){.btn:not(:disabled):hover{background:#343a48}.btn.q:not(:disabled):hover{background:rgba(25,28,36,.07)}.dm-tools .btn:hover{background:#fff}}
+.lnk{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;font-weight:650;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.2em}.lnk:disabled{opacity:.45;cursor:default}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:4px 15px;border-radius:999px;box-shadow:inset 0 0 0 1.5px #cdd2db;font-weight:600;font-size:16px;line-height:1.2;text-align:center;transition:background .15s,color .15s}
+.chip[aria-pressed=true]{background:#191c24;color:#fff;box-shadow:none}
+@media(hover:hover){.chip[aria-pressed=false]:hover{background:#f0f2f5}}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+:is(.frame-in,.dm-w) :focus-visible{--ring:0 0 0 3px #fff}
+
+/* Frames */
+.frame-win{width:100%;overflow:hidden;border-radius:14px;background:#e8e9ed;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 24px 50px -20px rgba(0,0,0,.55)}
+.frame-bar{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;font-size:13px;line-height:1;color:#555d6c}.frame-bar i{flex:none;width:10px;height:10px;border-radius:50%;background:#c9ccd3}.frame-bar span{flex:1;min-width:0;margin-left:10px;padding:5px 10px;border-radius:7px;background:#fff;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.frame-in{position:relative;overflow:hidden;background:#fff;color:#171a22;font-size:16px;line-height:1.45}
+.frame-ph{width:min(100%,340px);margin:0 auto;padding:9px;border-radius:44px;background:#07080c;box-shadow:0 0 0 1.5px #4b5160,0 24px 50px -20px rgba(0,0,0,.6)}
+.frame-ph>.frame-in{height:min(640px,175cqw);border-radius:35px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.frame-ph>.frame-in::-webkit-scrollbar{display:none}
+.frame-ph.dark>.frame-in{background:#10131c;color:#eef0f5}
+:is(.frame-in,.dm-w) h2,:is(.frame-in,.dm-w) h3{letter-spacing:-.015em;line-height:1.15}
+
+/* Two views: side by side when there is room, else one with a switch */
+.two-views{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.two-label{display:none}
+.two-views[data-at="0"]>.two-b,.two-views[data-at="1"]>.two-a{display:none}
+@container (min-width:760px){.two-only{display:none!important}.two-views{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.two-switch{display:none}.two-views>:is(.two-a,.two-b){display:block!important}.two-label{display:block;margin-bottom:8px;font-size:15px;font-weight:600;color:var(--soft)}}
+.two-switch .chip{color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line)}.two-switch .chip[aria-pressed=true]{background:#f2f4f9;color:#0b0e17}
+@media(hover:hover){.two-switch .chip[aria-pressed=false]:hover{background:#1c2236}}
+
+/* Small parts */
+.field{display:grid;gap:5px;font-size:14px;font-weight:600;color:#4b5263}.field :is(input,textarea){width:100%;min-height:44px;padding:9px 12px;border:1px solid #cfd4dd;border-radius:10px;background:#fff;color:#171a22;font-size:16px;font-weight:450;line-height:1.35}.field textarea{resize:vertical}
+.field :is(input,textarea):focus{outline:2px solid #191c24;outline-offset:1px}
+.toast{position:absolute;z-index:5;top:10px;left:10px;right:10px;display:block;padding:10px 13px;border-radius:14px;background:rgba(250,250,252,.97);color:#171a22;box-shadow:0 10px 30px -8px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.06);font-size:15px;line-height:1.35;text-align:left}
+@media(prefers-reduced-motion:no-preference){.toast{animation:toast-in .35s var(--ease)}@keyframes toast-in{from{transform:translateY(-16px);opacity:0}}}
+.face{display:inline-grid;place-items:center;flex:none;border-radius:50%;font-weight:700;color:#3a3f4b;line-height:1}
+.stand-in{display:flex;align-items:flex-end;border-radius:10px;overflow:hidden}.stand-in span{padding:7px 9px;font-size:13px;font-weight:600;color:rgba(23,26,34,.6)}
+.said{font-size:15px;line-height:1.4;color:#4b5263}.dm-w>*>.said,.frame-ph.dark .said{color:var(--soft)}
+img{max-width:100%;height:auto}

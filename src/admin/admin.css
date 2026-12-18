@@ -155,6 +155,7 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 :is(.tdy-from,.tdy-ads){margin-top:4px;color:var(--soft);text-wrap:pretty}:is(.tdy-from,.tdy-ads) a{color:inherit;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}:is(.tdy-from,.tdy-ads) a:hover{color:var(--text);text-decoration-color:currentColor}
 /* Clients: the signs of every channel somebody wrote on, and a quiet hint when two could be one person. */
 .pways{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px}.pways em{margin-left:4px;font-size:13px;font-style:normal;font-weight:650;color:#1e3cb0}
+/* Same.tsx, Clients.tsx: a weak "Same person?" match */.maybe-tag{display:inline-block;margin-right:8px;padding:1px 8px 2px;border-radius:999px;background:#eceef3;color:var(--soft);font-size:13px;font-weight:650;line-height:1.4;vertical-align:1px}.pways .maybe-tag{margin:0 0 0 6px}.same .maybe p+p.soft,.same .maybe p+p.warn{margin-top:4px;font-size:15px}
 .same-ways{display:inline-flex;gap:4px;vertical-align:-3px}.joined{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px}.same-link{margin:-4px 0 14px}.rowlist a.with-chan{gap:12px}.rowlist a.with-chan>span:not(.chan){flex:1;min-width:0}
 .rowlist li>a.with-chan>span.chan{flex:none;display:inline-flex;width:auto}
 /* A text box with formatting outside the inbox (Format.tsx FormatArea): one frame around the words, the toolbar and the preview. */

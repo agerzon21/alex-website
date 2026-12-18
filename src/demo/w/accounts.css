@@ -1,0 +1,33 @@
+/* Stride, the made-up running club app: signing in with a code from an email, and deleting the account. */
+.w-accounts-app{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:26px 20px 24px;--acc:#e4572e}
+.w-accounts-app.wait{padding-top:96px}
+.w-accounts-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:17px}
+.w-accounts h3{font-size:26px}
+.w-accounts-dim{color:#5b6272;font-size:15px}
+.w-accounts-app .btn{background:var(--acc)}.w-accounts-app .btn.q{background:transparent;color:#171a22}
+.w-accounts-app .btn.w-accounts-red{background:#b42318}
+.w-accounts-code{position:relative;display:grid;gap:6px;font-size:14px;font-weight:600;color:#4b5263}
+.w-accounts-boxes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.w-accounts-boxes i{display:grid;place-items:center;height:52px;border:1.5px solid #cfd4dd;border-radius:10px;font-style:normal;font-size:24px;font-weight:700;color:#171a22;font-variant-numeric:tabular-nums}
+.w-accounts-boxes i.now{border-color:#171a22}
+.w-accounts-code input{position:absolute;left:0;right:0;bottom:0;width:100%;height:52px;opacity:0;font-size:16px;cursor:text}
+.w-accounts-code:focus-within .w-accounts-boxes i.now{box-shadow:0 0 0 2px #171a22}
+.w-accounts-code:focus-within .w-accounts-boxes{outline:3px solid #ffb938;outline-offset:4px;border-radius:6px}
+.w-accounts-bad{color:#b42318;font-size:15px;font-weight:600}
+.w-accounts-links{display:flex;flex-wrap:wrap;gap:0 16px}
+.w-accounts-me{display:flex;align-items:center;gap:12px}.w-accounts-me b{display:block;font-size:19px;line-height:1.2}
+.w-accounts-runs{display:grid;gap:6px}.w-accounts-runs li{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:12px;background:#f3f4f7;font-size:15px}.w-accounts-runs span{color:#5b6272;font-variant-numeric:tabular-nums}
+.w-accounts-runs .none{background:none;padding:0;color:#5b6272}
+.w-accounts-foot{display:grid;gap:4px;margin-top:auto;padding-top:8px;border-top:1px solid #eceef2}
+.w-accounts-del{color:#b42318}
+.w-accounts-warn{padding:14px;border-radius:14px;background:#fdecea;color:#7a1810}
+.w-accounts-note{padding:12px 14px;border-radius:12px;background:#f3f4f7;font-weight:600}
+/* What the app keeps */
+.w-accounts-db{display:grid;gap:14px;padding:20px;border-radius:18px;background:#fff;color:#171a22;font-size:16px;line-height:1.45}
+.w-accounts-db h3{font-size:22px}
+.w-accounts-table{display:grid;gap:8px}
+.w-accounts-table li{display:grid;gap:2px;padding:10px 14px;border-radius:12px;background:#f3f4f7;font-size:15px}
+.w-accounts-table li.me{background:#fff3ee;box-shadow:inset 0 0 0 1.5px #f1b39d}
+.w-accounts-table b{overflow-wrap:anywhere}.w-accounts-table span{color:#5b6272}
+.w-accounts-log{display:grid;gap:4px;margin:0;list-style:none;padding-top:10px;border-top:1px solid #eceef2;font-size:14px;color:#4b5263}.w-accounts-log time{display:inline-block;width:44px;font-variant-numeric:tabular-nums;color:#8a909c}
+@media(prefers-reduced-motion:no-preference){.w-accounts-table li,.w-accounts-log li:first-child{animation:w-accounts-in .3s var(--ease)}@keyframes w-accounts-in{from{opacity:0;transform:translateY(-4px)}}}

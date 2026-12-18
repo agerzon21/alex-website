@@ -104,7 +104,7 @@ function tick() {
  */
 function coded(a: HTMLAnchorElement) {
   if (!visit || quiet || mute) return;
-  const ref = `(ref ${refOf(visit.id)})`, mail = a.protocol === 'mailto:', key = mail ? 'subject' : a.host === 'wa.me' ? 'text' : a.protocol === 'sms:' ? 'body' : '';
+  const ref = `(ref ${refOf(visit.id)})`, mail = a.protocol === 'mailto:', key = mail ? 'subject' : a.host === 'wa.me' || a.host === 'web.whatsapp.com' ? 'text' : a.protocol === 'sms:' ? 'body' : '';
   if (!key || (mail && !/^mailto:alex@gerz\.dev(\?|$)/i.test(a.href)) || decodeURIComponent(a.href).includes(ref)) return;
   // Written by hand, not with URLSearchParams, which would change how iPhones read a text's words (`?&body=`).
   const [base, query = ''] = a.href.split(/\?(.*)/s), parts = query.split('&'), at = parts.findIndex((x) => x.startsWith(`${key}=`)), said = at < 0 ? (mail ? 'Hi Alex' : '') : decodeURIComponent(parts[at].slice(key.length + 1));

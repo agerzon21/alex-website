@@ -1,0 +1,39 @@
+/* Stride, the made-up running club app, drawn again for the iPad: the list and the details side by side. */
+.w-ipad-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}
+.w-ipad-tools .chip{color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line)}.w-ipad-tools .chip[aria-pressed=true]{background:#f2f4f9;color:#0b0e17}
+.w-ipad-tools .btn{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line)}
+@media(hover:hover){.w-ipad-tools .chip[aria-pressed=false]:hover,.w-ipad-tools .btn:not(:disabled):hover{background:#1c2236}}
+.w-ipad-tools .btn svg{transition:transform .3s var(--ease)}.w-ipad-tools .btn.land svg{transform:rotate(90deg)}
+/* The phone */
+.w-ipad-app{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:24px 16px 22px;--acc:#e4572e}
+.w-ipad-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:17px}
+.w-ipad h3{font-size:1.5em;line-height:1.15}
+.w-ipad-dim{color:#5b6272;font-size:.92em}
+.w-ipad-list{display:grid;gap:6px}
+.w-ipad-row{display:grid;width:100%;min-height:44px;padding:.55em .85em;border-radius:.8em;background:#f3f4f7;text-align:left;line-height:1.25}
+.w-ipad-row span{font-size:.86em;color:#5b6272}
+.w-ipad-row[aria-current=true]{background:#191c24;color:#fff}.w-ipad-row[aria-current=true] span{color:#c9ced8}
+@media(hover:hover){.w-ipad-row:not([aria-current=true]):hover{background:#e7e9ee}}
+.w-ipad-back{align-self:flex-start;color:var(--acc)}
+.w-ipad-map{border-radius:.9em;overflow:hidden;background:#f6f3ee}.w-ipad-map svg{display:block;width:100%;height:auto}
+.w-ipad-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5em}.w-ipad-stats p{padding:.55em .7em;border-radius:.7em;background:#f3f4f7;font-size:.85em;color:#4b5263;line-height:1.25}.w-ipad-stats b{display:block;font-size:1.3em;color:#171a22}
+.w-ipad-faces{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.w-ipad-det{display:grid;gap:.8em;align-content:start}
+.w-ipad-det .btn{justify-self:start;background:var(--acc)}.w-ipad-det .btn.q{background:transparent;color:#171a22}
+/* The iPad, drawn here */
+.w-ipad-stage{display:grid;justify-items:center}
+.w-ipad-tab{container:w-ipad-tab/inline-size;width:min(100%,460px);aspect-ratio:3/4;padding:12px;border-radius:30px;background:#07080c;box-shadow:0 0 0 1.5px #4b5160,0 24px 50px -20px rgba(0,0,0,.6)}
+.w-ipad-tab.land{width:min(100%,820px);aspect-ratio:4/3}
+@supports not (aspect-ratio:1){.w-ipad-tab{height:640px}}
+.w-ipad-screen{display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:18px;background:#fff;color:#171a22;font-size:clamp(11px,3.3cqi,16px);line-height:1.45}
+.w-ipad-tab.land .w-ipad-screen{font-size:clamp(11px,2.1cqi,16px)}
+.w-ipad-sbar{display:flex;justify-content:space-between;padding:.5em 1.3em .2em;font-size:.8em;font-weight:650}
+.w-ipad-split{flex:1;min-height:0;display:grid;grid-template-columns:38% minmax(0,1fr)}
+.w-ipad-tab.land .w-ipad-split{grid-template-columns:31% minmax(0,1fr)}
+.w-ipad-side{display:flex;flex-direction:column;gap:.6em;min-height:0;overflow-y:auto;padding:.6em .7em 1em;background:#f7f7f9;border-right:1px solid #e3e5ea;scrollbar-width:thin}
+.w-ipad-side .w-ipad-row{background:transparent}.w-ipad-side .w-ipad-row[aria-current=true]{background:#191c24}
+.w-ipad-main{container:w-ipad-main/inline-size;min-height:0;overflow-y:auto;padding:.9em 1.2em 1.2em;scrollbar-width:thin}
+@container w-ipad-main (min-width:440px){.w-ipad-main .w-ipad-det{grid-template-columns:1.25fr 1fr;align-items:start}.w-ipad-main .w-ipad-wide{grid-column:1/-1}.w-ipad-main .w-ipad-map{grid-row:span 4}.w-ipad-main .w-ipad-stats{grid-template-columns:1fr}}
+.w-ipad-note{margin-top:12px;font-size:15px;color:var(--soft);text-align:center}
+@media(prefers-reduced-motion:no-preference){.w-ipad-tab{transition:width .35s var(--ease)}.w-ipad-det{animation:w-ipad-in .25s var(--ease)}@keyframes w-ipad-in{from{opacity:0}}}
+@media(prefers-reduced-motion:reduce){.w-ipad-tools .btn svg{transition:none}}

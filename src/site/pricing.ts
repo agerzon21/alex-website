@@ -1,7 +1,8 @@
 /** The packages shown on the site, without `care`: what looking after it costs a month is for the call and the proposal (src/shared/after.ts). The admin's assistant quotes from this file too, so there is one place to change a price. Only the picture for links to /prices has to be made again then (scripts/share.mjs). */
-export interface Feature { text: string; slide: string }
+/** `extra`: never in the price, so it says so wherever the list stands: a part in the package's `not` in src/shared/scope.ts. The $1,490 card has none (Alex, December 17, 2026). */
+export interface Feature { text: string; slide: string; extra?: true }
 export interface Package { name: string; from: number; line: string; example: string; seen: string; note?: string; care: number; features: Feature[] }
-const f = (text: string, slide: string): Feature => ({ text, slide });
+const f = (text: string, slide: string, extra?: true): Feature => ({ text, slide, ...(extra && { extra }) });
 export const PACKAGES: Package[] = [
   {
     name: 'A website', from: 490, line: 'Look like the business people hope to find.', example: 'vero', seen: 'The public side of Vero Photography', care: 49,
@@ -9,17 +10,17 @@ export const PACKAGES: Package[] = [
   },
   {
     name: 'A website with a brain', from: 1490, line: 'It searches, compares and explains, day and night.', example: 'wellinhaled', seen: 'Well Inhaled', note: 'For adults 21 and over', care: 99,
-    features: [f('Thousands of items, found in seconds', 'find'), f('Ratings and reviews', 'rate'), f('Complicated data made simple', 'simple'), f('Interactive maps and charts', 'map'), f('Many languages, light and dark', 'tongues'), f('Accounts, bookings or payments', 'pay')],
+    features: [f('Thousands of items, found in seconds', 'find'), f('Ratings and reviews', 'rate', true), f('Complicated data made simple', 'simple'), f('Interactive maps and charts', 'map'), f('Many languages, light and dark', 'tongues'), f('Accounts, bookings or payments', 'pay')],
   },
   {
     name: 'An app and everything around it', from: 3900, line: 'In the App Store, on Google Play, and on the web.', example: 'spysocial', seen: 'SpySocial', care: 149,
-    features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table'), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop'), f('Rewards that bring people back', 'prize'), f('Store listing and review handled', 'stores')],
+    features: [f('One app for iPhone and Android', 'phones'), f('People together, live', 'table', true), f('Its own website, news and all', 'site'), f('A shop, when you want one', 'shop', true), f('Rewards that bring people back', 'prize', true), f('Store listing and review handled', 'stores')],
   },
 ];
-/** Takes the middle place on the page that ads lead to (see ads.ts): the same price, shown through Vero's private side. */
+/** The $1,490 package on the site: the home page, the pages ads lead to (ads.ts) and /prices, shown through Vero's private side. The brain site above stays for proposals. */
 export const RUNS: Package = {
   name: 'A website that runs your business', from: 1490, line: 'Bookings, contracts and payments, in one place.', example: 'vero', seen: 'The private side of Vero Photography, with made-up clients', care: 99,
-  features: [f('Clients book and pay online', 'pay'), f('Reminders by email, sent for you', 'remind'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
+  features: [f('Clients book and pay online', 'pay'), f('Contracts signed on the screen', 'sign'), f('A private page for every client', 'portal'), f('Every message in one inbox, with AI drafts', 'messages'), f('All your bookings at a glance', 'clients'), f('See what brings people in', 'visits')],
 };
 /** Help with getting found on Google, done once. For the admin and proposals only: the page /seo names no price, because the site shows the three above and nothing else (Alex, December 17, 2026). */
 export const SEO_ONCE = 350, SEO_NAME = 'SEO, once';

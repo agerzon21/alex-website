@@ -29,6 +29,7 @@ import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
 import Aside, { useAsideOpen } from './Aside';
+import { Mic } from './Mic';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -339,7 +340,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
+        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
           {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>
@@ -394,6 +395,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
         <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
           <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
+      {t.folder === 'junk' && t.moved_by === 'assistant' && <p className="ib-soft ib-slip ib-moved">Moved to {KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]} by the assistant. <button className="ib-link" onClick={() => move('inbox')}>Move back</button></p>}
       <div className="ib-work">
         <div className="ib-talk">
           {!wide && person}
@@ -405,7 +407,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
               const joined = !fresh && !before.robot && before.direction === m.direction && +new Date(m.created_at) - +new Date(before.created_at) < 5 * 60_000, letter = !chat && (m.direction === 'in' || m.body.length > 600);
               const at = <time dateTime={m.created_at} title={when(m.created_at)}>{clock(local(m.created_at).min)}</time>, foot = <p className="ib-foot"><Chan of={t.channel} size="s" />{at}{m.direction === 'out' && <State m={m} channel={t.channel} chat={chat} />}</p>;
               return <Fragment key={m.id}>{fresh && <p className="ib-day"><span>{nameDay(day)}</span></p>}{m.robot
-              ? <details className="ib-robot"><summary><span>Confirmation, sent automatically</span><State m={m} channel={t.channel} chat={false} /></summary><p className="ib-plain">{m.body}</p></details>
+              ? <details className="ib-robot" open={/^Your free website review/.test(m.subject ?? '') || undefined}><summary><span>{/^Your free website review/.test(m.subject ?? '') ? 'The free review, sent automatically' : 'Confirmation, sent automatically'}</span><State m={m} channel={t.channel} chat={false} /></summary><p className="ib-plain">{m.body}</p></details>
               : <>{!wide && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}${letter ? ' ib-card' : ''}${joined ? ' ib-joined' : ''}${pics.length && !m.body.trim() ? ' ib-only' : ''}`}>
                 {letter && <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>}
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}

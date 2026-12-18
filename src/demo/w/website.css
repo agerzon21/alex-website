@@ -1,0 +1,82 @@
+.w-website{display:grid;gap:12px}
+.w-website-tools{display:flex;justify-content:flex-start}
+.w-website-tools .chip{color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line)}.w-website-tools .chip[aria-pressed=true]{background:#f2f4f9;color:#0b0e17}
+@media(hover:hover){.w-website-tools .chip[aria-pressed=false]:hover{background:#1c2236}}
+.w-website-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@container (min-width:700px){.w-website.is-phone .w-website-stage{grid-template-columns:340px minmax(0,1fr);align-items:start;gap:22px}}
+
+/* The site, its own scroller, so the large photo can cover what you see */
+.w-website-shell{position:relative;height:440px}
+.w-website-ph .w-website-shell{height:100%}
+.w-website-site{height:100%;overflow-y:auto;overscroll-behavior:contain;container-type:inline-size;background:#fbf8f4;color:#1f1a17;scrollbar-width:thin}
+.w-website-ph .w-website-site{scrollbar-width:none}.w-website-ph .w-website-site::-webkit-scrollbar{display:none}
+.w-website-ph .w-website-top{padding-top:22px}
+.w-website-top{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;padding:4px 14px;background:rgba(251,248,244,.96);border-bottom:1px solid #ece3d8}
+.w-website-logo{font-family:Georgia,'Times New Roman',serif;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;color:#8a5a3c}
+.w-website-burger{min-height:44px;padding:0 12px;border-radius:10px;font-weight:650;font-size:15px;box-shadow:inset 0 0 0 1.5px #d8cbbb}
+.w-website-nav{display:none;width:100%;flex-direction:column;padding:4px 0 10px}
+.w-website-nav.open{display:flex}
+.w-website-nav button{min-height:44px;padding:0 6px;text-align:left;font-size:17px;border-radius:8px}
+.w-website-nav [aria-current=page]{font-weight:700;color:#8a5a3c}
+@media(hover:hover){.w-website-nav button:hover{background:#f1e9df}}
+@container (min-width:560px){
+  .w-website-burger{display:none}
+  .w-website-nav{display:flex;width:auto;flex-direction:row;gap:2px;padding:0}
+  .w-website-nav button{padding:0 10px;font-size:15px}
+  .w-website-nav [aria-current=page]{text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1.5px}
+}
+
+.w-website-page h2{font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:0;font-size:26px}
+@media(prefers-reduced-motion:no-preference){.w-website-page{animation:w-website-in .3s ease}@keyframes w-website-in{from{opacity:0}}}
+.w-website-hero{position:relative}
+.w-website-hero img{width:100%;height:300px;object-fit:cover}
+.w-website-over{position:absolute;inset:auto 0 0;display:grid;justify-items:start;gap:12px;padding:40px 16px 16px;background:linear-gradient(transparent,rgba(20,14,10,.72));color:#fff}
+.w-website-over h2{max-width:16em;font-size:24px;color:#fff}
+.w-website-over .btn{background:#fbf8f4;color:#1f1a17}
+@media(hover:hover){.w-website-over .btn:not(:disabled):hover{background:#fff}}
+.w-website-text{display:grid;gap:12px;padding:18px 16px 8px}
+.w-website-text>p{color:#4a413a}
+.w-website-text>.btn{justify-self:start}
+.w-website-row{display:flex;flex-wrap:wrap;gap:10px}
+.w-website-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.w-website-thumb{display:block;width:100%;border-radius:8px;overflow:hidden}
+.w-website-thumb img{width:100%;aspect-ratio:4/3;object-fit:cover;transition:transform .3s}
+@media(hover:hover){.w-website-thumb:hover img{transform:scale(1.03)}}
+.w-website-about img{width:100%;max-height:260px;object-fit:cover;border-radius:10px}
+.w-website-about>div{display:grid;gap:10px;justify-items:start}.w-website-about p{color:#4a413a}
+.w-website-form{display:grid;gap:10px}.w-website-form .field{color:#5a4f47}.w-website-form .btn{justify-self:start;min-width:120px}
+.w-website-sent{display:grid;gap:8px;justify-items:start;padding:14px;border-radius:12px;background:#fff;border:1px solid #ece3d8}
+.w-website-ok{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#e3f1df;color:#2f6b2a;font-size:22px;font-weight:700}
+.w-website-foot{padding:18px 16px 22px;font-size:13px;color:#8b7f74}
+@container (min-width:560px){
+  .w-website-hero img{height:330px}
+  .w-website-over{padding:60px 28px 24px}.w-website-over h2{font-size:32px}
+  .w-website-text{padding:24px 28px 8px}
+  .w-website-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .w-website-about{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);align-items:start;gap:24px}
+  .w-website-form{grid-template-columns:1fr 1fr}.w-website-form .field:nth-child(n+3){grid-column:1/-1}.w-website-form .field:nth-child(3){grid-column:auto}
+  .w-website-foot{padding:24px 28px}
+}
+
+/* The photo, large */
+.w-website-box{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:8px;padding:12px;background:rgba(12,10,9,.95);color:#fff}
+.w-website-box img{flex:1;min-height:0;width:100%;object-fit:contain}
+.w-website-boxbar{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.w-website-boxbar button{min-height:44px;padding:0 12px;border-radius:10px;font-weight:650;font-size:15px}
+.w-website-boxbar span{font-size:14px;color:#c9c2ba;font-variant-numeric:tabular-nums}
+.w-website-boxbar button:last-child{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)}
+@media(hover:hover){.w-website-boxbar button:hover{background:rgba(255,255,255,.12)}}
+.w-website-box :focus-visible{--ring:0 0 0 3px #fff}
+@media(prefers-reduced-motion:no-preference){.w-website-box{animation:w-website-in .2s ease}}
+
+/* Her inbox */
+.w-website-inbox{position:relative;padding:12px 14px;border-radius:14px;background:#fff;color:#171a22;overflow:hidden}
+.w-website-ibrand{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6a7080;margin-bottom:6px}
+.w-website-inbox ul{display:grid;gap:4px}
+.w-website-inbox li{display:flex;align-items:flex-start;gap:10px;padding:8px;border-radius:10px;font-size:15px;line-height:1.35}
+.w-website-msg{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.w-website-inbox small{font-size:13px;color:#6a7080}
+.w-website-inbox li.new{background:#fff4dc;box-shadow:inset 3px 0 0 #ffb938}
+@container (min-width:700px){.w-website.is-computer .w-website-inbox ul{grid-template-columns:repeat(3,minmax(0,1fr))}.w-website.is-computer .w-website-msg{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}}
+@media(prefers-reduced-motion:no-preference){.w-website-inbox li.new{animation:w-website-in .5s ease}}
+.w-website .w-website-strip{grid-template-columns:repeat(3,minmax(0,1fr))}

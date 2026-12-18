@@ -29,12 +29,14 @@ const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = s
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
 const Money = split(() => import('./Money').then((m) => m.default)), Costs = split(() => import('./Costs').then((m) => m.default)), Integrations = split(() => import('./Integrations').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Channels = split(() => import('./Channels').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
 const Notifications = split(() => import('./Notify').then((m) => m.default));
-const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { notifications: Notifications, inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, costs: Costs, integrations: Integrations, visitors: Visitors, channels: Channels, assistant: Assistant, prices: Prices };
+const Reviews = split(() => import('./Reviews').then((m) => m.default));
+const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { notifications: Notifications, inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, costs: Costs, integrations: Integrations, visitors: Visitors, channels: Channels, assistant: Assistant, prices: Prices, reviews: Reviews };
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});
 
 /** Integrations and Channels have no place of their own in the rail: they sit behind Costs and Visitors, with a switch on both pages, so the rail fits a laptop. On a phone Integrations has its own row in More. */
 const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
+const REVIEWS: [Page, string, string] = ['reviews', 'Reviews', 'chat'];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 /** Opened from the Home Screen, like an app (admin.webmanifest). There the site opens in Safari or Chrome, so the admin stays where it was. */
 const APP = matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone, out = APP ? { target: '_blank', rel: 'noreferrer' } : {};
@@ -71,8 +73,10 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
   const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
   // Integrations sit behind Costs in the rail: a red number there when a connection needs Alex (More.tsx asks the same, on a phone).
   const needs = useData<{ needs: number }>('admin/connections', 300_000).data?.needs ?? 0;
-  const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length };
-  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page === 'integrations' ? 'costs' : w.page === 'channels' ? 'visitors' : w.page === 'notifications' ? 'assistant' : w.page, title = !priced && w.page === 'notifications' ? 'Notifications' : !priced && w.page === 'integrations' ? 'Integrations' : !priced && w.page === 'channels' ? 'Where clients come from' : TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
+  // Reviews sit behind Clients, like Integrations behind Costs: in More and the search, and a link on the Clients page. New ones are counted there.
+  const reviews = useData<{ reviews: { status: string }[] }>('admin/reviews').data?.reviews.filter((r) => r.status === 'pending').length ?? 0;
+  const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length, reviews };
+  const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' || w.page === 'reviews' ? 'clients' : w.page === 'integrations' ? 'costs' : w.page === 'channels' ? 'visitors' : w.page === 'notifications' ? 'assistant' : w.page, title = !priced && w.page === 'notifications' ? 'Notifications' : !priced && w.page === 'integrations' ? 'Integrations' : !priced && w.page === 'channels' ? 'Where clients come from' : !priced && w.page === 'reviews' ? 'Reviews' : TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
   // Notifications (push.ts): their page is in More (More.tsx) and in the search, once the server has keys for them. A device that is on keeps the server up to date.
   const push = useData<PushPage>(pushPath()).data, bell: [Page, string, string][] = push ? [['notifications', 'Notifications', 'bell']] : [];
   useEffect(() => { if (push) stayOn(push).catch(() => {}); }, [push]);
@@ -106,13 +110,13 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients />}
         {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
-        {w.page === 'money' && <Money />}{w.page === 'costs' && <Costs />}{w.page === 'integrations' && <Integrations />}{w.page === 'visitors' && <Visitors />}{w.page === 'channels' && <Channels />}{w.page === 'assistant' && <Assistant signOut={signOut} signOutAll={signOutAll} ready={me} />}{w.page === 'notifications' && <Notifications />}
+        {w.page === 'money' && <Money />}{w.page === 'costs' && <Costs />}{w.page === 'integrations' && <Integrations />}{w.page === 'visitors' && <Visitors />}{w.page === 'channels' && <Channels />}{w.page === 'assistant' && <Assistant signOut={signOut} signOutAll={signOutAll} ready={me} />}{w.page === 'notifications' && <Notifications />}{w.page === 'reviews' && <Reviews />}
       </Suspense></div>
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
-        <More pages={[...TABS.slice(MAIN), ...bell, ['integrations', 'Integrations']].map(([k, l]) => [k, l] as [Page, string])} page={w.page} on={TABS.slice(MAIN).some(([k]) => k === tab)} waiting={count.requests ?? 0} email={email} signOut={signOut} /></nav>
-      {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels'], ...bell]} signOut={signOut} />}
+        <More pages={[...TABS.slice(MAIN), REVIEWS, ...bell, ['integrations', 'Integrations']].map(([k, l]) => [k, l] as [Page, string])} page={w.page} on={TABS.slice(MAIN).some(([k]) => k === tab)} waiting={count.requests ?? 0} fresh={reviews} email={email} signOut={signOut} /></nav>
+      {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels'], REVIEWS, ...bell]} signOut={signOut} />}
       <Adding /><Notes />
     </div>
   );

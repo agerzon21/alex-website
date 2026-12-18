@@ -2,6 +2,7 @@ import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { cardsOf } from '../src/shared/pay.js';
 import { sums, type OfferTax } from '../src/shared/tax.js';
+import { VALID_DAYS } from '../src/shared/estimate.js';
 import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
@@ -117,7 +118,7 @@ export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[
 const MSO = `<!--[if mso]><style>body,table,td,h1,p,a,b,span,div,li,img{font-family:'Segoe UI',Arial,sans-serif!important}td,h1,p{mso-line-height-rule:exactly}</style><![endif]-->`, APPLE = 'a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}';
 /** In the dark the button stays as it is. */
 const DARK = '.gold{background-color:#ffb938!important}a.go{color:#191204!important}td.tip{background-color:#191204!important}a.tip{color:#ffb938!important}';
-const page = (o: { label: string; body: string; foot: string }) => `<!doctype html>
+const page = (o: { label: string; body: string; foot: string; /** No picture from the internet and no link with a mark: for emails that promise no tracking. */ quiet?: boolean }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>gerz.dev</title>
 <style>body{margin:0;padding:0;-webkit-text-size-adjust:100%}@media (max-width:600px){.px{padding-left:24px!important;padding-right:24px!important}.h{font-size:30px!important;line-height:34px!important}}</style>
 <style>${APPLE}@media (prefers-color-scheme:dark){.bg{background-color:#070910!important}.card{background-color:#131828!important}.h,.b{color:#f2f4f9!important}.m{color:#aeb6c7!important}.box{background-color:#0b0e17!important}.n{background-color:#ffb938!important;color:#191204!important}.l{border-color:#2a3147!important}.k{color:#9db1ff!important}${DARK}}</style>${MSO}</head>
@@ -126,7 +127,7 @@ const page = (o: { label: string; body: string; foot: string }) => `<!doctype ht
 <!--[if mso]><table role="presentation" width="580" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;table-layout:fixed">
 <tr><td class="px" bgcolor="#0b0e17" style="background-color:#0b0e17;padding:20px 40px 18px;border-radius:14px 14px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle"><a href="${SITE}/?utm_source=email" style="text-decoration:none"><img src="${SITE}/mail/logo-light.png" width="117" height="45" alt="gerz.dev" style="display:block;border:0;width:117px;height:auto;font-family:${SANS};font-size:26px;line-height:45px;color:#ffffff"></a></td>
+<td valign="middle">${o.quiet ? `<span style="font-family:${SANS};font-size:26px;line-height:45px;font-weight:800;letter-spacing:-.5px;color:#ffffff">gerz.dev</span>` : `<a href="${SITE}/?utm_source=email" style="text-decoration:none"><img src="${SITE}/mail/logo-light.png" width="117" height="45" alt="gerz.dev" style="display:block;border:0;width:117px;height:auto;font-family:${SANS};font-size:26px;line-height:45px;color:#ffffff"></a>`}</td>
 <td valign="middle" align="right" style="font-family:${SANS};font-size:14px;line-height:18px;color:#b3bbcc">${esc(o.label)}</td></tr></table></td></tr>
 <tr><td style="font-size:0;line-height:0">${ribbon(5)}</td></tr>
 <tr><td class="card px" bgcolor="#ffffff" style="background-color:#ffffff;padding:36px 40px 34px;border-radius:0 0 14px 14px">${o.body}</td></tr>
@@ -176,6 +177,20 @@ export function confirmation(name: string, idea: string, back = '', /** It came 
       foot: why,
     }),
     text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\n${why}`,
+  };
+}
+/**
+ * The free review from gerz.dev/review, once, to the address typed there (review.ts). Their site's name and our three lists as plain text: the only link is our own button,
+ * there is no picture from the internet, and nothing in it counts who opened it.
+ */
+export function reviewLetter(o: { site: string; name: string; lists: { title: string; items: string[] }[]; ask: string; line: string; url: string }): Letter {
+  const who = first(o.name), site = line(o.site, 80), why = `You get this email because this address was entered at gerz.dev/review to ask for a free review of ${site}. We send it once, it has no tracking, and your address isn't added to any list. If that wasn't you, you can ignore it.`;
+  const hello = `${who ? `Hi ${who}, here` : 'Here'} is what we found on the first page of ${site}.`;
+  return {
+    subject: `Your free website review: ${site}`,
+    html: page({ label: 'Website review', quiet: true, foot: esc(why),
+      body: h1('Your website review') + p(esc(hello)) + o.lists.map((l) => small(l.title) + box(l.items.map((x) => `&bull;&nbsp;${esc(x)}`).join('<br><br>'))).join('') + p(`<b>${esc(o.ask)}</b> ${esc(o.line)}`) + button('Book your free consultation', o.url) + p('Or just reply to this email.', 'margin-bottom:0') }),
+    text: `${hello}\n\n${o.lists.map((l) => `${l.title}:\n${l.items.map((x) => `- ${x}`).join('\n')}`).join('\n\n')}\n\n${o.ask} ${o.line}\nBook your free consultation: ${o.url}\nOr just reply to this email.\n\nGerz.dev LLC\ngerz.dev\n\n${why}`,
   };
 }
 /** Said under emails that a mail program could answer by itself. */
@@ -270,12 +285,12 @@ const LOGIN = `${SITE}/login`, FILES = `${LOGIN}#files`, WHY = 'You get this ema
 /** One line, for subjects and headings. */
 const line = (s: string, max = 80) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** Everything a client hears from their portal: a greeting, a few plain words, sometimes a quote, and one button. `at` is the page it opens once they are signed in. */
-function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; /** The same as `quote`, drawn. */ drawn?: string; button: string; at?: string; /** The link to pay one payment, which works without signing in. Their page is then a second, small link. */ pay?: string }): Letter {
+function toClient(o: { subject: string; label: string; name: string; title: string; say: string[]; quote?: string; /** The same as `quote`, drawn. */ drawn?: string; /** Empty: no button, as for an estimate, which has nothing on their page yet. */ button: string; at?: string; /** The link to pay one payment, which works without signing in. Their page is then a second, small link. */ pay?: string }): Letter {
   const who = first(o.name), hi = who ? `Hi ${who},` : 'Hi,', to = o.pay ? `${SITE}/api/pay/${o.pay}` : `${LOGIN}${o.at ? `#${o.at}` : ''}`;
   return {
     subject: o.subject,
-    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + button(o.button, to) + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
-    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}\n${o.button}: ${to}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
+    html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + (o.button ? button(o.button, to) : '') + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
+    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}${o.button ? `\n${o.button}: ${to}` : ''}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
   };
 }
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -285,6 +300,15 @@ const enter = (email: string) => `To sign in, type ${email}. There is no passwor
 const what = (title: string) => { const t = line(title.replace(/\s+/g, ' ').trim().replace(/^[^:]{2,60}: (?=\S)/, '')); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const invitation = (name: string, email: string, /** They have a project, so there is a place for files. */ files = false): Letter => toClient({ subject: 'Your own page at gerz.dev', label: 'Your project', name, title: 'Your page is ready.', say: ['I made you a page where you can follow your project, send me files, ask for changes and write to me.', ...(files ? [`Photos, texts and your logo go here, straight from your phone: ${FILES}`] : []), enter(email)], button: 'Open your page' });
 export const proposalLetter = (name: string, email: string, o: { id: number; title: string; weeks: number | null; valid_until?: string | null; /** Whether it says what it costs after launch. */ later?: boolean }): Letter => toClient({ subject: `Your proposal: ${what(o.title)}`, label: 'Your project', name, title: 'Your proposal is ready.', say: [`I wrote down what I would do for you${o.weeks ? `, what it costs${o.later ? ', now and after launch,' : ''} and how long it takes` : ` and what it costs${o.later ? ', now and after launch' : ''}`}.`, `Take your time with it.${o.valid_until ? ` The price is good until ${named(o.valid_until)}.` : ''} If something is unclear, just reply to this email.`, enter(email)], quote: what(o.title), drawn: box(`<b>${esc(what(o.title))}</b>`), button: 'Read the proposal', at: `proposal/${o.id}` });
+/**
+ * An estimate after a call (server/estimates.ts), with its PDF attached. Only what the client may see: the lines with their prices, a discount, the tax and the total.
+ * No button: nothing of it is on their page until it becomes a proposal.
+ */
+export const estimateLetter = (name: string, o: { number: string; version: number; day: string; until: string; rows: [string, string][] }): Letter => {
+  const title = `Estimate ${o.number}${o.version > 1 ? `, version ${o.version}` : ''}, ${o.day}`, end = `From Gerz.dev LLC. Good for ${VALID_DAYS} days, until ${o.until}.`;
+  return toClient({ subject: `Your estimate from gerz.dev (${o.number})`, label: 'Your estimate', name, title: 'Your estimate.', say: ['Here is the estimate we talked about, with the prices. The PDF is attached, to keep or to share.', `It is good for ${VALID_DAYS} days, until ${o.until}. When you are happy with it, I turn it into a proposal that you read and accept on your own page at gerz.dev.`, 'Something you would like different? Just reply.'],
+    quote: [title, ...o.rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, o.rows, end), button: '' });
+};
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
 export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; monthly?: number; deposit: number; tax?: OfferTax | null; later?: boolean; card_pricing?: string | null; /** Their payments open soon: nothing to pay yet. */ soon?: boolean; /** The other ways to pay that are set up, by name (`waysNamed`). None: only the card price. */ others?: string } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = '', pay = ''): Letter => {
   const rest = o.one_time - o.deposit, t = sums(o), c = cardsOf(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = `Nothing monthly.${o.monthly ? ' You choose that after launch.' : o.later ? ' What other companies charge after launch stands in the proposal.' : ''}`; // The words of the proposal.

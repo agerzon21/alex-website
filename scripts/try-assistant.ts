@@ -37,22 +37,25 @@ async function readPages(): Promise<string[]> {
   const prices = '/prices', pay = part(prices, 'How paying works'), yours = part('/yours', 'Nine questions to ask'), apps = part('/apps', /^What \$[\d,]+ buys$/), need1 = part('/apps', 'Do you need an app at all?'), book = part('/booking', 'The short answer'), seo = part('/seo', 'What you can add');
   const about = plainText(need(fs.readFileSync(path.join(ROOT, 'src/site/About.tsx'), 'utf8').match(/<p>(Ten years in software[^<]*)<\/p>/)?.[1], 'the sentence about Alex'));
   const privacy = need(plainText(fs.readFileSync(path.join(ROOT, 'public/privacy/index.html'), 'utf8')).match(/An AI service[^.]*\.[^.]*\./)?.[0], 'the sentence about AI on the privacy page');
+  /** What a project is, beyond its line, in the portfolio's own words: Vero's first sentence, NeptoLab's whole story, and for the two small ones what they are made of and Alex's part in it, since their stories open with a joke. */
+  const work = (p: (typeof PROJECTS)[number]) => p.id === 'vero' ? ` ${p.about.split(/\.\s/)[0].replace(/\.$/, '')}.` : p.id === 'neptolab' ? ` ${p.about.replace(/\n/g, ' ')}`
+    : ['duotrackr', 'grumpyshib'].includes(p.id) ? ` ${need(p.parts, `the parts of ${p.name}`).map(([n, t]) => `${n} (${t.replace(/\.$/, '')})`).join(', ')}.${p.end ? ` ${p.end}` : ''}` : '';
   return [
     `How it goes: ${all(pay, 'li').map(plainText).join(' ')}`,
     `What comes after (gerz.dev/prices): ${said(part(prices, 'What comes after'), 'A website runs on')}`,
     `When the simple website is enough: ${said(part(prices, /is enough$/), 'When people should find you')} ${said(part(prices, /is enough$/), "It isn't enough when")}`,
-    `Who owns what (gerz.dev/yours): ${all(yours, 'li').map((l) => `${plainText(all(l, 'label')[0])} ${plainText(l.split('class="mine"')[1].replace(/^>/, '')).replace(/^My answer /, '')}`).join(' | ')}`,
+    `Who owns what (gerz.dev/yours): ${all(yours, 'li').map((l) => `${plainText(all(l, 'label')[0])} ${plainText(l.split('class="mine"')[1].replace(/^>/, '')).replace(/^Our answer /, '')}`).join(' | ')}`,
     `How long it takes: ${plainText(need(part(prices, 'Questions people ask').split('How long does it take?')[1], 'how long it takes').split('</p>')[0])}`,
     `When a booking app is enough, and when an own site (gerz.dev/booking): ${said(book, 'Take an app')} ${said(book, 'Get your own site')} ${said(part('/booking', 'You can also do both'), 'Keep the app')}`,
     `Booking over three years, list prices of December 2026: ${rows(part('/booking', 'What it costs over three years'))}`,
     `Photographers (gerz.dev/photographers): ${said(part('/photographers', 'HoneyBook, or your own?'), 'If contracts, invoices and photo')} HoneyBook costs ${plainText(need(part('/photographers', 'HoneyBook, or your own?').match(/<td data-h="HoneyBook">([^<]*a month[^<]*)<\/td>/)?.[1], "HoneyBook's price"))}.`,
-    `Apps (gerz.dev/apps): ${said(apps, 'That is where an app starts')} ${said(need1, 'I ask this first')} ${said(need1, 'There is also a middle way')} ${said(part('/apps', 'One person, or an agency?'), 'The honest other side')}`,
+    `Apps (gerz.dev/apps): ${said(apps, 'That is where an app starts')} ${said(need1, 'We ask this first')} ${said(need1, 'There is also a middle way')} ${said(part('/apps', 'One person, or an agency?'), 'The honest other side')}`,
     `What the app stores charge: ${rows(part('/apps', 'What the stores charge'))}`,
     ...all(seo, 'aside').map((a) => `Help with Google (gerz.dev/seo), "${plainText(all(a, 'h3')[0])}": ${plainText(all(a, 'p')[0])} ${all(a, 'li').map(plainText).join('; ')}.`),
-    `Google: ${said(part('/seo', 'What nobody can promise'), "I can't promise you")}`,
-    `Leaving Wix or Squarespace (gerz.dev/leave-wix): ${said(part('/leave-wix', 'What it costs with me'), 'Redirects and Search Console')} ${said(part('/leave-wix', 'Your place on Google'), 'Will your place stay').replace(/ Google itself.*$/, '')}`,
+    `Google: ${said(part('/seo', 'What nobody can promise'), "We can't promise you")}`,
+    `Leaving Wix or Squarespace (gerz.dev/leave-wix): ${said(part('/leave-wix', 'What it costs with us'), 'Redirects and Search Console')} ${said(part('/leave-wix', 'Your place on Google'), 'Will your place stay').replace(/ Google itself.*$/, '')}`,
     `About Alex: ${about}`,
-    `Work Alex may be asked about: ${PROJECTS.map((p) => `${p.name} (${p.host}): ${p.line}${['vero', 'grumpyshib', 'duotrackr', 'neptolab'].includes(p.id) ? ` ${p.about.split(/\.\s/)[0].replace(/\.$/, '')}.` : ''}`).join(' | ')}`,
+    `Work Alex may be asked about: ${PROJECTS.map((p) => `${p.name} (${p.host}): ${p.line}${work(p)}`).join(' | ')}`,
     `Privacy page: ${privacy}`,
     `Pages a reply may link to: ${PAGES.map((p) => `gerz.dev${p.path} (${p.teaser})`).join(', ')}`,
   ];

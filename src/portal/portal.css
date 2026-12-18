@@ -151,3 +151,16 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 /* One proposal, several projects: each project of the proposal is a part of its own, under its name. */
 .project-part{margin-top:1.25rem;padding-top:1rem;border-top:2px solid var(--line)}.project-part:first-of-type{margin-top:.75rem}.ptitle{font-size:1.0625rem;font-weight:750;letter-spacing:.01em;color:var(--mut);text-transform:none;overflow-wrap:anywhere}.project-part .items{margin-top:.375rem}.project-part+.items{margin-top:.5rem;border-top:1px solid var(--line)}
 .others-line{color:var(--mut)}
+/* "How was it?" (Review.tsx): five stars to tap, a few words, and their yes to showing it. */
+.review>p+p{margin-top:.5rem}.review .pick{display:flex;align-items:center;flex-wrap:wrap;gap:.125rem;margin:1rem 0 .75rem;padding:0;border:0}
+.review .pick label{position:relative;display:grid;place-items:center;width:3rem;height:3rem;border-radius:.75rem;color:#cfd5df;font-size:2.125rem;line-height:1;cursor:pointer;transition:color .15s,transform .15s}
+.review .pick label.on{color:var(--amber)}.review .pick input:not(#code){position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.review .pick label:has(input:focus-visible){outline:2px solid #2b4fd8;outline-offset:1px}.review .pick>.soft{margin-left:.5rem;font-weight:600}
+@media (hover:hover){.review .pick:hover label{color:var(--amber)}.review .pick label:hover~label{color:#cfd5df}}
+.review .yes{display:flex;align-items:flex-start;gap:.625rem;margin-top:.875rem;color:var(--body);line-height:1.4;cursor:pointer}
+.review .yes input:not(#code){flex:none;width:1.375rem;height:1.375rem;margin:.0625rem 0 0;padding:0;accent-color:#2b4fd8}
+.review .acts{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin-top:1rem}.review .fine{margin-top:.875rem;font-size:.9375rem}
+.review .stars{display:flex;gap:.125rem;color:#cfd5df;font-size:1.75rem;line-height:1}.review .stars .on{color:var(--amber)}
+.review .said{margin-top:.625rem;white-space:pre-line;overflow-wrap:anywhere;font-size:1.125rem}.review.done .soft{margin-top:.75rem}
+.review+.rows,.group>.sheet.review+.rows{margin-top:.75rem}
+@media (prefers-reduced-motion:reduce){.review .pick label{transition:none}}

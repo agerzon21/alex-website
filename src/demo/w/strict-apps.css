@@ -1,0 +1,24 @@
+.w-strict-apps-in{display:grid;gap:16px}
+.w-strict-apps-card{display:flex;flex-direction:column;gap:12px;padding:16px 14px 18px;border-radius:14px;background:#fff;color:#171a22;font-size:16px;line-height:1.45}
+.w-strict-apps-card>.btn{align-self:flex-start}
+.w-strict-apps-card .seg{gap:6px}.w-strict-apps-card .chip{padding-inline:13px;font-size:15px}
+.w-strict-apps h3{font-size:21px}.w-strict-apps h4{margin:0;font-size:22px;line-height:1.15}
+.w-strict-apps-asks{display:grid;gap:8px}.w-strict-apps-asks li{position:relative;padding-left:22px}.w-strict-apps-asks li::before{content:'';position:absolute;left:4px;top:.55em;width:8px;height:8px;border-radius:50%;background:#c0612b}
+.w-strict-apps-all{padding:10px 12px;border-radius:10px;background:#f6f1ea;font-size:15px;color:#3b4150}
+.w-strict-apps-fine{font-size:13px;color:#6b7280}
+.w-strict-apps-wait{display:none}
+.w-strict-apps-try{min-width:0;scroll-margin:12px}
+.w-strict-apps-app{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:28px 18px 24px}
+.w-strict-apps-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5a50a8}
+.w-strict-apps-year select{width:100%;min-height:44px;padding:9px 12px;border:1px solid #cfd4dd;border-radius:10px;background:#fff;color:#171a22;font:inherit;font-size:16px;font-weight:450}
+.w-strict-apps-year select:focus{outline:2px solid #191c24;outline-offset:1px}
+.w-strict-apps-app>.btn,.w-strict-apps-app>.lnk{align-self:flex-start}
+.w-strict-apps-ok,.w-strict-apps-no{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;font-size:26px;font-weight:700}.w-strict-apps-ok{background:#e3f1df;color:#2f6b2a}.w-strict-apps-no{background:#fbe6dc;color:#9a4517}
+.w-strict-apps-home{padding:28px 14px;border-radius:12px;background:#efedf8;font-weight:650;text-align:center}
+@container (min-width:700px){
+  .w-strict-apps-in{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:start}
+  .w-strict-apps-card{padding:20px 22px 22px}
+  .w-strict-apps-wait{display:grid;place-items:center;min-height:300px;height:100%;border:1.5px dashed var(--line);border-radius:22px;color:var(--soft);font-size:16px;text-align:center;padding:20px}
+}
+@media(prefers-reduced-motion:no-preference){.w-strict-apps-try{animation:w-strict-apps-in .3s ease-out}@keyframes w-strict-apps-in{from{opacity:0;transform:translateY(8px)}}}
+.w-strict-apps-try-one{margin-top:6px;font-size:15px;color:#4b5263}.w-strict-apps-links{display:flex;flex-wrap:wrap;gap:4px 18px}

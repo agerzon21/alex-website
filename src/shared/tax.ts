@@ -1,6 +1,7 @@
 import { NO_CREDIT, PACKAGES, RUNS } from '../site/pricing.js';
 import { letterOf } from './parts.js';
 import { groupKind, groupsOf, type Group } from './groups.js';
+import { grossOf } from './discount.js';
 import type { Kind, Proposal } from './platform.js';
 
 /**
@@ -46,9 +47,9 @@ export function kindOf(o: Offer): Kind {
 export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'>): OfferTax | null {
   const care = o.monthly || o.credit_line ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // With the gerz.dev line, it says what leaving that out costs.
   let rate = kindRate(s, who, kindOf(o)), part: Pick<OfferTax, 'part' | 'on'> = {};
-  // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price.
+  // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price. A discount on the whole proposal is shared the same way (discount.ts).
   if (groups.length > 1) {
-    const rates = groups.map((g) => kindRate(s, who, groupKind(g, KINDS))), add = (l: Proposal['items']) => l.reduce((t, x) => t + x.price, 0), all = add(o.items), taxed = groups.filter((_, i) => rates[i] > 0);
+    const rates = groups.map((g) => kindRate(s, who, groupKind(g, KINDS))), add = grossOf, all = add(o.items), taxed = groups.filter((_, i) => rates[i] > 0);
     rate = Math.max(...rates);
     if (rate && taxed.length < groups.length && all > 0) {
       const dollars = Math.min(o.one_time, Math.round((o.one_time * add(taxed.flatMap((g) => g.items))) / all));

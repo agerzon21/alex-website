@@ -7,6 +7,7 @@ import './build.css';
 import { addTalk, Offers } from './Helper';
 import { create, note, useData } from './store';
 import { Area, Block, Bones, Icon, PHONE, Sheet, useMedia } from './ui';
+import { WithMic } from './Mic';
 
 /** What Alex pasted but didn't send, and the last answer, for each project. They stay while the admin is open. */
 const typed = new Map<number, string>(), last = new Map<number, number>();
@@ -23,7 +24,7 @@ export default function Build({ d, agent }: { d: ProjectPage; agent: boolean }) 
   return (
     <Block title="Claude Code" className="build" act={<button className="btn solid" onClick={() => setOpen(true)}>Start building</button>}>
       <label className="hush" htmlFor="news">What's new?</label>
-      <Area id="news" value={text} min={1} disabled={busy || !agent} placeholder={agent ? "What's new? Paste the result here" : 'The assistant needs the OpenAI key.'} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
+      <WithMic disabled={busy || !agent}><Area id="news" value={text} min={1} disabled={busy || !agent} placeholder={agent ? "What's new? Paste the result here" : 'The assistant needs the OpenAI key.'} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} /></WithMic>
       {text.trim() && <div className="actions"><p className="soft">You get an update for {name}, finished steps and what to remember. Nothing happens before you press.</p><button className="btn solid" disabled={busy} onClick={send}>{busy ? 'Reading…' : 'Read it'}</button></div>}
       {trouble && <p className="warn" role="alert">{trouble}</p>}
       {line && talk?.person && !busy && <div className="hp build-new" role="status"><p><span>{line.text}</span><button className="ico" aria-label="Close" onClick={() => { last.delete(p.id); setAt(0); }}><Icon n="x" s={18} /></button></p><Offers l={line} person={talk.person} /></div>}

@@ -48,7 +48,7 @@ const ALL: Project[] = [
     ],
     end: 'Free to play on iPhone and Android, with no ads.',
     since: [2025.3, 'April 2025'],
-    stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages'], ['Sentry', 'I hear about a crash right away'], ['OpenAI', 'translates the chat']],
+    stack: [['React Native', 'one codebase for both phones'], ['Expo', 'fixes reach players in minutes'], ['Supabase', 'accounts, rooms and live sync'], ['Reanimated', 'motion that stays smooth mid-game'], ['RevenueCat', 'memberships in both stores'], ['i18next', 'ten languages'], ['Sentry', 'reports a crash right away'], ['OpenAI', 'translates the chat']],
     stats: [['2', 'games'], ['3 to 21', 'players'], ['251', 'places drawn'], ['10', 'languages'], ['5,300+', 'code updates']],
     url: 'https://www.spysocial.app', host: 'spysocial.app', story: '/work/spysocial',
   },

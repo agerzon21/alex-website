@@ -2,7 +2,7 @@ import { test } from './clicks.js';
 import { q, type Row } from './db.js';
 import { spent } from './spend.js';
 import { GOT, KEPT_TAX } from './tax.js';
-import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.js';
+import { CHANNELS, channelOf, onYouTube, PAID, TESTS, verdict, type Channel, type Test } from '../src/shared/channels.js';
 
 /**
  * "Where clients come from": for each channel, and inside it for each campaign or site, the people it brought and what became of them.
@@ -22,8 +22,9 @@ const PARTS = 30;
 
 export type Touch = 'first' | 'last';
 interface Way { channel: Channel; detail: string | null }
-interface Sum { visitors: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
-const zero = (): Sum => ({ visitors: 0, ideas: 0, calls: 0, proposals: 0, won: 0, cents: 0, cost: null });
+/** started: visitors who started the form at some visit, for the stop rule of the ads (src/shared/channels.ts). */
+interface Sum { visitors: number; started: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
+const zero = (): Sum => ({ visitors: 0, started: 0, ideas: 0, calls: 0, proposals: 0, won: 0, cents: 0, cost: null });
 
 /** Where a visit came from. Visits from before December 18, 2026 have no channel yet, so it is read from what they kept, the same way. */
 export function wayOf(v: Row): Way {
@@ -66,8 +67,26 @@ export async function cameFrom(ids: string[]) {
   return out;
 }
 
-export async function channels(days: number, touch: Touch) {
-  const n = DAYS.includes(days) ? days : 0, from = n ? start(n - 1) : `'-infinity'::timestamptz`, day = n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
+/** A period: a number of days up to today, or this month so far ('month'). Anything else is all of the time. */
+export type Period = number | 'month';
+/**
+ * With `tests`, also where each paid place stands against its plan (TESTS): counted since it began, by the last ad clicked, as the plans count.
+ * That is a second count of all of the time, so only the page asks for it.
+ */
+export async function channels(days: Period, touch: Touch, o: { tests?: boolean } = {}) {
+  const r = await count(days, touch);
+  if (!o.tests) return r;
+  const all = r.days === 0 && !r.month && touch === 'last' ? r : await count(0, 'last'), [t] = await q(`SELECT to_char((now() AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS today`);
+  const tests = Object.entries(TESTS as Record<string, Test>).map(([key, plan]) => {
+    const row = all.rows.find((x) => x.key === key), done = { cost: row?.cost ?? 0, visitors: row?.visitors ?? 0, started: row?.started ?? 0, ideas: row?.ideas ?? 0, calls: row?.calls ?? 0, won: row?.won ?? 0, parts: row?.parts ?? [] };
+    return { key, name: CHANNELS[key as Channel], plan, ...verdict(plan, done, t.today), spent: done.cost, ideas: done.ideas, won: done.won };
+  });
+  return { ...r, today: t.today, tests };
+}
+
+async function count(days: Period, touch: Touch) {
+  const month = days === 'month', n = typeof days === 'number' && DAYS.includes(days) ? days : 0;
+  const first = `date_trunc('month', now() AT TIME ZONE ${TZ})`, from = month ? `(${first} AT TIME ZONE ${TZ})` : n ? start(n - 1) : `'-infinity'::timestamptz`, day = month ? `${first}::date` : n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
   const [people, links, seen, google, weeks] = await Promise.all([
     // Everybody who first wrote in this period, or was added by hand, and what came of them.
     q(`WITH h AS (SELECT h.id, h.email, h.name, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
@@ -88,8 +107,9 @@ export async function channels(days: number, touch: Touch) {
       SELECT lv.person_id::int, lv.how, w.id, w.started_at, w.channel, w.detail, w.source, w.campaign, w.clicked, w.ad, w.ad_source FROM lv JOIN visits w ON w.id = lv.id
       UNION SELECT lv.person_id::int, lv.how, w.* FROM lv CROSS JOIN LATERAL (SELECT id, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE visitor_id = lv.visitor_id ORDER BY started_at LIMIT ${SAME}) w`, [CODE]),
     // Everybody who visited in this period, with every visit of theirs, so that their first one is known too.
-    q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
-    q(`SELECT campaign, sum(cents)::int AS cents FROM ads_days WHERE day >= ${day} GROUP BY campaign`),
+    q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source, form_started OR lead AS started FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
+    // With each campaign's type, so that YouTube's campaigns count as YouTube ads.
+    q(`SELECT d.campaign, max(c.kind) AS kind, sum(d.cents)::int AS cents FROM ads_days d LEFT JOIN ads_camps c ON lower(c.campaign) = lower(d.campaign) WHERE d.day >= ${day} GROUP BY d.campaign`),
     // What Alex wrote down for the weeks of this period, for each place.
     spent(day),
   ]);
@@ -101,7 +121,7 @@ export async function channels(days: number, touch: Touch) {
   // Visitors: one each, by the first visit of their browser or by the last way in.
   // Lists grow in place: copying them for each visit took seconds for one browser with many visits.
   const byWho = new Map<string, Row[]>(); for (const v of seen) { const l = byWho.get(v.who); if (l) l.push(v); else byWho.set(v.who, [v]); }
-  for (const list of byWho.values()) { const w = touchOf(list, new Date(), touch); if (w) add(w, (s) => s.visitors++); }
+  for (const list of byWho.values()) { const w = touchOf(list, new Date(), touch), on = list.some((v) => v.started); if (w) add(w, (s) => { s.visitors++; if (on) s.started++; }); }
 
   // People.
   const visits = new Map<number, Row[]>(), how = new Map<number, Set<string>>();
@@ -112,24 +132,28 @@ export async function channels(days: number, touch: Touch) {
     const mine = [...new Map((visits.get(h.id) ?? []).map((v) => [v.id, v])).values()], w = touchOf(mine, new Date(h.at), touch);
     const way: Way = w ?? { channel: WROTE[h.first_way] ?? (h.first_way ? 'unknown' : 'hand'), detail: null };
     if (WROTE[h.first_way]) { wrote.all++; if (!w) wrote.none++; else if (how.get(h.id)?.has('code')) wrote.code++; else wrote.form++; }
-    // Each person from a Google ad, for the page's list of who came from which campaign.
-    if (way.channel === 'google-ads') byAd.push({ id: h.id, name: h.name || h.email, at: new Date(h.at).toJSON(), campaign: way.detail ?? '', call: h.call, won: h.won });
+    // Each person from a Google ad, YouTube's included (they are Google Ads campaigns too), for the page's list of who came from which campaign.
+    if (way.channel === 'google-ads' || way.channel === 'youtube-ads') byAd.push({ id: h.id, name: h.name || h.email, at: new Date(h.at).toJSON(), campaign: way.detail ?? '', call: h.call, won: h.won });
     add(way, (s) => { s.ideas++; if (h.call) s.calls++; if (h.proposal) s.proposals++; if (h.won) s.won++; s.cents += h.cents; });
   }
 
-  // What the ads cost: Google's for each campaign, the others for the whole place, from the weeks Alex wrote down.
+  // What the ads cost: Google's for each campaign (YouTube's campaigns as YouTube ads), the others for the whole place, from the weeks Alex wrote down.
   const cost = (s: Sum, c: number) => { s.cost = (s.cost ?? 0) + c; };
-  for (const g of google) { if (!g.cents) continue; const r = rows.get('google-ads'), k = [...(r?.parts.keys() ?? [])].find((x) => x.toLowerCase() === String(g.campaign).toLowerCase()) ?? g.campaign; for (const s of [...at({ channel: 'google-ads', detail: k }), total]) cost(s, g.cents); }
+  for (const g of google) {
+    if (!g.cents) continue;
+    const channel: Channel = onYouTube(g.campaign, g.kind) ? 'youtube-ads' : 'google-ads', r = rows.get(channel), k = [...(r?.parts.keys() ?? [])].find((x) => x.toLowerCase() === String(g.campaign).toLowerCase()) ?? g.campaign;
+    for (const s of [...at({ channel, detail: k }), total]) cost(s, g.cents);
+  }
   for (const [c, cents] of weeks) { if (!(c in CHANNELS) || !cents) continue; const r = rows.get(c as Channel) ?? (at({ channel: c as Channel, detail: null }), rows.get(c as Channel)!); cost(r, cents); cost(total, cents); }
 
-  const out = (s: Sum) => ({ visitors: s.visitors, ideas: s.ideas, calls: s.calls, proposals: s.proposals, won: s.won, cents: s.cents, cost: s.cost });
+  const out = (s: Sum) => ({ visitors: s.visitors, started: s.started, ideas: s.ideas, calls: s.calls, proposals: s.proposals, won: s.won, cents: s.cents, cost: s.cost });
   const order = (a: Sum, b: Sum) => b.ideas - a.ideas || b.won - a.won || b.visitors - a.visitors || (b.cost ?? 0) - (a.cost ?? 0);
   // A stranger can send a source of their own with every visit: past the first ones, the rest of a channel is one line, so the page stays small.
   const few = (parts: (Sum & { name: string })[]) => {
     if (parts.length <= PARTS) return parts;
-    const rest = parts.slice(PARTS - 1), sum = zero(); for (const p of rest) { for (const k of ['visitors', 'ideas', 'calls', 'proposals', 'won', 'cents'] as const) sum[k] += p[k]; if (p.cost != null) sum.cost = (sum.cost ?? 0) + p.cost; }
+    const rest = parts.slice(PARTS - 1), sum = zero(); for (const p of rest) { for (const k of ['visitors', 'started', 'ideas', 'calls', 'proposals', 'won', 'cents'] as const) sum[k] += p[k]; if (p.cost != null) sum.cost = (sum.cost ?? 0) + p.cost; }
     return [...parts.slice(0, PARTS - 1), { name: `${rest.length.toLocaleString('en-US')} more`, ...out(sum) }];
   };
   const list = [...rows].map(([key, r]) => { const parts = [...r.parts].filter(([k]) => k || r.parts.size > 1).map(([k, p]) => ({ name: k, ...out(p) })).sort(order); return { key, name: CHANNELS[key], paid: PAID.includes(key), ...out(r), count: parts.length, parts: few(parts) }; }).sort(order);
-  return { days: n, touch, rows: list, total: out(total), wrote, google: byAd.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) };
+  return { days: n, month, touch, rows: list, total: out(total), wrote, google: byAd.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) };
 }

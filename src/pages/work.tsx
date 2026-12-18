@@ -6,11 +6,11 @@ const DAY = '2026-12-16';
 export const SPYSOCIAL: Page = {
   path: '/work/spysocial', name: 'SpySocial', kind: 'work', color: '#2f5fb3', project: 'spysocial', published: DAY, changed: '2026-12-17', about: ['SpySocial', 'https://www.spysocial.app'],
   title: 'How one person built SpySocial, a party game app',
-  description: 'SpySocial is a party game for iPhone and Android with live rooms, two games and ten languages. What I built, what was hard, and what it does today.',
+  description: 'SpySocial is a party game for iPhone and Android with live rooms, two games and ten languages. What was built, what was hard, and what it does today.',
   image: '/shots/share-spysocial-2.jpg', imageAlt: 'SpySocial on two phones',
   tap: 'Live rooms, two games and ten languages. What was hard, and what it does today.',
   teaser: 'A party game, built by one person', h1: 'How one person built SpySocial, a live party game.',
-  lead: <p>One friend is the spy, and everybody else has to find out who. I designed and built the app, the server behind it, the website and the shop.</p>,
+  lead: <p>One friend is the spy, and everybody else has to find out who. One person designed and built the app, the server behind it, the website and the shop.</p>,
   actions: <><Go to="https://www.spysocial.app">See spysocial.app</Go></>, sideKind: 'phones',
   side: <><Phone src="/play/a-talk.webp" first alt="A round of SpySocial on an iPhone: one player asks a question, another answers, and the clock runs" /><Phone src="/play/b-fake.webp" first alt="The role card on an Android phone, with the words You're the Spy" /></>,
   body: <>
@@ -20,7 +20,7 @@ export const SPYSOCIAL: Page = {
       <p>SpySocial does that job. One friend opens a room, the others join with a code, a link or a QR scan, and each person plays on their own phone. Everyone gets the same secret place except the spy. You ask, you answer, you bluff, then you vote.</p>
     </Part>
     <Show k="trio" note="Opening a room, voting, and the result. All names are made up."><Phone src="/play/a-lobby.webp" alt="A private room filling up with six players" /><Phone src="/play/a-vote.webp" alt="Choosing a suspect while the vote runs" /><Phone src="/play/a-win.webp" alt="The end of a game: the Locals win, with the points each player earned" /></Show>
-    <Part h="What I built">
+    <Part h="What was built">
       <p>Around the game there is a whole product:</p>
       <Points list={[
         ['Two games.', 'In Spy Talk the secret is a place. In Spy Sketch it is a word, and everybody adds to one shared drawing while the spy fakes along.'],
@@ -46,11 +46,11 @@ export const SPYSOCIAL: Page = {
     </Part>
     <Part h="What it does today">
       <p>SpySocial is live in the App Store and on Google Play, for ages 13 and up. It is free to download and play, with no ads. A typical round of Spy Sketch among friends takes about five minutes.</p>
-      <p>English, Spanish and Russian are complete. The other seven languages are marked as beta in the app, because I would rather say so than pretend.</p>
-      <p>Small fixes reach players in minutes, without waiting for a store review. That is one reason I build apps this way.</p>
+      <p>English, Spanish and Russian are complete. The other seven languages are marked as beta in the app, because saying so is better than pretending.</p>
+      <p>Small fixes reach players in minutes, without waiting for a store review. That is one reason to build apps this way.</p>
     </Part>
     <Part h="Built with">
-      <p>React Native and Expo, so one codebase makes the iPhone and the Android app. Supabase for accounts, rooms and live sync. Reanimated for motion that stays smooth during a game. RevenueCat for the membership, i18next for the languages, and Sentry, so I hear about a crash right away.</p>
+      <p>React Native and Expo, so one codebase makes the iPhone and the Android app. Supabase for accounts, rooms and live sync. Reanimated for motion that stays smooth during a game. RevenueCat for the membership, i18next for the languages, and Sentry, which reports a crash right away.</p>
       <p>Thinking about an app of your own? Read <a href="/apps">what a small app costs when one person builds it</a>.</p>
     </Part>
   </>,
@@ -60,9 +60,9 @@ export const SPYSOCIAL: Page = {
 export const HELPED: Page = {
   path: '/work/what-helped', name: 'What Helped', kind: 'work', color: '#0a7784', project: 'whathelped', published: DAY, changed: DAY, about: ['What Helped', 'https://whathelped.app'],
   title: 'What Helped: a private log that works without an account',
-  description: 'What Helped puts what you take and how you feel on the same days. How I built a health log with no account, no ads and no trackers that also works offline.',
+  description: 'What Helped puts what you take and how you feel on the same days. How we built a health log with no account, no ads and no trackers that also works offline.',
   image: '/shots/share-what-helped-2.jpg', imageAlt: 'What Helped on two phones, with made-up data',
-  tap: 'No account, no ads, no trackers, and it works offline. How I built it.',
+  tap: 'No account, no ads, no trackers, and it works offline. How it was built.',
   teaser: 'A private log that works offline', h1: 'What Helped: a private log that works without an account.',
   lead: <p>You write down what you took and how you felt. The app puts both on the same days, so you and your doctor can see what changed, and when.</p>,
   actions: <Go to="https://whathelped.app/?home">See whathelped.app</Go>, sideKind: 'phones',
@@ -74,7 +74,7 @@ export const HELPED: Page = {
       <p>What Helped is for people who start, change or stop a medication or a supplement. They name their own items and units. The app has no opinion about what they take.</p>
     </Part>
     <Show k="trio" note="The weeks before and after a change, a month at a glance, and the short recap at night. All data is made up."><Phone src="/shots/what-helped-before-and-after.webp" alt="Headache and mood compared, two weeks before and after a change. Made-up data" /><Phone src="/shots/what-helped-calendar.webp" alt="A calendar of easier and harder days. Made-up data" /><Phone src="/shots/what-helped-night-recap.webp" alt="The night recap asks about headache, sleep and food. Made-up data" /></Show>
-    <Part h="What I built">
+    <Part h="What was built">
       <Points list={[
         ['One screen for everything.', 'The dose and the feeling are logged together, with last time\'s amounts ready, so a usual entry takes a few taps.'],
         ['Before and after.', 'Pick a change, and the app puts up to two weeks before it next to up to two weeks after.'],
@@ -97,7 +97,7 @@ export const HELPED: Page = {
     </Part>
     <Part h="Built with">
       <p>React Native and Expo, with charts drawn for this app. The log lives in the browser's own storage, a service worker opens the site offline, and Supabase does the optional sign-in and sync.</p>
-      <p>Do you need something that keeps private things private? Tell me who it is for, and we'll work out what it should never store.</p>
+      <p>Do you need something that keeps private things private? Tell us who it is for, and we'll work out what it should never store.</p>
     </Part>
   </>,
   end: 'What should yours keep track of?', next: ['/work/spysocial', '/apps', '/yours'],
@@ -106,9 +106,9 @@ export const HELPED: Page = {
 export const INHALED: Page = {
   path: '/work/well-inhaled', name: 'Well Inhaled', kind: 'work', color: '#3a3580', project: 'wellinhaled', published: DAY, changed: DAY, about: ['Well Inhaled', 'https://wellinhaled.com'],
   title: 'Well Inhaled: a comparison site built on 7,000 products',
-  description: 'How I built a site that collects thousands of facts, says who claims what, and lets adults compare low- and no-nicotine vapes. For adults 21 and over.',
+  description: 'How we built a site that collects thousands of facts, says who claims what, and lets adults compare low- and no-nicotine vapes. For adults 21 and over.',
   image: '/shots/share-well-inhaled-2.jpg', imageAlt: 'The home page of Well Inhaled',
-  tap: 'How I made thousands of small facts easy to compare. For adults 21 and over.',
+  tap: 'How we made thousands of small facts easy to compare. For adults 21 and over.',
   teaser: 'Thousands of facts, easy to compare', h1: 'Well Inhaled: thousands of small facts, made easy to compare.',
   lead: <><p>What is in a vape, how it rates, and where the best price was found. A site for adults who already vape and want to know what they are buying.</p><p className="fine">For adults 21 and over. Nicotine is addictive.</p></>,
   actions: <Go to="https://wellinhaled.com">See wellinhaled.com</Go>, sideKind: 'win',
@@ -120,7 +120,7 @@ export const INHALED: Page = {
       <p>The site sells nothing, has no ads or sponsors, and earns no commissions today. It isn't there to encourage anybody. It is there so adults know what they are buying.</p>
     </Part>
     <Show k="win" note="A label with four lines, and the thirteen ingredients of a typical recipe behind it."><Window host="wellinhaled.com/whats-in-flavors" src="/shots/well-inhaled-ingredients.webp" alt="A page that shows how the word flavors on a label can stand for many ingredients" /></Show>
-    <Part h="What I built">
+    <Part h="What was built">
       <Points list={[
         ['One page per product.', 'Strength, liquid, battery, the ingredient list line by line, ratings, and the prices at every store the site knows, shipping and fees included.'],
         ['It says who said so.', 'A lab, the maker, or only a store. When sources disagree, the page says they disagree instead of picking a side.'],
@@ -140,7 +140,7 @@ export const INHALED: Page = {
     </Part>
     <Part h="What it does today">
       <p>The site has been public since December 15, 2026. The numbers above are from that day, and they change as products and prices are checked again.</p>
-      <p>Do you have a lot of products, places or prices that people should be able to search and compare? This is the kind of site that does it, and here is <a href="/prices">what a website like that costs</a>, from $1,490.</p>
+      <p>Do you have a lot of products, places or prices that people should be able to search and compare? This is the kind of site that does it, and here is <a href="/prices">what a website costs</a>. Search and compare are built on top of it, at a price you hear before we start.</p>
     </Part>
     <Part h="Built with"><p>Next.js and Postgres, with pages prepared ahead of time so they open fast. Tailwind CSS for the light and the dark look. More than 5,700 automated tests check the rules, and walk through the site the way a visitor would.</p></Part>
   </>,

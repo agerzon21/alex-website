@@ -11,6 +11,7 @@ import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { aside } from './aside.js';
 import { helper } from './helper.js';
+import { hear } from './hear.js';
 import { landing } from './landing.js';
 import { googleLead } from './leadform.js';
 import { allSamples, samples, suggested } from './samples.js';
@@ -22,6 +23,7 @@ import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
+import { estimates } from './estimates.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
@@ -43,6 +45,8 @@ import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
+import { review } from './review.js';
+import { reviewsAdmin, shown } from './reviews.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -54,8 +58,10 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   // A message on any channel gets a draft in the background (mind.ts). Only Alex sends it.
   if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r?.ok && req.method === 'POST') await later(autoDrafts()); return r; } // Only for what Meta signed: a stranger's POST starts no work.
   if (path.startsWith('line/')) return line(req, path.slice(5));
+  if (path === 'reviews' && req.method === 'GET') return json(await shown()); // Approved reviews only, for the build of gerz.dev/reviews (reviews.ts).
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
+  if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
@@ -109,6 +115,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
+  if (a === 'reviews' && !b && (post ? !!id : !id)) return json(await reviewsAdmin(idOf(id ?? ''), post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());
@@ -117,8 +124,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'spend') return json(await spend(url.searchParams.get('week'), post ? body : null));
-  if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
-  if (a === 'channels') return json(await channels(Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
+  // days: a number of days, or 'month' for this month so far.
+  if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
+  if (a === 'channels') return json(await channels(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first', { tests: url.searchParams.has('tests') }));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());
@@ -142,6 +150,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'people' && n && !post && b === 'mind') return json(await mind(n));
   if (a === 'people' && n && !post && b === 'suggest') return json(await suggest(n));
   if (a === 'people' && n && !post && b === 'prep') return json(await prep(n));
+  if (a === 'estimates') { const r = await estimates(path.split('/').slice(1), post, body, url); return r instanceof Response ? r : json(r); } // The worksheet of a call (estimates.ts).
   const answer = await platform(req, path, url, body);
   if (answer) return answer;
 
@@ -173,7 +182,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
           // Out of Junk: Alex says that it is no newsletter, so it counts as written by a person from now on.
           if (body.folder === 'inbox') await q(`UPDATE messages SET headers = headers - 'bulk' || '{"auto": false}' WHERE thread_id = $1 AND headers ? 'bulk'`, [n]);
           // Into Unrelated with its kind (Spam when none is said); out of it into the inbox for good: nothing sorts it again. Done keeps what it was, and counts as looked at: when they write again it comes back to the inbox, and nothing sorts it away.
-          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE COALESCE(kind, 'inbox') END WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
+          // Moved by hand: the assistant never moves it again (sort.ts moveSpam).
+          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE COALESCE(kind, 'inbox') END, moved_by = 'alex' WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
         });
         // Junk is no idea, or every robot would make the ads look better than they are.
         await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);
@@ -256,6 +266,8 @@ async function answer(req: Request): Promise<Response> {
     if (path.startsWith('portal/')) return await portal(req, path.slice(7));
     if (!path.startsWith('admin/')) throw new Fail(404, 'Not found.');
     await requireOwner(req);
+    // Sound, not JSON: read before admin() reads every POST as JSON (hear.ts).
+    if (path === 'admin/hear') return await hear(req);
     return await admin(req, path.slice(6), url);
   } catch (e) {
     if (e instanceof Fail) return json({ ...e.more, error: e.message }, e.status);

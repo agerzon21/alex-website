@@ -11,6 +11,9 @@ import Reviews from './site/Reviews';
 import { INSTAGRAM, LINKEDIN, QUICK, TEL, WHATSAPP } from './shared/contact';
 import { homeGraph, pageGraph } from './pages/schema';
 import Salon from './examples/salon/App';
+import Demo, { titleOf } from './demo/App';
+import { DEMOS, SLUGS } from './shared/demos';
+export { demoGaps } from './shared/demogaps';
 
 export { PAGES, NOT_FOUND };
 export const ORIGIN = 'https://www.gerz.dev';
@@ -21,13 +24,17 @@ export const HOME_CHANGED = '2026-12-17';
 export const drawApp = () => renderToString(<StrictMode><App Inbox={OneInbox} /></StrictMode>);
 /** The made-up salon at /examples/salon. */
 export const drawSalon = () => renderToString(<StrictMode><Salon /></StrictMode>);
+/** The demos for calls: /demo, and /demo/<slug> for each slug in src/shared/demos.ts. */
+export const DEMO_PATHS = ['/demo', ...SLUGS.map((s) => `/demo/${s}`)];
+export const drawDemo = (path: string) => renderToString(<StrictMode><Demo path={path} /></StrictMode>);
+export const demoHead = (path: string) => { const d = DEMOS[path.slice(6)]; return { title: titleOf(path.slice(6)), text: d ? `${d.what} A demo with made-up data.` : 'Small interactive demos of what gerz.dev builds, with made-up data.' }; };
 /** A page for reading. It needs no JavaScript at all. */
 export const drawPage = (p: Page) => renderToStaticMarkup(<Frame page={p} />);
 
 /** For /support, whose first lines already name the email address: nothing as long as there is no other way. */
 export const drawReach = () => (QUICK || INSTAGRAM || LINKEDIN ? renderToStaticMarkup(<Reach />) : '');
-/** For /support, /terms and /privacy, whose footer is written by hand: where to leave a review, once there is an address for it. */
-export const drawReviews = () => renderToStaticMarkup(<Reviews />);
+/** For /support, /terms and /privacy, whose footer is written by hand: where to leave a review, once there is an address for it, and where to read them, once there are some. */
+export const drawReviews = () => renderToStaticMarkup(<Reviews read={PAGES.some((x) => x.path === '/reviews')} />);
 /** For /privacy: who else a call or a message goes through, as soon as one of these ways is on. */
 export const callsNote = () => `${TEL ? ' If you call or text me, that goes through Google Voice. I see your number, and I keep messages the same way as emails.' : ''}${WHATSAPP || INSTAGRAM ? ` If you write to me on ${[WHATSAPP && 'WhatsApp', INSTAGRAM && 'Instagram'].filter(Boolean).join(' or ')}, your message goes through Meta.` : ''}${LINKEDIN ? ' If you write to me on LinkedIn, your message goes through LinkedIn.' : ''}`;
 
@@ -46,6 +53,7 @@ export function headOf(p: Page) {
       ld(pageGraph(p)),
     ]),
     p.preload ?? '',
+    p.css ? `<style>${p.css.trim()}</style>` : '',
   ].filter(Boolean).join('\n    ');
 }
 export const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>
@@ -54,4 +62,4 @@ ${[{ path: '/', changed: HOME_CHANGED }, ...PAGES].map((p) => `  <url><loc>${ORI
 </urlset>
 `;
 /** Our projects' footers link here with ?from=<project>. This puts the greeting in place before anything is painted; Stage.tsx says the same words. */
-export const greet = () => `<script>(function(){var n=${JSON.stringify(Object.fromEntries(PROJECTS.map((p) => [p.id, p.name])))}[new URLSearchParams(location.search).get('from')],p=n&&document.querySelector('.intro p');if(p)p.textContent='You came from '+n+'. I made it, and these too.'})()</script>`;
+export const greet = () => `<script>(function(){var n=${JSON.stringify(Object.fromEntries(PROJECTS.map((p) => [p.id, p.name])))}[new URLSearchParams(location.search).get('from')],p=n&&document.querySelector('.intro p');if(p)p.textContent='You came from '+n+'. We made it, and these too.'})()</script>`;

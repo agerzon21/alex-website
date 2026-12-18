@@ -8,6 +8,7 @@ import { AccessRow, AccessTurn, useAccessToDo } from './Access';
 import { TurnCard, turnDue, turnName } from './cards';
 import { first, isLive, isOpen, late, newMessages, said, soon, STATUS, thing, turns, type Proj } from './logic';
 import { Empty, Face, Go, Icon, Line, Row, Top, toTop, usePortal } from './ui';
+import Review from './Review';
 
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
@@ -28,6 +29,7 @@ export default function Home() {
           : <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try"><h2>{agreed ? `Next: ${agreed.title}` : 'We are just getting started.'}</h2><p>{agreed ? "You'll see every step here, and I'll email you when it's your turn." : "Once we agree on what to build, you'll follow every step here: how it looks, what's ready to try, and what comes next."}</p></div></section>}
         {p && (main || !access?.ask) && <AccessRow n={access} wrap />}
         {main && live && <div className="rows"><Row href="#changes" icon="pen" title="Want something changed?" text="Tell me in your own words" /></div>}
+        {p && <Review p={p} />}
         {rest.length > 0 && <section className="group"><h2>{main ? 'After that' : 'Also open'}</h2><div className="rows">{rest.map((t) => <Row key={t.key} icon={t.kind === 'answer' || t.kind === 'message' ? 'chat' : t.kind === 'offer' ? 'offer' : t.kind === 'payment' ? 'card' : t.kind === 'step' ? 'check' : 'window'} title={turnName(t)} text={turnDue(t)} href={t.kind === 'payment' ? '#payments' : t.kind === 'message' ? '#messages' : t.kind === 'answer' ? `#changes/${t.request.id}` : undefined} onClick={() => { setBig(t.key); toTop(); }} />)}</div></section>}
         {others.length > 0 && <section className="group"><h2>On your other projects</h2><div className="rows">{others.map(({ x, n }) => <Row key={x.id} icon={x.kind === 'app' ? 'phone' : 'window'} title={x.name} text={n ? (n === 1 ? 'One thing is waiting for you' : `${n} things are waiting for you`) : whatNext(x)} dot={n > 0} onClick={() => { pick(x.id); scrollTo({ top: 0 }); }} />)}</div></section>}
         {p && live && <Care p={p} above={main?.kind === 'answer' ? main.request.id : 0} />}

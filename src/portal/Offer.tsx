@@ -4,6 +4,7 @@ import { halves, letterOf, monthly } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { cardsOf, SOON } from '../shared/pay';
 import { groupsOf } from '../shared/groups';
+import { partPrice } from '../shared/discount';
 import { careTax, plusTax, sums, untaxed } from '../shared/tax';
 import { NO_CREDIT } from '../site/pricing';
 import { ApiError, call, day, money, setDraft, up, useDraft } from './api';
@@ -26,7 +27,7 @@ export default function Offer({ o }: { o: Proposal }) {
   // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
   const told = useRef(false);
   useEffect(() => { if (told.current) { told.current = false; setRead(o.sent_at); setKnown(deal?.id); } }, [o.sent_at, deal?.id]);
-  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.filter((x) => x.price > 0).length > 1, pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
+  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.filter((x) => x.price !== 0).length > 1, pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
   const answer = async (a: 'accepted' | 'declined') => {
     if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
     if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
@@ -35,7 +36,7 @@ export default function Offer({ o }: { o: Proposal }) {
     try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); setTimeout(() => scrollTo({ top: 0, behavior: 'instant' }), 60); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /has changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
   };
   // One proposal for several projects (src/shared/groups.ts): each with its parts. The price and the payments stay one set.
-  const gs = groupsOf(o), split = gs.length > 1, gotLine = (x: Proposal['items'][number], i: number) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{priced && x.price > 0 && <b>{money(x.price)}</b>}</li>;
+  const gs = groupsOf(o), split = gs.length > 1, gotLine = (x: Proposal['items'][number], i: number) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{priced && x.price !== 0 && <b>{partPrice(x.price, money)}</b>}</li>;
   const ask = () => setDraft('message', 'About the proposal: ');
   const start = home.soon ? `${SOON} I'll write to you when it opens.` : o.deposit > 0 && cards ? (c ? `You pay the ${part} here on your page: ${two(c.first, t.first)}.` : `You pay the ${part}, ${money(t.first)}, by card, here on your page.`) : o.deposit > 0 ? `I write to you about how to pay the ${part}, ${money(t.first)}.` : 'I write to you with the first questions.';
   const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${two(c?.rest, t.rest)} is due.` : 'It goes live when you say so.'];

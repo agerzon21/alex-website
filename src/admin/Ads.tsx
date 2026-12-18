@@ -12,7 +12,7 @@ interface Camp extends Nums { name: string; kind: string | null; status: string 
 interface Word extends Nums { words: string; campaign: string }
 interface Place { place: string; name: string; type: string | null; url: string | null; views: number }
 interface Person { id: number; name: string; at: string; campaign: string; call: boolean; won: boolean }
-export interface Report { days: number; touch: string; seen: string | null; missing: string[]; campaigns: Camp[]; words: Word[]; people: Person[]; places?: Place[] }
+export interface Report { days: number; month?: boolean; touch: string; seen: string | null; missing: string[]; campaigns: Camp[]; words: Word[]; people: Person[]; places?: Place[] }
 
 const num = (n: number) => n.toLocaleString('en-US'), many = (n: number, one: string, more = `${one}s`) => `${num(n)} ${n === 1 ? one : more}`;
 const each = (cents: number, n: number) => (n ? usd(Math.round(cents / n)) : cents ? 'none yet' : '–'), pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -103,8 +103,8 @@ function Places({ list }: { list: Place[] }) {
   </>;
 }
 
-function People({ list, days }: { list: Person[]; days: number }) {
-  if (!list.length) return <p className="quiet-line">Nobody wrote after a Google ad {days ? `in the last ${days} days` : 'yet'}.</p>;
+function People({ list, days, month }: { list: Person[]; days: number; month?: boolean }) {
+  if (!list.length) return <p className="quiet-line">Nobody wrote after a Google ad {month ? 'this month' : days ? `in the last ${days} days` : 'yet'}.</p>;
   return <ul className="ga-people">{list.map((p) => <li key={p.id}><a href={`#client/${p.id}`}><span><b>{p.name}</b><small>{p.campaign || 'An ad without its name'} · {shortDay(dayOf(p.at))}</small></span>{(p.call || p.won) && <i>{p.won ? 'Client' : 'Call'}</i>}</a></li>)}</ul>;
 }
 
@@ -116,7 +116,7 @@ export default function GoogleAds({ days, touch }: { days: string; touch: string
   useEffect(() => { if (!d || location.hash !== '#channels/ads') return; const t = setTimeout(() => document.getElementById('ads')?.scrollIntoView({ block: 'start' }), 150); return () => clearTimeout(t); }, [!!d]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return <Block title="Google Ads, campaign by campaign"><Bones n={3} h={52} /></Block>;
   if (!d.seen && !d.campaigns.length) return <Block title="Google Ads, campaign by campaign"><p className="quiet-line">Once the script in Google Ads runs, each campaign shows up here with what it cost and brought.</p></Block>;
-  const a = sumOf(d.campaigns), tips = advice(d.campaigns), lost = d.missing.map((m) => MISSING[m]).filter(Boolean), when = d.days ? `in the last ${d.days} days` : 'so far';
+  const a = sumOf(d.campaigns), tips = advice(d.campaigns), lost = d.missing.map((m) => MISSING[m]).filter(Boolean), when = d.month ? 'this month' : d.days ? `in the last ${d.days} days` : 'so far';
   return <>
     <Block title="Google Ads, campaign by campaign" id="ads" className="ga" act={d.seen && <span className="soft ga-seen">From Google {since(d.seen)}</span>}>
       <p className="ch-say ga-say">{a.cents || a.ideas ? <><b>{usd(a.cents)}</b> spent {when}, <b>{many(a.clicks, 'click')}</b>{a.clicks ? <> at {usd(Math.round(a.cents / a.clicks))} each</> : null}, <b>{many(a.ideas, 'idea')}</b>{a.ideas ? <> at {usd(Math.round(a.cents / a.ideas))} each</> : null}, {many(a.calls, 'call')} and {many(a.won, 'client')}.{a.budget ? <> Budgets now: {usd(a.budget)} a day.</> : null}</> : <>Nothing spent {when}.</>}</p>
@@ -126,7 +126,7 @@ export default function GoogleAds({ days, touch }: { days: string; touch: string
     </Block>
     <div className="two ga-two">
       <Block title="What people searched" count={d.words.length || undefined}><Searches words={d.words} /></Block>
-      <div className="ch-col"><Block title="Who came from which campaign" count={d.people.length || undefined}><People list={d.people} days={d.days} /></Block>
+      <div className="ch-col"><Block title="Who came from which campaign" count={d.people.length || undefined}><People list={d.people} days={d.days} month={d.month} /></Block>
         {d.places && (d.places.length > 0 || d.campaigns.some((c) => c.kind === 'PERFORMANCE_MAX')) && <Block title="Where Performance Max showed" count={d.places.length || undefined}><Places list={d.places} /></Block>}</div>
     </div>
   </>;

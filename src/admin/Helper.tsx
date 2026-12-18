@@ -9,6 +9,7 @@ import { change, create, hold, note, oops, patch, refresh, useData } from './sto
 import { dayOf, shortDay, today } from './time';
 import { Area, Icon, useMedia } from './ui';
 import { go, type Where } from './where';
+import { Mic } from './Mic';
 
 const given = (name: string) => (name.includes('@') ? name : name.split(' ')[0]);
 /** New or changed lines go into every copy of this conversation, so it is the same one in the inbox and on the client's page. */
@@ -111,7 +112,7 @@ function Panel({ where, ready, close, sheet }: { where: Where; ready: any; close
         {!ready.agent && <p className="soft">The assistant needs the OpenAI key.</p>}
         {d && quiet && !text && !waiting && ready.agent && <div className="hp-hints">{hints.map((h) => <button key={h} disabled={off} onClick={() => say(h)}>{h}</button>)}</div>}
         <div className="hp-box"><Area data-helper="" value={text} min={2} onChange={(e) => setText(e.target.value)} onKeyDown={keys} placeholder={reply ? 'Ask, or say what to write' : person ? `Ask about ${given(person.name)}` : 'Ask about anything'} aria-label="Ask the assistant" disabled={!ready.agent} />
-          <div>{reply && text.trim() && <button className="btn small" disabled={off} onClick={change}>{reply.text.trim() ? 'Change the reply' : 'Write it'}</button>}<button className="btn small solid" disabled={off || !text.trim()} onClick={ask}>Ask</button></div></div>
+          <div><Mic disabled={!ready.agent} />{reply && text.trim() && <button className="btn small" disabled={off} onClick={change}>{reply.text.trim() ? 'Change the reply' : 'Write it'}</button>}<button className="btn small solid" disabled={off || !text.trim()} onClick={ask}>Ask</button></div></div>
       </div>
     </div>
   );
@@ -162,6 +163,6 @@ export function ClientMemory({ id, name }: { id: number; name: string }) {
     {open.length > 0 && <ul className="rowlist hp-open">{open.map((m) => <li key={m.id}><div><span><small>Should I remember this?</small>{m.text}</span><button className="btn small" onClick={() => put({ id: m.id, status: 'off' }, 'Left out', { id: m.id, status: 'active' })}>No</button><button className="btn small solid" onClick={() => put({ id: m.id, status: 'active' })}>Yes</button></div></li>)}</ul>}
     {list.length > 0 && <Known items={list} save={(m, text, was, again) => fix('helper/memory', { person: id, id: m, text, was, ...(again ? { status: 'active' } : {}) })} remove={(m) => put({ id: m, status: 'off' }, 'Removed', { id: m, status: 'active' })} />}
     {data && all.length === 0 && <p className="quiet-line">Nothing yet. What you tell the assistant about {name} is kept here and used only for {name}.</p>}
-    <form className="hp-add" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await put({ text }))) setText(''); }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something" aria-label={`What to remember about ${name}`} maxLength={300} />{text.trim() && <button className="btn small">Add</button>}</form>
+    <form className="hp-add" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await put({ text }))) setText(''); }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something" aria-label={`What to remember about ${name}`} maxLength={300} /><Mic />{text.trim() && <button className="btn small">Add</button>}</form>
   </>;
 }

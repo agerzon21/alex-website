@@ -8,7 +8,8 @@ import { Block, Select } from './ui';
 import { go } from './where';
 
 type Mini = { id: number; name: string | null; email: string | null };
-type Match = Mini & { company: string | null; channels: string[]; why: string; from: number; into: number; emails: boolean; blocked: string | null };
+/** `strength` weak: a name, or a number or address anybody can type. Shown too, marked "maybe" with what it proves (Alex, December 18, 2026). An older server sends no strength. */
+type Match = Mini & { company: string | null; channels: string[]; why: string; strength?: 'strong' | 'weak'; proof?: string; warn?: string | null; from: number; into: number; emails: boolean; blocked: string | null };
 /** One person with every channel (server/same.ts, GET people/:id/same). */
 interface SameAs { channels: { channel: string; handle: string | null; threads: { id: number }[] }[]; matches: Match[]; merges: { id: number; at: string; from: Mini; channels: string[] }[] }
 const Signs = ({ of }: { of: string[] }) => <span className="same-ways">{[...new Set(of.map((c) => (c === 'google' ? 'site' : c)))].map((c) => <Chan key={c} of={c} size="s" />)}</span>;
@@ -42,7 +43,8 @@ export function Same({ d }: { d: PersonPage }) {
   const by = picked && { id: picked.id, name: picked.name, email: picked.email }, hand = by && (d.loose ? { from: p.id, into: by.id } : { from: by.id, into: p.id });
   return (
     <Block title="Same person?" className={list.length ? 'asking same' : 'same'}>
-      {list.map((m) => <div key={m.id} className="maybe"><p>This could be <a href={`#client/${m.id}`}><b>{called(m)}</b></a>. <span>{[m.why, m.company, m.email].filter(Boolean).join(', ')}</span> <Signs of={m.channels} /></p>
+      {list.map((m) => <div key={m.id} className="maybe"><p>{m.strength === 'weak' && <small className="maybe-tag">maybe</small>}This could be <a href={`#client/${m.id}`}><b>{called(m)}</b></a>. <span>{[m.why, m.company, m.email].filter(Boolean).join(', ')}</span> <Signs of={m.channels} /></p>
+        {m.strength === 'weak' && m.proof && <p className="soft">{m.proof}</p>}{!m.blocked && m.warn && <p className="warn">{m.warn}</p>}
         {m.blocked ? <p className="soft">{m.blocked}</p> : sure === m.id ? <div className="actions" role="group" aria-label="Both addresses are theirs?"><p>{m.email} and {p.email} both belong to {first(p)}?</p><button className="btn solid" disabled={!!busy} onClick={() => join(m.from, m.into, m, true)}>Yes, one person</button><button className="btn" onClick={() => setSure(0)}>Cancel</button></div>
           : <div className="actions"><button className="btn solid" disabled={!!busy} onClick={() => (m.emails ? setSure(m.id) : join(m.from, m.into, m))}>{busy === m.id ? 'Joining…' : 'Same person'}</button><button className="btn" disabled={!!busy} onClick={() => not(m)}>Somebody else</button></div>}</div>)}
       {by && hand && <div className="maybe"><p>Is this <b>{called(by)}</b>? <span>{by.email}</span></p><div className="actions"><button className="btn solid" disabled={!!busy} onClick={() => join(hand.from, hand.into, by, !!by.email && !!p.email)}>Same person</button><button className="btn" onClick={() => pick(null)}>Cancel</button></div></div>}

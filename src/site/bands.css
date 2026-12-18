@@ -1,0 +1,57 @@
+/* "Run your business from one place" (Bands.tsx). All five bands lie in the same place of the grid, so each is as tall as the tallest moment. They are only moved, never resized:
+   --k is the number of a band, --h the height of a closed one. The bands after the open one stand lower by the height of its moment. Everything is measured in letters, so it grows with them. */
+.bands{--ink:#0b0e17;flex:3.2 1 0;min-width:0;display:flex;flex-direction:column;background:var(--ink);color:#fff;border-right:2px solid #fff;container-type:inline-size}.is-open .bands{display:none}
+.bands header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;padding:clamp(22px,3cqw,44px) var(--gut) clamp(14px,2cqw,30px)}.bands h2{font-size:clamp(30px,4.9cqw,74px)}.bands header p{grid-column:1/-1;max-width:34em;margin-top:8px;text-wrap:balance;line-height:1.4;font-size:clamp(17px,2.1cqw,27px);color:var(--soft)}.bands .bd-by{min-height:44px;margin-top:0!important}.bands .try{font-size:inherit;color:#fff}.bands .pause{grid-area:1/2;margin:-7px -12px -7px 0;background:none}
+.bands ol{--h:3.2em;flex:1;display:grid;grid-template:minmax(min-content,1fr)/minmax(0,1fr);margin:0;padding:0 0 calc(4*var(--h));list-style:none;overflow:clip;font-size:clamp(16px,2.15cqw,32px);line-height:1.25}
+.bands ol>li{grid-area:1/1;min-width:0;display:flex;flex-direction:column;background:var(--c);color:var(--ink);cursor:pointer;box-shadow:0 1px var(--c);transform:translateY(calc(var(--k)*var(--h)));transition:transform .62s cubic-bezier(.3,1,.3,1)}.bands [data-on]~li{transform:translateY(calc(100% + (var(--k) - 1)*var(--h)))}
+.bands h3{flex:none;font-size:1em;letter-spacing:0;line-height:1}.bands button:not(.pause){display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:space-between;gap:.1em .7em;width:100%;min-height:max(44px,3.2em);padding:.3em var(--gut);text-align:left;outline-offset:-5px}.bands ol :focus-visible{outline-color:var(--ink);--ring:inset 0 0 0 2px #fff}
+.bands h3 span{font-size:2.15em;font-weight:800;font-stretch:100%;letter-spacing:-.035em;line-height:1;transform:scale(.72);transform-origin:0 50%;transition:transform .5s cubic-bezier(.3,1,.3,1)}.bands [data-on] h3 span{transform:none}/* With large text. */.bands [data-big] h3 span{font-size:1.7em}[data-big] .bd-pay p{flex-basis:100%;margin:-1em 0 0}[data-big] .bd-card span{display:none}.bands em{font-style:normal;font-weight:620;line-height:1.15}
+.bd-open{flex:1;display:grid;align-items:center;padding:.3em var(--gut) 1.15em;visibility:hidden;transition:visibility 0s .62s}[data-on]>.bd-open{visibility:visible;transition:none}.bd-open b{font-weight:750}.bd-open svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* Bookings: a free hour, and the booking that takes it */
+.bd-day{display:grid;gap:.4em}.bd-day p{display:flex;flex-wrap:wrap;gap:0 .6em;padding:.5em .9em;border-radius:.6em;background:rgba(11,14,23,.12)}.bd-day span:first-child{min-width:3em}.bd-day b{flex:1 0 auto}.bd-slot{border-radius:.6em;box-shadow:inset 0 0 0 2px rgba(11,14,23,.3)}.bd-day .bd-new{padding:.75em .9em;background:#fff;box-shadow:0 .5em 1.2em rgba(60,30,0,.28)}
+
+/* Messages: three places, one answer. The assistant's draft is light; with Send the dark color of what went out spreads from the button. */
+.bd-chat{display:flex;align-items:center;gap:1em}.bd-chat>div:last-child{flex:1;min-width:0;display:grid;gap:.5em}.bd-signs{flex:none;display:grid;gap:.4em}.bd-signs i{display:block;width:2.5em;border-radius:.65em;color:#fff;background:linear-gradient(145deg,#1f9c86,#0d5c55)}.bd-signs .is-insta{background:radial-gradient(circle at 25% 108%,#fdd35c 8%,#fa6a3c 38%,#d62f8a 64%,#6a3fd6 100%)}.bd-signs .is-mail{background:linear-gradient(#4b9bff,#1a56d6)}
+.bd-chat p{width:fit-content;max-width:min(100%,25em);padding:.6em .95em;border-radius:1.1em;text-wrap:balance}.bd-ask{background:#fff;border-bottom-left-radius:.25em!important}.bd-ask b{margin-right:.5em}.bd-answer{position:relative;isolation:isolate;overflow:hidden;justify-self:end;background:#dcedcb;color:#fff;border-bottom-right-radius:.25em!important}.bd-answer::before{content:'';position:absolute;z-index:-1;right:-24em;bottom:-25em;width:54em;height:54em;border-radius:50%;background:var(--ink)}
+.bd-act{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.2em 1em;margin-top:.45em;font-size:.94em}.bd-act b{display:grid}.bd-act i{grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:.25em;padding:.28em .8em;border-radius:.6em;font-style:normal;font-weight:700}/* The same finish as every button (base.css). */.bd-act i:first-child{background:var(--gold);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(122,66,0,.3);color:#191204;opacity:0}.bd-act i:last-child{background:#2c8a4b;color:#fff}.bd-act svg{width:1.1em;stroke-width:2.8}.bd-act i:first-child svg{stroke-width:1.9}
+
+/* Payments */
+.bd-pay{display:flex;flex-wrap:wrap;align-items:center}.bd-card{position:relative;flex:none;display:flex;align-items:flex-end;width:9.4em;height:6em;padding:.7em .8em;border-radius:.8em;color:#fff;background:linear-gradient(135deg,#2b2f48,#0b0e17 70%);box-shadow:0 .7em 1.6em rgba(20,14,70,.4);transform:rotate(-5deg)}.bd-card i{position:absolute;left:.85em;top:.95em;width:1.9em;height:1.4em;border-radius:.3em;background:#ffcf70}.bd-card span{font-size:.94em;font-weight:600;letter-spacing:.04em;white-space:nowrap}
+.bd-pay p{flex:1 1 min-content;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:.8em;margin-left:-.9em;padding:.9em 1em;border-radius:.8em;background:#fff;box-shadow:0 .6em 1.5em rgba(20,14,70,.3);z-index:1}.bd-ok{grid-row:1/3;width:2.4em;border-radius:50%;background:#1c854a;color:#fff}.bd-ok svg{padding:.45em;stroke-width:2.8}
+
+/* Contracts: a sheet, and a name written on its line */
+.bd-sheet{align-self:end;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1em;padding:1em 1.1em .8em;border-radius:.7em;background:#fff;box-shadow:0 .7em 1.6em rgba(0,50,60,.3)}.bd-sheet i{display:block;height:.45em;margin-top:.6em;border-radius:1em;background:#d5e2e5}.bd-sheet i:last-child{width:60%}.bd-line{align-self:end}.bd-line svg{width:min(100%,10em);margin-bottom:-.5em;stroke:#1d3fb8;stroke-width:3.6}.bd-line path{stroke-dasharray:1 1}.bd-line span{display:block;padding-top:.35em;border-top:2px solid var(--ink);font-size:.94em}
+
+/* Clients: what happened in the other bands, in their colors */
+.bd-list{display:grid;gap:.4em}.bd-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .45em;padding:.4em .6em;border-radius:.6em;background:rgba(11,14,23,.1)}.bd-list li:first-child{padding-block:.6em;background:#fff;box-shadow:0 .5em 1.2em rgba(50,20,110,.28)}.bd-list i{flex:none;display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;background:var(--ink);color:#fff;font-style:normal;font-weight:700}.bd-list b{flex:1 0 auto}.bd-list span{padding:.22em .6em;border-radius:1em;font-size:.94em;font-weight:650;background:#ffc163}.bd-list span:nth-of-type(2){background:#c2bcff}.bd-list span:nth-of-type(3){background:#7fdbe5}
+
+/* Wide letters only on computers: the font for phones doesn't have them. */
+@media(min-width:901px) and (min-height:501px){.bands h3 span{font-stretch:112%}}
+
+@media(prefers-reduced-motion:no-preference){
+ .bands:not([data-play]){animation:rise .9s var(--ease) backwards}
+ [data-play] [data-on] em{animation:bd-in .35s var(--done,1.1s) both}@keyframes bd-in{from{opacity:0;transform:translateX(.6em)}}
+ [data-play] [data-on] .bd-new{animation:bd-drop .85s .35s cubic-bezier(.3,1.25,.5,1) both}@keyframes bd-drop{0%{opacity:0;transform:translate(22%,-5em) rotate(7deg) scale(1.08)}30%{opacity:1}}
+ [data-play] [data-on] .bd-signs i{animation:bd-sign .5s calc(.2s + var(--n,0)*.12s) cubic-bezier(.3,1.4,.5,1) both}.bd-signs i:nth-child(2){--n:1}.bd-signs i:nth-child(3){--n:2}@keyframes bd-sign{from{opacity:0;transform:translateX(-3em) rotate(-25deg)}}
+ [data-play] [data-on] :is(.bd-ask,.bd-answer){transform-origin:0 100%;animation:bd-pop .45s .75s cubic-bezier(.3,1.35,.5,1) both}[data-play] [data-on] .bd-answer{transform-origin:100% 100%;animation:bd-pop .45s 1.6s cubic-bezier(.3,1.35,.5,1) both,bd-dark .3s 3.45s both}@keyframes bd-dark{from{color:var(--ink)}}[data-play] [data-on] .bd-answer::before{animation:bd-spread .6s 3.4s cubic-bezier(.4,0,.3,1) both}@keyframes bd-spread{from{transform:scale(0)}}[data-play] [data-on] .bd-act b{animation:bd-press .4s 3.1s both}@keyframes bd-press{50%{transform:scale(.84)}}[data-play] [data-on] .bd-act i:first-child{animation:bd-go .15s 3.4s both}@keyframes bd-go{from{opacity:1}}[data-play] [data-on] .bd-act i:last-child{animation:bd-come .15s 3.4s both}@keyframes bd-come{from{opacity:0}}@keyframes bd-pop{from{opacity:0;transform:scale(.6) translateY(1em)}}
+ [data-play] [data-on] .bd-card{animation:bd-card .8s .2s cubic-bezier(.3,1.1,.4,1) both}@keyframes bd-card{from{opacity:0;transform:translateX(-12em) rotate(-24deg)}}
+ [data-play] [data-on] .bd-pay p{animation:bd-slip .6s .75s var(--ease) both}@keyframes bd-slip{from{opacity:0;transform:translateX(2em)}}
+ [data-play] [data-on] .bd-ok{animation:bd-ok .5s 1.15s cubic-bezier(.3,1.6,.5,1) both}@keyframes bd-ok{from{opacity:0;transform:scale(.2)}}
+ [data-play] [data-on] .bd-sheet{animation:bd-sheet .7s .15s var(--ease) both}@keyframes bd-sheet{from{opacity:0;transform:translateY(5em) rotate(2deg)}}
+ [data-play] [data-on] .bd-line path{animation:bd-write 1.2s .85s cubic-bezier(.45,.1,.5,1) both}@keyframes bd-write{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+ [data-play] [data-on] .bd-list li{animation:bd-row .5s calc(.12s + var(--n,0)*.09s) var(--ease) both}.bd-list li:nth-child(2){--n:1}.bd-list li:nth-child(3){--n:2}@keyframes bd-row{from{opacity:0;transform:translateY(1.6em)}}
+ [data-play] [data-on] .bd-list li:first-child span{animation:bd-ok .45s calc(.7s + var(--i)*.22s) cubic-bezier(.3,1.5,.5,1) both}
+ .bands li:nth-child(4){--done:2s}.bands li:nth-child(2){--done:.6s}.bands li:nth-child(5){--done:1.4s}
+ .bands[data-wait] li *,.bands[data-wait] li *::before{animation-play-state:paused!important}
+ /* Paused for the whole page: what is tapped still opens, at once in its last state. */.is-still .bands li *,.is-still .bands li *::before{animation:none!important}
+}
+
+/* Its place on the page for the ads about bookings. On computers the row grows with the bands instead of cutting them. */
+@media(min-width:901px) and (min-height:501px){[data-ad=Booking-sites]:not(.is-open){height:auto;min-height:0}[data-ad=Booking-sites]:not(.is-open) .strips{position:relative;inset:auto;margin-top:var(--head);min-height:calc(max(100svh,560px) - var(--head))}}
+@media(max-width:900px),(max-height:500px){.stage .bands{flex:none;border-right:0;border-bottom:2px solid #fff;animation:none}}
+
+@container (max-width:340px){.bands em{font-size:.94em}.bands header p{font-size:16px}.bd-list i{display:none}.bd-card{width:7.8em;height:5em}}
+@media(prefers-reduced-motion:reduce){.bands .pause{display:none}}
+@media(forced-colors:active){.bands ol>li,.bd-open p:not(.sr),.bd-sheet,.bd-list span{border:1px solid CanvasText}}
+

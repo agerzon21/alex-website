@@ -12,7 +12,7 @@ const PICS: Partial<Record<ProjectId, [string, string]>> = {
 export default function Read({ id, to }: { id: ProjectId; to: string }) {
   return (
     <a className="read" href={to}>
-      <span className="read-say"><small>The whole story</small><b>How I built it</b></span>
+      <span className="read-say"><small>The whole story</small><b>How it was built</b></span>
       <span className="read-pics" aria-hidden>{PICS[id]?.map((src) => <img key={src} src={src} alt="" decoding="async" />)}</span>
       <svg viewBox="0 0 24 24" aria-hidden><path d="m9 6 6 6-6 6" /></svg>
     </a>

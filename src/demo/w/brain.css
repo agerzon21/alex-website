@@ -1,0 +1,40 @@
+.w-brain-site{display:flex;flex-direction:column;gap:12px;padding:16px 14px 16px}
+.w-brain-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#3f6b35}.w-brain-brand span{font-weight:600;letter-spacing:0;text-transform:none;color:#6b7280;margin-left:4px}
+.w-brain-tools{display:grid;gap:10px}
+.w-brain-kinds,.w-brain-more{gap:6px}.w-brain-tools .chip{padding-inline:12px;font-size:15px}
+.w-brain-more{display:flex;flex-wrap:wrap}
+.w-brain-sort{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.w-brain-sort>span{font-size:14px;font-weight:600;color:#4b5263}.w-brain-sort .seg{gap:6px}
+.w-brain-bar{display:flex;flex-wrap:wrap-reverse;align-items:center;justify-content:space-between;gap:8px 14px}.w-brain-sort .chip{padding-inline:12px;font-size:15px}
+.w-brain-count{font-size:15px;color:#4b5263}.w-brain-count b{color:#171a22}
+.w-brain-grid{display:grid;gap:6px;max-height:330px;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 2px 2px;margin:0 -4px 0 -2px}
+.w-brain-grid li{display:flex;align-items:stretch;gap:6px;border-radius:12px;background:#f4f5f7}.w-brain-grid li.on{background:#e8f1e3}
+.w-brain-open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 10px;border-radius:12px;text-align:left}
+.w-brain-open>span:nth-child(2){flex:1;min-width:0}.w-brain-open b{display:block;font-size:16px;line-height:1.25}.w-brain-open small{display:block;font-size:13px;color:#5b6272;line-height:1.3}
+.w-brain-open em{font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}
+.w-brain-dot{flex:none;width:12px;height:12px;border-radius:50%}
+.w-brain-add.chip{flex:none;align-self:center;width:44px;padding:0;margin-right:4px;font-size:18px;background:#fff}.w-brain-add.chip[aria-pressed=true]{background:#2f5d27}.w-brain-add.chip:disabled{opacity:.35;cursor:default}
+@media(hover:hover){.w-brain-open:hover b{text-decoration:underline}}
+.w-brain-none{padding:24px 12px;text-align:center;color:#4b5263}
+.w-brain-tray{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:10px;border-top:1px solid #e3e6eb}.w-brain-tray p{flex:1;min-width:150px;font-size:15px;color:#4b5263}.w-brain-tray b{color:#171a22}
+.w-brain-page{display:flex;flex-direction:column;gap:12px}.w-brain-page>.lnk{align-self:flex-start}
+.w-brain h3{font-size:24px}
+.w-brain-hero{display:grid;gap:14px}.w-brain-pic{aspect-ratio:16/7!important}
+.w-brain-price{margin-top:6px;font-size:20px;font-weight:700}.w-brain-price small{font-size:14px;font-weight:500;color:#5b6272}
+.w-brain-facts{display:grid;gap:4px;margin:10px 0 12px;padding-left:1.1em;list-style:disc}
+.w-brain-acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.w-brain-legend{display:flex;align-items:center;gap:8px;font-size:14px;color:#4b5263}.w-brain-legend i{width:16px;height:16px;border-radius:4px;background:#fdf0c9;box-shadow:inset 0 0 0 1.5px #e5c15b}
+.w-brain-cmp{display:grid;gap:4px}
+.w-brain-cmp-row{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px 8px;padding:6px 8px;border-radius:10px;font-size:15px;overflow-wrap:anywhere}
+.w-brain-cmp-label{grid-column:1/-1;font-size:13px;font-weight:650;color:#5b6272}
+.w-brain-cmp-row.diff{background:#fdf0c9;box-shadow:inset 0 0 0 1.5px #e5c15b}
+.w-brain-cmp-head{align-items:end}.w-brain-cmp-head>div{display:flex;flex-direction:column;align-items:flex-start}
+.w-brain-cmp-name{min-height:44px;font-weight:700;font-size:16px;line-height:1.2;text-align:left}.w-brain-cmp-head .lnk{min-height:36px;font-size:14px}
+@media(hover:hover){.w-brain-cmp-name:hover{text-decoration:underline}}
+@container (min-width:600px){
+  .w-brain-site{padding:18px 22px 20px}
+  .w-brain-hero{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start}.w-brain-pic{aspect-ratio:4/3!important}
+  .w-brain-grid{grid-template-columns:1fr 1fr;max-height:300px;align-content:start}
+  .w-brain-cmp-row{grid-template-columns:130px repeat(var(--n),minmax(0,1fr));align-items:center}.w-brain-cmp-label{grid-column:auto}.w-brain-cmp-head::before{content:''}
+}
+@container (min-width:800px){.w-brain-tools{grid-template-columns:minmax(0,1fr) auto;align-items:end}.w-brain-q{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){.w-brain-page{animation:w-brain-in .25s ease-out}@keyframes w-brain-in{from{opacity:0}}}

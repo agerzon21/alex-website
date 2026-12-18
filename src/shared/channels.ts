@@ -4,14 +4,19 @@
  * The last five are for people who never came through the site before they wrote.
  */
 export const CHANNELS = {
-  'google-ads': 'Google Ads', 'instagram-ads': 'Instagram ads', 'facebook-ads': 'Facebook ads', 'microsoft-ads': 'Microsoft Ads', 'reddit-ads': 'Reddit ads', 'other-ads': 'Other ads and lead sites',
-  google: 'Google search', youtube: 'YouTube', instagram: 'Instagram, not paid', facebook: 'Facebook, not paid', sites: 'Other sites', projects: 'Your projects', mail: 'Links in your emails', direct: 'Typed the address',
+  'google-ads': 'Google Ads', 'youtube-ads': 'YouTube ads', 'instagram-ads': 'Instagram ads', 'facebook-ads': 'Facebook ads', 'microsoft-ads': 'Microsoft Ads', 'reddit-ads': 'Reddit ads', 'other-ads': 'Other ads and lead sites',
+  google: 'Google search', youtube: 'YouTube, not paid', instagram: 'Instagram, not paid', facebook: 'Facebook, not paid', sites: 'Other sites', projects: 'Your projects', mail: 'Links in your emails', direct: 'Typed the address',
   email: 'Email, without a visit', whatsapp: 'WhatsApp, without a visit', 'instagram-dm': 'Instagram messages, without a visit', hand: 'Added by you', unknown: 'Visit not counted',
 } as const;
 export type Channel = keyof typeof CHANNELS;
-/** Channels that cost money. Google sends its own costs; for the others Alex writes down what a week cost (server/spend.ts). */
-export const PAID: Channel[] = ['google-ads', 'instagram-ads', 'facebook-ads', 'microsoft-ads', 'reddit-ads', 'other-ads'];
-export const BY_HAND: Channel[] = PAID.slice(1);
+/**
+ * Channels that cost money. Google sends its own costs, YouTube's too: YouTube ads run in Google Ads, and their campaigns are told apart by their type or name (server/channels.ts).
+ * For the others Alex writes down what a week cost (server/spend.ts).
+ */
+export const PAID: Channel[] = ['google-ads', 'youtube-ads', 'instagram-ads', 'facebook-ads', 'microsoft-ads', 'reddit-ads', 'other-ads'];
+export const BY_HAND: Channel[] = ['instagram-ads', 'facebook-ads', 'microsoft-ads', 'reddit-ads', 'other-ads'];
+/** A Google Ads campaign that shows on YouTube only: a Video or Demand Gen campaign (its type, as the Google Ads script sends it), or one named so. Performance Max shows there too, but mostly elsewhere, so it stays Google's. */
+export const onYouTube = (campaign: string, kind?: string | null) => /^(VIDEO|DEMAND_GEN)$/.test(kind ?? '') || /youtube/i.test(campaign);
 /** Kinds of click numbers that only an ad adds. Meta's fbclid isn't one: Meta puts it on every link, also on posts that cost nothing. */
 export const AD_CLICKS = ['gclid', 'msclkid', 'rdt_cid'];
 
@@ -35,11 +40,12 @@ export function channelOf(c: Came): { channel: Channel; detail: string | null } 
   if (paid) {
     if (c.click === 'msclkid' || /bing|microsoft/.test(s)) return { channel: 'microsoft-ads', detail: camp };
     if (c.click === 'rdt_cid' || /reddit/.test(s)) return { channel: 'reddit-ads', detail: camp };
+    // YouTube ads are Google Ads with Google's click number; only their own utm_source tells them apart, so it comes before the number.
+    if (/youtube|^yt$/.test(s) || /youtube/i.test(camp ?? '')) return { channel: 'youtube-ads', detail: camp };
     if (c.click === 'gclid' || /google|^adwords$/.test(s)) return { channel: 'google-ads', detail: camp };
     // "Facebook or Instagram" is what an old visit says when Meta's number alone told it: Facebook, as the visitors page says.
     if (/facebook|^fb$|^meta$/.test(s)) return { channel: 'facebook-ads', detail: camp };
     if (/instagram|^ig$/.test(s)) return { channel: 'instagram-ads', detail: camp };
-    if (/youtube|^yt$/.test(s)) return { channel: 'youtube', detail: camp ? `${camp} (ad)` : 'An ad' };
     return { channel: 'other-ads', detail: camp ?? (s ? nice(s) : null) };
   }
   const project = name(PROJECTS, s) ?? (host ? name(PROJECTS, host) : undefined);
@@ -62,3 +68,47 @@ export function channelOf(c: Came): { channel: Channel; detail: string | null } 
 export const refOf = (visit: string) => visit.replace(/^early/, '').slice(0, 8).toUpperCase();
 /** Finds the code in what somebody wrote: only as the link wrote it, so that no ordinary word after "ref" counts as one (server/channels.ts). */
 export const REF = /\(ref ([A-Z2-7]{8})\)/;
+
+/**
+ * The plan for each paid place, as Alex approved it (docs/redesign/ads: PLAN.md, META-PLAN.md, CHANNELS-TEST.md, YOUTUBE-PLAN.md). Days in New York, money in cents.
+ * `half`: the check at half its money. With no idea by then and under 1 in 100 visitors starting the form, it stops.
+ * `campaign`: Google's rule instead, for each campaign: at that much without an idea, that campaign stops.
+ */
+export interface Test { from: string; to: string; daily: number; most: number; half?: number; campaign?: number; note?: string }
+export const TESTS: Partial<Record<Channel, Test>> = {
+  'google-ads': { from: '2026-12-17', to: '2027-02-14', daily: 3000, most: 155000, campaign: 40000, note: 'YouTube’s $9 a day comes out of these $30 from Jan 18' },
+  'youtube-ads': { from: '2027-01-18', to: '2027-02-16', daily: 900, most: 27000, half: 13500 },
+  'instagram-ads': { from: '2026-12-19', to: '2027-01-17', daily: 1000, most: 31000, half: 15000 },
+  'microsoft-ads': { from: '2026-12-28', to: '2027-01-26', daily: 900, most: 27000, half: 13500 },
+  'reddit-ads': { from: '2027-01-18', to: '2027-02-14', daily: 1000, most: 28000, half: 14000 },
+};
+/** What a place has done since its test began. parts: its campaigns, for Google's rule. */
+export interface Done { cost: number; visitors: number; started: number; ideas: number; calls: number; won: number; parts?: { name: string; cost: number | null; ideas: number }[] }
+export type Tone = 'wait' | 'run' | 'good' | 'stop' | 'end';
+const dollars = (c: number) => `$${Math.round(c / 100).toLocaleString('en-US')}`;
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+/** "$9 a day, Jan 18 to Feb 16, $270 in all". */
+export const planLine = (t: Test) => `${dollars(t.daily)} a day, ${dayName(t.from)} to ${dayName(t.to)}, ${dollars(t.most)} in all`;
+/**
+ * Where a place stands against its plan, in one line (CHANNELS-TEST.md, "Stop rule, for every test"). `today` in New York, as 2027-01-02.
+ * Ideas are people who wrote, without Junk, by the last ad they clicked. Whether an idea is real is still Alex's to say.
+ */
+export function verdict(t: Test, d: Done, today: string): { tone: Tone; say: string } {
+  const few = d.visitors > 0 ? d.started / d.visitors < 0.01 : true, ideas = `${d.ideas} ${d.ideas === 1 ? 'idea' : 'ideas'}`;
+  if (today < t.from && !d.cost) return { tone: 'wait', say: `Starts ${dayName(t.from)}` };
+  if (t.campaign != null) {
+    const bad = (d.parts ?? []).filter((p) => (p.cost ?? 0) >= t.campaign! && !p.ideas).map((p) => p.name || 'A campaign without a name');
+    if (bad.length) return { tone: 'stop', say: `Stop ${bad.join(', ')}: ${dollars(t.campaign)} or more and no idea` };
+    if (today > t.to) return { tone: 'end', say: `Its plan ended ${dayName(t.to)}: ${dollars(d.cost)}, ${ideas}` };
+    return { tone: 'run', say: `${dollars(d.cost)} of ${dollars(t.most)}. A campaign stops at ${dollars(t.campaign)} without an idea` };
+  }
+  const half = t.half ?? Math.round(t.most / 2);
+  if (d.cost >= half && !d.ideas && few) return { tone: 'stop', say: `Stop it: ${dollars(d.cost)} spent, half its money, and no idea` };
+  if (today > t.to || d.cost >= t.most) {
+    const keep = d.won > 0 || (d.ideas >= 2 && d.cost / d.ideas <= 15000);
+    return keep ? { tone: 'good', say: `Ended. Keep it: ${d.won ? `${d.won} ${d.won === 1 ? 'client' : 'clients'}` : `${ideas} at ${dollars(d.cost / d.ideas)} each`}` }
+      : { tone: 'end', say: `Ended. Let it go: ${d.ideas ? `${ideas}, ${dollars(d.cost / d.ideas)} each` : 'no idea'} and no client` };
+  }
+  if (d.cost >= half) return { tone: 'good', say: `Past its halfway check: ${d.ideas ? ideas : `no idea yet, but ${Math.round((d.started / d.visitors) * 100)} in 100 visitors started the form`}` };
+  return { tone: 'run', say: `${dollars(d.cost)} of ${dollars(t.most)}. Checked at ${dollars(half)}: stops then if no idea came` };
+}

@@ -27,6 +27,12 @@ import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Troub
 import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { go, step } from './where';
+import { split } from './split';
+import { WithMic } from './Mic';
+import type { Estimate } from '../shared/estimate';
+
+/** The worksheet of a call, fetched when it is first opened. */
+const Worksheet = split(() => import('./Worksheet').then((m) => m.default));
 
 const PRODUCT: Record<string, string> = { spysocial: 'SpySocial', vero: 'Vero Photography', wellinhaled: 'Well Inhaled', whathelped: 'What Helped', grumpyshib: 'GrumpyShib', duotrackr: 'DuoTrackr', neptolab: 'NeptoLab', salon: 'the example salon' };
 
@@ -39,7 +45,7 @@ export default function Client({ id, proposal, call, agent }: { id: number; prop
     return <Loading><a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a><header className="head"><h1>{known ? called(known) : ' '}</h1></header><div className="three"><Bones n={3} h={170} /><Bones n={4} h={90} /></div></Loading>;
   }
   const open = proposal && d.proposals.find((p) => p.id === proposal);
-  return open ? <Editor key={open.id} p={open} page={d} /> : <Page d={d} call={call} agent={agent} />;
+  return open ? <Editor key={open.id} p={open} page={d} /> : call[0] === 'estimate' ? <Worksheet d={d} id={Number(call[1]) || null} /> : <Page d={d} call={call} agent={agent} />;
 }
 
 /** What the questions are about. Until there is a project, Alex can say; this device remembers. */
@@ -86,7 +92,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}{p.email && <a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>}{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{shownPhone(p.phone)}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button>{!p.email && <button className="addmail" onClick={() => openAdd({ what: 'client', person: p })}><Icon n="mail" s={17} />Add their email</button>}</p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
-      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id, ...callAt(d.times) })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && (callOf(d.events) || p.phone) && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}</Lead>
+      <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id, ...callAt(d.times) })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && (callOf(d.events) || p.phone) && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}{p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/estimate`} title="The worksheet with packages, add-ons and prices, to share on screen. In it, D adds a discount on the whole project and N shows what only you see.">I'm on a call now</a>}</Lead>
       <Unreached d={d} />
       <div className="three">
         <div className="col">
@@ -97,7 +103,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
             <div ref={box}>{letter !== null && <div className="letter"><p><b>Your questions for {first(p)}</b><button className="ico" aria-label="Close" onClick={() => setLetter(null)}><Icon n="x" s={18} /></button></p><Area value={letter} onChange={(e) => setLetter(e.target.value)} aria-label="Your questions" /><div className="actions">{thread ? <button className="btn solid" onClick={() => putReply(Number(thread.id), letter)}>Continue in the conversation</button> : p.email && <a className="btn solid" href={`mailto:${p.email}?subject=${encodeURIComponent('A few questions about your project')}&body=${encodeURIComponent(letter)}`}>Open in email</a>}<button className="btn" onClick={() => navigator.clipboard.writeText(letter).then(() => note('Copied'), () => note('Copying is blocked in this browser', { bad: true }))}><Icon n="copy" s={17} />Copy</button></div></div>}</div>
             <Facts id={p.id} facts={d.facts} asks={asks} must={must} total={needed(kind).length} reading={busy === 'read'} settled={settled} />
           </Block>
-          {!d.projects.length && projects}{!d.projects.length && proposals}
+          {!d.projects.length && projects}{!d.projects.length && proposals}<Estimates d={d} />
         </div>
         <div className="col">
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
@@ -120,6 +126,13 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
       {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>
   );
+}
+
+/** The estimates made on calls, newest first, each with its newest version. An older server has none, and then nothing shows. */
+function Estimates({ d }: { d: PersonPage }) {
+  const p = d.person, list = useData<{ estimates: Estimate[] }>(`admin/estimates?person=${p.id}`).data?.estimates;
+  if (!list?.length) return null;
+  return <Block title="Estimates" count={list.length} act={<a className="txt" href={`#client/${p.id}/estimate`}>Open</a>}><ul className="rowlist">{list.map((e) => { const v = e.versions[0]; return v && <li key={e.id}><a href={`#client/${p.id}/estimate/${e.id}`}><span><b>{e.number}{v.version > 1 ? `, version ${v.version}` : ''}</b><small>{v.proposal_id ? 'Made into a proposal' : v.sent_at ? `Sent ${since(v.sent_at)}` : `Not sent, ${since(v.created_at)}`}</small></span><em>{money(v.total / 100)}</em></a></li>; })}</ul></Block>;
 }
 
 function Shut({ d, close }: { d: PersonPage; close: () => void }) {
@@ -159,7 +172,7 @@ export function Private({ kind, thing, field, hint }: { kind: 'people' | 'projec
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(put, 1200); return () => clearTimeout(t); }, [v]); // eslint-disable-line
   useEffect(() => () => { put(); }, []); // eslint-disable-line
   const settle = (mine: boolean) => { const newer = String(clash!.now[field] ?? ''), own = v; was.current = newer; setClash(null); now.current.clash = null; if (mine) { put(); return; } dirty.current = false; typed.set(key, null); setV(newer); note('The newer note is here', { undo: () => { dirty.current = true; setV(own); } }); };
-  return <div className="private">{clash && <Choose clash={clash} keep={() => settle(true)} take={() => settle(false)} />}<Area data-saves="" value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" />{clash && /\n|.{60}/.test(clash.now[field] ?? '') && <details open><summary>The newer one</summary><p style={{ whiteSpace: 'pre-wrap' }}>{clash.now[field]}</p></details>}<p className="soft" role="status">{st || hint}</p></div>;
+  return <div className="private">{clash && <Choose clash={clash} keep={() => settle(true)} take={() => settle(false)} />}<WithMic><Area data-saves="" value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" /></WithMic>{clash && /\n|.{60}/.test(clash.now[field] ?? '') && <details open><summary>The newer one</summary><p style={{ whiteSpace: 'pre-wrap' }}>{clash.now[field]}</p></details>}<p className="soft" role="status">{st || hint}</p></div>;
 }
 
 /** The heart of the page: each question Alex needs answered before naming a price, answered or not. */

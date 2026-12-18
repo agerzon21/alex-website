@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** What src/server.tsx offers. */
 interface Page { path: string }
-interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; DEMO_PATHS: string[]; drawDemo(path: string): string; demoHead(path: string): { title: string; text: string }; demoGaps(): string[]; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
 
 /**
  * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
@@ -23,7 +23,7 @@ const locked = (html: string) => {
  * Pieces that aren't on every page, and how their styles begin. Each piece is always drawn into the HTML (a project: its place on the stage), so where it isn't, its styles can't match anything and stay out of the page.
  * A piece that comes back, such as the card for calls, brings them along again by itself.
  */
-const PIECES: [there: string, styles: string][] = [['class="ib"', 'ib'], ['id="reach-card"', 'reach-card|reach-head|reach-tel|reach-note|quickly'], ['class="proof"', 'proof(?!-)|read'], ['data-ad="film"', 'film|fan|tile|blank|on-paper'], ['class="how-it"', 'how-it|proof-it']]
+const PIECES: [there: string, styles: string][] = [['class="ib"', 'ib'], ['class="bands"', 'bands|bd'], ['id="reach-card"', 'reach-card|reach-head|reach-tel|reach-note|quickly'], ['class="proof"', 'proof(?!-)|read'], ['data-ad="film"', 'film|fan|tile|blank|on-paper'], ['class="how-it"', 'how-it|proof-it']]
 const WORLDS: [there: string, styles: string][] = [['data-id="wellinhaled"', 'inhaled|vapes?|lab'], ['data-id="whathelped"', 'helped|cap|log'], ['data-id="grumpyshib"', 'grumpy|give'], ['data-id="duotrackr"', 'duo'], ['data-id="neptolab"', 'nepto|lineup']]
 /** The styles without the rules for these names. What stands in brackets, such as :not(.log), doesn't count: the rest of it may still match. */
 const without = (css: string, names: RegExp): string => {
@@ -40,6 +40,8 @@ const without = (css: string, names: RegExp): string => {
     }
     const head = css.slice(i, Math.max(open, i)), body = css.slice(open + 1, j), whole = css.slice(i, j + 1)
     i = j + 1
+    // An animation that begins with a piece's name and a dash, such as bd-drop, goes with it. Others, such as tile, may belong to something else.
+    if (/^\s*@keyframes/.test(head) && /-/.test(head.trim().slice(11)) && names.test(`.${head.trim().split(/\s+/)[1]}`)) continue
     if (open < 0 || /^\s*@(?!media|supports|container)/.test(head)) kept += whole
     else if (/^\s*@/.test(head)) { const rest = without(body, names); if (rest.trim()) kept += `${head}{${rest}}` }
     else {
@@ -57,6 +59,23 @@ const without = (css: string, names: RegExp): string => {
 const slim = (html: string) => {
   const drawn = html.replace(/<style>[\s\S]*?<\/style>/g, ''), gone = [...PIECES, ...(drawn.includes('<div id="root"') ? WORLDS : [])].filter(([there]) => !drawn.includes(there)).map(([, styles]) => styles)
   return gone.length ? html.replace(/(<style>)([\s\S]*?)(?=<\/style>)/g, (_, tag, css) => tag + without(css, new RegExp(`(\\.|\\[data-ad=)(${gone.join('|')})(?![a-z])`))) : html
+}
+
+/**
+ * What clients wrote and Alex approved (server/reviews.ts), for gerz.dev/reviews (src/pages/reviews.tsx). Only the real site's build asks the real site; REVIEWS_FROM names another, such as a copy on this Mac.
+ * Nothing there, or no answer in time: no page and no link to it, never a failed build. A hidden review is gone with the next build (the admin can ask for one, see `rebuild` in server/reviews.ts).
+ */
+async function approved() {
+  const from = (process.env.REVIEWS_FROM ?? (process.env.VERCEL_ENV === 'production' ? 'https://www.gerz.dev' : '')).replace(/\/$/, '')
+  if (!/^https?:\/\/[^/]+$/.test(from)) return undefined
+  try {
+    const r = await fetch(`${from}/api/reviews`, { signal: AbortSignal.timeout(10_000) }), j = await r.json() as { reviews?: unknown; changed?: unknown }
+    if (!r.ok || !Array.isArray(j.reviews)) throw new Error(`it answered ${r.status}`)
+    type R = { name: string; stars: number; text: string; month: string }
+    const reviews = (j.reviews as Partial<R>[]).filter((x): x is R => !!x && typeof x.name === 'string' && typeof x.text === 'string' && typeof x.month === 'string' && Number.isInteger(x.stars)).map(({ name, stars, text, month }) => ({ name, stars, text, month }))
+    console.log(`prerender: ${reviews.length} approved reviews from ${from}`)
+    return { reviews, changed: typeof j.changed === 'string' ? j.changed : null }
+  } catch (e) { console.warn(`prerender: no reviews from ${from}, so no page for them: ${(e as Error).message}`); return undefined }
 }
 
 /**
@@ -87,7 +106,7 @@ export const prerender = (): Plugin => {
       // The reading pages look the same while developing. The home page starts empty there, as before.
       server.middlewares.use(async (req, res, next) => {
         const at = (req.url ?? '').split('?')[0].replace(/(.)\/$/, '$1')
-        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|support|terms|examples)\b/.test(at)) return next()
+        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|support|terms|examples|demo)\b/.test(at)) return next()
         try {
           const s = await server.ssrLoadModule('/src/server.tsx') as Server
           if (at === '/sitemap.xml') { res.setHeader('content-type', 'application/xml'); return res.end(s.sitemap()) }
@@ -129,6 +148,7 @@ export const prerender = (): Plugin => {
         return `${top}${html.slice(at).replace(/<img [^>]*>/g, (img) => !/ src="[^"]+\.(webp|png|jpg)"/.test(img) ? img : img.replace(/ srcSet="/i, ' data-srcset="').replace(/ src="([^"]+)"/, ` src="${BLANK}" data-src="$1"`))}</div><script>early.later()</script>`
       }
 
+      ;(globalThis as { GERZ_REVIEWS?: unknown }).GERZ_REVIEWS = await approved()
       const s = await load()
       const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${hold(s.drawApp())}${s.greet()}`), '<!--data-->', s.homeData())
       write('index.html', home)
@@ -147,6 +167,18 @@ export const prerender = (): Plugin => {
       write('pages/salon.html', must(must(read('pages/salon.html'), '<div id="root"></div>', `<div id="root">${s.drawSalon()}</div>`), '<!--font-->', letters.map((f) => `<link rel="preload" as="font" type="font/woff2" href="/assets/${f}" crossorigin />`).join(''))
         .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`))
 
+      // The demos for calls (src/demo): drawn like the salon, each at its own address, and never shown to search engines. Not slimmed: their own class names may sound like pieces of the home page.
+      const gaps = s.demoGaps(), { rewrites: routes } = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[] }
+      for (const at of s.DEMO_PATHS) if (!routes.some((r) => r.source === at && r.destination === `${at}/index.html`)) gaps.push(`vercel.json has no address for ${at}`)
+      if (gaps.length) throw new Error(`prerender: the demos aren't complete: ${gaps.join('; ')}`)
+      const demo = early(read('pages/demo.html')), esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+      for (const at of s.DEMO_PATHS) {
+        const h = s.demoHead(at), f = path.join(out, at.slice(1), 'index.html')
+        fs.mkdirSync(path.dirname(f), { recursive: true })
+        fs.writeFileSync(f, locked(must(demo, '<div id="root"></div>', `<div id="root">${s.drawDemo(at)}</div>`).replace(/<title>[^<]*<\/title>/, () => `<title>${esc(h.title)}</title>`).replace(/(<meta name="description" content=")[^"]*/, (_, a) => a + esc(h.text))))
+      }
+      fs.rmSync(path.join(out, 'pages/demo.html'))
+
       const page = early(read('pages/page.html'))
       // Ads also lead to the pages about prices and services, so the name Google doesn't let ads lead to isn't in their styles either.
       for (const p of s.PAGES) { const html = fill(page, s, p); write(`${p.path.slice(1)}/index.html`, p.path.startsWith('/work/') ? html : html.replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/well-inhaled/g, 'left-out'))) }
@@ -157,7 +189,7 @@ export const prerender = (): Plugin => {
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
       fs.rmSync(tmp, { recursive: true, force: true })
-      console.log(`prerendered: home, build, 404 and ${s.PAGES.length} pages`)
+      console.log(`prerendered: home, build, 404, ${s.PAGES.length} pages and ${s.DEMO_PATHS.length} demo pages`)
     },
   }
 }

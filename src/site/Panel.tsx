@@ -66,7 +66,7 @@ export default function Panel({ project: p, tab, setTab, next, full, onNext, onF
         <div className="actions">
           <a className="go" href={p.url} target="_blank" rel="noopener">Visit the site<Sign d="M7 17 17 7M8.500 7H17v8.500" /></a>
           {next ? <button onClick={onNext}><span><small>Next:</small> {next.name}</span><Sign d="m9 6 6 6-6 6" /></button> : full ? <button onClick={onClose}>Back<Sign d={IN} /></button> : <button onClick={onFull}>Full screen<Sign d={OUT} /></button>}
-          {full && <button className="cta" onClick={onStart}>{ADS ? <Book /> : 'Tell me your idea'}<Arrow /></button>}
+          {full && <button className="cta" onClick={onStart}>{ADS ? <Book /> : 'Tell us your idea'}<Arrow /></button>}
         </div>
       </div>
     </div>

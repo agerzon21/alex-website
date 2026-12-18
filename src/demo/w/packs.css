@@ -1,0 +1,22 @@
+.w-packs-site,.w-packs-own{display:flex;flex-direction:column;gap:12px;padding:20px 16px 22px}
+.w-packs-own{min-height:100%;padding:24px 16px}
+.w-packs-site{min-height:430px}
+.w-packs-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a5a3c}
+.w-packs h3{font-size:24px}
+.w-packs-soft{font-size:15px;color:#4b5263}
+.w-packs-offer{display:grid;gap:8px;justify-items:start;padding:14px;border-radius:14px;background:#f7f3ef}
+.w-packs-price{font-size:30px;font-weight:780;letter-spacing:-.02em;line-height:1.1}.w-packs-price small{font-size:16px;font-weight:550;letter-spacing:0;color:#4b5263}
+.w-packs-card{display:grid;gap:8px;padding:14px;border-radius:14px;background:#f7f3ef}.w-packs-card.member{background:#e9f1e6}
+.w-packs-big{font-size:18px}.w-packs-big b{font-size:26px;letter-spacing:-.02em}
+.w-packs-dots{display:flex;flex-wrap:wrap;gap:6px}.w-packs-dots i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #c8b4a3}.w-packs-dots .on{background:#8a5a3c;box-shadow:none}
+.w-packs-row{display:flex;flex-wrap:wrap;gap:8px}
+.w-packs-sub{font-size:15px;font-weight:700;color:#4b5263}
+.w-packs-visits{display:grid;gap:4px;font-size:15px}.w-packs-visits li{padding:6px 10px;border-radius:9px;background:#f3f4f7}
+.w-packs-me{display:grid;gap:10px;padding:14px;border-radius:14px;background:#fff4dc;box-shadow:inset 0 0 0 1.5px #f2d48f}
+.w-packs-who{display:flex;align-items:center;gap:10px;line-height:1.3}
+.w-packs-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0;font-size:15px}.w-packs-facts dt{color:#4b5263}.w-packs-facts dd{margin:0;font-weight:600}
+.w-packs-low{font-size:14px;font-weight:650;color:#8a4b00}
+.w-packs-others{display:grid;gap:6px}.w-packs-others li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:#f3f4f7;font-size:14px;line-height:1.3}.w-packs-others b{font-size:15px}
+.w-packs .two-only{align-self:flex-start}
+@media(prefers-reduced-motion:no-preference){.w-packs-dots i{transition:background .25s}}
+.w-packs .frame-in{color-scheme:light}
