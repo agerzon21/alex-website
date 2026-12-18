@@ -78,7 +78,7 @@ export const addLine = async (personId: number | null, who: 'me' | 'assistant', 
 export async function settle(lineId: number, n: number, what: string): Promise<Line> {
   const l = await one(`SELECT * FROM talks WHERE id = $1`, [lineId]), o = l?.offers[n];
   if (!l || !o) throw new Fail(404, 'That is gone.');
-  if (o.type === 'action') { if (what === 'done') o.done = true; }
+  if (o.type === 'action') { if (what === 'done') o.done = true; else if (what === 'drop' && !o.done) o.dropped = true; }
   else {
     const m = await row(o);
     if (!m) throw new Fail(404, 'That was removed meanwhile.');
