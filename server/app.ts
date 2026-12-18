@@ -19,7 +19,7 @@ import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { owed } from './owed.js';
-import { costs, integrations, setPrice } from './costs.js';
+import { costs, integrations, saveOther, setPrice } from './costs.js';
 import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
@@ -129,6 +129,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'adsreport') return json(id === 'yesterday' ? await yesterday() : await adsReport(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first'));
   if (a === 'channels') return json(await channels(url.searchParams.get('days') === 'month' ? 'month' : Number(url.searchParams.get('days')), url.searchParams.get('touch') === 'last' ? 'last' : 'first', { tests: url.searchParams.has('tests') }));
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
+  if (a === 'costs' && id === 'other' && post) return json(await saveOther(idOf(b) || null, body)); // Other and temporary costs (costs.ts).
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
