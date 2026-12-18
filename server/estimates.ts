@@ -7,6 +7,7 @@ import { estimateLetter } from './letters.js';
 import { MailFail } from './mail.js';
 import { dayOf, inDays } from './next.js';
 import { ansi, Doc, widthOf } from './pdf.js';
+import { withDiscount } from '../src/shared/discount.js';
 import { person, personPage, saveProposal } from './platform.js';
 import { sendTo } from './reach.js';
 import { idOf, insert, no, PROPOSAL } from './shapes.js';
@@ -114,7 +115,7 @@ export function pdfOf(e: Pick<Estimate, 'number'>, v: EstimateVersion, who: Who)
   // Who it is for, and the facts of this estimate.
   const them = [writable(who.name), writable(who.company), writable(who.email)].filter((x, i, l) => x && l.indexOf(x) === i) as string[];
   const facts: [string, string][] = [['Number', `${e.number}${v.version > 1 ? `, version ${v.version}` : ''}`], ['Date', day], ['Valid until', `${until} (${VALID_DAYS} days)`]];
-  const top = d.y; d.text(L, d.y, 'FOR', { size: 8, font: 'B', color: soft }); them.forEach((t, i) => d.text(L, top - 15 - i * 14, t, { size: 11, font: i ? 'R' : 'B', color: ink }));
+  const top = d.y; d.text(L, d.y, 'FOR', { size: 8, font: 'B', color: soft }); them.forEach((t, i) => d.text(L, top - 15 - i * 14, d.clip(t, R - 222 - L, 11, i ? 'R' : 'B'), { size: 11, font: i ? 'R' : 'B', color: ink })); // A long name ends in "..." before the facts beside it.
   facts.forEach(([k, val], i) => { const y = top - i * 15; d.text(R - 210, y, k, { size: 9, color: soft }); d.text(R, y, val, { size: 9, font: 'B', color: ink, align: 'right' }); });
   d.y = Math.min(top - 15 - Math.max(1, them.length) * 14, top - facts.length * 15) - 22;
   d.text(L, d.y, 'FROM', { size: 8, font: 'B', color: soft }); d.y -= 15; d.text(L, d.y, 'Gerz.dev LLC, gerz.dev', { size: 11, font: 'B', color: ink }); d.y -= 30;
@@ -160,8 +161,9 @@ async function send(id: number, b: Row) {
 
 /**
  * A draft proposal from the newest version: the words of the ready-made beginning for that package (kit.ts), with the estimate's lines and amounts.
- * Every line keeps its price in whole dollars. A discount on the whole project is a line of its own without a price, and the total is the estimate's total before tax.
- * The tax is fixed when the proposal is sent, by the same rule, so it comes to the same cents.
+ * Every line keeps its price in whole dollars. A discount on the whole project is a line of its own, "Discount", with its amount below zero (src/shared/discount.ts):
+ * in percent it stays in percent, so a price Alex changes later keeps it, and the client reads it. The parts add up to the total, the estimate's total before tax.
+ * The tax is fixed when the proposal is sent, by the same rule and on that total, so it comes to the same cents.
  */
 async function toProposal(id: number, b: Row) {
   const first = await estimate(id), page = (await personPage(first.person_id)) as unknown as Known;
@@ -178,11 +180,13 @@ async function toProposal(id: number, b: Row) {
     const items = [
       { text: pack.name, detail: start.form.items[0]?.detail || pack.detail, price: pack.price / 100 }, ...inside,
       ...extras.map((l) => ({ text: l.name, detail: !l.price && l.guide ? `${NO_CHARGE} ${l.detail}` : l.detail, price: l.price / 100 })),
-      ...(v.discount_cents ? [{ text: 'A discount on the whole project', detail: `${usd(v.discount_cents)} off${v.discount?.kind === 'percent' ? ` (${percentOf(v.discount.value)})` : ''}. The total has it already.`, price: 0 }] : []),
+      ...(v.discount_cents ? [{ text: 'Discount', detail: v.discount?.kind === 'percent' ? `${percentOf(v.discount.value)} off the whole project.` : 'Off the whole project.', price: 0 - v.discount_cents / 100, off: v.discount?.kind === 'percent' ? v.discount.value : 0 }] : []),
     ];
+    // The proposal counts a discount in percent again from its parts: it has to come to the estimate's dollar.
+    if (withDiscount(items).reduce((t, x) => t + x.price, 0) !== one_time) throw new Fail(500, 'The proposal would not come to the same total as the estimate.');
     const o = await saveProposal(0, { ...start.form, items, one_time, deposit: Math.round(one_time / 2), person_id: e.person_id, project_id: null, card_pricing: 'dual', valid_until: inDays(21) });
     await q(`UPDATE estimate_versions SET proposal_id = $2 WHERE id = $1`, [v.id, o.id]);
-    const unsure = [`Made from estimate ${e.number}${v.version > 1 ? `, version ${v.version}` : ''}: the prices are the ones from the call.`, ...(v.discount_cents ? [`The total has the discount of ${usd(v.discount_cents)}. If you change a price here, the total becomes the sum of the parts again: then take the discount off by hand.`] : []), ...start.check.filter((x) => !/is where this package starts|^Without a charge|^Not mentioned, so left out/.test(x) && !v.lines.some((l) => x.startsWith(`${l.name}:`)))];
+    const unsure = [`Made from estimate ${e.number}${v.version > 1 ? `, version ${v.version}` : ''}: the prices are the ones from the call.`, ...(v.discount_cents ? [`The discount of ${usd(v.discount_cents)} is the part "Discount"${v.discount?.kind === 'percent' ? `: ${percentOf(v.discount.value)} of the other parts, also when you change a price` : ''}. The client sees it.`] : []), ...start.check.filter((x) => !/is where this package starts|^Without a charge|^Not mentioned, so left out/.test(x) && !v.lines.some((l) => x.startsWith(`${l.name}:`)))];
     return { proposal: o, unsure };
   });
 }

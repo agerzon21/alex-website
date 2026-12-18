@@ -6,6 +6,7 @@ import type { Kind, PersonPage, Proposal } from '../shared/platform';
 import { DECIDED, extrasOf, hasIn, isSuggested, keysIn, notIn, packOf, toOffer, weeksFor, type Extra } from '../shared/scope';
 import { cardsOf, orList, SOON } from '../shared/pay';
 import { groupName, groupsOf, MOST_GROUPS, type Group } from '../shared/groups';
+import { isDiscount, partPrice, percentOf, withDiscount } from '../shared/discount';
 import { useOthers } from './Ways';
 import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
@@ -38,7 +39,7 @@ type Texts = Record<(typeof FIELDS)[number][0], string>;
 const texts = (l: Letter): Texts => ({ needs: l.needs.join('\n'), steps: l.steps.join('\n'), without: l.without.join('\n'), after: l.after });
 
 /** The package a proposal is made from, and what its extra parts come to. */
-const packIn = (l: Proposal['items']) => l.map((i) => packOf(i.text.trim())).find(Boolean), extra = (l: Proposal['items']) => l.reduce((t, i) => t + (packOf(i.text.trim()) ? 0 : i.price), 0);
+const packIn = (l: Proposal['items']) => l.map((i) => packOf(i.text.trim())).find(Boolean), extra = (l: Proposal['items']) => l.reduce((t, i) => t + (packOf(i.text.trim()) || isDiscount(i) ? 0 : i.price), 0);
 
 /** Writing on the left, what the client will see on the right. Every change saves itself. A part shows its details once they are filled in or the part is being changed. */
 export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
@@ -80,8 +81,9 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const put = (b: Partial<Form>) => { setF((o) => ({ ...o, ...b })); waiting.current = { ...waiting.current, ...b }; setSt(''); setCheck(false); clearTimeout(timer.current); timer.current = setTimeout(save, 700); if (stuck.current) aside(); };
   // What is on the page right now, also for an undo that is pressed later.
   const now = useRef({ f, parts }); now.current = { f, parts };
-  const items = (l: Proposal['items']) => {
-    const { f, parts } = now.current, add = (x: Proposal['items']) => x.reduce((t, i) => t + i.price, 0), sum = add(l), half = f.deposit === Math.round(f.one_time / 2), b: Partial<Form> = { items: l };
+  // A discount in percent is counted again from the other parts first (src/shared/discount.ts), so it stays applied and the total keeps it.
+  const items = (given: Proposal['items']) => {
+    const l = withDiscount(given), { f, parts } = now.current, add = (x: Proposal['items']) => x.reduce((t, i) => t + i.price, 0), sum = add(l), half = f.deposit === Math.round(f.one_time / 2), b: Partial<Form> = { items: l };
     if (sum !== add(f.items)) Object.assign(b, { one_time: sum }, half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {});
     // An extra part that comes or goes also changes the weeks and what isn't included, as long as both are still as they were suggested.
     const is = packIn(l) ?? packIn(f.items);
@@ -102,7 +104,8 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const another = () => { const n = gs.length + 1; setOpened([f.items.length]); items([...f.items, { text: '', detail: '', price: 0, group: `Project ${n}` }]); };
   const row = (x: Proposal['items'][number], i: number) => { const open = opened.includes(i); return <li key={i}><div className="itemtop" style={phone ? { flexWrap: 'wrap' } : undefined}>
               <input value={x.text} style={phone ? { flex: '1 1 calc(100% - 52px)' } : undefined} onFocus={() => !open && setOpened([...opened, i])} onChange={(e) => item(i, { text: e.target.value })} placeholder="Part" aria-label={`Part ${i + 1}`} />
-              {(!phone || open || x.price > 0) && <div style={phone ? { order: 2 } : undefined}><Dollars label={`Price of part ${i + 1}`} value={x.price} set={(price) => item(i, { price })} /></div>}
+              {isDiscount(x) ? <div className="discount" style={phone ? { order: 2 } : undefined} title={x.off ? `${percentOf(x.off)} of the other parts. Typing an amount makes it fixed.` : 'Off the whole proposal.'}><b aria-hidden>-</b><Dollars label={`Discount, part ${i + 1}${x.off ? `, ${percentOf(x.off)}` : ''}`} value={-x.price} set={(n) => item(i, { price: 0 - n, off: 0 })} /></div>
+                : (!phone || open || x.price > 0) && <div style={phone ? { order: 2 } : undefined}><Dollars label={`Price of part ${i + 1}`} value={x.price} set={(price) => item(i, { price })} /></div>}
               <button type="button" className="ico" aria-label={`Remove part ${i + 1}`} onClick={() => { const gone = f.items[i]; setOpened([]); items(f.items.filter((_, k) => k !== i)); /* What was changed meanwhile stays. */ note('Part removed', { undo: () => { const l = [...now.current.f.items]; l.splice(i, 0, gone); items(l); } }); }}><Icon n="x" s={18} /></button></div>
               {(open || x.detail || !x.text) && <Area value={x.detail} min={1} onChange={(e) => item(i, { detail: e.target.value })} placeholder="What it means for them" aria-label={`Details of part ${i + 1}`} />}{split && open && <label className="soft movegroup">Project <select value={groupOf(x)} onChange={(e) => items(f.items.map((y, k) => (k === i ? withGroup(y, e.target.value || undefined) : y)))} aria-label={`Project of part ${i + 1}`}>{gs.map((g, gi) => <option key={gi} value={g.own ? '' : g.name}>{g.name || `Project ${gi + 1}`}</option>)}</select></label>}{isSuggested(x) && <small className="soft">Suggested price</small>}</li>; };
   // All of them go together, so an older proposal gets its fields at the first change.
@@ -183,7 +186,7 @@ function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => 
 function Paper({ p, who, deal, liveOn, soon }: { p: Proposal; who: string; deal: boolean; liveOn?: string | null; soon?: boolean }) {
   const others = useOthers(), costs = runs(p, liveOn), parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit, t = sums(p), c = cardsOf(p), extra = plusTax(careTax(care, p.tax));
   // With several projects, each has its own heading and parts. The price and the payments below stay one set.
-  const gs = groupsOf(p), priced = parts.filter((x) => x.price > 0).length > 1, list1 = (l: Proposal['items']) => <ul>{l.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price > 0 && priced && money(i.price)}</em></li>)}</ul>;
+  const gs = groupsOf(p), priced = parts.filter((x) => x.price !== 0).length > 1, list1 = (l: Proposal['items']) => <ul>{l.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price !== 0 && priced && partPrice(i.price, money)}</em></li>)}</ul>;
   const list = (name: string, x: string[], numbers = false) => x.length > 0 && <div className="intro" style={{ marginTop: 20 }}><b>{name}</b>{x.map((t, k) => <span key={k} style={{ display: 'block', marginTop: 4, paddingLeft: '1.3em', textIndent: '-1.3em' }}><span style={{ display: 'inline-block', width: '1.3em', textIndent: 0 }}>{numbers ? `${k + 1}.` : '•'}</span>{t}</span>)}</div>;
   return (
     <article className="paper" aria-label="Preview"><p className="papertop"><Logo still /><span>Proposal {p.number}</span></p>

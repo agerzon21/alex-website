@@ -5,6 +5,7 @@ import { IN_A_DAY, IN_AN_HOUR, LARGEST, PIECE, PROJECT } from '../src/shared/fil
 import { firstSteps, halves, letterOf, monthly, type FirstStep } from '../src/shared/parts.js';
 import { careTax, kindOf, kindOfGroup, payRate, plusTax, sums } from '../src/shared/tax.js';
 import { groupsOf, MOST_GROUPS, stepGroups } from '../src/shared/groups.js';
+import { isDiscount } from '../src/shared/discount.js';
 import type { Proposal } from '../src/shared/platform.js';
 import { dollars, NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
@@ -304,7 +305,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to me, and I will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
   const all = firstSteps(letter, USUAL(kind === 'app')), to = split ? stepGroups(all.map((x) => x.title), groups) : all.map(() => 0), sorted = (l: FirstStep[]) => l.map((x, i) => ({ ...x, sort: i + 1 })), own = sorted(all.filter((_, i) => !to[i]));
   // A project that no step names gets its parts as its steps, so its page always says what comes next.
-  const more = groups.slice(1).map((g, k) => ({ g, steps: ((l) => (l.length ? l : g.items.map((x): FirstStep => ({ who: 'me', title: x.text, detail: x.detail, done: false, sort: 0 }))))(all.filter((_, i) => to[i] === k + 1)) }));
+  const more = groups.slice(1).map((g, k) => ({ g, steps: ((l) => (l.length ? l : g.items.filter((x) => !isDiscount(x)).map((x): FirstStep => ({ who: 'me', title: x.text, detail: x.detail, done: false, sort: 0 }))))(all.filter((_, i) => to[i] === k + 1)) }));
   const r = await one(`WITH n AS (
       SELECT COALESCE(o.project_id, (SELECT p.id FROM projects p WHERE p.person_id = o.person_id AND p.phase = 'planning' AND p.paid_with IS NULL AND NOT EXISTS (SELECT 1 FROM proposals x WHERE x.project_id = p.id AND x.status = 'accepted') ORDER BY p.id DESC LIMIT 1), nextval(pg_get_serial_sequence('projects', 'id'))) AS id
       FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status = 'sent'),
@@ -325,7 +326,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
     SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(own), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
     JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: twoPrices(`$${cash(card.total)} together`, `$${cash(t.total)} together`, others) } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), ...(split ? { projects: groups.map((g) => g.name), projects_mean: `One project for each. The payments are one set, on "${groups[0].name}".` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), payRate(o as Proposal), t.cents.first, t.cents.rest,
-    split ? groups[0].name : null, JSON.stringify(more.map(({ g }, n) => ({ name: g.name, kind: kinds[n + 1], summary: g.items.map((x) => (x.detail ? `${x.text}: ${x.detail}` : x.text)).join('\n').slice(0, 2000), n }))), JSON.stringify(more.flatMap(({ g, steps }) => sorted(steps).map((x) => ({ ...x, g: g.name }))))]);
+    split ? groups[0].name : null, JSON.stringify(more.map(({ g }, n) => ({ name: g.name, kind: kinds[n + 1], summary: g.items.filter((x) => !isDiscount(x)).map((x) => (x.detail ? `${x.text}: ${x.detail}` : x.text)).join('\n').slice(0, 2000), n }))), JSON.stringify(more.flatMap(({ g, steps }) => sorted(steps).map((x) => ({ ...x, g: g.name }))))]);
   if (!r) throw changed;
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);

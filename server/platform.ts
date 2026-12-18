@@ -2,6 +2,7 @@ import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
+import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE } from '../src/shared/platform.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
@@ -322,9 +323,15 @@ const PARTS = ['intro', 'needs', 'steps', 'without', 'after'] as const;
 const proposal = async (id: number) => (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [id])) ?? gone('proposal');
 const lines: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 20).map((x) => str(x, 400).replace(/\s+/g, ' ')).filter(Boolean));
 /** A part can name the project it belongs to (src/shared/groups.ts). Without a name it is the proposal's own, and the field is left out, so a proposal without groups is stored as before. */
+/** A discount is one part with a price below zero (src/shared/discount.ts); in percent, its price is counted here again from the others. Never more than one, and never more than the parts. */
 const items: Parse = (v) => {
-  const l: { text: string; detail: string; price: number; group?: string }[] = (Array.isArray(v) ? v : []).slice(0, 40).map((x) => { const group = groupName(x?.group); return { text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number, ...(group ? { group } : {}) }; }).filter((x) => x.text);
+  const l: { text: string; detail: string; price: number; off?: number; group?: string }[] = withDiscount((Array.isArray(v) ? v : []).slice(0, 40).map((x) => {
+    const group = groupName(x?.group), off = x?.off == null ? null : Number.isInteger(x.off) && x.off >= 0 && x.off <= 10_000 ? (x.off as number) : no('A discount in percent goes up to 100%.'), cut = off != null || Number(x?.price) < 0;
+    return { text: str(x?.text, 200), detail: str(x?.detail, 1000), price: cut ? 0 - (dollars(Math.abs(Number(x?.price ?? 0))) as number) : (dollars(x?.price) as number), ...(cut ? { off: off ?? 0 } : {}), ...(group ? { group } : {}) };
+  }).filter((x) => x.text));
   if (new Set(l.map((x) => (x.group ?? '').toLowerCase())).size > MOST_GROUPS) no(`One proposal makes at most ${MOST_GROUPS} projects.`);
+  if (l.filter(isDiscount).length > 1) no('One discount on the whole proposal is enough. Remove the other one.');
+  if (l.reduce((t, x) => t + x.price, 0) < 0) no('The discount is larger than the parts. Make it smaller first.');
   return JSON.stringify(l);
 };
 const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };

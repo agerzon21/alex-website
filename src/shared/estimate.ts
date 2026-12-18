@@ -40,7 +40,7 @@ export function discountOf(sum: number, d: EstDiscount | null | undefined): numb
   return Math.min(sum, Math.floor((sum * bp + 500_000) / 1_000_000) * 100); // sum × bp / 10,000 is cents; / 100 more is dollars; + half of that rounds halves up.
 }
 /** "10%" or "12.5%". */
-export const percentOf = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
+export { percentOf } from './discount.js';
 /** The kind of project, for the sales tax: an app is custom software, the rest are websites (tax.ts). */
 export const kindOfPack = (pack: Pack): Kind => (pack === 'app' ? 'app' : pack === 'website' ? 'website' : 'business');
 /** The rate that counts for this client and package now: the same rule a proposal uses when it is sent (`offerTax` in tax.ts). */

@@ -51,6 +51,13 @@ export class Doc {
     if (line) out.push(line);
     return out;
   }
+  /** One line of at most `max` points: a longer text ends in "...". */
+  clip(s: string, max: number, size: number, f: Font = 'R'): string {
+    const t = s.replace(/\s+/g, ' ').trim();
+    if (widthOf(t, size, f) <= max) return t;
+    let k = t.length; while (k > 0 && widthOf(`${t.slice(0, k).trimEnd()}...`, size, f) > max) k--;
+    return `${t.slice(0, k).trimEnd()}...`;
+  }
   /** Writes a paragraph at the current height and lowers it, with new pages as needed. Gives the height used on the last page. */
   para(x: number, s: string, max: number, o: { size?: number; font?: Font; color?: string; lead?: number } = {}) {
     const size = o.size ?? 10, lead = o.lead ?? size * 1.4;
