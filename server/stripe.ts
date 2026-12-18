@@ -511,19 +511,20 @@ async function dispute(id: string) {
   const asked = new Date().toISOString(), d = await stripe(`disputes/${encodeURIComponent(id)}`), c = await stripe(`charges/${encodeURIComponent(ref(d.charge) ?? '')}`), y = await paymentOf(ref(c.payment_intent), c.metadata);
   if (!y) return;
   const now = ['won', 'warning_closed', 'prevented'].includes(d.status) ? null : d.status === 'lost' ? 'lost' : 'open';
-  await keepDisputeFees(d, y.id);
   const r = await one(`UPDATE payments SET dispute = $2, dispute_seen = $3 WHERE id = $1 AND (dispute_seen IS NULL OR dispute_seen <= $3) AND dispute IS DISTINCT FROM $2 RETURNING id`, [y.id, now, asked]);
   if (r) await tell(y.project_id, now === 'open' ? `A payment is disputed: ${y.label}` : `The dispute is over: ${y.label}`, now === 'open' ? 'Their bank asks about a payment.' : now ? 'The dispute was lost.' : 'The dispute is settled.', now === 'open' ? `${y.label}, ${usd(y.cents)}. Answer it in Stripe before the date shown there, or the money is gone.` : now ? `${y.label}: the money went back to them.` : `${y.label}: you keep the money.`);
+  await keepDisputeFees(d, y.id); // After Alex is told, as with keepFee: a fee is never worth a dispute nobody hears about.
 }
 /**
  * What Stripe charged for a dispute, or gave back after one was won: the fees on its balance transactions, read from the dispute as Stripe has it now (`dispute`), never from a message.
  * Each balance transaction is written down once, under its own id and on its own day, so a message heard twice or out of order counts nothing twice.
- * A fee that was given back is a negative amount. Another currency, or an amount no dispute fee comes near, is not believed. Only for Alex's Money page: no client ever sees it.
+ * A fee that was given back is a negative amount. Another currency, an amount no dispute fee comes near, or a day no clock reads, is not believed. Only for Alex's Money page: no client ever sees it.
+ * It never makes Stripe's message fail, not even the database: Stripe would send it again for days and then turn the address off. Every later message about the dispute reads all of its transactions again.
  */
 async function keepDisputeFees(d: Row, paymentId: number) {
   for (const t of Array.isArray(d.balance_transactions) ? d.balance_transactions : []) {
-    if (!t || typeof t !== 'object' || typeof t.id !== 'string' || t.id.length > 100 || t.currency !== 'usd' || !Number.isInteger(t.fee) || Math.abs(t.fee) > 50000 || !Number.isInteger(t.created)) continue;
-    if (t.fee) await q(`INSERT INTO dispute_fees (id, payment_id, dispute, cents, day) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`, [t.id, paymentId, str(d.id, 100), t.fee, dayOf(t.created * 1000)]);
+    if (!t || typeof t !== 'object' || typeof t.id !== 'string' || t.id.length > 100 || t.currency !== 'usd' || !Number.isInteger(t.fee) || Math.abs(t.fee) > 50000 || !Number.isInteger(t.created) || t.created < 1e9 || t.created > 1e10) continue;
+    if (t.fee) await q(`INSERT INTO dispute_fees (id, payment_id, dispute, cents, day) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`, [t.id, paymentId, str(d.id, 100), t.fee, dayOf(t.created * 1000)]).catch((e) => console.error('dispute fee not kept:', e?.message));
   }
 }
 
