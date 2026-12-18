@@ -26,7 +26,7 @@ function Inbox({ start = '/#start' }: { /** Where the button at the end leads. *
   useEffect(() => live(root.current!), []);
   return (
     <section ref={root} className="ib" data-step="ready" aria-labelledby="inbox-h"><div className="ib-in">
-      <div className="ib-say"><h2 id="inbox-h">All your messages in one place.</h2><p>Email, Instagram and your website's form land in one inbox. An assistant learns to answer the way you do. You press send.</p></div>
+      <div className="ib-say"><h2 id="inbox-h">All your messages in one place.</h2><p>Email, Instagram and your website's form land in one inbox. An assistant learns to answer the way you do, as an optional add-on. You press send.</p></div>
       <div className="ib-box">
         <svg className="ib-hair" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" aria-hidden>{Array.from({ length: 10 }, (_, i) => <path key={i} d={`M${i * 48 - 30}-20q36 35 0 70${'t0 70'.repeat(5)}`} />)}</svg>
         <div className="ib-card" role="group" aria-label="An example you can try: the inbox of a salon">
