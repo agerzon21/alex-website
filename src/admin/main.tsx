@@ -139,9 +139,9 @@ function App() {
   return <><Desk me={me} signOut={signOut} signOutAll={() => leave(true)} />{asking && <LeaveHere words={asking} go={() => leave(false)} close={() => setAsking('')} />}</>;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
-// The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, like on the public pages (src/site/pull.ts).
-// Never over words that aren't saved (a note says so), and never in the middle of an upload: it waits for that (unsaved.ts).
-if (APP) pull({ unsaved, uploads, say: (text) => { note(text); } });
+// The app from the Home Screen has no reload button: pulled down at the top, the whole page comes down a little, like Mail, and past the point it loads again (src/site/pull.ts).
+// The header and the page move; the tab bar, the notes and anything open stay. A thread open in the Inbox covers the page like a sheet, so there is no pull. Never over words that aren't saved (a note says so), and never in the middle of an upload: it waits for that (unsaved.ts).
+if (APP) pull({ unsaved, uploads, say: (text) => { note(text); }, page: () => (document.querySelector('.ib-reading') ? [] : [...document.querySelectorAll<HTMLElement>('.desk>.rail,.desk>.phonetop,.desk>.view,#root>.signin')]) });
 listen(); // A tap on a notification while the admin is open goes to what it is about.
 addEventListener('touchstart', () => {}, { passive: true });
 const root = document.getElementById('root')!;
