@@ -214,10 +214,14 @@ async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emaile
   if (!open.length) return { told: 'nothing' };
   const h = await one(`UPDATE people SET pay_open_told_at = now() WHERE id = $1 AND NOT pay_soon AND pay_open_told_at IS NULL RETURNING email, name`, [id]);
   if (!h) return { told: 'before' };
-  const w = await ways(), others = waysNamed(w), dated = open.filter((y) => y.due), sum = (y: Row) => whole(y as { amount: number; tax: number });
-  const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null }));
-  const emailed = await tellClient(h.email, openedLetter(h.name ?? '', rows, { cards: cards(), others, ways: !!others, several: new Set(open.map((y) => y.project_id)).size > 1, ...(cards() && dated.length === 1 && open.length === 1 ? { pay: dated[0].link } : {}) }));
-  if (!emailed) await q(`UPDATE people SET pay_open_told_at = NULL WHERE id = $1`, [id]);
+  const back = () => q(`UPDATE people SET pay_open_told_at = NULL WHERE id = $1`, [id]);
+  // Whatever fails between the claim and the email gives the claim back, or the promised email could never go out.
+  const emailed = await (async () => {
+    const w = await ways(), others = waysNamed(w), dated = open.filter((y) => y.due), sum = (y: Row) => whole(y as { amount: number; tax: number });
+    const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null }));
+    return tellClient(h.email, openedLetter(h.name ?? '', rows, { cards: cards(), others, ways: !!others, several: new Set(open.map((y) => y.project_id)).size > 1, ...(cards() && dated.length === 1 && open.length === 1 ? { pay: dated[0].link } : {}) }));
+  })().catch(async (e) => { await back(); throw e; });
+  if (!emailed) await back();
   return { emailed };
 }
 async function newPerson(b: Row) {
