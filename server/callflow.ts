@@ -207,18 +207,27 @@ async function answer(id: number, b: Row) {
     const pct = v.discount?.kind === 'percent' ? v.discount.value : 0;
     const items = a.parts.map((p) => (p.price < 0 ? { text: 'Discount', detail: p.detail || 'Off the whole project.', price: p.price, off: pct } : { text: p.text, detail: p.detail, price: p.price }));
     const scope = a.scope.map((s) => ({ text: s, detail: '', price: 0 })), all = [...items.slice(0, 1), ...scope, ...items.slice(1)];
+    // A proposal keeps 40 lines (items in platform.ts): more would drop parts there while this total still counted them.
+    if (all.length > 40) no(`The answer has ${all.length} parts and scope lines together, and a proposal holds 40. Ask Claude for fewer, or put several in one line.`);
     const one_time = withDiscount(all).reduce((t, x) => t + x.price, 0);
     if (!(one_time > 0)) no('The parts come to nothing. Check the prices in the answer.');
     const start = begin(starts(page).best, page, { pack: v.pack, keys: v.lines.filter((l) => l.key !== 'pack' && l.key !== 'pages' && !l.own).map((l) => l.key), more: v.lines.find((l) => l.key === 'pages')?.qty ?? 0, free: [] });
     const form = { ...start.form, title: (a.title || start.form.title).slice(0, 160), items: all, one_time, deposit: Math.round(one_time / 2), weeks: a.weeks ?? start.form.weeks, without: a.without.length ? a.without : start.form.without, person_id: e.person_id, project_id: null, card_pricing: 'dual', valid_until: inDays(21) };
+    // Held until it is written, so the draft can't be sent in between and then be taken back to a draft without a word.
+    if (v.proposal_id) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [v.proposal_id]);
     const was = v.proposal_id ? await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [v.proposal_id]) : null;
     if (was && was.status !== 'draft') throw new Fail(409, `${was.number} is ${was.status} already. Compile a new version of the sheet for changes.`);
     const o = await saveProposal(was ? Number(was.id) : 0, form);
     await q(`UPDATE estimate_versions SET proposal_id = $2 WHERE id = $1`, [v.id, o.id]);
     await q(`UPDATE estimates SET answer = $2 WHERE id = $1`, [id, safe(raw)]);
     const own = v.lines.filter((l) => !l.open && (l.own || l.key === 'pack' || l.price !== l.guide)), lost = own.filter((l) => !a.parts.some((p) => p.price === l.price / 100));
+    // The discount of the call, too: kept, dropped, changed or added. In percent it is counted again from the parts anyway.
+    const off = a.parts.find((p) => p.price < 0), cut = off ? usd(Math.abs(off.price) * 100) : '';
+    const discount = !off ? (v.discount_cents ? [`On the call the discount was ${usd(v.discount_cents)}. The answer has none: check it.`] : [])
+      : !v.discount_cents ? [`The answer gives a discount of ${cut} that was not on the call: check it.`]
+      : v.discount?.kind === 'amount' && Math.abs(off.price) * 100 !== v.discount_cents ? [`On the call the discount was ${usd(v.discount_cents)}, and the answer has ${cut}: check it.`] : [];
     const unsure = [`Made from Claude's answer to ${e.number}${v.version > 1 ? `, version ${v.version}` : ''}. Read every part before you send it.`,
-      ...lost.map((l) => `On the call "${l.name}" was ${usd(l.price)}. The answer has no part at that price: check it.`),
+      ...lost.map((l) => `On the call "${l.name}" was ${usd(l.price)}. The answer has no part at that price: check it.`), ...discount,
       ...a.questions.map((x) => `Ask them first: ${unmarked(x)}`), ...a.notes.map((x) => `From Claude: ${unmarked(x)}`)];
     return { proposal: o, unsure: unsure.slice(0, 20), existing: !!was };
   });
