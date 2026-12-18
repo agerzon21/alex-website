@@ -58,7 +58,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
-  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(sortOld().then(() => autoDrafts())); /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
+  if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); await later(sortOld().catch((e) => console.error('inbox sort:', e.message)).then(() => autoDrafts())); /* A fault in the sorting never stops the hour's draft. */ /* And every hour a draft for what came in while another was being written. */ if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }
   if (path === 'lead') {
     const b = await readJson(req, 12_000); if (isCheck(b.check)) return json({ ok: true, check: await tryLead() });
     const name = str(b.name, 100), email = str(b.email, 254).toLowerCase(), idea = str(b.idea, 5000);
@@ -170,8 +170,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
           if (body.folder === 'done' && Number.isInteger(body.seen) && (await newer(n, body.seen))) throw new Fail(409, 'They wrote again. Read that first.');
           // Out of Junk: Alex says that it is no newsletter, so it counts as written by a person from now on.
           if (body.folder === 'inbox') await q(`UPDATE messages SET headers = headers - 'bulk' || '{"auto": false}' WHERE thread_id = $1 AND headers ? 'bulk'`, [n]);
-          // Into Unrelated with its kind (Spam when none is said); out of it into the inbox for good: nothing sorts it again. Done keeps what it was.
-          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE kind END WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
+          // Into Unrelated with its kind (Spam when none is said); out of it into the inbox for good: nothing sorts it again. Done keeps what it was, and counts as looked at: when they write again it comes back to the inbox, and nothing sorts it away.
+          await q(`UPDATE threads SET folder = $2, kind = CASE $2 WHEN 'junk' THEN $3 WHEN 'inbox' THEN 'inbox' ELSE COALESCE(kind, 'inbox') END WHERE id = $1`, [n, body.folder, body.kind ?? 'spam']);
         });
         // Junk is no idea, or every robot would make the ads look better than they are.
         await q(`UPDATE visits v SET lead = x.good, form_started = x.good FROM (SELECT h.visit_id, EXISTS (SELECT 1 FROM threads o WHERE o.person_id = h.id AND o.channel = 'site' AND o.folder <> 'junk') AS good FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND t.channel = 'site') x WHERE v.id = x.visit_id`, [n]);

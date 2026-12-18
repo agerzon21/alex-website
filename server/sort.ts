@@ -1,7 +1,7 @@
 import { KINDS } from '../src/shared/inbox.js';
 import { one, q, tx } from './db.js';
 import { mailbox } from './mail.js';
-import { str } from './util.js';
+import { str, tally } from './util.js';
 
 /**
  * Inbox or Unrelated. Unrelated is the folder 'junk' (the name it always had in the database), and threads.kind says which kind:
@@ -12,17 +12,24 @@ import { str } from './util.js';
 export { KINDS };
 export type Kind = (typeof KINDS)[number];
 
-/** Codes, activations and password resets, by their subject. They never ring on the phone (push.ts). */
+/** Codes, activations and password resets, by their subject. Said by a service to its user, from a sender that looks automatic: they never ring on the phone (codeMail, push.ts).
+ *  A person can use these words too ("Login code not working on my store", "We need 2FA in our app"), so from anybody else only the surer ones in SURE_CODE count. */
 export const CODE = /\b(verification|security|sign[- ]?in|log[- ]?in|login|one[- ]time|confirmation|access|authentication) code\b|\bpass ?code\b|\b(OTP|2FA)\b|\b\d{4,8}\b is your\b|\byour (\w+ )?code (is|for)\b|\bhere('s| is) your (\w+ )?code\b|\bverify your\b|\bconfirm your (email|e-mail|account|address)\b|\bactivate your\b|\bactivation (link|code|email)\b|\breset your password\b|\bpassword reset\b|\bnew sign[- ]?in\b|\bsign[- ]?in (attempt|request|link)\b|\bmagic link\b/i;
+/** What only a service says to its user, whoever sends it: a code with its number, "Activate your account". A lead speaks of "my" code, not "your". */
+const SURE_CODE = /\b\d{4,8}\b is your\b|\byour (verification|security|sign[- ]?in|log[- ]?in|login|one[- ]time|confirmation|access|authentication|activation) code\b|\bhere('s| is) your (\w+ )?code\b|\bverify your (email|e-mail|account|address|identity|phone)\b|\bconfirm your (email|e-mail|account|address)\b|\bactivate your\b|\breset your password\b/i;
 /** What a service sends about an account: the above, receipts, invoices, filings, welcomes. Only from a sender that looks automatic, or a service. */
 const NOTICE = /\b(receipt|invoice|statement|order (confirmation|#|number)|payment (received|confirmation|failed)|your (account|order|subscription|payment|filing|application|registration)|account (created|confirmed|update|alert)|welcome to|thanks for (signing up|registering|joining)|filing|filed|approved|registration|subscription|renewal|security alert|trial)\b/i;
 /** Addresses nobody reads, and names that say so ("No Reply", "Business One-Stop Shop (Do Not Reply)"). */
-const NOBODY = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|mailer|accounts?|account-security|security|verify|verification|billing|receipts?|invoices?|orders?|bounce|news(letter)?)([+._-][^@]*)?@/i;
+const NOBODY = /^(no-?reply|do-?not-?reply|donotreply|notifications?|mailer-daemon|postmaster)([+._-][^@]*)?@/i;
+/** Addresses that are often automatic, but that a small business also writes from (orders@, billing@, accounts@): automatic only together with a code or a notice in the subject. */
+const DESK = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|mailer|accounts?|account-security|security|verify|verification|billing|receipts?|invoices?|orders?|bounce|news(letter)?)([+._-][^@]*)?@/i;
 const NO_NAME = /\b(no[- ]?reply|do[- ]?not[- ]?reply)\b/i;
+/** What an office sends about a filing or an application. A person at a city or a state office asking for a website stays in the inbox. */
+const FILING = /\b(your (filing|application|registration|return|payment|account|certificate|license|permit)|(filing|registration|application|payment|return) (received|approved|accepted|confirmed|rejected|submitted)|we (have )?received your|receipt|certificate of|filing approved)\b/i;
 /** Government: .gov, .mil, and the states' own (state.pa.us). */
 const GOV = /@([\w-]+\.)*([\w-]+\.(gov|mil)|state\.[a-z]{2}\.us|[a-z]{2}\.gov)$/i;
-/** Services Alex has accounts with, banks, and the like. A person there who writes to Alex (no automatic sender, no notice subject, or an answer) still lands in the inbox. */
-const SERVICES = /@([\w-]+\.)*(trustpilot|stripe|chase|jpmorgan|paypal|intuit|quickbooks|google|apple|icloud|microsoft|vercel|github|neon|resend|improvmx|openai|anthropic|meta|facebook|facebookmail|instagram|whatsapp|linkedin|godaddy|namecheap|cloudflare|squarespace|wix|zoom|calendly|docusign|amazon|amazonaws|uber|venmo|zelle|capitalone|bankofamerica|wellsfargo|americanexpress|discover|citi|usps|ups|fedex|irs|ssa|adobe|dropbox|slack|notion|figma|canva|shopify|mailchimp|hubspot|yelp|nextdoor|bbb|indeed|upwork|fiverr|x|twitter|tiktok|pinterest|youtube|spotify|netflix)\.(com|net|org|io|tech|dev|co|us|email)$/i;
+/** Services Alex has accounts with, banks, and the like. Never a mailbox that people write from themselves (icloud.com, gmail.com). A person there who writes to Alex (no automatic sender, no notice subject, or an answer) still lands in the inbox. */
+const SERVICES = /@([\w-]+\.)*(trustpilot|stripe|chase|jpmorgan|paypal|intuit|quickbooks|google|apple|microsoft|vercel|github|neon|resend|improvmx|openai|anthropic|meta|facebook|facebookmail|instagram|whatsapp|linkedin|godaddy|namecheap|cloudflare|squarespace|wix|zoom|calendly|docusign|amazon|amazonaws|uber|venmo|zelle|capitalone|bankofamerica|wellsfargo|americanexpress|discover|citi|usps|ups|fedex|irs|ssa|adobe|dropbox|slack|notion|figma|canva|shopify|mailchimp|hubspot|yelp|nextdoor|bbb|indeed|upwork|fiverr|x|twitter|tiktok|pinterest|youtube|spotify|netflix)\.(com|net|org|io|tech|dev|co|us|email)$/i;
 /** Services that carry something private, such as a Secret Santa draw or an invitation. */
 const PRIVATE = /@([\w-]+\.)*(elfster|drawnames|sneakysanta|secretsanta|giftster|evite|paperlesspost|punchbowl|greenvelope|joinmygift|perfectsanta)\.(com|net|org|io)$/i;
 const SANTA = /\b(secret santa|white elephant|gift exchange)\b/i;
@@ -31,11 +38,9 @@ const owners = () => (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().
 /** Alex himself, as he signs: his addresses are owners(). */
 const ALEX = /^\s*(alex(ander|andr)?|aleksandr|sasha)\s+gerzon\s*$/i;
 
-/** Alex's own phone numbers, digits only: OWN_PHONES, and any number Alex typed for himself under one of his own addresses (a test of the form). */
+/** Alex's own phone numbers, digits only: OWN_PHONES. Only that: a number on Alex's own person can come from the public form, where anybody types any address and any number, and would put a client's chats in Unrelated. */
 async function ownPhones(): Promise<string[]> {
-  const env = (process.env.OWN_PHONES ?? '').split(',').map((s) => s.replace(/\D/g, '')).filter((s) => s.length >= 7);
-  const mine = owners().map(mailbox), typed = (await q(`SELECT email, phone FROM people WHERE phone IS NOT NULL AND email IS NOT NULL`)).filter((r) => mine.includes(mailbox(r.email))).map((r) => String(r.phone).replace(/\D/g, '')).filter((s) => s.length >= 7);
-  return [...env, ...typed];
+  return (process.env.OWN_PHONES ?? '').split(',').map((s) => s.replace(/\D/g, '')).filter((s) => s.length >= 7);
 }
 const samePhone = (a: string, l: string[]) => { const d = a.replace(/\D/g, ''); return d.length >= 7 && l.some((x) => x.slice(-10) === d.slice(-10)); };
 
@@ -48,24 +53,33 @@ export function ruleKind(m: Seen, phones: string[] = []): Kind | null {
   if (own(m, phones)) return 'personal';
   if (m.channel !== 'email') return null;
   const from = (m.from ?? '').toLowerCase(), name = m.name ?? '', subject = m.subject ?? '', reply = /^\s*(re|aw|sv)\s*:/i.test(subject);
-  const machine = NOBODY.test(from) || NO_NAME.test(name) || !!m.mass || !!m.robot, service = SERVICES.test(from);
-  if (PRIVATE.test(from) || (SANTA.test(subject) && !reply)) return 'personal';
-  if (GOV.test(from)) return 'accounts';
-  if (CODE.test(subject) && !reply) return 'accounts'; // Said by a service to its user: nobody writes "Activate your account" to Alex about a website.
+  // Only what a stranger can't fake into hiding somebody else: their own address, name, subject and headers. Words a lead uses too ("Secret Santa", "login code", "registration", a city office) need an automatic sender.
+  const nobody = NOBODY.test(from) || NO_NAME.test(name), machine = nobody || !!m.mass || !!m.robot, desk = machine || DESK.test(from), service = SERVICES.test(from), gov = GOV.test(from);
+  if (PRIVATE.test(from) || (SANTA.test(subject) && !reply && machine)) return 'personal';
+  if (gov && !reply && (machine || FILING.test(subject) || CODE.test(subject))) return 'accounts';
+  if (!reply && (SURE_CODE.test(subject) || (CODE.test(subject) && (desk || service || gov)))) return 'accounts'; // Said by a service to its user: nobody writes "Activate your account" to Alex about a website.
   if (m.elsewhere && !m.mass) return null; // A form or a service that passes somebody on (Yelp): the person behind it is the one who writes.
-  if ((machine || (service && !reply)) && NOTICE.test(subject)) return 'accounts';
+  if ((desk || (service && !reply)) && NOTICE.test(subject)) return 'accounts';
   if (m.robot) return 'other';
-  if (NOBODY.test(from) || NO_NAME.test(name)) return service || !m.mass ? 'accounts' : 'spam';
+  if (nobody) return service || !m.mass ? 'accounts' : 'spam';
   if (m.mass) return service ? 'accounts' : 'spam';
   return null;
 }
-/** Alex himself: writing to his own inbox (a note, a test, something private) or trying his own WhatsApp. What he passes on from somebody else (Fwd:) is work. This counts even when he is a known person, say from a test of the form. */
-export function own(m: Seen, phones: string[] = []): boolean {
-  const name = m.name ?? '';
-  if (m.channel === 'whatsapp' || m.channel === 'instagram') return ALEX.test(name) || (!!m.phone && samePhone(m.phone, phones));
+/** For push.ts: a code from an automatic sender or a service, not from a person who happens to write "your code is broken". */
+export const codeMail = (from: string | null | undefined, name: string | null | undefined, subject: string | null | undefined) => { const f = (from ?? '').toLowerCase(), s = subject ?? ''; return !/^\s*(re|aw|sv)\s*:/i.test(s) && CODE.test(s) && (NOBODY.test(f) || DESK.test(f) || NO_NAME.test(name ?? '') || SERVICES.test(f) || GOV.test(f)); };
+/** Alex himself, by what a stranger can't fake on his own channels: his own address, his own number (OWN_PHONES). Only this counts for somebody Alex knows. */
+export function self(m: Seen, phones: string[] = []): boolean {
+  if (m.channel === 'whatsapp' || m.channel === 'instagram') return !!m.phone && samePhone(m.phone, phones);
   if (m.channel !== 'email' || /^\s*(fwd?|wg)\s*:/i.test(m.subject ?? '')) return false;
   const from = (m.from ?? '').toLowerCase();
-  return (!!from && owners().map(mailbox).includes(mailbox(from))) || ALEX.test(name);
+  return !!from && owners().map(mailbox).includes(mailbox(from));
+}
+/** Alex himself: writing to his own inbox (a note, a test, something private) or trying his own WhatsApp. What he passes on from somebody else (Fwd:) is work.
+ *  His name alone is anybody's to type, so it only counts for a stranger: for somebody Alex knows only `self` does. */
+export function own(m: Seen, phones: string[] = []): boolean {
+  if (self(m, phones)) return true;
+  if (m.channel === 'email' && /^\s*(fwd?|wg)\s*:/i.test(m.subject ?? '')) return false;
+  return ['email', 'whatsapp', 'instagram'].includes(m.channel) && ALEX.test(m.name ?? '');
 }
 
 /** Somebody Alex already knows: he wrote to them, added them, has a project or a proposal with them, or they came through the form or Google's lead form and that stayed. */
@@ -84,12 +98,15 @@ export async function sortOld(): Promise<number> {
   const phones = await ownPhones();
   const rows = await q(`SELECT t.id::int, t.channel, h.phone, h.name, ${FIRST('t')} AS m, ${KNOWN('h', 't')} AS known FROM threads t JOIN people h ON h.id = t.person_id
     WHERE t.folder = 'inbox' AND t.kind IS NULL AND t.channel IN ('email','whatsapp','instagram') AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.direction = 'out' AND x.status <> 'failed' AND NOT x.headers ? 'robot')`);
-  let n = 0;
+  let n = 0; const ids: number[] = [], kinds: string[] = [];
   for (const r of rows) {
     const m = r.m ?? {}, seen: Seen = { channel: r.channel, from: m.from_email, name: r.channel === 'email' ? m.from_name : r.name, subject: m.subject, phone: r.phone, mass: m.auto };
-    const kind = r.known && !own(seen, phones) ? null : ruleKind(seen, phones);
-    if (kind && (await one(`UPDATE threads SET folder = 'junk', kind = $2 WHERE id = $1 AND folder = 'inbox' AND kind IS NULL RETURNING id`, [r.id, kind]))) n++;
+    const kind = r.known && !self(seen, phones) ? null : ruleKind(seen, phones);
+    if (kind) { ids.push(r.id); kinds.push(kind); }
   }
+  // One statement for all of them, however many there are: a few thousand threads can't keep a function past Vercel's minute. Safe to stop anywhere and to run again.
+  if (ids.length) n = (await q(`UPDATE threads t SET folder = 'junk', kind = x.kind FROM unnest($1::bigint[], $2::text[]) AS x(id, kind) WHERE t.id = x.id AND t.folder = 'inbox' AND t.kind IS NULL
+    AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'out' AND y.status <> 'failed' AND NOT y.headers ? 'robot') RETURNING t.id`, [ids, kinds])).length;
   await q(`INSERT INTO settings VALUES ('inbox_sorted', to_jsonb($1::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [RULES_VERSION]);
   if (n) console.log(`inbox: ${n} older conversations sorted into Unrelated`);
   return n;
@@ -97,23 +114,31 @@ export async function sortOld(): Promise<number> {
 /** Alex's own chats are personal from their first message (chat.ts). */
 export async function chatKind(channel: string, name: string, phone: string): Promise<Kind | null> { return own({ channel, name, phone }, await ownPhones()) ? 'personal' : null; }
 /** For mail.ts: the rules with Alex's numbers. */
-export const mailKind = async (m: Seen, known: boolean): Promise<Kind | null> => { const phones = await ownPhones(); return known && !own(m, phones) ? null : ruleKind(m, phones); };
+export const mailKind = async (m: Seen, known: boolean): Promise<Kind | null> => { const phones = await ownPhones(); return known && !self(m, phones) ? null : ruleKind(m, phones); };
 
 /** Not looked at yet, from somebody new, in the last two weeks: the assistant decides these before any draft is written (mind.ts). */
 export const UNSORTED = (t: string, h: string) => `(${t}.folder = 'inbox' AND ${t}.kind IS NULL AND ${t}.channel IN ('email','site','whatsapp','instagram') AND NOT EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = ${t}.id)
   AND EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = ${t}.id AND y.direction = 'in' AND y.created_at > now() - interval '14 days') AND NOT ${KNOWN(h, t)})`;
 /** With the assistant connected (agent.ts agentReady), unless AUTO_SORT=off. */
 export const sorting = () => !!process.env.OPENAI_API_KEY?.trim() && process.env.AUTO_SORT !== 'off';
-/** Up to three a run, the oldest first. Gives the threads that went to Unrelated. A fault keeps it in the inbox, looked at. */
+/** How many the assistant sorts in a day. A flood of strangers past it simply stays in the inbox (looked at), with the drafts' own caps. */
+const SORTS_A_DAY = () => Number(process.env.SORTS_A_DAY ?? 100);
+/** What the assistant needs to sort a message, and no more: no link with its token, no code, no long number. */
+export const bare = (s: string) => s.replace(/\bhttps?:\/\/(?:[^\s/?#@<>"']*@)?([^\s/?#<>"':]+)[^\s<>"']*/gi, '[link to $1]').replace(/\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}\b/gi, '[code]').replace(/\d(?:[\s.-]?\d){3,}/g, '[number]');
+/** Up to three a run, the oldest first, within 15 seconds. Gives the threads that went to Unrelated. A fault keeps it in the inbox, looked at. */
 export async function sortNew(most = 3): Promise<number[]> {
   if (!sorting()) return [];
-  const moved: number[] = [], { ask } = await import('./agent.js'); // Late: agent.ts reaches half the server, and mail.ts needs this file first.
+  const moved: number[] = [], from = Date.now(), { ask } = await import('./agent.js'); // Late: agent.ts reaches half the server, and mail.ts needs this file first.
   for (const t of await q(`SELECT t.id::int, t.channel, h.name, ${FIRST('t')} AS m FROM threads t JOIN people h ON h.id = t.person_id WHERE ${UNSORTED('t', 'h')} ORDER BY t.last_at LIMIT ${most}`)) {
-    // Claimed first, so two runs never ask twice about one.
+    if (Date.now() - from > 15_000) break; // The next run takes the rest, within Vercel's minute.
+    // Claimed first, so two runs never ask twice about one. Past the day's number it is only claimed: it stays in the inbox.
     if (!(await one(`UPDATE threads SET kind = 'inbox' WHERE id = $1 AND kind IS NULL AND folder = 'inbox' RETURNING id`, [t.id]))) continue;
-    const said = (await q(`SELECT body FROM messages WHERE thread_id = $1 AND direction = 'in' ORDER BY created_at, id LIMIT 3`, [t.id])).map((x) => x.body).join('\n\n');
-    const v = await ask<{ kind: string; sure: boolean }>('sort', SORT, `<message>\nChannel: ${t.channel === 'site' ? 'the form on the website' : t.channel}\nFrom: ${str(t.m?.from_name || t.name, 100)} ${str(t.m?.from_email, 200)}\nSubject: ${str(t.m?.subject, 300)}\n\n${str(said, 3000)}\n</message>`, SHAPE, 'low').catch((e) => { console.error('sort:', e.message); return null; });
-    if (v?.sure && (KINDS as string[]).includes(v.kind) && (await tx(() => one(`UPDATE threads SET folder = 'junk', kind = $2 WHERE id = $1 AND folder = 'inbox' AND kind = 'inbox' RETURNING id`, [t.id, v.kind])))) moved.push(t.id);
+    if ((await tally('sort:day', 86_400)) > SORTS_A_DAY()) continue;
+    // Their first message, and what else came from the same address and could be verified: a forged "Re:" from somebody else can't speak for them.
+    const said = (await q(`SELECT body FROM messages WHERE thread_id = $1 AND direction = 'in' AND (id = (SELECT min(id) FROM messages WHERE thread_id = $1 AND direction = 'in') OR (warning IS NULL AND from_email IS NOT DISTINCT FROM $2)) ORDER BY created_at, id LIMIT 3`, [t.id, t.m?.from_email ?? null])).map((x) => x.body ?? '').join('\n\n');
+    const v = await ask<{ kind: string; sure: boolean }>('sort', SORT, `<message>\nChannel: ${t.channel === 'site' ? 'the form on the website' : t.channel}\nFrom: ${str(t.m?.from_name || t.name, 100)} ${str(t.m?.from_email, 200)}\nSubject: ${bare(str(t.m?.subject, 300))}\n\n${bare(str(said, 3000))}\n</message>`, SHAPE, 'low').catch((e) => { console.error('sort:', e.message); return null; });
+    // Not if Alex answered meanwhile.
+    if (v?.sure && (KINDS as string[]).includes(v.kind) && (await tx(() => one(`UPDATE threads t SET folder = 'junk', kind = $2 WHERE id = $1 AND folder = 'inbox' AND kind = 'inbox' AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'out' AND y.status <> 'failed' AND NOT y.headers ? 'robot') RETURNING id`, [t.id, v.kind])))) moved.push(t.id);
   }
   return moved;
 }

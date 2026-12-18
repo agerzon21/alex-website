@@ -309,7 +309,7 @@ export async function receive(m: Incoming): Promise<number | undefined> {
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
     await attach(row.id, m, whole);
-    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
+    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END, kind = CASE WHEN folder = 'done' THEN 'inbox' ELSE kind END WHERE id = $1` /* What Alex put in Done he has looked at: back in the inbox, nothing sorts it away (sort.ts). */, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
   if (!at) return receive(m); // Another one under this ID was written down at the same moment. Now it is there, and it shows whether it is the same email.

@@ -109,7 +109,7 @@ export async function take(c: Channel, w: Word): Promise<Came | null> {
     const t = await chat(c, ours, w, phone, name);
     await put(c, t.id, x, w.name || t.name);
     await q(`UPDATE contacts SET last_in_at = GREATEST(last_in_at, $2::timestamptz) WHERE thread_id = $1`, [t.id, w.sent]);
-    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END WHERE id = $1`, [t.id]);
+    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END, kind = CASE WHEN folder = 'done' THEN 'inbox' ELSE kind END WHERE id = $1` /* What Alex put in Done he has looked at: back in the inbox, nothing sorts it away (sort.ts). */, [t.id]);
     return t.folder === 'junk' ? null : { thread: Number(t.id), person: Number(t.person_id), phone: t.name.startsWith('+') ? '' : shown(phone), text: x.body || x.note, sure: t.client };
   }).catch(once);
 }
