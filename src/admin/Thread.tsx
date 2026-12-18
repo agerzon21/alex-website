@@ -5,7 +5,7 @@ import { chatName } from '../shared/chats';
 import { letters } from '../shared/kit';
 import type { CalEvent, PersonPage } from '../shared/platform';
 import { foreign, tongue, type Tongue } from '../shared/tongue';
-import { called, first, openAdd } from './Add';
+import { callAt, called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, Remember, writeProposal } from './Helper';
@@ -135,7 +135,7 @@ function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the
   const dial = String(t.person.phone ?? '').replace(/(?!^)\+|[^\d+]/g, '');
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
   return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
-    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call' }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`sms:${dial}`} aria-label={`Text ${t.person.phone}`}>Text</a></>}</div>;
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`sms:${dial}`} aria-label={`Text ${t.person.phone}`}>Text</a></>}</div>;
 }
 
 /** They answered "Suggest a call": one tap puts the time they chose into the calendar. After that "Confirm the call" is the first ready text. */

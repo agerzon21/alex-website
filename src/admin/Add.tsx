@@ -20,6 +20,8 @@ export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || p.email |
 /** Opens the conversation with somebody, also when nobody has written yet. */
 export const writeTo = async (p: Pick<Person, 'id' | 'thread'>) => { try { go(String(p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id)); } catch (e) { oops(e); } };
 export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || p.email || 'them';
+/** A new call starts at the first time Alex can talk (Calendar, "You can talk"), not at 10 in the morning. */
+export const callAt = (times?: string[]) => (times?.[0] ? local(times[0]) : {});
 
 export function Adding() {
   const [asked, set] = useState<Asked | null>(null);
