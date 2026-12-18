@@ -14,7 +14,11 @@ const NANP = /^[2-9]\d{2}[2-9]\d{6}$/;
  * Anything else needs a + (or 00) and the country code: 8 to 15 digits in all, as phone companies count them.
  */
 export function phoneOf(typed: string): { phone: string; dial: string; error: string } {
-  const s = String(typed ?? '').trim(), no = (error: string) => ({ phone: '', dial: '', error }), us = (d: string) => ({ phone: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`, dial: `+1${d}`, error: '' });
+  // A number copied from a contact card or a chat carries invisible direction marks and dashes that only look like "-". From abroad many write "(+44) 7700 900124"
+  // or "+44 (0) 20 7946 0958": that (0) is only dialed inside the country, so it goes.
+  const s = String(typed ?? '').replace(/[​-‏‪-‮⁠-⁩﻿]/g, '').replace(/[‐-―−﹘﹣－]/g, '-').trim()
+      .replace(/^\(\s*\+\s*(\d{1,4})\s*\)/, '+$1 ').replace(/^((?:\+|00)\s*\d{1,4})[\s.-]*\(0\)/, '$1 '),
+    no =(error: string) => ({ phone: '', dial: '', error }), us = (d: string) => ({ phone: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`, dial: `+1${d}`, error: '' });
   if (!s) return no('');
   if (s.length > 40 || /[^\d\s().+\-/]/.test(s.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, ''))) return no('A phone number has only digits, spaces, dashes and ( ).');
   if (/\s*(?:ext\.?|x)\s*\d{1,6}$/i.test(s)) return no('Please leave out the extension, just the number.');
