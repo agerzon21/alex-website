@@ -1,6 +1,6 @@
 import { one } from './db.js';
 import { lead } from './mail.js';
-import { isEmail, json, limit, readJson, same, sha, str, tally, who } from './util.js';
+import { isEmail, json, readJson, same, sha, str, tally } from './util.js';
 
 /**
  * POST /api/google/leads: a lead from the form inside a Google ad (lead form asset), sent by Google's webhook. It becomes a person and an idea in the inbox, the same way as one from the form on the site (mail.ts lead).
@@ -8,7 +8,11 @@ import { isEmail, json, limit, readJson, same, sha, str, tally, who } from './ut
  * one lead may come more than once, so lead_id decides) and .../docs/testing (the sample that the button "Send test data" sends, with is_test true).
  * Nothing works without GOOGLE_LEAD_KEY: the key typed into the lead form in Google Ads (docs/redesign/ads/leadform.sh makes it). Nothing about a lead is ever written to the log.
  */
-const KEY = () => process.env.GOOGLE_LEAD_KEY ?? '', TRIES = 10, AN_HOUR = 500;
+/**
+ * A key shorter than 32 letters counts as none: guessing is what keeps strangers out, since there is no lockout. A lockout by place would let anybody silence real leads:
+ * Google sends every advertiser's leads from the same servers, so ten wrong keys from somebody else's lead form, pointed at this address, would block that place for everyone (Google never sends a 4xx again).
+ */
+const KEY = () => { const k = process.env.GOOGLE_LEAD_KEY ?? ''; return k.length >= 32 ? k : ''; }, AN_HOUR = 500;
 /** Google's answer: {} when it is taken; otherwise a message, which it shows in Google Ads after the test. */
 const answer = (status: number, message = '') => json(status === 200 ? {} : { message }, status);
 const NAME = ['FULL_NAME'], FIRST = ['FIRST_NAME'], LAST = ['LAST_NAME'], EMAIL = ['EMAIL', 'WORK_EMAIL'], PHONE = ['PHONE_NUMBER', 'WORK_PHONE'];
@@ -26,12 +30,11 @@ export function read(columns: unknown) {
 
 /** `trouble` hears that something went wrong, never what the lead said. */
 export async function googleLead(req: Request, trouble: (e: Error) => Promise<unknown>): Promise<Response> {
-  const want = KEY(), tries = `try:googlelead:${who(req)}`;
+  const want = KEY();
   if (!want) return answer(404, 'Not found.');
-  if (((await one(`SELECT count FROM throttle WHERE key = $1 AND reset_at > now()`, [tries]))?.count ?? 0) >= TRIES) return answer(429, 'Too many wrong keys. Wait a little and try again.');
   let b: Record<string, any>;
   try { b = await readJson(req, 200_000); } catch { return answer(400, 'That is no lead: send it as JSON.'); }
-  if (typeof b.google_key !== 'string' || !same(b.google_key, want)) { await limit(tries, TRIES, 900).catch(() => {}); return answer(403, 'Wrong key. Copy the key again into the lead form in Google Ads.'); }
+  if (typeof b.google_key !== 'string' || !same(b.google_key, want)) return answer(403, 'Wrong key. Copy the key again into the lead form in Google Ads.');
   const id = str(b.lead_id, 500);
   if (!id) return answer(400, 'A lead needs its lead_id.');
   // A key that got out can't fill the inbox. A real rush of more waits: Google sends again after a 503.
