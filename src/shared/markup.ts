@@ -27,11 +27,18 @@ export function safeHref(raw: string): string | null {
 export type May = (href: string) => boolean;
 /**
  * A host a client can open (the preview link of the loop review, December 18, 2026, server/loop.ts): on the open web, no address on Alex's Mac, no repository and no sign-in to our admin.
- * A dot at the end is the same host (localhost., gerz.dev.).
+ * A dot at the end is the same host (localhost., gerz.dev.). A name without a dot (a Mac's name) or with an empty part (.gerz.dev, gerz..dev) is no address on the web,
+ * and neither are the endings that are never given out on the web (lan, home, corp, localdomain, alt, onion).
  */
-export const clientHost = (hostname: string) => { const h = hostname.replace(/\.+$/, ''); return !!h && !/^(localhost|.*\.(local|localhost|internal|test|invalid|example|arpa)|[\d.]+|\[.*\])$/i.test(h) && !/^(.+\.)?(github\.com|gitlab\.com|bitbucket\.org|gerz\.dev)$/i.test(h); };
+export const clientHost = (hostname: string) => { const h = hostname.replace(/\.+$/, ''); return h.includes('.') && !h.split('.').includes('') && !/^(localhost|.*\.(local|localhost|internal|test|invalid|example|arpa|lan|home|corp|localdomain|alt|onion)|[\d.]+|\[.*\])$/i.test(h) && !/^(.+\.)?(github\.com|gitlab\.com|bitbucket\.org|gerz\.dev)$/i.test(h); };
 /** The links of an update made in the loop: https to a host the client can open, by the same rule as its preview link. Anything else, mailto too, stays words. */
 export const updateLink: May = (href) => { try { const u = new URL(href); return u.protocol === 'https:' && !u.username && !u.password && clientHost(u.hostname); } catch { return false; } };
+/** Words that name an address of their own, other than where the link goes: "gerz.dev/login" on a link to another host. Where links are limited (`may`), such words are no link, and where it goes is written after them. */
+const otherHost = (words: string, href: string) => {
+  if (HIDDEN.test(words)) return true; // Letters that turn the words around can make any of them read as an address.
+  let to: string; try { to = new URL(href).hostname.replace(/^www\./, ''); } catch { return true; }
+  return [...words.matchAll(/(?:[\p{L}\p{N}-]+[.\u3002\uFF0E\uFF61])+\p{L}{2,}/gu)].some((m) => { try { return new URL(`https://${m[0]}`).hostname.replace(/^www\./, '') !== to; } catch { return true; } });
+};
 
 /** A bare address ends before the punctuation of the sentence around it. Every pattern has a bounded length, so a long line costs little. */
 const BARE = /\bhttps?:\/\/[^\s<>"]{0,2000}[^\s<>"'\u2019\u201D.,;:!?)\]*_]/g;
@@ -63,7 +70,7 @@ export function inline(s: string, links = true, depth = 0, may?: May): Inline[] 
     if (kind === 'link') {
       const href = safeHref(m[2]), c = href ? inline(m[1], false, depth + 1, may) : [];
       if (!href) push(m[0]);
-      else if (!may || may(href)) out.push({ a: href, c });
+      else if (!may || (may(href) && !otherHost(textOf(c), href))) out.push({ a: href, c });
       else { c.forEach((x) => (typeof x === 'string' ? push(x) : out.push(x))); push(bare(textOf(c)) === bare(href) ? '' : ` (${href.replace(/^mailto:/i, '')})`); } // Words that may not be a link still say where they go.
     }
     else if (kind === 'bare') { const href = safeHref(m[0]); if (href && (!may || may(href))) out.push({ a: href, c: [m[0].replace(/^https:\/\//i, '').replace(/\/$/, '')] }); else push(m[0]); }
