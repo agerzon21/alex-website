@@ -21,7 +21,7 @@ import { go } from './where';
 
 /** The price list, with what Alex chose there for them, or else with what they seem to want. */
 const pricesFor = (id: number, o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return linkTo(o && chosenFor(id) || (pack ? { pack, keys: [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), more: o.more } : undefined)); };
-interface Prep { known: { label: string; text: string }[]; unknown: { key: string; name: string; ask: string }[]; questions: string[]; extras: { key: string; name: string; price: number; why: string; usage: string | null }[] }
+interface Prep { known: { label: string; text: string }[]; unknown: { key: string; name: string; ask: string }[]; questions: string[]; extras: { key: string; name: string; price: number; why: string; usage: string | null }[]; show?: string[] }
 type Props = { d: PersonPage; id: number | null; kind: Kind | null; setKind: (k: Kind) => void };
 const digits = (s: string | null) => (s ?? '').replace(/[^\d+]/g, '');
 const soonOver = (e: CalEvent) => +new Date(e.starts_at) - Date.now() < 36e5;
@@ -42,6 +42,8 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
   const prep = useData<Prep>(`admin/people/${p.id}/prep`).data;
   // The reply assistant is offered in the package's own box when there is one (offer.offer); the list has the rest.
   const extras = prep?.extras.filter((x) => !(x.key === 'drafts' && offer?.offer)) ?? [];
+  // What to show them on the phone (call.ts showThem): from call prep, or from the package when the server is older.
+  const show = prep?.show?.length ? prep.show : offer?.show ? [offer.show] : [];
   const ring = () => { if (call || rang) return; setRang(true); api('admin/events', { kind: 'call', person_id: p.id, title: `Call with ${first(p)}`, starts_at: new Date().toISOString() }).then(refresh, () => setRang(false)); };
   return (
     <Sheet title={`Call with ${first(p)}`} close={() => close(d)}><div className="call-sheet">
@@ -58,7 +60,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
       <section><h3>Your notes</h3><Area min={2} value={answer('note').text} maxLength={4000} placeholder="Anything else they say" aria-label="Your notes" onChange={(e) => put('note', { on: [], text: e.target.value })} /></section>
       {offer && <section className="call-offer"><h3>Probably “{offer.name}”</h3><p><b>From {money(offer.price)}</b>{offer.paid.length > 0 && <>, or {money(offer.sum)} with what they mention</>}</p>
         {offer.first.length > 0 && <ul>{offer.first.map((x) => <li key={x}>{x}</li>)}</ul>}
-        {offer.show && <p><b>Show them:</b> {offer.show}</p>}
+        {show.length === 1 && <p><b>Show them:</b> {show[0]}</p>}{show.length > 1 && <><p><b>Show them:</b></p><ul>{show.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {offer.paid.slice(0, 2).map((x) => <p key={x.key}><b>{x.name}: {money(x.price)}{offer.mark}.</b> {x.trap}</p>)}{offer.paid.length > 2 && <p className="soft">And {offer.paid.slice(2).map((x) => `${x.short ?? x.name.toLowerCase()} (${money(x.price)})`).join(', ')}.</p>}{offer.free && <p>{offer.free.name} is in the price.</p>}{offer.offer && <p><b>Offer it in every call: {offer.offer.name}, {money(offer.offer.price)}{offer.mark}.</b> {offer.offer.detail} Not in the price until they want it.</p>}</section>}
       {prep && extras.length > 0 && <section className="call-extras"><h3>Offer too</h3><ul>{extras.map((x) => <li key={x.key} className={x.key === 'drafts' ? 'call-first' : undefined}><p><b>{x.name}</b> <span>{money(x.price)}</span></p>{x.key === 'drafts' && <p>{x.why}</p>}{x.usage && <p className="soft">{x.usage}</p>}</li>)}</ul></section>}
       {later && <section className="call-say"><h3>Then say what comes after</h3>{later.say.map((x) => <p key={x}>{x}</p>)}</section>}

@@ -43,10 +43,12 @@ export const inCall = (say: string) => say.replace(/^(Say no, or )?call them (fi
 
 /** For the booking package: what they can hold in their hand in the call. Their admin comes the same way (SCOPE.runs). */
 export const SHOW = 'your own admin, opened from the Home Screen of your phone. Theirs opens like that, with their name and their icon.';
+/** What to show them in the call, for a package (SCOPE's key). The call sheet and call prep (server/mind.ts) both ask here. */
+export const showThem = (pack?: string | null): string[] => (pack === 'runs' ? [SHOW] : []);
 /** The likely package, cut to what is known so far. `offer`: what Alex offers in every call, when they haven't asked for it yet. */
 export function likely(d: Known, kind: Kind | null): { name: string; price: number; pack?: Package; first: string[]; paid: Extra[]; /** Pages beyond the ones in the price. */ more: number; free?: Extra; offer?: Extra; /** Something to show them, not only to say. */ show?: string; sum: number; weeks: number | null; mark: string; warn: string[] } {
   const s = suited(starts(d, kind).best, d), l = s.lines;
-  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], more: l?.more ?? 0, free: l?.free, offer: s.is ? toOffer(s.is, [...(l?.free ? [l.free] : []), ...(l?.paid ?? [])].map((x) => x.key)) : undefined, show: s.is === 'runs' ? SHOW : undefined, sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map(inCall) : [] };
+  return { name: s.name, price: s.price, pack: s.pack, first: s.first.map((x) => x.text), paid: l?.paid ?? [], more: l?.more ?? 0, free: l?.free, offer: s.is ? toOffer(s.is, [...(l?.free ? [l.free] : []), ...(l?.paid ?? [])].map((x) => x.key)) : undefined, show: showThem(s.is)[0], sum: s.price + (l?.sum ?? 0), weeks: s.is ? weeksFor(s.is, l?.sum ?? 0) : null, mark: DECIDED ? '' : ', suggested', warn: s.is ? callFirst(s.is, words(d)).map(inCall) : [] };
 }
 
 /** The question that comes in every call, and its answer. `thing`: null when nobody can know yet what it will be. */
