@@ -4,6 +4,7 @@ import { sums, type OfferTax } from '../src/shared/tax.js';
 import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
+import { phoneOf, shownPhone } from '../src/shared/typed.js';
 
 /**
  * Every email gerz.dev sends, in one look: a dark bar with the name, the projects' colors, then plain words on white.
@@ -40,6 +41,65 @@ function plainWord(w: string): string {
 export const tame = (s: string, max = 1500) => { const t = cut(s.slice(0, 12_000), 6000).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\S+/g, plainWord).replace(/\n{3,}/g, '\n\n').trim(); return t.length > max ? `${cut(t, max).trimEnd()}...` : t; };
 /** The first characters of a text, never half an emoji. */
 export const cut = (s: string, max: number) => [...s].slice(0, max).join('');
+/**
+ * For Alex's eyes only (the notice of a new idea): what a stranger typed, with real links where that is safe. Everything is escaped first; then a web address becomes a link
+ * only when it is http or https, has no name or password before the host, and names a host by its letters, not by an IP address. Its visible text is always the whole address
+ * the link goes to, so no link can say one thing and go to another. A plain domain such as neptolab.com becomes https://neptolab.com. A host written with look-alike letters
+ * (anything that is xn-- once a browser reads it) is shown in that xn-- form and never linked, and so is anything else that looks like an address but fails a rule:
+ * with " (dot) " between its parts, so that no mail program links it by itself, and a short note why.
+ */
+const WEB = /^https?:\/\//i, OTHER = /^[a-z][a-z0-9+.-]{1,20}:\/\//i, DOTS = /[.\u3002\uFF0E\uFF61]/g;
+const DOMAIN = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?[.\u3002\uFF0E\uFF61])+(\p{L}{2,24})(?::\d{1,5})?(?:[/?#]\S*)?$/u;
+type Piece = { link: string } | { warn: string; shown: string } | null;
+function webAddress(word: string): Piece {
+  if (word.length > 2000) return null;
+  let full = word;
+  if (OTHER.test(word) && !WEB.test(word)) return { warn: 'not a web link', shown: word };
+  if (!WEB.test(word)) {
+    if (!/[.\u3002\uFF0E\uFF61]/.test(word)) return null;
+    if (word.includes('@')) return null; // An email address, as plain text.
+    const m = word.match(DOMAIN);
+    if (!m && !/^www[.\u3002\uFF0E\uFF61]/i.test(word)) return null;
+    const labels = word.split(/[/?#:]/)[0].split(DOTS), last = labels.at(-1)!;
+    if (m && FILE.test(last)) return null; // menu.pdf
+    if (labels.some((b, i) => i && /[\p{Ll}\d]$/u.test(labels[i - 1]) && /^\p{Lu}(\p{Ll}|$)/u.test(b))) return null; // A sentence without a space: "done.Then"
+    full = `https://${word}`;
+  }
+  let u: URL;
+  try { u = new URL(full); } catch { return { warn: 'not a valid address', shown: word }; }
+  // Shown without the scheme, the host as a browser reads it (xn-- for look-alike letters).
+  const host = u.hostname, shown = `${u.username || u.password ? `${u.username}${u.password ? `:${u.password}` : ''}@` : ''}${u.host}${u.pathname === '/' && !/\/$/.test(word) ? '' : u.pathname}${u.search}${u.hash}`;
+  if (!/^https?:$/.test(u.protocol)) return { warn: 'not a web link', shown };
+  if (u.username || u.password || /@/.test(word.replace(/^https?:\/\//i, '').split(/[/?#]/)[0])) return { warn: 'a name or password before the address', shown };
+  if (/^[\d.]+$/.test(host) || host.startsWith('[')) return { warn: 'an IP address instead of a name', shown };
+  if (!host.includes('.') || !/^(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59})$/.test(host.split('.').at(-1)!)) return { warn: 'not a public address', shown };
+  if (host.split('.').some((b) => b.startsWith('xn--'))) return { warn: 'look-alike letters, shown as the browser reads them', shown };
+  // What it says is where it goes: the address as a browser reads it, without the slash a browser adds to a bare domain.
+  const link = u.pathname === '/' && !u.search && !u.hash && !/\/$/.test(word) ? u.href.replace(/\/$/, '') : u.href;
+  return { link };
+}
+/** Splits a word from the brackets and marks around it: "(see neptolab.com)." links neptolab.com only. A closing bracket that belongs to the address stays with it. */
+function around(w: string): [string, string, string] {
+  const head = w.match(/^[(<["'\u201C\u2018]*/)![0];
+  let core = w.slice(head.length), tail = core.match(/[.,;:!?)\]}>"'\u201D\u2019]*$/)![0];
+  core = core.slice(0, core.length - tail.length);
+  while (tail.startsWith(')') && (core.match(/\(/g)?.length ?? 0) > (core.match(/\)/g)?.length ?? 0)) { core += ')'; tail = tail.slice(1); }
+  return [head, core, tail];
+}
+export function safeLinks(s: string, max = 6000): { html: string; text: string } {
+  const clean = cut(s.slice(0, 12_000), max).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  let html = '', text = '';
+  for (const part of clean.split(/(\s+)/)) {
+    if (!part || /^\s+$/.test(part)) { html += esc(part).replace(/\n/g, '<br>'); text += part; continue; }
+    const [head, core, tail] = around(part), got = webAddress(core);
+    if (!got) { html += esc(part); text += part; continue; }
+    if ('link' in got) { html += `${esc(head)}<a class="k" href="${esc(got.link)}" style="color:#2b4fd8;text-decoration:underline">${esc(got.link)}</a>${esc(tail)}`; text += `${head}${got.link}${tail}`; continue; }
+    const safe = got.shown.replace(DOTS, ' (dot) ');
+    html += `${esc(head)}${esc(safe)}${esc(tail)} <span class="m" style="font-size:13px;font-weight:600;color:#b4232c">(not linked: ${esc(got.warn)})</span>`;
+    text += `${head}${safe}${tail} (not linked: ${got.warn})`;
+  }
+  return { html, text };
+}
 /** A first name fit for a greeting, or nothing. */
 export const first = (name: string) => { const n = cut(name.trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{M}'’-]/gu, '') ?? '', 24); return n.length > 1 ? n : ''; };
 
@@ -84,8 +144,15 @@ const button = (label: string, url: string) => { const to = `href="${esc(url)}"`
 <td width="54" align="right" valign="middle" style="width:54px;padding:7px 8px 7px 8px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr><td class="tip" width="38" align="center" valign="middle" bgcolor="#191204" style="width:38px;background-color:#191204;border-radius:9px;overflow:hidden"><table role="presentation" width="38" cellpadding="0" cellspacing="0" border="0" style="width:38px"><tr><td colspan="${TIP.length}" align="center" height="35" style="height:35px"><a class="tip" ${to} aria-hidden="true" tabindex="-1" style="${cell};font-family:${SANS};font-size:20px;line-height:35px;font-weight:700;color:#ffb938">&rarr;</a></td></tr><tr>${line}</tr></table></td></tr></table></td></tr></table></td></tr></table>`; };
 const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">I build apps, games and websites</span></td></tr></table>`;
 
+/** A small picture for a way to reach somebody: PNG, because Gmail shows no SVG. It says what it is when pictures are off. */
+const icon = (n: 'mail' | 'phone', alt: string, size = 18) => `<img src="${SITE}/mail/${n}.png" width="${size}" height="${size}" alt="${alt}" style="display:inline-block;border:0;width:${size}px;height:${size}px;vertical-align:middle">`;
+/** One line with a picture and an address or a number, in a table so that Outlook keeps them side by side. */
+const reach = (n: 'mail' | 'phone', alt: string, inner: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;table-layout:fixed;width:100%"><tr><td width="28" valign="middle" style="width:28px;padding:0 8px 0 0;font-size:0;line-height:0">${icon(n, alt)}</td><td class="b" valign="middle" style="${WRAP};font-family:${SANS};font-size:17px;line-height:25px;color:#2a3040">${inner}</td></tr></table>`;
+/** gerz.dev's number in emails to clients: underlined, with a phone in front, so a tap calls. */
+const OUR_TEL = TEL && `<a class="k" href="tel:${TEL}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${icon('phone', 'Phone', 16)}&nbsp;${esc(TEL_SHOWN)}</a>`;
 /** Near the end of that first email. The number only while it is on (contact.ts). */
 const ADD = `Want to add something? Just reply to this email${TEL && `, or call or message me on WhatsApp at ${TEL_SHOWN}`}.`;
+const ADD_HTML = `Want to add something? Just reply to this email${TEL && `, or call or message me on WhatsApp at ${OUR_TEL}`}.`;
 /** The subject of the first email a client gets. Later replies repeat it, so the whole conversation stays together in their mailbox. */
 export const FIRST_SUBJECT = 'I got your idea';
 
@@ -98,7 +165,7 @@ export function confirmation(name: string, idea: string, back = '', /** It came 
     subject: FIRST_SUBJECT,
     html: page({
       label: 'Your idea',
-      body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p(ADD, 'margin-bottom:0') + me,
+      body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p(ADD_HTML, 'margin-bottom:0') + me,
       foot: why,
     }),
     text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\n${why}`,
@@ -110,14 +177,17 @@ const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversa
  * Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what.
  * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. So links stay in the admin.
  */
-export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string }): Letter {
-  o = { ...o, name: tame(o.name, 100), idea: tame(o.idea, 6000), said: tame(o.said ?? '') };
+export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string; /** Their page in the admin, where a click on the address leads. */ profile?: string }): Letter {
+  const name = tame(o.name, 100), said = tame(o.said ?? ''), idea = safeLinks(o.idea, 6000), tel = phoneOf(o.phone).phone, shown = shownPhone(o.phone);
   const from = o.ad ? `From your ad ${line(tame(o.ad.campaign, 60))}${o.ad.term ? `, keyword "${line(tame(o.ad.term, 100))}"` : ''}.` : '';
-  const contact = `${o.name ? `${o.name}\n` : ''}${o.email}${o.phone ? `\n${o.phone}` : ''}`;
+  // The address goes to their page in the admin, the number to the phone. The address itself was checked on the way in (typed.ts), and is escaped here all the same.
+  const email = o.email && (o.profile ? `<a class="k" href="${esc(o.profile)}" style="color:#2b4fd8;text-decoration:underline">${esc(o.email)}</a>` : esc(o.email));
+  const phone = o.phone && (tel ? `<a class="k" href="tel:${tel}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${esc(shown)}</a>` : esc(shown));
+  const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}${o.profile ? ` (their page: ${o.profile})` : ''}\n` : ''}${o.phone ? `Phone: ${shown}${tel ? ` (${tel})` : ''}` : ''}`.trim();
   return {
-    subject: `New idea from ${line(o.name || o.email, 60)}${o.said?.trim() ? `: ${line(o.said)}` : ''}`,
-    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + p(`${o.name ? `<b>${esc(o.name)}</b><br>` : ''}${esc(o.email)}${o.phone ? `<br>${esc(o.phone)}` : ''}`) + box(lines(o.idea)) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
-    text: `${contact}\n\n${o.idea}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+    subject: `New idea from ${line(name || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`,
+    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
+    text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
   };
 }
 /** Reminds Alex of everybody who still waits, the one who waits longest first. `what` is the line from Today. */

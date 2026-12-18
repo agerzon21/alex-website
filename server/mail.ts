@@ -9,6 +9,7 @@ import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, t
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
 import { values, verified } from './sender.js';
 import { honest } from './shapes.js';
+import { shownPhone } from '../src/shared/typed.js';
 import { adSource } from './stats.js';
 import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
 
@@ -390,14 +391,14 @@ export async function lead(o: { name: string; email: string; said: string; note:
   const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
   // Already here. The page only wants to know which email to follow, if it went out.
   if (!made) return { mail: (await one(`SELECT c.delivery_id FROM messages m JOIN messages c ON c.thread_id = m.thread_id AND c.headers ? 'robot' WHERE m.headers->>'key' = $1 AND m.from_email = $2 ORDER BY c.id DESC LIMIT 1`, [key, o.email]))?.delivery_id ?? null, refused: false, ...away };
-  const { t, warning, fixed } = made;
+  const { t, warning, fixed, person } = made;
   if (o.trap) {
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
     return { mail: null, refused: false };
   }
   if (o.google?.test) return { mail: null, refused: false }; // Google's "Send test data": it waits in Junk, and nobody gets an email.
   const from = o.visit ? await one(`SELECT campaign, COALESCE(term, '') AS term FROM visits WHERE id = $1 AND ad AND campaign IS NOT NULL`, [o.visit]).catch(() => undefined) : undefined, by = String(from?.campaign ?? o.campaign), ad = by ? { campaign: by.replace(/-/g, ' '), term: String(from?.term ?? '') } : undefined;
-  const mail = notice({ name: o.name || (o.email ? '' : o.phone), email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const mail = notice({ name: o.name || (o.email ? '' : o.phone), email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}`, profile: person ? `https://www.gerz.dev/admin#client/${person}` : '' });
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email || undefined, 'form'),
     (o.email ? confirm(Number(t.id), o, back) : Promise.resolve(null)).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', hidden(String(e.message))); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
@@ -418,14 +419,14 @@ const saved = (o: Parameters<typeof lead>[0], key: string) => tx(async () => {
   // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
   const busy = !!o.email && !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
   // Without an address (a lead from Google that only asked for a phone number) it is always somebody new: anyone can type anyone's number.
-  const p = o.email ? await person(o.email, o.name, !busy) : (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [o.name || null]))!, warning = busy ? `Sent through ${g ? 'the form in a Google ad' : 'the public form'}. Anyone can type this address there.` : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
+  const p = o.email ? await person(o.email, o.name, !busy) : (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [o.name || null]))!, warning = busy ? `Sent through ${g ? 'the form in a Google ad' : 'the public form'}. Anyone can type this address there.` : null, note = [o.note, busy && o.phone && shownPhone(p.phone) !== shownPhone(o.phone) ? `Phone typed into the form: ${shownPhone(o.phone)}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
   if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
   if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
   const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap || g?.test ? 'junk' : 'inbox']))!;
   if (o.click) await keepClick(t.id, o.click);
   if (g) await q(`INSERT INTO google_leads (id, thread_id, campaign_id, click, test) VALUES ($1, $2, $3, NULLIF($4, ''), $5)`, [g.id, t.id, g.campaignId, g.click, g.test]);
   await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email || null, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
-  return { t, warning, fixed: '' };
+  return { t, warning, fixed: '', person: Number(p.id) };
 });
 class Back extends Error {}
 /** Writes a made-up idea exactly as a real one, with a click and a visit, and takes all of it back before anybody can see it. No email. Gives what went wrong, or nothing. */
@@ -455,7 +456,7 @@ async function corrected(o: Parameters<typeof lead>[0], was: { key: string; emai
   if (m.body === o.said) await q(`UPDATE messages SET from_email = $2, from_name = COALESCE($3, from_name), headers = headers || $4::jsonb, warning = $5 WHERE id = $1`, [m.id, o.email, o.name || null, headers, warning]);
   else await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [m.thread, o.name || null, o.email, o.said, headers, warning]);
   await q(`UPDATE threads SET unread = true, folder = 'inbox', last_at = now() WHERE id = $1`, [m.thread]);
-  return { t: { id: m.thread } as Row, warning, fixed };
+  return { t: { id: m.thread } as Row, warning, fixed, person: Number(there?.id ?? m.person) };
 }
 /** What the database says when a connection died while it rested, or while the database starts again. Asking once more helps. */
 const dropped = (e: any) => /^(57P0[123]|08\w{3}|ECONN\w+|EPIPE|ETIMEDOUT)$/.test(e?.code ?? '') || /connection terminated/i.test(e?.message ?? '');
