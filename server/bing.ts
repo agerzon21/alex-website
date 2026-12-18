@@ -33,9 +33,16 @@ export async function takeBing(req: Request, url: URL) {
         [NET, camps.map((r) => str(r.campaign, 120)), camps.map((r) => word(r.status)), camps.map((r) => word(r.state)), camps.map((r) => (r.budget == null ? null : n(r.budget))), camps.map((r) => countries(r.countries))]);
     }
     await q(`INSERT INTO settings VALUES ('bing_seen', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+    await q(`INSERT INTO settings VALUES ('bing_first', to_jsonb(now())) ON CONFLICT (key) DO NOTHING`);
   });
   return json({ ok: true });
 }
+
+/**
+ * The first day the script's numbers stand for, as SQL: its first day with costs, or 13 days before its first run, whichever is earlier; 'infinity' before it ever ran.
+ * Weeks written down by hand count up to the day before (spend.ts): the script only ever sends the last 14 days.
+ */
+export const BING_FROM = `CASE WHEN EXISTS (SELECT 1 FROM settings WHERE key = 'bing_seen') THEN COALESCE(LEAST((SELECT min(day) FROM ads_other_days WHERE net = '${NET}'), (SELECT ((value #>> '{}')::timestamptz AT TIME ZONE ${TZ})::date - 13 FROM settings WHERE key = 'bing_first')), 'infinity'::date) ELSE 'infinity'::date END`;
 
 /** What Microsoft's ads cost from one day to another, both included, or null while its script has never sent anything. SQL dates. For spend.ts. */
 export async function bingSpent(from: string, to: string): Promise<number | null> {
