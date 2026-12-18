@@ -5,7 +5,7 @@ import { clickOf } from './clicks.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { reviewLetter } from './letters.js';
-import { lead, MailFail, mailbox, patient, room } from './mail.js';
+import { lead, MailFail, mailbox, part, patient, room } from './mail.js';
 import { clock, named } from './next.js';
 import { odd, safe } from './outside.js';
 import { sendTo } from './reach.js';
@@ -105,10 +105,13 @@ export async function work(id: number): Promise<void> {
 async function mail(id: number) {
   const r = await one(`UPDATE site_reviews SET mailed_at = now() WHERE id = $1 AND mailed_at IS NULL AND stage = 'done' RETURNING *`, [id]);
   if (!r) return;
-  const p = promised(r), report = r.report as Report, letter = reviewLetter({ site: r.shown, name: r.name, lists: LISTS.map(([k, title]) => ({ title, items: report[k] })), ask: p.ask, line: p.line, url: BOOK });
+  // The email names the site by its host alone. The path and query are a stranger's free words, and this goes to an address nobody confirmed.
+  const p = promised(r), report = r.report as Report, letter = reviewLetter({ site: String(r.shown).split(/[/?#]/)[0], name: r.name, lists: LISTS.map(([k, title]) => ({ title, items: report[k] })), ask: p.ask, line: p.line, url: BOOK });
   let sent: string | null = null, error = '';
   try {
     if (!(await room('form'))) throw new MailFail("The day's emails are nearly used up.", 429);
+    // Anyone can type anyone's address: all reviews together send at most a seventh of the day's emails, as the confirmations do (confirm in mail.ts), so they never eat the room real leads need.
+    if ((await tally('review:mails', 86_400)) > part(0.15)) throw new MailFail("Today's share of emails for free reviews is used up.", 429);
     sent = await patient(() => sendTo({ ...letter, to: r.email, auto: true, key: `review-${r.id}-${r.nonce.slice(0, 8)}` }));
   } catch (e) { error = (e as Error).message; console.error('review: email not sent'); }
   await q(`UPDATE site_reviews SET mail_id = $2, error = COALESCE($3, error) WHERE id = $1`, [id, sent, error || null]);
