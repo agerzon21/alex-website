@@ -111,7 +111,8 @@ export async function prompt(id: number): Promise<{ text: string; name: string; 
       [`Request #${r.id}: what it is about, in a few plain words`, 'What changed: what the client can see now, in their words.', 'Preview link: the address where they can try it, or "none".', 'What to check: what the client should look at on the preview.', 'Open questions: what you need from Alex or from them, or "none".'].join('\n')),
   ].filter(Boolean).join('\n\n');
   // The file name for Download: the number and a few words of the title, in letters, digits and dashes only.
-  const short = String(r.title ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'change';
+  // The name stands outside the fence (Claude Code sees the path of a file that is dropped in, and it stays in Downloads): a title that reads like orders gives no words to it, and a password in it is left out, as in the text.
+  const short = odd(r.title) ? 'change' : safe(String(r.title ?? '')).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'change';
   return { text: `${body}\n`, name: `request-${r.id}-${short}.md`, held };
 }
 
