@@ -145,8 +145,9 @@ async function sent(me: Me, id: number, b: Row) {
   try { await limit(`portal:access:${me.id}`, 60, 3600); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
   const l = (await one(`SELECT l.id::int, l.name, l.role, l.sent_on::text, l.got_on::text, l.removed_on::text, p.id::int AS project, p.name AS project_name FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE l.id = $1 AND p.person_id = $2`, [id, me.id])) ?? (() => { throw new Fail(404, LOST); })();
   if (l.got_on || l.removed_on) throw new Fail(409, l.removed_on ? 'That access was already given back.' : 'Alex already has this one. Nothing more to do.');
-  await q(`UPDATE access_lines SET sent_on = ${b.sent ? 'COALESCE(sent_on, $2::date)' : 'NULL'} WHERE id = $1 AND got_on IS NULL AND removed_on IS NULL`, b.sent ? [id, dayOf()] : [id]);
-  if (b.sent && !l.sent_on) {
+  // Only the tap that really marks it sent tells Alex, also when two arrive at once.
+  const fresh = b.sent ? !!(await one(`UPDATE access_lines SET sent_on = $2::date WHERE id = $1 AND sent_on IS NULL AND got_on IS NULL AND removed_on IS NULL RETURNING 1`, [id, dayOf()])) : (await q(`UPDATE access_lines SET sent_on = NULL WHERE id = $1 AND got_on IS NULL AND removed_on IS NULL`, [id]), false);
+  if (fresh) {
     const who = me.name || me.company || me.email;
     await later(tellAlex(alert({ subject: `Invite sent: ${l.name}, from ${who}`, title: 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
   }
