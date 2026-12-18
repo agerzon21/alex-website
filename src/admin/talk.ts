@@ -21,6 +21,12 @@ export function timesIn(text: string, sent: string): string[] {
 const clockIn = (s: string) => { const m = s.match(/(\d{1,2})(?::([0-5]\d))?\s*(a\.?\s*m\b|p\.?\s*m\b)/i) ?? s.match(/\b(\d{1,2}):([0-5]\d)/) ?? s.match(/\bat (\d{1,2})\b/i); return m ? minutes(m[1], m[2] ?? '00', m[3]) : null; };
 
 interface Mail { direction: string; body?: string | null; robot?: boolean; status?: string; created_at: string }
+/** The times Alex offered in his latest email that are still ahead, whether they answered or not: the one they chose first, when it is clear. For "Plan a call". */
+export function offeredIn(mails: Mail[], now = Date.now()): string[] {
+  const f = answered(mails, now); if (f) return f.pick ? [f.pick, ...f.times.filter((x) => x !== f.pick)] : f.times;
+  const last = mails.filter((m) => !m.robot && m.status !== 'failed' && m.direction === 'out').at(-1);
+  return last ? timesIn(last.body ?? '', last.created_at).filter((t) => +new Date(t) > now) : [];
+}
 /**
  * After "Suggest a call": the times that were offered and are still ahead, once they answered. `pick` is the one their words mean, if only one fits. `other`: they named an offered day at another time.
  * A guess for one tap, never more: Alex has their answer in view, and the button says the whole time.

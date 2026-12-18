@@ -23,7 +23,11 @@ export const called = (p: Pick<Person, 'name' | 'email'>) => p.name || nameOf(p.
 export const writeTo = async (p: Pick<Person, 'id' | 'thread'>) => { try { go(String(p.thread ?? (await api<{ id: number }>(`admin/people/${p.id}/thread`, {})).id)); } catch (e) { oops(e); } };
 export const first = (p: Pick<Person, 'name' | 'email'>) => (p.name ?? '').split(' ')[0] || nameOf(p.email)[1] || 'them';
 /** A new call starts at the first time Alex can talk (Calendar, "You can talk"), not at 10 in the morning. */
-export const callAt = (times?: string[]) => (times?.[0] ? local(times[0]) : {});
+/**
+ * Where "Plan a call" starts: a time Alex offered them in his last email (the one they chose, if it is clear), else the first free weekday time, else the first free time.
+ * The times an email suggests can fall on a weekend, for people who work all week (server/talk.ts), but a call Alex plans himself shouldn't start there by itself (the rehearsal of December 18, 2026).
+ */
+export const callAt = (times?: string[], offered?: string[]) => { const t = offered?.[0] ?? times?.find((x) => !/^(Sat|Sun)/.test(new Date(x).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' }))) ?? times?.[0]; return t ? local(t) : {}; };
 
 export function Adding() {
   const [asked, set] = useState<Asked | null>(null);

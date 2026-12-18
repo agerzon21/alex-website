@@ -16,7 +16,7 @@ import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
 import RichBox, { type BoxEl } from './RichBox';
 import { create, note, oops, refresh, remove, useData } from './store';
-import { answered } from './talk';
+import { answered, offeredIn } from './talk';
 import { clock, dayOf, local, nameDay } from './time';
 import { Icon, Mail, Menu, PHONE, Select, STAGE_DOT, useMedia } from './ui';
 import { KIND_HINTS, KIND_NAMES, KINDS, type Kind } from '../shared/inbox';
@@ -168,7 +168,7 @@ function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the
   const dial = String(t.person.phone ?? '').replace(/(?!^)\+|[^\d+]/g, ''), wa = dial.startsWith('+') ? dial.slice(1) : dial.length === 10 ? `1${dial}` : dial; // WhatsApp wants the country, and most numbers here are American.
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
   return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
-    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`}>WhatsApp</a></>}</div>;
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times, offeredIn(t.messages)) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`}>WhatsApp</a></>}</div>;
 }
 
 /** They answered "Suggest a call": one tap puts the time they chose into the calendar. After that "Confirm the call" is the first ready text. */
