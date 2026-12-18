@@ -8,7 +8,7 @@ import type { CalEvent, PersonPage } from '../shared/platform';
 import { foreign, tongue, type Tongue } from '../shared/tongue';
 import { callAt, called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
-import { askHelper, BESIDE, boxKey, composing, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
+import { askHelper, boxKey, composing, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useBeside, useDesk } from './desk';
 import { addTalk, HelperToggle, Remember, writeProposal } from './Helper';
 import { Chan, CHAN } from './chan';
 import { pickedKind } from './Proposal';
@@ -326,7 +326,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
     setBusy('');
   };
   // This client's assistant sees and changes the reply from its panel. While that is open beside the page, it is the only place to talk to it.
-  const { open: panel } = useDesk(), beside = useMedia(BESIDE) && panel, live = useRef({ write, put: (_: string) => {} });
+  const beside = useBeside(), live = useRef({ write, put: (_: string) => {} });
   live.current = { write, put: (x) => { setOpen(true); put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []); } };
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
@@ -392,7 +392,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
         {!chat && !text.trim() && !busy && t.folder !== 'junk' && <Starters t={t} lang={lang} write={ready.agent ? () => into() : undefined} use={(x) => { put({ text: x, used: null }, [...back, now].slice(-12), []); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0); }); }} />}
       </div>
       {/* The assistant under the reply box (Aside.tsx). Its suggestions come in only through put, so Undo above the box brings back what stood there. */}
-      {ready.agent && <Aside thread={Number(t.id)} name={nameless(p) ? '' : name} text={text} busy={!!busy} put={(v) => { const was = now; put({ text: v.text, used: v.used }, text.trim() ? [...back, now].slice(-12) : back, []); return was; }} />}
+      {/* With the client's assistant beside the page (Helper.tsx), it is the one to talk to, and it changes this box (desk.ts `reply`). Under the box only when it isn't. */}
+      {ready.agent && !beside && <Aside thread={Number(t.id)} name={nameless(p) ? '' : name} text={text} busy={!!busy} put={(v) => { const was = now; put({ text: v.text, used: v.used }, text.trim() ? [...back, now].slice(-12) : back, []); return was; }} />}
       {fail && <p className="ib-warn" role="alert">{fail}</p>}
       {news && !check && <p className="ib-warn" role="status">They wrote again. <button className="ib-link" onClick={readNews}>Read it</button></p>}
       {english && <div className="ib-tongue" role="status"><p>They wrote in <b>{lang}</b>, and this is in English.</p>{ready.agent && <button className="ib-next" disabled={!!busy} onClick={() => into('Keep everything it says. ')}>Write it in {lang}</button>}</div>}

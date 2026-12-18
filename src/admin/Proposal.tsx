@@ -18,6 +18,8 @@ import { change, create, hold, note, oops, patch, refresh, useData } from './sto
 import { addDays, dayOf, longDay, since, shortDay, today } from './time';
 import { Area, Block, DateField, Dollars, Field, Icon, PHONE, Seg, Switch, useMedia } from './ui';
 import { go } from './where';
+import { getDesk, setDesk, type Screen } from './desk';
+import { EDITABLE, type ProposalFields } from '../shared/mate';
 
 /**
  * Opens their payments. The server emails them what is open, once ever (platform.ts `opened`), so it waits for the end of Undo, and the note says whether an email goes.
@@ -128,6 +130,24 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
               {(open || x.detail || !x.text) && <Area value={x.detail} min={1} onChange={(e) => item(i, { detail: e.target.value })} placeholder="What it means for them" aria-label={`Details of part ${i + 1}`} />}{split && open && <label className="soft movegroup">Project <select value={groupOf(x)} onChange={(e) => items(f.items.map((y, k) => (k === i ? withGroup(y, e.target.value || undefined) : y)))} aria-label={`Project of part ${i + 1}`}>{gs.map((g, gi) => <option key={gi} value={g.own ? '' : g.name}>{g.name || `Project ${gi + 1}`}</option>)}</select></label>}{isSuggested(x) && <small className="soft">Suggested price</small>}</li>; };
   // All of them go together, so an older proposal gets its fields at the first change.
   const part = (b: Partial<Texts>) => { const n = { ...parts, ...b }; setParts(n); put({ intro: f.intro, needs: points(n.needs), steps: points(n.steps), without: points(n.without), after: n.after }); };
+  // The client's assistant (Helper.tsx, desk.ts `screen`) reads what stands here, typed but not saved too, and its changes come in here: through put and items,
+  // so they save, clash and undo as Alex's own typing does. A sent proposal takes none: Alex presses "Change it" first.
+  const mine = useRef({ put, items, locked }); mine.current = { put, items, locked };
+  useEffect(() => {
+    const screen: Screen = {
+      kind: 'proposal', id: p.id, person: p.person_id, status: p.status,
+      read: () => Object.fromEntries(EDITABLE.map((k) => [k, (now.current.f as Record<string, unknown>)[k] ?? null])) as ProposalFields,
+      apply: (set) => {
+        if (mine.current.locked) return null;
+        const old = now.current, { items: list, ...rest } = set, lines = (l: string[] | undefined, was: string) => (l ? l.join('\n') : was);
+        if (list) mine.current.items(list);
+        if (Object.keys(rest).length) { mine.current.put(rest as Partial<Form>); setParts((o) => ({ needs: lines(rest.needs, o.needs), steps: lines(rest.steps, o.steps), without: lines(rest.without, o.without), after: rest.after ?? o.after })); }
+        // Back to what stood here, in every field the change touched, also the ones the parts moved (the total, the start, care, the weeks, "not included").
+        return () => { const touched = [...new Set([...Object.keys(set), 'one_time', 'deposit', 'monthly', 'weeks', 'without'])].filter((k) => JSON.stringify((old.f as Record<string, unknown>)[k]) !== JSON.stringify((now.current.f as Record<string, unknown>)[k])); if (touched.length) mine.current.put(only(old.f, touched)); setParts(old.parts); };
+      },
+    };
+    setDesk({ screen }); return () => { if (getDesk().screen === screen) setDesk({ screen: null }); };
+  }, [p.id, p.person_id, p.status]);
   const start = (s: Start) => {
     const was = f, old = parts, lines = doubts, b = begin(s, page), say = (l: string[]) => { setDoubts(l); if (l.length) unsure.set(p.id, l); else unsure.delete(p.id); };
     put({ ...b.form, valid_until: f.valid_until ?? addDays(today(), 21) }); setParts(texts(b.form)); say(b.check); setChoosing(false); setMore(false); setOpened([]); scrollTo(0, 0);

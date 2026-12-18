@@ -13,8 +13,8 @@ import { Adding, openAdd } from './Add';
 import { Account, LeaveHere } from './SignOut';
 import { dropJots, sendJots } from './jot';
 import { lost, reopen, unsent, wipe } from './wipe';
-import { useDesk } from './desk';
-import Helper, { HelperButton } from './Helper';
+import { useDesk, useMode } from './desk';
+import Helper, { HelperButton, MateButton, MateFab } from './Helper';
 import Palette from './Palette';
 import { split } from './split';
 import { forget, note, oops, patch, settled, undoLast, useData } from './store';
@@ -72,7 +72,7 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
   // The price list lies over the page somebody comes from, which stays as it is: a call sheet keeps its place and its words.
   const at = useWhere(), under = useRef<Where | null>(null), priced = at.page === 'prices', home = !!under.current; const same = (a: Where, b: Where | null) => a.page === b?.page && a.id === b.id && a.rest.join() === b.rest.join(); if (!priced && !same(at, under.current)) under.current = at;
   const [start] = useState<Where>({ page: 'today', id: null, rest: [] }), w = under.current ?? start, shut = useCallback(() => (home ? history.back() : go('today')), [home]);
-  const [find, setFind] = useState(false), helper = useDesk().open;
+  const [find, setFind] = useState(false), helper = useDesk().open, mode = useMode();
   const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
   // Integrations sit behind Costs in the rail: a red number there when a connection needs Alex (More.tsx asks the same, on a phone).
   const needs = useData<{ needs: number }>('admin/connections', 300_000).data?.needs ?? 0;
@@ -98,7 +98,8 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
   const badge = (k: Page) => (count[k] ? <b className="n" aria-label={k === 'inbox' ? `${count[k]} unread` : `${count[k]} waiting for you`}>{count[k]}</b> : null);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <div className={`desk${helper ? ' helped' : ''}`}>
+    // The client's assistant (Helper.tsx): from 1600 pixels a third column, or its strip when folded; below that over the right of the page, which keeps clear of a conversation.
+    <div className={`desk${mode === 'column' ? ' helped' : ''}${mode === 'over' && helper ? ' mate-on' : ''}${w.page === 'inbox' ? ' at-inbox' : ''}`}>
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); const m = document.querySelector<HTMLElement>('.view h1, .view h2'); if (m) { m.tabIndex = -1; m.focus(); } }}>Skip to the page</a>
       <aside className="rail">
         <a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a>
@@ -108,15 +109,15 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
         <Account email={email} here={signOut} everywhere={signOutAll} />
         <Ribbon />
       </aside>
-      <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
-      <div className="view" id="content"><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
+      <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
+      <div className="view" id="content"><MateButton where={w} /><Suspense fallback={<Loading><Bones n={4} h={110} /></Loading>}>
         {w.page === 'today' && <Today ready={me} />}{w.page === 'inbox' && <main><h1 className="hush">Inbox</h1><Inbox ready={me} unread={heard} /></main>}{w.page === 'clients' && <Clients owes={w.rest[0] === 'owes'} />}
         {w.page === 'client' && w.id && w.rest[1] === 'write' && <WriteHome id={w.id} what={w.rest[2]} />}{w.page === 'client' && w.id && w.rest[1] !== 'write' && <Client key={w.id} id={w.id} proposal={w.rest[1] === 'proposal' ? Number(w.rest[2]) : null} call={w.rest.slice(1)} agent={!!me.agent} />}{w.page === 'proposal' && w.id && <ProposalHome id={w.id} />}
         {w.page === 'project' && w.id && <ProjectView key={w.id} id={w.id} agent={!!me.agent} />}{w.page === 'calendar' && <Calendar open={w.rest[0] === 'event' ? Number(w.rest[1]) : null} />}{w.page === 'requests' && <Requests open={w.id} />}
         {w.page === 'money' && <Money />}{w.page === 'costs' && <Costs />}{w.page === 'integrations' && <Integrations />}{w.page === 'visitors' && <Visitors />}{w.page === 'channels' && <Channels />}{w.page === 'assistant' && <Assistant signOut={signOut} signOutAll={signOutAll} ready={me} />}{w.page === 'notifications' && <Notifications />}{w.page === 'reviews' && <Reviews />}{w.page === 'names' && <Names />}
       </Suspense></div>
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
-      <Helper where={w} ready={me} />
+      <Helper where={w} ready={me} /><MateFab where={w} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
         <More pages={[...TABS.slice(MAIN), REVIEWS, ...bell, ['integrations', 'Integrations'], NAMES].map(([k, l]) => [k, l] as [Page, string])} page={w.page} on={TABS.slice(MAIN).some(([k]) => k === tab)} waiting={count.requests ?? 0} fresh={reviews} email={email} signOut={signOut} /></nav>
       {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels'], REVIEWS, ...bell, NAMES]} signOut={signOut} />}

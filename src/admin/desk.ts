@@ -1,21 +1,43 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import type { ProposalFields } from '../shared/mate';
 import { go, type Page } from './where';
 import { closed } from './wipe';
 
 /**
  * What the assistant's panel and the pages tell each other: whether it is open, what Alex has open when the address doesn't say so,
- * and the reply box of the conversation on the screen.
+ * the reply box of the conversation on the screen, and what else is on the screen that the assistant may change (`screen`).
  */
 export interface Reply { thread: number; text: string; busy: boolean; write: (how: string) => Promise<void>; put: (text: string) => void }
-interface Desk { open: boolean; about: { page: Page; id: number } | null; reply: Reply | null; /** A question typed somewhere else, for the panel to ask. */ say: string }
-const OPEN = 'gerz.helper', kept = () => { try { return localStorage.getItem(OPEN); } catch { return null; } };
-/** Beside the page where there is room; otherwise a sheet, which never opens by itself. */
-export const BESIDE = '(min-width:1280px) and (min-height:501px)';
-let desk: Desk = { open: matchMedia(BESIDE).matches && (kept() ?? (innerWidth >= 2200 ? '1' : '0')) === '1', about: null, reply: null, say: '' };
-const heard = new Set<() => void>(), listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
-export const setDesk = (p: Partial<Desk>) => { desk = { ...desk, ...p }; if ('open' in p && matchMedia(BESIDE).matches) try { localStorage.setItem(OPEN, p.open ? '1' : '0'); } catch { /* private mode */ } heard.forEach((f) => f()); };
+/**
+ * The proposal being written (Proposal.tsx): what it shows now, typed but not saved too, and a way in for a change, through the editor's own save path.
+ * `apply` gives back the Undo, or null when the proposal can't take a change here (it was sent).
+ */
+export interface Screen { kind: 'proposal'; id: number; person: number; status: string; read: () => ProposalFields; apply: (set: ProposalFields) => (() => void) | null }
+interface Desk { open: boolean; about: { page: Page; id: number } | null; reply: Reply | null; /** A question typed somewhere else, for the panel to ask. */ say: string; screen: Screen | null }
+/**
+ * Where the client's assistant stands (Alex, December 18, 2026, #185; docs/redesign/CLIENT-ASSISTANT.md):
+ * 'column' from 1600 pixels: a third column, always there, folded only when Alex folds it, and that is remembered.
+ * 'over' from 801 to 1599: a panel over the right of the page, opened with the button at the top of the page.
+ * 'sheet' on a phone: the whole screen, from the round button.
+ */
+export type Mode = 'column' | 'over' | 'sheet';
+export const COLUMN = '(min-width:1600px) and (min-height:501px)', SHEET = '(max-width:800px),(max-height:500px)';
+/** Before December 18 it was beside the page from 1280 pixels. Kept for the pages that still ask. */
+export const BESIDE = COLUMN;
+const modeNow = (): Mode => (matchMedia(COLUMN).matches ? 'column' : matchMedia(SHEET).matches ? 'sheet' : 'over');
+const FOLD = 'gerz.mate.fold', folded = () => { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } };
+let mode = modeNow(), desk: Desk = { open: mode === 'column' && !folded(), about: null, reply: null, say: '', screen: null };
+const heard = new Set<() => void>(), listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; }, tell = () => heard.forEach((f) => f());
+/** Open or folded is remembered only for the column. Over the page and on a phone it starts closed. */
+export const setDesk = (p: Partial<Desk>) => { desk = { ...desk, ...p }; if ('open' in p && mode === 'column') try { localStorage.setItem(FOLD, p.open ? '0' : '1'); } catch { /* private mode */ } tell(); };
 export const getDesk = () => desk;
 export const useDesk = () => useSyncExternalStore(listen, getDesk);
+// The window gets wider or narrower: the column comes back as it was left, and a panel over the page or a sheet closes.
+for (const q of [COLUMN, SHEET]) matchMedia(q).addEventListener('change', () => { const m = modeNow(); if (m === mode) return; mode = m; desk = { ...desk, open: m === 'column' && !folded() }; tell(); });
+export const getMode = () => mode;
+export const useMode = () => useSyncExternalStore(listen, getMode);
+/** The panel stands beside the page or over its right side: the page needn't offer its own way to the assistant. */
+export const useBeside = () => { const m = useMode(), { open } = useDesk(); return open && m !== 'sheet'; };
 /** For a page that shows something the address doesn't name, such as the first request in the list. */
 export function useAbout(page: Page, id: number | null) {
   useEffect(() => { if (!id) return; setDesk({ about: { page, id } }); return () => { if (desk.about?.page === page && desk.about.id === id) setDesk({ about: null }); }; }, [page, id]);
