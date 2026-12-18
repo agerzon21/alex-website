@@ -78,6 +78,7 @@ export const SCOPE: Record<Pack, Scope> = {
     { text: 'Clients book online', detail: 'They pick a service, a person and a free time, on their phone.' },
     { text: 'Reminders by email, sent for you', detail: 'With a calendar entry, and a link to move or cancel.' },
     { text: 'All your bookings at a glance', detail: 'You sign in on your phone and see today and the week. You can add bookings from calls, too.' },
+    { text: 'Your admin on your phone, like an app', detail: 'One tap on your Home Screen opens it, full screen, with your name and your icon. On iPhone and Android, nothing to download from a store.' },
     ...lines(RUNS_HAS),
     { text: 'You change it yourself', detail: 'Services, prices, hours, days off, and the texts and pictures we agree on.' },
     { text: `${AROUND} around it`, detail: `Such as home, your services, about you, and ${MAIL}.` },
