@@ -1,4 +1,5 @@
 import { chatName } from '../src/shared/chats.js';
+import { GOOGLE_FORM } from '../src/shared/leadform.js';
 import { keepClick, type Click } from './clicks.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
@@ -12,6 +13,8 @@ import { adSource } from './stats.js';
 import { Fail, isEmail, limit, NO_EMAIL, parsed, same, sha, signedBySvix, str, tally } from './util.js';
 
 const FROM = () => process.env.EMAIL_FROM ?? 'Alex Gerzon <alex@gerz.dev>';
+/** For the log: Resend's message can quote an address, and nothing personal goes into the log. */
+const hidden = (s: string) => s.replace(/[^\s<>"'`]+@[^\s<>"'`]+/g, '[address]');
 export const RESEND = () => process.env.RESEND_URL ?? 'https://api.resend.com';
 /** Codes and notices don't come from alex@gerz.dev: mail from an address to itself tends to end up in spam. */
 const ROBOTS = /^(login|site)@gerz\.dev$/i;
@@ -177,7 +180,7 @@ export async function tellAlex(m: Letter, replyTo: string | undefined, from: 'fo
     // An address Resend won't take can't be answered to either. Alex still has to hear about it.
     await send(m, replyTo).catch((e) => { if (replyTo && (e.code === 400 || e.code === 422)) return send(m); throw e; });
     return true;
-  } catch (e) { console.error('notice not sent:', (e as Error).message); await tally(MISSED, 2 * 86_400).catch(() => {}); return false; }
+  } catch (e) { console.error('notice not sent:', hidden((e as Error).message)); await tally(MISSED, 2 * 86_400).catch(() => {}); return false; }
 }
 /** An email to Alex didn't go out. The next check tries the email service at once, and names everybody who waits (watch.ts). */
 export const MISSED = 'notice:missed';
@@ -363,6 +366,8 @@ export async function spare(bytes: number): Promise<boolean> {
 class Twice extends Error {}
 /** What the address of the visit said: utm_source, and which kind of click number it had. */
 interface Came { source: string; click: string }
+/** A lead from the form inside a Google ad (leadform.ts). `id` is a hash of Google's lead_id, `click` Google's number of the click, kept beside it and never in Google's list (clicks.ts). */
+export interface FromGoogle { id: string; campaignId: string; click: string; test: boolean }
 /**
  * Marks the visit an idea came from, and gives it back to the ad that paid for it. Three ways it would get lost otherwise: the note about the visit never arrived
  * (a blocker, a bad connection), or the visitor clicked an ad, left, and came back by themselves up to 90 days later, as long as their browser kept its number.
@@ -380,7 +385,7 @@ async function fromAd(visit: string, campaign: string, came: Came) {
  * Neither email can make the form fail. `said` is what the client typed and nothing else, because they get it back. `note` is our own remark:
  * it is kept beside the message and only ever shown to Alex. `refused` says that the address itself can't be right.
  */
-export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
+export async function lead(o: { name: string; email: string; said: string; note: string; /** The same for every try of one idea. */ key: string; /** What the page for ads says, in case the visit wasn't counted. */ campaign: string; came: Came; /** The ad click at Google, for clicks.ts. */ click: Click | null; phone: string; visit: string | null; /** The first try, whose confirmation came back: they pressed "Correct the address". */ was?: { key: string; email: string }; /** Looks like a robot: it goes to Junk, and nobody gets an email because of it but Alex, once a day. */ trap?: boolean; /** From the form inside a Google ad. Then the email may be empty, when the form only asked for a phone number. */ google?: FromGoogle }): Promise<{ mail: string | null; refused: boolean; /** The day Alex is back, while the calendar says they are away. The page says it instead of 24 hours. */ back?: string }> {
   const key = o.key && sha(`${o.email}:${o.key}`).slice(0, 40), made = await saved(o, key);
   const day = o.trap ? null : await (await import('./platform.js')).backOn().catch(() => null), back = day ? named(day) : '', away = back ? { back } : {};
   // Already here. The page only wants to know which email to follow, if it went out.
@@ -390,11 +395,12 @@ export async function lead(o: { name: string; email: string; said: string; note:
     if ((await tally('notice:trap', 86_400)) === 1) await tellAlex(report('An idea is in Junk', [{ title: 'An idea is in Junk.', lines: [[tame(o.name, 100) || o.email, tame(o.said, 1000)], ['', o.note], ['', 'You hear about this at most once a day. The others are only in Junk.']] }]), undefined, 'always');
     return { mail: null, refused: false };
   }
+  if (o.google?.test) return { mail: null, refused: false }; // Google's "Send test data": it waits in Junk, and nobody gets an email.
   const from = o.visit ? await one(`SELECT campaign, COALESCE(term, '') AS term FROM visits WHERE id = $1 AND ad AND campaign IS NOT NULL`, [o.visit]).catch(() => undefined) : undefined, by = String(from?.campaign ?? o.campaign), ad = by ? { campaign: by.replace(/-/g, ' '), term: String(from?.term ?? '') } : undefined;
-  const mail = notice({ name: o.name, email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
+  const mail = notice({ name: o.name || (o.email ? '' : o.phone), email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}` });
   const [, sent] = await Promise.all([
-    tellAlex(mail, o.email, 'form'),
-    confirm(Number(t.id), o, back).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', e.message); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
+    tellAlex(mail, o.email || undefined, 'form'),
+    (o.email ? confirm(Number(t.id), o, back) : Promise.resolve(null)).then((id) => ({ mail: id, refused: false }), (e) => { console.error('confirmation not sent:', hidden(String(e.message))); return { mail: null, refused: e instanceof MailFail && e.refused }; }),
   ]);
   return { ...sent, ...away };
 }
@@ -402,15 +408,23 @@ export async function lead(o: { name: string; email: string; said: string; note:
 const saved = (o: Parameters<typeof lead>[0], key: string) => tx(async () => {
   // When no answer came, the page sends the idea again. The second try waits here until the first is written down, and then finds it.
   if (key) { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]); if (await one(`SELECT 1 FROM messages WHERE headers->>'key' = $1 AND from_email = $2 AND created_at > now() - interval '2 days'`, [key, o.email])) return null; }
+  // Google sends a lead again when it heard no answer. Its number says whether it is here already, also after Alex deleted it.
+  const g = o.google;
+  if (g) {
+    await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`google:${g.id}`]); if (await one(`SELECT 1 FROM google_leads WHERE id = $1`, [g.id])) return null;
+    if (o.visit) await q(`INSERT INTO visits (id, landing, source, medium, campaign, ad, clicked, ad_from, ad_source) VALUES ($1, $3, 'Google', 'cpc', NULLIF($2, ''), true, true, $2, 'Google') ON CONFLICT (id) DO NOTHING`, [o.visit, o.campaign, GOOGLE_FORM]);
+  }
   const same = o.was && !o.trap ? await corrected(o, o.was, key) : null; if (same) return same;
   // Anyone can type a client's address into the form. So it never adds to or replaces what is known about them, and Alex is told.
-  const busy = !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
-  const p = await person(o.email, o.name, !busy), warning = busy ? 'Sent through the public form. Anyone can type this address there.' : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
+  const busy = !!o.email && !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR p.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = p.id))`, [o.email]));
+  // Without an address (a lead from Google that only asked for a phone number) it is always somebody new: anyone can type anyone's number.
+  const p = o.email ? await person(o.email, o.name, !busy) : (await one(`INSERT INTO people (name) VALUES ($1) RETURNING *`, [o.name || null]))!, warning = busy ? `Sent through ${g ? 'the form in a Google ad' : 'the public form'}. Anyone can type this address there.` : null, note = [o.note, busy && o.phone && p.phone !== o.phone ? `Phone typed into the form: ${o.phone}` : '', o.campaign && !(o.visit && (await one(`SELECT 1 FROM visits WHERE id = $1`, [o.visit]))) ? `From the page for ads: ${o.campaign.replace(/-/g, ' ')}.` : ''].filter(Boolean).join(' ');
   if (o.phone && !busy) await q(`UPDATE people SET phone = $2 WHERE id = $1 AND COALESCE(phone, '') = ''`, [p.id, o.phone]);
   if (o.visit && !o.trap) { if (!busy) await q(`UPDATE people SET visit_id = COALESCE(visit_id, $2) WHERE id = $1`, [p.id, o.visit]); await fromAd(o.visit, o.campaign, o.came); }
-  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap ? 'junk' : 'inbox']))!;
+  const t = (await one(`INSERT INTO threads (person_id, subject, channel, folder) VALUES ($1, $2, 'site', $3) RETURNING id`, [p.id, o.said ? `Your idea: ${cut(o.said.replace(/\s+/g, ' '), 60)}` : 'Your idea', o.trap || g?.test ? 'junk' : 'inbox']))!;
   if (o.click) await keepClick(t.id, o.click);
-  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
+  if (g) await q(`INSERT INTO google_leads (id, thread_id, campaign_id, click, test) VALUES ($1, $2, $3, NULLIF($4, ''), $5)`, [g.id, t.id, g.campaignId, g.click, g.test]);
+  await q(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers, warning) VALUES ($1,'in',$2,$3,'From your website',$4,$5,$6)`, [t.id, o.name || null, o.email || null, o.said, JSON.stringify({ ...(note ? { note } : {}), ...(key ? { key } : {}) }), warning]);
   return { t, warning, fixed: '' };
 });
 class Back extends Error {}
@@ -467,11 +481,11 @@ export async function leadAnyway(from: string, o: Parameters<typeof lead>[0], tr
 }
 /** The mailbox behind an address: what follows a plus, and dots at Gmail, make no difference there. Only for counting; emails go to the address as typed. */
 export const mailbox = (email: string) => { const [, user, host] = email.toLowerCase().match(/^(.*)@([^@]*)$/) ?? ['', email, ''], gmail = /^(gmail|googlemail)\.com$/.test(host), bare = user.replace(/(?!^)\+.*$/, ''); return `${gmail ? bare.replace(/\./g, '') : bare}@${gmail ? 'gmail.com' : host}`; };
-async function confirm(threadId: number, o: { name: string; email: string; said: string }, back: string): Promise<string | null> {
+async function confirm(threadId: number, o: { name: string; email: string; said: string; google?: FromGoogle }, back: string): Promise<string | null> {
   // Anyone can type anyone's address into a form, so one person gets at most two of these a day, and all of them together a seventh of the day's emails.
   await usable(o.email); await limit(`confirm:${sha(mailbox(o.email))}`, 2, 86_400); await limit('confirm:all', part(0.15), 86_400);
   if (!(await room('form'))) throw new Fail(429, "The day's emails are nearly used up.");
-  const mail = confirmation(o.name, o.said, back), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
+  const mail = confirmation(o.name, o.said, back, !!o.google), id = await patient(() => sendEmail({ ...mail, to: o.email, auto: true }));
   const m = await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, headers, status, delivery_id) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,'{"robot":true}','sent',$7) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), o.email, mail.subject, mail.text, mail.html, id]);
   await later(keepId(Number(m!.id), id));
   return id;

@@ -1,4 +1,5 @@
 import { shortDay, dayOf, since } from './time';
+import { GOOGLE_FORM } from '../shared/leadform';
 
 /** One visit as server/stats.ts sends it. */
 export interface Trip {
@@ -36,6 +37,7 @@ const did = (w: string) => DID[w] ?? (w.startsWith('p:') ? `Opened ${PRODUCT[w.s
 
 /** The whole visit in one sentence. */
 export function story(t: Trip): string {
+  if (t.landing === GOOGLE_FORM) return 'Sent their idea through the form inside the ad, without opening the site.';
   if (t.blind) return 'Sent their idea. Their browser blocked the counting, so nothing else is known.';
   const all = (t.pages ?? []).flatMap((p) => p.steps.map(([w, s]) => [w === 'page' ? p.path : w, s] as [string, number])), time = new Map<string, number>();
   for (const [w, s] of all) if (s > 0) time.set(w, (time.get(w) ?? 0) + s);
@@ -68,7 +70,7 @@ export function lines(t: Trip): Line[] {
   }
   if (!t.pages && !t.blind) { if (t.seen.length) l.push({ text: `Saw ${PARTS.filter((p) => t.seen.includes(p)).map((p) => PART[p]).join(', ')}` }); if (t.form_started && !t.lead) l.push({ kind: 'did', text: 'Started the form' }); }
   if (t.lead && !l.some((x) => x.kind === 'sent')) l.push({ kind: 'sent', text: 'Sent their idea' });
-  l.push({ kind: 'end', text: t.here ? 'Still here' : t.blind ? 'Nothing else is known' : t.seconds < 1 ? 'Left before looking at it' : `Left after ${span(t.seconds)}` });
+  l.push({ kind: 'end', text: t.here ? 'Still here' : t.landing === GOOGLE_FORM ? 'Never opened the site' : t.blind ? 'Nothing else is known' : t.seconds < 1 ? 'Left before looking at it' : `Left after ${span(t.seconds)}` });
   return l;
 }
 export const ago = (t: Trip) => (t.here ? 'now' : since(t.started_at));

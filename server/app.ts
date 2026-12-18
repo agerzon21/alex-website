@@ -9,6 +9,7 @@ import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { helper } from './helper.js';
 import { landing } from './landing.js';
+import { googleLead } from './leadform.js';
 import { allSamples, samples, suggested } from './samples.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
@@ -42,6 +43,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
+  if (path === 'google/leads') return googleLead(req, (e) => noticed(e, path));
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
   // Comes every hour while ads run, so it also looks whether everything works and who waits. The script writes to Alex by itself what our own emails can't say.
   if (path === 'ads') { const r = await takeAds(req, url), all = hourly().then(() => waiting()); await later(all); if (!url.searchParams.has('mail')) return r; await Promise.race([all.catch(() => {}), new Promise((ok) => setTimeout(ok, 40_000))]); return json({ ok: true, tell: await byGoogle() }); }

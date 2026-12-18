@@ -23,6 +23,9 @@ export async function takeAds(req: Request, url: URL) {
     if (days.length && b.days.length <= 2000) await old('ads_days', 'a.campaign', days, of(days, (r) => str(r.campaign, 120)));
     if (words.length && b.words.length <= 3000) await old('ads_words', `a.campaign || '|' || a.words`, words, of(words, (r) => `${str(r.campaign, 120) || '-'}|${str(r.words, 200)}`));
   });
+  // Which name belongs to which campaign number: a lead from the form inside a Google ad only knows the number (leadform.ts).
+  const names = Object.fromEntries(days.filter((r) => /^\d{1,20}$/.test(String(r.id ?? ''))).map((r) => [String(r.id), str(r.campaign, 120)]).slice(-200));
+  if (Object.keys(names).length) await q(`INSERT INTO settings AS s VALUES ('ads_campaigns', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = s.value || EXCLUDED.value`, [JSON.stringify(names)]);
   await q(`INSERT INTO settings VALUES ('ads_seen', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   return json({ ok: true });
 }

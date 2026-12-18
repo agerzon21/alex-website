@@ -91,17 +91,17 @@ export const FIRST_SUBJECT = 'I got your idea';
 
 /** Goes to the client as soon as an idea is saved. `idea` is empty when someone only asked for a price on the small card. */
 /** `back`: the day Alex is back, while the calendar says they are away. Then nobody is promised an answer within 24 hours. */
-export function confirmation(name: string, idea: string, back = ''): Letter {
-  const who = first(name), said = tame(idea), next = ['I read it and write back myself, often with a question or two.', 'We talk. The consultation is free.', 'You get one fixed price before I start.'];
+export function confirmation(name: string, idea: string, back = '', /** It came through the form inside a Google ad (leadform.ts). */ google = false): Letter {
+  const why = `You get this email because this address was entered ${google ? 'into the gerz.dev form in a Google ad' : 'at gerz.dev'}. If that wasn't you, you can ignore it.`, who = first(name), said = tame(idea), next = ['I read it and write back myself, often with a question or two.', 'We talk. The consultation is free.', 'You get one fixed price before I start.'];
   const opening = said ? "Thanks for telling me what you have in mind. It's in my inbox, and " + (back ? `I'm away for a few days. I'll write back on ${back}.` : "I'll write back within 24 hours.") : "You asked what your idea would cost. Reply with a few words about it, and I'll write back with a price or a question " + (back ? `on ${back}, when I'm back.` : 'within 24 hours.');
   return {
     subject: FIRST_SUBJECT,
     html: page({
       label: 'Your idea',
       body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p(ADD, 'margin-bottom:0') + me,
-      foot: `You get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
+      foot: why,
     }),
-    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\nYou get this email because this address was entered at gerz.dev. If that wasn't you, you can ignore it.`,
+    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\n${why}`,
   };
 }
 /** Said under emails that a mail program could answer by itself. */

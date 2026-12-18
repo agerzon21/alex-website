@@ -18,6 +18,7 @@ import { clock, dayOf, local, nameDay } from './time';
 import { PHONE, useMedia } from './ui';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
+import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { SampleSheet } from './Samples';
 import { go } from './where';
 
@@ -92,7 +93,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{p.phone}</a></dd></div>}
           {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
           {soon && <div><dt>When</dt><dd>{soon}</dd></div>}
-          <div><dt>Came from</dt><dd>{visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
+          <div><dt>Came from</dt><dd>{visit?.landing === GOOGLE_FORM ? fromGoogleForm(visit.campaign && campaign(visit.campaign)) : visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
         </dl>
         <div className="ib-fields">
           <div className="ib-full" role="group" aria-label="Where are you with them?"><span>Where are you with them?</span><div className="ib-stages">{STAGES.map(([k, l]) => <button key={k} aria-pressed={p.stage === k} onClick={() => p.stage !== k && save({ stage: k })}>{l}</button>)}</div></div>

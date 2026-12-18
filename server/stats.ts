@@ -65,6 +65,8 @@ export async function track(req: Request) {
 /** Once a day (watch.ts). What somebody did and the number of their ad click go after three months, the visit itself after thirteen, unless an idea came from it. The privacy page says so too. */
 export async function tidy() {
   await q(`DELETE FROM ad_clicks WHERE clicked_at < now() - interval '${BACK} days'`);
+  await q(`UPDATE google_leads SET click = NULL WHERE click IS NOT NULL AND at < now() - interval '${BACK} days'`);
+  await q(`DELETE FROM google_leads WHERE at < now() - interval '${KEEP_VISITS} days'`); // Google keeps a lead for 60 days at most.
   await q(`DELETE FROM visit_pages WHERE at < now() - interval '${KEEP_STEPS} days'`);
   await q(`DELETE FROM visits WHERE started_at < now() - interval '${KEEP_VISITS} days' AND NOT lead`);
   await q(`DELETE FROM visitors v WHERE first_seen < now() - interval '${KEEP_VISITS} days' AND NOT EXISTS (SELECT 1 FROM visits WHERE visitor_id = v.id)`);
