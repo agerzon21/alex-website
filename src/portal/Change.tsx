@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import { updateLink } from '../shared/markup';
 import { ApiError, arrived, call, draftOf, fileUrl, keyFor, markRead, near, setDraft, tooLong, useDraft, web } from './api';
 import { isOpen, said, soon, splitPictures, STATUS, type Proj } from './logic';
 import { Track } from './Changes';
@@ -67,15 +68,6 @@ function Again({ r, p, ask }: { r: Proj['requests'][number]; p: Proj; ask?: bool
 }
 
 type Note = Proj['requests'][number]['notes'][number];
-/** **bold**, *italic*, paragraphs and lists, as the update is written (server/loop.ts). Everything else stays text: React escapes it. The shared converter for messages can take its place. */
-const inline = (s: string): ReactNode[] => s.split(/(\*\*\S(?:[^*\n]*\S)?\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*(?![*\w]))/g).map((x, i) => (i % 2 ? (x.startsWith('**') ? <b key={i}>{x.slice(2, -2)}</b> : <em key={i}>{x.slice(1, -1)}</em>) : x));
-export function Rich({ text }: { text: string }) {
-  return <div className="words">{text.trim().split(/\n{2,}/).map((s, i) => {
-    const l = s.split('\n'), num = l.every((x) => /^\d+[.)] /.test(x));
-    if (num || l.every((x) => /^[-•*] /.test(x))) { const li = l.map((x, j) => <li key={j}>{inline(x.replace(/^(\d+[.)]|[-•*]) /, ''))}</li>); return num ? <ol key={i}>{li}</ol> : <ul key={i}>{li}</ul>; }
-    return <p key={i}>{l.map((x, j) => <span key={j}>{j > 0 && <br />}{inline(x)}</span>)}</p>;
-  })}</div>;
-}
 
 /** An update Alex showed on this change: what is new, the version to try, and their answer. "I'd like a change" makes a new change that follows this one. */
 function Update({ r, n }: { r: Proj['requests'][number]; n: Note }) {
@@ -95,7 +87,7 @@ function Update({ r, n }: { r: Proj['requests'][number]; n: Note }) {
   return (
     <div className="say upd"><Face /><span>Alex, {near(n.created_at)}</span>
       <div>
-        <Rich text={n.text} />
+        <Words text={n.text} links={updateLink} />
         {n.answer ? <p className="upd-done">{n.answer === 'good' ? <span><Icon n="check" />You said it looks good.</span> : <span>You asked for a change.</span>}{n.answer === 'change' && n.answer_request && <a className="link" href={`#changes/${n.answer_request}`}>Follow it</a>}{link && <a className="link" href={link} target="_blank" rel="noreferrer">Open it again</a>}</p>
           : asking ? <form className="ask" onSubmit={(e) => { e.preventDefault(); send('change'); }}>
             <label htmlFor={`u${n.id}`}>What should be different?</label>

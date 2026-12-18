@@ -6,7 +6,7 @@ import type { Row } from './db.js';
 import { clock, named, dayOf } from './next.js';
 import { esc } from './util.js';
 import { phoneOf, shownPhone } from '../src/shared/typed.js';
-import { toHtml, toPlain } from '../src/shared/markup.js';
+import { toHtml, toPlain, updateLink, type May } from '../src/shared/markup.js';
 
 /**
  * Every email gerz.dev sends, in one look: a dark bar with the name, the projects' colors, then plain words on white.
@@ -249,7 +249,7 @@ export function codeLetter(code: string): Letter {
 
 /** What Alex typed, with its light formatting (src/shared/markup.ts): paragraphs, **bold**, *italic*, lists that keep their numbers, and https or mailto links. Everything else is escaped. */
 /** Alex's words inside a grey box, with their formatting; the plain twin with numbers and bullets. */
-const quoted = (text: string) => (text.trim() ? { quote: toPlain(text), drawn: box(toHtml(text, { p: 'margin:0 0 10px', ul: 'margin:0 0 10px;padding-left:22px', ol: 'margin:0 0 10px;padding-left:26px', li: 'margin:0 0 4px', a: 'color:#2b4fd8' })) } : {});
+const quoted = (text: string, may?: May) => (text.trim() ? { quote: toPlain(text, may), drawn: box(toHtml(text, { p: 'margin:0 0 10px', ul: 'margin:0 0 10px;padding-left:22px', ol: 'margin:0 0 10px;padding-left:26px', li: 'margin:0 0 4px', a: 'color:#2b4fd8' }, may)) } : {});
 const letter = (text: string) => toHtml(text, { p: 'margin:0 0 16px', ul: 'margin:0 0 16px;padding-left:22px', ol: 'margin:0 0 16px;padding-left:26px', li: 'margin:0 0 6px', a: 'color:#2b4fd8' });
 const day = (m: Row) => new Date(m.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' });
 /**
@@ -311,7 +311,7 @@ export const launchLetter = (name: string, p: { name: string; url: string | null
   quote: p.url || what(p.name), drawn: box(`<b style="font-size:19px">${esc(p.url ? bare(p.url) : what(p.name))}</b>`), button: owed && cards && !owed.soon ? `Pay the ${owed.label.toLowerCase()}` : 'Open your page', at: (owed && cards) || choice ? 'payments' : '', pay: owed && cards && !choice && !owed.soon ? owed.link : '' });
 export const noteLetter = (name: string, title: string, text: string, id = 0): Letter => toClient({ subject: `About your request: ${line(title)}`, label: 'Your change', name, title: 'I wrote you a note.', say: [`It is about "${line(title)}":`, 'Answer on your page, so that it stays with your change.'], button: 'Read and answer', at: id ? `changes/${id}` : 'changes', ...quoted(text) });
 /** An update on one change, from the loop with Claude Code. The link to try it stays on their page, beside Looks good and I'd like a change. */
-export const updateLetter = (name: string, title: string, text: string, id: number, link: boolean): Letter => toClient({ subject: `${link ? 'Ready to try' : 'News about your request'}: ${line(title)}`, label: 'Your change', name, title: link ? 'Ready for you to try.' : 'News about your change.', say: [`It is about "${line(title)}":`, link ? "Open it on your phone, and then tell me: it looks good, or what you'd like changed." : 'Answer on your page, so that it stays with your change.'], button: link ? 'Have a look' : 'Read it', at: `changes/${id}`, ...quoted(text) });
+export const updateLetter = (name: string, title: string, text: string, id: number, link: boolean): Letter => toClient({ subject: `${link ? 'Ready to try' : 'News about your request'}: ${line(title)}`, label: 'Your change', name, title: link ? 'Ready for you to try.' : 'News about your change.', say: [`It is about "${line(title)}":`, link ? "Open it on your phone, and then tell me: it looks good, or what you'd like changed." : 'Answer on your page, so that it stays with your change.'], button: link ? 'Have a look' : 'Read it', at: `changes/${id}`, ...quoted(text, updateLink) });
 export const liveLetter = (name: string, title: string, id = 0): Letter => toClient({ subject: `Your change is live: ${line(title)}`, label: 'Your change', name, title: 'Your change is live.', say: ['What you asked for is done, and everybody can see it now:', "If something looks wrong, tell me and I'll fix it."], quote: line(title, 200), button: 'See your change', at: id ? `changes/${id}` : 'changes' });
 export function clientCode(code: string): Letter {
   if (code.length > 6) return longLetter(code, 'This is for www.gerz.dev/login. I will never ask you for a code.', LOGIN);

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { Marked, type Look } from '../shared/Marked';
-import { fromPaste, fromPastedText, richPaste, safeHref } from '../shared/markup';
+import { fromPaste, fromPastedText, richPaste, safeHref, type May } from '../shared/markup';
 
 /**
  * Light formatting for a plain text box that goes to a client (ALEX-WORDS #138): a small toolbar, Cmd+B, Cmd+I and Cmd+K, pasted lists that keep their numbers, and a preview.
@@ -55,11 +55,11 @@ export const lookOf = (channel?: string | null): Look => (channel === 'whatsapp'
 
 /**
  * Everything the box needs: `keys` and `paste` for the textarea, `editing` to hide it during the preview, `bar` and `view` to show below it.
- * `who`: whom the preview is for, as in "As Georgii sees it".
+ * `who`: whom the preview is for, as in "As Georgii sees it". `links`: which links may be links where it is read (an update from the loop: `updateLink`).
  */
 export type Format = { keys: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean; paste: (e: ClipboardEvent<HTMLTextAreaElement>) => void; editing: boolean; bar: ReactNode; view: (text: string) => ReactNode;
   /** For the formatted box (RichBox.tsx): how the channel shows formatting, whether the box is busy, and the preview under it. */ look: Look; off: boolean; preview: boolean; setPreview: (on: boolean) => void };
-export function useFormat(box: Box, { channel, who, off }: { channel?: string | null; who: string; off?: boolean }): Format {
+export function useFormat(box: Box, { channel, who, off, links }: { channel?: string | null; who: string; off?: boolean; links?: May }): Format {
   const [preview, setPreview] = useState(false), look = lookOf(channel), plain = look === 'plain';
   // Only the plain text box is changed from here; the formatted one does its own.
   const act = (f: (el: HTMLTextAreaElement) => void) => { const el = box.current; if (el instanceof HTMLTextAreaElement && !off && !el.readOnly) f(el); };
@@ -80,13 +80,13 @@ export function useFormat(box: Box, { channel, who, off }: { channel?: string | 
     {tool('Bulleted list', UL, (el) => list(el, false))}{tool('Numbered list', OL, (el) => list(el, true))}{tool('Link', A, link, key('K'))}
     <button type="button" className="fm-see" aria-pressed={preview} onClick={() => { setPreview(!preview); if (preview) requestAnimationFrame(() => box.current?.focus()); }}>{preview ? 'Edit' : 'Preview'}</button>
   </div>;
-  const view = (text: string) => preview && <div className="fm-preview" aria-live="polite"><p className="fm-as">As {who} sees it{channel === 'whatsapp' ? ' on WhatsApp' : channel === 'instagram' ? ' on Instagram, without bold or italic' : ''}</p>{text.trim() ? <Marked text={text} look={look} /> : <p className="fm-empty">Nothing written yet.</p>}</div>;
+  const view = (text: string) => preview && <div className="fm-preview" aria-live="polite"><p className="fm-as">As {who} sees it{channel === 'whatsapp' ? ' on WhatsApp' : channel === 'instagram' ? ' on Instagram, without bold or italic' : ''}</p>{text.trim() ? <Marked text={text} look={look} links={links} /> : <p className="fm-empty">Nothing written yet.</p>}</div>;
   return { keys, paste, editing: !preview, bar, view, look, off: !!off, preview, setPreview };
 }
 
 /** A growing text box for words a client reads by email and on their page (a request's answer, a note about something to try), with the same toolbar, shortcuts, pasting and preview. */
-export function FormatArea({ value, who, min = 2, onKeyDown, ...o }: { value: string; who: string; min?: number } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const el = useRef<HTMLTextAreaElement>(null), f = useFormat(el, { who, off: o.disabled || o.readOnly });
+export function FormatArea({ value, who, min = 2, links, onKeyDown, ...o }: { value: string; who: string; min?: number; links?: May } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const el = useRef<HTMLTextAreaElement>(null), f = useFormat(el, { who, off: o.disabled || o.readOnly, links });
   useLayoutEffect(() => { const e = el.current; if (!e || !f.editing) return; const fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }; fit(); let w = e.clientWidth; const r = new ResizeObserver(() => { if (e.clientWidth !== w) { w = e.clientWidth; fit(); } }); r.observe(e); return () => r.disconnect(); }, [value, f.editing]);
   return <div className="fm-area"><textarea ref={el} rows={min} value={value} hidden={!f.editing} onKeyDown={(e) => { if (!f.keys(e)) onKeyDown?.(e); }} onPaste={f.paste} {...o} />{f.view(value)}{f.bar}</div>;
 }

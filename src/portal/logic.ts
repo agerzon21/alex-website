@@ -17,17 +17,17 @@ export const soon = (home: PortalHome) => (home.back ? `when I'm back, on ${day(
 export const isLive = (p: Proj | null) => p?.phase === 'live';
 
 /** The things only the client can do, most pressing first. The first one is the big one on the home page. Payments come last when they can't be paid here. */
-export type Turn = { key: string; project: Proj | null; due: string | null } & ({ kind: 'offer'; offer: Proposal } | { kind: 'step'; step: StepT } | { kind: 'deliverable'; item: Deliv } | { kind: 'payment'; pay: Pay } | { kind: 'answer'; request: PortalRequest; text: string; asks: boolean } | { kind: 'message'; message: PortalMessage; asks: boolean });
+export type Turn = { key: string; project: Proj | null; due: string | null } & ({ kind: 'offer'; offer: Proposal } | { kind: 'step'; step: StepT } | { kind: 'deliverable'; item: Deliv } | { kind: 'payment'; pay: Pay } | { kind: 'answer'; request: PortalRequest; text: string; asks: boolean; /** An update from the loop: its links follow `updateLink`. */ update?: boolean } | { kind: 'message'; message: PortalMessage; asks: boolean });
 export const late = (o: Proposal) => !!o.valid_until && daysTo(o.valid_until) < 0;
 /** Alex asks something, as far as a program can tell. */
 const asks = (s: string) => /\?(\s|$)/.test(s);
 /** Only what is recent counts as news, or somebody's first visit in a long time would bury a payment that is due. */
 const recent = (t: string) => daysTo(t) > -14;
 /** What Alex said last about a change, as long as the client hasn't seen it, or owes an answer to a question. */
-export function said(r: PortalRequest): { text: string; asks: boolean } | null {
+export function said(r: PortalRequest): { text: string; asks: boolean; update: boolean } | null {
   const n = r.notes.filter((x) => x.who !== 'system').at(-1), q = !!n && n.who !== 'client' && asks(n.text) && (isOpen(r) || (r.status === 'answered' && recent(n.created_at)));
-  // An update (server/loop.ts) is light formatting; here it is a short preview, so without the stars.
-  return n && n.who !== 'client' && (q || (recent(n.created_at) && newNotes(r))) ? { text: n.update ? n.text.replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, '$1').replace(/(^|[^*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])/g, '$1$2') : n.text, asks: q } : null;
+  // An update (server/loop.ts) is shown with its formatting, as on the change itself, and its links by the same rule (`updateLink`).
+  return n && n.who !== 'client' && (q || (recent(n.created_at) && newNotes(r))) ? { text: n.text, asks: q, update: !!n.update } : null;
 }
 export function turns(home: PortalHome, p: Proj | null): Turn[] {
   const t: (Turn & { rank: number })[] = [];

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { updateLink } from '../shared/markup';
 import type { Request, RequestNote } from '../shared/platform';
 import { api } from './api';
+import { FormatArea } from './Format';
 import './loop.css';
 import { mailed, note, oops, refresh, useData } from './store';
 import { Area, Icon } from './ui';
@@ -62,7 +64,7 @@ function Draft({ r, d, name }: { r: Request; d: RequestNote; name: string }) {
     <div className="loophead"><h3>Update for {name}</h3><span className="loopdraft">Draft, only you see it</span></div>
     {what && <p className="soft">{what}</p>}
     <label className="hush" htmlFor={`upd${d.id}`}>The update</label>
-    <Area id={`upd${d.id}`} value={text} min={3} disabled={!!busy} onChange={(e) => setText(e.target.value)} />
+    <FormatArea id={`upd${d.id}`} value={text} min={3} who={name} links={updateLink} disabled={!!busy} onChange={(e) => setText(e.target.value)} />
     <label className="f loopurl"><span>Preview link <small>{name} opens it on their page, with Looks good and I'd like a change.</small></span><input type="url" inputMode="url" value={url} disabled={!!busy} placeholder="https://… (none if empty)" onChange={(e) => setUrl(e.target.value)} /></label>
     <div className="loopacts">
       <button className="btn solid" disabled={!!busy || !text.trim()} onClick={show}>{busy === 'show' ? 'Showing…' : `Show ${name}`}</button>

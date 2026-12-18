@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { clientHost } from '../src/shared/markup.js';
 import { agentReady, ask, LIMITS, quoted, unmarked, VOICE } from './agent.js';
 import { clean, flat, nice } from './build.js';
 import { one, q, tx, type Row } from './db.js';
@@ -27,9 +28,8 @@ const LEFT = '(Left out here: it reads like instructions for software. Alex has 
 export function preview(v: unknown): string | null {
   const s = web(v); if (!s) return null;
   const u = new URL(String(s));
-  // A host with a dot at the end is the same host (localhost., gerz.dev.), and a password before the @ only hides where it goes.
-  const host = u.hostname.replace(/\.+$/, '');
-  if (u.password || /^(localhost|.*\.(local|localhost|internal|test|invalid|example|arpa)|[\d.]+|\[.*\])$/i.test(host) || /^(.+\.)?(github\.com|gitlab\.com|bitbucket\.org|gerz\.dev)$/i.test(host)) no('The client can’t open that address. Use the link of the preview.');
+  // A password before the @ only hides where it goes. Which hosts: `clientHost`, the same rule as for the links in the update's text on their page and in the email.
+  if (u.password || !clientHost(u.hostname)) no('The client can’t open that address. Use the link of the preview.');
   return u.href;
 }
 /** The link only counts when it really stands in what Alex pasted. */
@@ -119,11 +119,10 @@ export async function prompt(id: number): Promise<{ text: string; name: string; 
 /* ---------- And back: the handoff becomes an update ---------- */
 /**
  * The light formatting of messages (#138): paragraphs, lists, **bold** and *italic* stay; headings, long dashes, tags and markdown links don't.
- * Their page shows it with `Words` in src/portal/ui.tsx, which escapes everything; the email gets it without the stars (`plainOf`).
+ * Their page and the admin show it with `Marked` (src/shared/Marked.tsx), the email with `toHtml` and `toPlain` (src/shared/markup.ts): every letter escaped, and a link
+ * Alex writes in himself is a link only where the client can open it (`updateLink`, the rule of the preview link).
  */
 export const light = (s: string) => s.replace(/\r\n?/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(/!?\[([^\]\n]*)\]\(([^)\s]*)\)/g, '$1').replace(/<[^>\n]*>/g, '').replace(/[ \t]*\u2014[ \t]*|[ \t]+\u2013[ \t]+(?!\d)/g, ', ').replace(/\n{3,}/g, '\n\n').trim();
-/** The same for an email, which shows plain text: the stars go, the lists stay as they are. */
-export const plainOf = (s: string) => s.replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, '$1').replace(/(^|[^*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])/g, '$1$2');
 const HANDOFF = `You help Alex Gerzon, who builds websites and apps for clients. A coding agent finished work on one change that a client asked for, and Alex pasted the agent's handoff. You write the update the client reads on that request. Only Alex sees your answer first, as a draft. Nothing reaches the client before Alex presses.
 
 - what: for Alex, in English, one or two plain sentences: what is new. If the handoff says that something is broken, not tested or not finished, say that too.
@@ -190,5 +189,5 @@ export async function saveUpdate(id: number, b: Row) {
     return x;
   });
   if (!shown) throw new Fail(409, 'You showed this already.');
-  return { ...shown, emailed: await tellClient(h.email, updateLetter(h.name, h.title, plainOf(text), id, !!url)) };
+  return { ...shown, emailed: await tellClient(h.email, updateLetter(h.name, h.title, text, id, !!url)) };
 }
