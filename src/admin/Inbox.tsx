@@ -43,8 +43,8 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     const px = { top: e.getBoundingClientRect().top + scrollY, bar: bar('.phonetop'), foot: Math.max(0, bar('.tabs') - kept) };
     for (const [k, v] of Object.entries(px)) e.style.setProperty(`--ib-${k}`, `${Math.round(v)}px`);
     setWide(e.clientWidth >= 1180 && innerHeight > 500);
-  }; // On a phone a conversation fills what the keyboard leaves free, so the answer stays above it.
-  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; e.style.setProperty('--ib-vh', `${Math.round(vv.height)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); };
+  }; // On a phone a conversation fills the screen above the tabs, and while typing what the keyboard leaves free, so the answer stays in view.
+  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; const tabs = document.querySelector<HTMLElement>('nav.tabs'), foot = tabs && getComputedStyle(tabs).position === 'fixed' && innerHeight - vv.height < 120 ? tabs.offsetHeight : 0; e.style.setProperty('--ib-vh', `${Math.round(vv.height - foot)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); };
   fit(); keys(); const w = new ResizeObserver(fit); w.observe(root.current!); addEventListener('resize', fit); vv?.addEventListener('resize', keys); vv?.addEventListener('scroll', keys); return () => { w.disconnect(); removeEventListener('resize', fit); vv?.removeEventListener('resize', keys); vv?.removeEventListener('scroll', keys); }; }, []);
   const said = Object.entries(CHATS).filter(([k]) => ready[k]).map(([, l]) => `, ${l} messages`).join('');
   return (
