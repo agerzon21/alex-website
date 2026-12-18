@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ago, api } from './api';
 import { fix, Known } from './Helper';
 import { note, oops, refresh, useData } from './store';
-import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
+import { Block, Bones, Loading, Seg, Trouble } from './ui';
+import { SignOut } from './SignOut';
 import { Landing } from './Landing';
 import { SampleList } from './Samples';
 import { Everything } from './Watch';
@@ -12,20 +13,6 @@ import { NotifyLink } from './NotifyBits';
 
 type Any = any;
 const KIND: Record<string, string> = { fact: 'Facts', rule: 'Rules', style: 'How you write' };
-/** Sign out here, or everywhere: every phone, laptop and Home Screen app, this one too. For a lost phone or a laptop that was shared. One question first, because coming back needs a code from the mailbox. */
-function SignOut({ here, everywhere }: { here: () => void; everywhere: () => Promise<unknown> }) {
-  const [sure, setSure] = useState(false), [busy, setBusy] = useState(false), back = useRef<HTMLButtonElement>(null), ask = useRef<HTMLDivElement>(null);
-  // The whole question in the middle of the screen, where the tab bar of a phone covers none of it.
-  useLayoutEffect(() => { if (!sure) return; ask.current?.scrollIntoView({ block: 'center' }); ask.current?.querySelector<HTMLButtonElement>('.go')?.focus({ preventScroll: true }); }, [sure]);
-  if (sure) return (
-    <div ref={ask} className="second signall" role="group" aria-labelledby="signall" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setSure(false); requestAnimationFrame(() => back.current?.focus()); } }}>
-      <div><h2 id="signall">Sign out on every device?</h2><p>Your phone, your laptops and the app on your Home Screen, this one too. To come back in, you get a code by email. Notifications stop too, until you turn them on again.</p></div>
-      <div className="actions"><button className="go" disabled={busy} onClick={() => { setBusy(true); everywhere().finally(() => setBusy(false)); }}>{busy ? 'Signing out…' : 'Sign out everywhere'}</button><button className="btn" disabled={busy} onClick={() => { setSure(false); requestAnimationFrame(() => back.current?.focus()); }}>Not now</button></div>
-    </div>
-  );
-  return <div className="signouts"><button className="btn" onClick={here}><Icon n="exit" s={18} />Sign out on this device</button><button ref={back} className="btn" onClick={() => setSure(true)}>Sign out everywhere</button></div>;
-}
-
 export function Assistant({ signOut, signOutAll, ready }: { signOut: () => void; signOutAll: () => Promise<unknown>; ready: Any }) {
   const { data: d, fail, again } = useData<Any>('admin/knowledge'), [text, setText] = useState(''), [kind, setKind] = useState('fact');
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading><header className="head"><h1>Assistant</h1></header><Bones n={4} h={64} /></Loading>;

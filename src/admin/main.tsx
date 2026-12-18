@@ -9,6 +9,7 @@ import Logo from '../site/Logo';
 import { pull } from '../site/pull';
 import { api, ApiError } from './api';
 import { Adding, openAdd } from './Add';
+import { Account } from './SignOut';
 import { useDesk } from './desk';
 import Helper, { HelperButton } from './Helper';
 import Palette from './Palette';
@@ -37,10 +38,12 @@ const Ribbon = () => <div className="ribbon" aria-hidden />;
 
 /** Going to the mail app for the code and coming back must not start over: for as long as a code works, this page knows where it was. */
 const ASKED = 'gerz.asked', waitsFor = () => { try { const [to, at, long] = (localStorage.getItem(ASKED) ?? '').split('|'); return Date.now() - Number(at) < 600_000 ? { to, long: !!long } : null; } catch { return null; } };
+/** The address this browser signed in with, for the account row. The server says which addresses may sign in (admin/me), so a stale one never shows. */
+const WHO = 'gerz.who', signedAs = (to?: string) => { try { if (to === undefined) return localStorage.getItem(WHO) ?? ''; if (to) localStorage.setItem(WHO, to.toLowerCase()); else localStorage.removeItem(WHO); } catch { /* private mode */ } return ''; };
 const askedFor = (to: string, long = false) => { try { if (to) localStorage.setItem(ASKED, `${to}|${Date.now()}${long ? '|long' : ''}`); else localStorage.removeItem(ASKED); } catch { /* private mode */ } };
 function SignIn({ done }: { done: () => void }) {
   const [was] = useState(waitsFor), [email, setEmail] = useState(was?.to ?? ''), [code, setCode] = useState(''), [asked, setAsked] = useState(!!was), [long, setLong] = useState(!!was?.long), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
-  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); done(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
+  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); signedAs(email.trim()); done(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
   const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setLong(!!r.long); setAsked(true); askedFor(email, !!r.long); } catch (x) { setFail((x as Error).message); } setBusy(false); };
   const swap = (on: boolean) => { setLong(on); setCode(''); setFail(''); };
   return (
@@ -56,6 +59,7 @@ function SignIn({ done }: { done: () => void }) {
 }
 
 function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signOutAll: () => Promise<unknown> }) {
+  const owners: string[] = Array.isArray(me.emails) ? me.emails : [], email = owners.includes(signedAs()) ? signedAs() : owners[0] ?? '';
   // The price list lies over the page somebody comes from, which stays as it is: a call sheet keeps its place and its words.
   const at = useWhere(), under = useRef<Where | null>(null), priced = at.page === 'prices', home = !!under.current; const same = (a: Where, b: Where | null) => a.page === b?.page && a.id === b.id && a.rest.join() === b.rest.join(); if (!priced && !same(at, under.current)) under.current = at;
   const [start] = useState<Where>({ page: 'today', id: null, rest: [] }), w = under.current ?? start, shut = useCallback(() => (home ? history.back() : go('today')), [home]);
@@ -88,6 +92,7 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
         <button className="railfind" onClick={() => setFind(true)} title="Search"><Icon n="search" s={22} /><span>Search</span><kbd>{mac ? '⌘' : 'Ctrl '}K</kbd></button>
         <nav aria-label="Admin">{TABS.map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><Icon n={i} s={22} /><span>{l}</span>{badge(k)}</a>)}</nav>
         <div className="railadd"><HelperButton className="railbtn" /><Menu items={adds} choose={add} label="Add" className="railbtn" right={false}><Icon n="plus" s={22} /><span>Add</span></Menu></div>
+        <Account email={email} here={signOut} everywhere={signOutAll} />
         <Ribbon />
       </aside>
       <header className="phonetop"><a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a><HelperButton className="ico" /><button className="ico" aria-label="Search" onClick={() => setFind(true)}><Icon n="search" s={22} /></button><Menu items={adds} choose={add} label="Add"><Icon n="plus" s={24} /></Menu></header>
@@ -100,7 +105,7 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
-        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={[...TABS.slice(MAIN), ...bell].map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out', icon: 'exit', hint: undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
+        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={[...TABS.slice(MAIN), ...bell].map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out on this device', icon: 'exit', hint: email || undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
       {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels'], ...bell]} signOut={signOut} />}
       <Adding /><Notes />
     </div>
@@ -112,11 +117,19 @@ const READY = 'gerz.ready', remembered = () => { try { return JSON.parse(localSt
 function App() {
   const [me, setMe] = useState<any>(remembered), [fail, setFail] = useState('');
   const gone = useCallback(() => { forget(); try { localStorage.removeItem(READY); } catch { /* private mode */ } setMe(null); }, []);
-  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
+  // Signed out on purpose: the page loads again from nothing, in place of this one, so nothing it held is left in memory, and Back finds no admin behind it.
+  const out = useCallback(() => { gone(); signedAs(''); location.replace(location.pathname); }, [gone]);
+  const check = useCallback(() => api('admin/me').then((m) => { setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram && String(o?.emails) === String(m.emails) ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
   useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
+  // Signed out in another tab, or this page comes back from the browser's memory (Back, Forward) after a sign-out somewhere: the admin goes at once, before the server is asked.
+  useEffect(() => {
+    const away = () => { try { if (localStorage.getItem(READY) === null) gone(); } catch { /* private mode: the server decides */ } };
+    const back = (e: PageTransitionEvent) => { if (e.persisted) { away(); check(); } }, other = (e: StorageEvent) => { if (e.key === READY || e.key === null) away(); };
+    addEventListener('pageshow', back); addEventListener('storage', other); return () => { removeEventListener('pageshow', back); removeEventListener('storage', other); };
+  }, [check, gone]);
   if (me === undefined) return <main className="signin"><Ribbon />{fail && <form onSubmit={(e) => { e.preventDefault(); check(); }}><h1><Logo /></h1><p>{fail}</p><button className="go">Try again</button></form>}</main>;
   if (me === null) return <SignIn done={check} />;
-  return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(gone, oops)} signOutAll={() => settled().then(() => api('admin/sign-out-everywhere', {})).then(gone, oops)} />;
+  return <Desk me={me} signOut={() => settled().then(() => api('admin/sign-out', {})).then(out, oops)} signOutAll={() => settled().then(() => api('admin/sign-out-everywhere', {})).then(out, oops)} />;
 }
 // Safari on a phone only shows a pressed button when somebody listens for touches.
 // The app from the Home Screen has no reload button: pulled down at the top, the g loads it again, like on the public pages (src/site/pull.ts).

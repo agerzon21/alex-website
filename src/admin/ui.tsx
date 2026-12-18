@@ -32,7 +32,8 @@ export function Pop({ pop, children, label, className = '', right = false }: { p
       if (Math.max(below, a.top - 14) < Math.min(h, 260)) { e.style.top = `${Math.max(8, innerHeight - h - 8)}px`; e.style.maxHeight = `${innerHeight - 16}px`; return; }
       e.style.top = up ? `${Math.max(8, a.top - h - 6)}px` : `${a.bottom + 6}px`; e.style.maxHeight = `${Math.max(160, up ? a.top - 14 : below)}px`; e.style.minWidth = `${a.width}px`;
     };
-    const before = (x: Event) => { if ((x as ToggleEvent).newState === 'closed') shut.current = popShut = Date.now(); }, after = (x: Event) => { if ((x as ToggleEvent).newState === 'closed') close(); };
+    // Closed by Escape with the focus inside, the focus goes back to what opened it, before the panel goes: Chrome would leave it nowhere. After a click beside it, it is already where the click was.
+    const before = (x: Event) => { if ((x as ToggleEvent).newState === 'closed') { shut.current = popShut = Date.now(); if (e.contains(document.activeElement)) (at.current as HTMLElement | null)?.focus({ preventScroll: true }); } }, after = (x: Event) => { if ((x as ToggleEvent).newState === 'closed') close(); };
     e.addEventListener('beforetoggle', before); e.addEventListener('toggle', after); e.showPopover(); place();
     const scrolled = (x: Event) => { if (!e.contains(x.target as Node)) place(); }, grown = new ResizeObserver(place); grown.observe(e);
     addEventListener('resize', place); addEventListener('scroll', scrolled, true);
@@ -68,9 +69,10 @@ export function Select({ value, items, set, label, find, none = 'Choose', classN
     {pop.open && <Pop pop={pop} label={label}><Pick label={label} items={items} value={value} find={find} choose={(v) => { pop.close(); if (v !== value) set(v); }} /></Pop>}
   </>;
 }
-export function Menu({ items, choose, label, children, className = 'ico', right = true }: { items: Item[]; choose: (v: string) => void; label: string; children: ReactNode; className?: string; right?: boolean }) {
+/** `head`: a line above the choices, such as who is signed in. */
+export function Menu({ items, choose, label, children, className = 'ico', right = true, head }: { items: Item[]; choose: (v: string) => void; label: string; children: ReactNode; className?: string; right?: boolean; head?: ReactNode }) {
   const pop = usePop();
-  return <><button type="button" ref={pop.at} className={className} aria-label={label} title={label} aria-haspopup="listbox" aria-expanded={pop.open} onClick={pop.toggle}>{children}</button>{pop.open && <Pop pop={pop} label={label} right={right}><Pick label={label} items={items} choose={(v) => { pop.close(); choose(v); }} /></Pop>}</>;
+  return <><button type="button" ref={pop.at} className={className} aria-label={label} title={label} aria-haspopup="listbox" aria-expanded={pop.open} onClick={pop.toggle}>{children}</button>{pop.open && <Pop pop={pop} label={label} right={right}>{head}<Pick label={label} items={items} choose={(v) => { pop.close(); choose(v); }} /></Pop>}</>;
 }
 export function Seg<T extends string>({ value, items, set, label, className = '' }: { value: T; items: readonly (readonly [T, ReactNode])[]; set: (v: T) => void; label: string; className?: string }) {
   return <div className={`seg ${className}`} role="group" aria-label={label}>{items.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => v !== value && set(v)}>{l}</button>)}</div>;

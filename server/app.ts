@@ -1,7 +1,7 @@
 import { accessAdmin } from './access.js';
 import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
-import { keepOwner, rememberOwner, requireOwner, sendCode, signIn, signOut, signOutEverywhere } from './auth.js';
+import { keepOwner, owners, rememberOwner, requireOwner, sendCode, signIn, signOut, signOutEverywhere } from './auth.js';
 import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
 import { handoff, prompt, saveUpdate } from './loop.js';
@@ -97,7 +97,7 @@ function photoOf(v: any) {
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
   const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
   // Asked whenever the admin opens: the moment to keep a session that is used (auth.ts). One cookie per answer: a lasting token that is missing comes with the next one.
-  if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
+  if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, emails: owners(), agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'sign-out-everywhere' && post) return signOutEverywhere();
   if (a === 'push') return json(await pushAdmin(id ?? '', post, body, url)); // Notifications on Alex's devices (push.ts).
