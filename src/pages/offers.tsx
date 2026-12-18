@@ -48,7 +48,7 @@ export const PHOTOGRAPHERS: Page = {
     </Part>
     <Show k="wins" note="What she sees: every message in one inbox, and the bookings that need her first. Made-up clients."><Window host="vero.photography" src="/play/vw-inbox.webp" alt="One inbox for email, Instagram and the contact form, with a summary of the conversation" /><Window host="vero.photography" src="/play/vw-clients.webp" alt="All bookings in one list, with contract, deposit and balance for each" /></Show>
     <Part h="What she gets">
-      <p>Email, Instagram and the contact form arrive in one inbox. An assistant, an optional add-on, sums up each conversation, says what is still missing and drafts a reply. She edits it and sends it. Nothing goes out without her.</p>
+      <p>Email, Instagram and the contact form arrive in one inbox. An assistant sums up each conversation, says what is still missing and drafts a reply. She edits it and sends it. Nothing goes out without her.</p>
       <p>New photos go into a Google Drive folder, the way she already worked. The site picks them up, and she decides which ones go public.</p>
       <p>Her admin opens on today: what needs her now. It goes on her iPhone like an app, and tells her when a request, a signed contract or a payment comes in.</p>
     </Part>

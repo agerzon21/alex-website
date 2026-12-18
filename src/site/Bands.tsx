@@ -9,7 +9,7 @@ const Check = () => <Icon><path d="m4 10.500 4 4L16 6" /></Icon>;
 /**
  * One client, five moments: Maya books, asks, pays, signs, and stands in the list. Everybody here is made up, like the salon (src/examples/salon).
  * `fact` stands at the right of each band, `says` is the moment for people who can't see it.
- * The one inbox is in the $1,490 price, the assistant is extra (Alex, December 17, 2026; RUNS_HAS in src/shared/scope.ts).
+ * The one inbox and the assistant are in the $1,490 price (Alex, December 18, 2026; RUNS_HAS in src/shared/scope.ts).
  */
 const BANDS: { name: string; fact: string; color: string; says: string; moment: ReactNode }[] = [
   { name: 'Bookings', fact: 'Friday, 10:00', color: '#f39c1e', says: 'A booking comes in: Maya, wedding hair, Friday at 10:00. It fills the free hour between Jo and Sam.', moment: <div className="bd-day">
@@ -86,7 +86,7 @@ export default function Bands({ children }: { children?: ReactNode }) {
   };
   return (
     <section ref={root} className="bands" aria-labelledby="bands-h" data-play={play || undefined} data-wait={(story && !seen) || undefined}>
-      <header><h2 id="bands-h">Run your business from one place.</h2>{story && <Still />}<p>Every message lands in one inbox, next to the bookings. Extra: an assistant that learns how you answer.</p><p className="bd-by">{children}</p></header>
+      <header><h2 id="bands-h">Run your business from one place.</h2>{story && <Still />}<p>Every message lands in one inbox, next to the bookings, and an assistant that learns how you answer drafts the reply.</p><p className="bd-by">{children}</p></header>
       <ol ref={list} onPointerLeave={() => clearTimeout(dwell.current)}>{BANDS.map((b, i) => (
         <li key={b.name} data-on={i === at.on || undefined} style={v({ '--k': i, '--c': b.color })} onPointerMove={over(i)} onClick={() => open(i)}>
           <h3><button type="button" aria-expanded={i === at.on} aria-controls={`band-${i}`}><span>{b.name}</span><em key={i === at.on ? at.turn : -1}>{b.fact}</em></button></h3>
