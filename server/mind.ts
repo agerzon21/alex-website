@@ -166,7 +166,7 @@ const waiting = () => q(`SELECT t.id::int, x.id::int AS last, EXISTS (SELECT 1 F
 /**
  * After a message arrives on any channel: a draft is written in the background, never sent. It waits a few seconds first, so a burst of messages gets one draft.
  * Each new message can bring one draft (the claim), at most three before Alex answers, and DRAFTS_A_DAY in all. One per run, so it ends within Vercel's minute.
- * A draft that finds obvious spam from somebody new moves it to Unrelated (sort.ts moveSpam). Until that is decided, the arrival's push waits (sort.ts judge): only while it could move something.
+ * A draft that finds obvious spam from somebody new moves it to Unrelated (sort.ts moveSpam). Until that is decided, only the push for a stranger's message that it could move waits (push.ts waits): nothing else.
  */
 export function autoDrafts(): Promise<number[]> {
   let free = () => {}; judge(new Promise<void>((ok) => { free = ok; }));

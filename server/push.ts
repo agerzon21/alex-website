@@ -1,7 +1,7 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, sign, randomBytes, type ECDH } from 'node:crypto';
 import { one, q, tx, type Row } from './db.js';
 import { Fail, limit, sha, str } from './util.js';
-import { codeMail, judged } from './sort.js';
+import { codeMail, HOLD, judged, judgingNow, MOVABLE } from './sort.js';
 
 /**
  * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
@@ -69,7 +69,7 @@ const TZ = 'America/New_York', hourIn = (t: Date | number) => Number(new Date(t)
 const quietAt = (h: number, s: Settings['quiet']) => s.on && s.from !== s.to && (s.from < s.to ? h >= s.from && h < s.to : h >= s.from || h < s.to);
 
 /* ---------- What happened ---------- */
-interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean }
+interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean; /** The conversation of a message. */ thread?: number }
 const WINDOW = 16 * 3600_000, BURST = '3 minutes';
 /** The inbox's own names for each channel (CHAN in src/admin/chan.tsx). */
 const CHANNEL: Record<string, string> = { email: 'Email', site: 'The form on your site', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client portal', care: 'Care' };
@@ -187,7 +187,7 @@ async function happened(since: Date): Promise<Thing[]> {
       WHERE m.direction = 'in' AND m.created_at > $1 AND t.folder <> 'junk' AND NOT m.headers ? 'robot' AND NOT m.headers ? 'bulk' AND COALESCE(m.headers->>'auto', '') <> 'true' ORDER BY m.id DESC LIMIT 100`, [at])) {
     if (m.channel === 'email' && codeMail(m.from_email, m.from_name, m.subject)) continue; // A code or an activation link from a service is no news, wherever it landed. A person's words about a code still ring (sort.ts codeMail).
     const where = m.google ? 'Google lead form' : CHANNEL[m.channel] ?? 'Message', said = short(m.body) || (m.channel === 'site' ? 'Asked what it would cost' : 'Sent a photo or a file'), first = firstOf(m);
-    out.push({ key: `m:${m.id}`, kind: m.first ? 'leads' : 'messages', tag: `thread-${m.thread}`, go: `#${m.thread}`, at: m.at, title: `${m.first ? 'New lead: ' : ''}${m.name} · ${where}`, body: said, chat: true, first,
+    out.push({ key: `m:${m.id}`, thread: m.thread, kind: m.first ? 'leads' : 'messages', tag: `thread-${m.thread}`, go: `#${m.thread}`, at: m.at, title: `${m.first ? 'New lead: ' : ''}${m.name} · ${where}`, body: said, chat: true, first,
       bare: m.first ? `New lead${first ? `: ${first}` : ''} · ${where}` : first ? `New message from ${first}` : `New message · ${where}` });
   }
   const who = `JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id`;
@@ -281,12 +281,12 @@ function compose(group: Thing[], before: { n: number; chats: number }, s: Settin
 export async function scan(now = new Date()) {
   const k = keys(); if (!k) return;
   const devices = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE vapid = $1 ORDER BY id`, [k.pub]); if (!devices.length) return;
-  await judged(); // While the assistant decides whether somebody new is obvious spam (sort.ts), at most half a minute: what it moves to Unrelated rings nobody.
   const s = await settings(), since = new Date(Math.max(+now - WINDOW, +new Date(s.since ?? 0)));
   if (Math.random() < 0.05) await q(`DELETE FROM push_sent WHERE at < now() - interval '3 days'`);
   const all = (await happened(since)).filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
   if (!all.length) return;
-  const told = new Set((await q(`SELECT key FROM push_sent WHERE key = ANY($1)`, [all.map((t) => t.key)])).map((r) => r.key)), fresh = all.filter((t) => !told.has(t.key));
+  const told = new Set((await q(`SELECT key FROM push_sent WHERE key = ANY($1)`, [all.map((t) => t.key)])).map((r) => r.key)), wait = await waits(all.filter((t) => !told.has(t.key))), fresh = all.filter((t) => !told.has(t.key) && !wait.has(t.key));
+  if (wait.size) again2();
   if (!fresh.length) return;
   // Quiet hours: only the alarm, if Alex wants it. Afterwards, what waited comes as one notification.
   const quiet = quietAt(hourIn(now), s.quiet), held = quiet ? [] : fresh.filter((t) => quietAt(hourIn(t.at), s.quiet) && !(t.kind === 'alarm' && s.quiet.alarm));
@@ -315,6 +315,23 @@ export async function scan(now = new Date()) {
   await send(devices, notes, k);
 }
 
+/**
+ * While the assistant decides whether a stranger's new message is obvious spam (sort.ts judge), only that message waits, at most HOLD from when it was first held here: what it moves to Unrelated rings nobody.
+ * Nothing else ever waits for it: a site alarm, a payment, a client, somebody Alex knows, or a message whose conversation it can't move. They go in this look; the held one in a look of its own afterwards.
+ */
+const heldSince = new Map<string, number>();
+async function waits(fresh: Thing[]): Promise<Set<string>> {
+  const t0 = Date.now(); for (const [x, at] of heldSince) if (t0 - at > 4 * HOLD) heldSince.delete(x);
+  const young = fresh.filter((t) => t.key.startsWith('m:') && t.thread && t0 - (heldSince.get(t.key) ?? t0) < HOLD);
+  if (!young.length || !judgingNow()) return new Set();
+  const can = new Set((await q(`SELECT t.id::int FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = ANY($1) AND ${MOVABLE('t', 'h')}`, [[...new Set(young.map((t) => t.thread))]])).map((r) => r.id as number));
+  const held = young.filter((t) => can.has(t.thread!)); for (const t of held) if (!heldSince.has(t.key)) heldSince.set(t.key, t0);
+  return new Set(held.map((t) => t.key));
+}
+/** The look for what was held: once the deciding is over, or HOLD has passed. Never inside `busy`, so no other look waits for it. */
+let after: Promise<void> | null = null;
+function again2() { if (!after) after = judged(HOLD).then(() => { after = null; return look(0).then(() => after ?? undefined); }); }
+
 let busy: Promise<void> | null = null, again = -1, began = 0, looked = 0;
 /**
  * Tells what is new. A call while one runs makes it look once more afterwards, so nothing waits for the next one. Never throws.
@@ -322,6 +339,9 @@ let busy: Promise<void> | null = null, again = -1, began = 0, looked = 0;
  */
 export function pushes(gap = 0): Promise<void> {
   if (!keys()) return Promise.resolve();
+  return look(gap).then(() => after ?? undefined); // What was held is told before the caller's work ends (later.ts keeps it running on Vercel).
+}
+function look(gap: number): Promise<void> {
   if (busy) { again = Math.max(again, gap); return busy; }
   let wait = gap;
   busy = (async () => {
