@@ -29,7 +29,7 @@ import { ways } from './ways.js';
  */
 export const VERSION = '2026-11-18.endive';
 /** What Stripe has to send to https://www.gerz.dev/api/stripe. */
-export const EVENTS = ['checkout.session.completed', 'checkout.session.expired', 'payment_intent.payment_failed', 'invoice.paid', 'invoice.payment_failed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'charge.refunded', 'refund.failed', 'charge.dispute.created', 'charge.dispute.closed'];
+export const EVENTS = ['checkout.session.completed', 'checkout.session.expired', 'payment_intent.payment_failed', 'invoice.paid', 'invoice.payment_failed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'charge.refunded', 'refund.failed', 'charge.dispute.created', 'charge.dispute.closed', 'charge.dispute.funds_withdrawn', 'charge.dispute.funds_reinstated'];
 
 /** Its tables are in pay-tables.ts, because the database needs them before anything else is loaded. */
 export { STRIPE_SCHEMA } from './pay-tables.js';
@@ -511,8 +511,20 @@ async function dispute(id: string) {
   const asked = new Date().toISOString(), d = await stripe(`disputes/${encodeURIComponent(id)}`), c = await stripe(`charges/${encodeURIComponent(ref(d.charge) ?? '')}`), y = await paymentOf(ref(c.payment_intent), c.metadata);
   if (!y) return;
   const now = ['won', 'warning_closed', 'prevented'].includes(d.status) ? null : d.status === 'lost' ? 'lost' : 'open';
+  await keepDisputeFees(d, y.id);
   const r = await one(`UPDATE payments SET dispute = $2, dispute_seen = $3 WHERE id = $1 AND (dispute_seen IS NULL OR dispute_seen <= $3) AND dispute IS DISTINCT FROM $2 RETURNING id`, [y.id, now, asked]);
   if (r) await tell(y.project_id, now === 'open' ? `A payment is disputed: ${y.label}` : `The dispute is over: ${y.label}`, now === 'open' ? 'Their bank asks about a payment.' : now ? 'The dispute was lost.' : 'The dispute is settled.', now === 'open' ? `${y.label}, ${usd(y.cents)}. Answer it in Stripe before the date shown there, or the money is gone.` : now ? `${y.label}: the money went back to them.` : `${y.label}: you keep the money.`);
+}
+/**
+ * What Stripe charged for a dispute, or gave back after one was won: the fees on its balance transactions, read from the dispute as Stripe has it now (`dispute`), never from a message.
+ * Each balance transaction is written down once, under its own id and on its own day, so a message heard twice or out of order counts nothing twice.
+ * A fee that was given back is a negative amount. Another currency, or an amount no dispute fee comes near, is not believed. Only for Alex's Money page: no client ever sees it.
+ */
+async function keepDisputeFees(d: Row, paymentId: number) {
+  for (const t of Array.isArray(d.balance_transactions) ? d.balance_transactions : []) {
+    if (!t || typeof t !== 'object' || typeof t.id !== 'string' || t.id.length > 100 || t.currency !== 'usd' || !Number.isInteger(t.fee) || Math.abs(t.fee) > 50000 || !Number.isInteger(t.created)) continue;
+    if (t.fee) await q(`INSERT INTO dispute_fees (id, payment_id, dispute, cents, day) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`, [t.id, paymentId, str(d.id, 100), t.fee, dayOf(t.created * 1000)]);
+  }
 }
 
 /* ---------- Before Alex changes a payment ---------- */

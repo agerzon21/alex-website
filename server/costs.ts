@@ -20,6 +20,7 @@ export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NO
 const thisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
 const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
+const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
 
 type State = 'ok' | 'off' | 'bad' | 'look' | 'unknown';
 /** What the site knows by itself, without asking the service and without showing a key. The daily check's open findings come first. */
@@ -64,14 +65,15 @@ type Cell = { key: string; name: string; cents: number; about: boolean; basis: s
  */
 export async function costs() {
   const now = thisMonth(), used = inUse();
-  const [lines, ads, ai, cards, mails] = await Promise.all([
+  const [lines, ads, ai, cards, mails, disputes] = await Promise.all([
     q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service FROM money WHERE kind = 'out' ORDER BY starts, id`),
     q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
     q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
     q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${CARD_FEE})::int AS c, count(*) FILTER (WHERE y.card_fee_cents IS NULL AND y.stripe_pi IS NOT NULL)::int AS guessed, count(*) FILTER (WHERE y.card_fee_cents IS NOT NULL)::int AS told, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS monthly FROM payments y WHERE ${BY_CARD} GROUP BY 1`),
     q(`SELECT to_char(m.created_at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, count(*)::int AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.delivery_id IS NOT NULL AND m.status <> 'failed' AND t.channel NOT IN ('whatsapp','instagram') GROUP BY 1`),
+    q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM dispute_fees GROUP BY 1`),
   ]);
-  const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails);
+  const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails), D = by(disputes);
   const some = (n: number) => (n === 1 ? 'one card payment' : `${n} card payments`);
   /** Says what was reported and what was worked out. The words "2.9% + 30¢ of" stay as they were for payments Stripe said nothing about. */
   const feeBasis = (r: Row) => [r.told && `What Stripe reported it kept of ${some(r.told)}`, r.guessed && `${FEE.percent}% + ${FEE.cents}¢ of ${some(r.guessed)}: Stripe's standard price`, r.monthly && `${FEE.monthly}% more for monthly ones`].filter(Boolean).join('; ') + ', taken before the money arrives';
@@ -84,7 +86,10 @@ export async function costs() {
     const base = { key: s.key, name: s.name };
     if (s.cost === 'ads') { const r = A.get(m); return r ? { ...base, cents: r.c, about: false, basis: 'As Google\'s script reported it' } : null; }
     if (s.cost === 'ai') { const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
-    if (s.cost === 'fees') { const r = C.get(m); return r ? { ...base, cents: r.c, about: r.guessed > 0 || r.monthly > 0, basis: feeBasis(r) } : null; }
+    if (s.cost === 'fees') { // Card fees, and what disputes cost (stripe.ts), as on the Money page.
+      const r = C.get(m), d = D.get(m), said = d && `${d.c < 0 ? 'Given back for a won dispute' : 'Dispute fees'}: ${usd(Math.abs(d.c))}, as Stripe reported them`;
+      return r || d ? { ...base, cents: (r?.c ?? 0) + (d?.c ?? 0), about: !!r && (r.guessed > 0 || r.monthly > 0), basis: [r && feeBasis(r), said].filter(Boolean).join('. ') } : null;
+    }
     const l = (own.get(s.key) ?? []).filter((x) => counts(x, m)); if (!l.length) return null;
     const mail = s.key === 'resend' && M.get(m) ? `. ${plain(M.get(m)!.n)} emails to people this month, sign-in codes not counted` : '';
     return { ...base, cents: l.reduce((t, x) => t + Number(x.cents), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${mail}` };
@@ -92,7 +97,7 @@ export async function costs() {
   const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: Number(l.cents), about: false, basis: l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page' }));
 
   // From the first month with any cost, at most twelve.
-  const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards].map((r) => r.m)].filter((m) => m <= now).sort();
+  const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards, ...disputes].map((r) => r.m)].filter((m) => m <= now).sort();
   const start = firsts.length ? (firsts[0] > shift(now, -11) ? firsts[0] : shift(now, -11)) : now, list: string[] = [];
   for (let m = start; m <= now; m = shift(m, 1)) list.push(m);
   const months = list.map((m) => { const rows = [...used.map((s) => cell(s, m)).filter((c): c is Cell => !!c), ...others(m)]; return { month: m, rows, cents: rows.reduce((t, r) => t + r.cents, 0), about: rows.some((r) => r.about) }; });

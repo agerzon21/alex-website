@@ -4,6 +4,7 @@
  * payments.dual is copied from the proposal at acceptance; payments.card_cents is what a card really paid, beside the price we keep (amount and tax_cents), and card_tax_cents the sales tax in it.
  * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them.
  * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
+ * dispute_fees: what Stripe charged for a dispute (positive) or gave back after one was won (negative), one row per balance transaction of the dispute, on the day Stripe made it (stripe.ts).
  */
 export const STRIPE_SCHEMA = `
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS link uuid NOT NULL DEFAULT gen_random_uuid();
@@ -49,6 +50,8 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_cents int;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_tax_cents int;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_soon boolean NOT NULL DEFAULT false;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_fee_cents int CHECK (card_fee_cents >= 0);
+CREATE TABLE IF NOT EXISTS dispute_fees (id text PRIMARY KEY, payment_id bigint REFERENCES payments ON DELETE SET NULL, dispute text NOT NULL, cents int NOT NULL, day date NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS dispute_fees_day ON dispute_fees (day);
 `;
 export const AGREEMENT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS agreements (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
