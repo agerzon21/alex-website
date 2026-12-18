@@ -120,7 +120,7 @@ function Brief({ t, on, asks }: { t: Any; on: boolean; /** Which message clearly
   useEffect(() => asks(b?.change === true ? String(b.for) : ''), [b, asks]);
   if (!b?.summary && (!on || !id || t.folder === 'junk')) return null;
   return (
-    <div className="ib-brief" aria-live="polite">
+    <div className={`ib-brief${!fail && b?.for !== id ? ' ib-wait' : ''}`} aria-live="polite">
       {fail ? <p className="ib-soft">No summary this time. <button className="ib-link" onClick={get}>Try again</button></p> : b?.for !== id ? <p className="ib-soft">Reading what they wrote…</p>
         : <><p>{b.summary}</p>{b.missing.length > 0 && <p className="ib-soft"><b>Still to find out:</b> {b.missing.join(', ')}</p>}</>}
     </div>
