@@ -19,7 +19,7 @@ function SignOut({ here, everywhere }: { here: () => void; everywhere: () => Pro
   useLayoutEffect(() => { if (!sure) return; ask.current?.scrollIntoView({ block: 'center' }); ask.current?.querySelector<HTMLButtonElement>('.go')?.focus({ preventScroll: true }); }, [sure]);
   if (sure) return (
     <div ref={ask} className="second signall" role="group" aria-labelledby="signall" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { setSure(false); requestAnimationFrame(() => back.current?.focus()); } }}>
-      <div><h2 id="signall">Sign out on every device?</h2><p>Your phone, your laptops and the app on your Home Screen, this one too. To come back in, you get a code by email.</p></div>
+      <div><h2 id="signall">Sign out on every device?</h2><p>Your phone, your laptops and the app on your Home Screen, this one too. To come back in, you get a code by email. Notifications stop too, until you turn them on again.</p></div>
       <div className="actions"><button className="go" disabled={busy} onClick={() => { setBusy(true); everywhere().finally(() => setBusy(false)); }}>{busy ? 'Signing out…' : 'Sign out everywhere'}</button><button className="btn" disabled={busy} onClick={() => { setSure(false); requestAnimationFrame(() => back.current?.focus()); }}>Not now</button></div>
     </div>
   );

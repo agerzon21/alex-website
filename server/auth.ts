@@ -65,6 +65,8 @@ export async function signOut(req: Request) {
  */
 export async function signOutEverywhere() {
   await q(`DELETE FROM sessions`);
+  // A lost phone stops getting notifications too (push.ts). Each device shows them as off until Alex turns them on there again.
+  await q(`DELETE FROM push_devices`);
   await forget('gerz', OWNER);
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 }
