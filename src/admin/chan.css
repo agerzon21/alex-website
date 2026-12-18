@@ -1,0 +1,6 @@
+/* The signs of WhatsApp, Instagram, email and the form, in their own colors, as on the site (reach.css). Here they are small and lie on white. */
+.chan{display:inline-flex;flex:none;vertical-align:-.2em;line-height:0}.chan .sign{display:grid;place-items:center;width:22px;height:22px;border-radius:26%;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.chan .sign svg{width:62%;height:62%;fill:#fff}
+.chan .sign .line{fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}.chan .sign .line path:last-child{stroke-width:2.8}
+.chan .is-whatsapp{background:linear-gradient(#27cf66,#0c8a5d)}.chan .is-instagram{background:radial-gradient(circle at 25% 108%,#fdd35c 8%,#fa6a3c 38%,#d62f8a 64%,#6a3fd6 100%)}.chan .is-mail{background:linear-gradient(#4b9bff,#1a56d6)}.chan .is-mail .flap{fill:none;stroke:#2468de;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.chan .is-form{background:linear-gradient(#ffcf6e,#f09a17)}.chan .is-form .line{stroke:#191204}
+.chan-s .sign{width:16px;height:16px;border-radius:5px}.chan-l .sign{width:28px;height:28px}
+@media(forced-colors:active){.chan .sign{forced-color-adjust:none}}

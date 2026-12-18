@@ -119,6 +119,8 @@ function Panel({ where, ready, close, sheet }: { where: Where; ready: any; close
 
 const KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘J' : 'Ctrl J';
 export const HelperButton = ({ className }: { className: string }) => { const { open } = useDesk(); return <button className={className} aria-expanded={open} aria-label="Ask the assistant" title={`Ask the assistant (${KEYS})`} onClick={() => setDesk({ open: !open })}><Icon n="assistant" s={22} /><span>Ask</span><kbd>{KEYS}</kbd></button>; };
+/** In the header of a conversation: the client's assistant, one tap away, also after it was closed. Open or closed is remembered (desk.ts). */
+export const HelperToggle = () => { const { open } = useDesk(); return <button className="ib-helper" aria-expanded={open} title={`The assistant (${KEYS})`} onClick={() => setDesk({ open: !open })}><Icon n="assistant" s={20} /><span>Assistant</span></button>; };
 /** Beside the page where there is room, and a sheet from the bottom elsewhere. */
 export default function Helper({ where, ready }: { where: Where; ready: any }) {
   const { open } = useDesk(), beside = useMedia(BESIDE), sheet = useRef<HTMLDialogElement>(null), before = useRef(beside), close = useCallback(() => setDesk({ open: false }), []);
