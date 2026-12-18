@@ -4,6 +4,9 @@ import { ago, api, STAGES, subjectOf } from './api';
 import { drop, note, peek } from './store';
 import Thread from './Thread';
 import { chatName, CHATS } from '../shared/chats';
+import type { Channel } from '../shared/channels';
+import { called, first } from './Add';
+import { campaign } from './journey';
 import { Bones, Icon } from './ui';
 
 type Any = any;
@@ -12,6 +15,11 @@ const one = (s: string) => s.replace(/\s+/g, ' ').trim();
 const twice = (t: Any) => t.direction !== 'out' && /^Your idea: /.test(t.subject ?? '') && one(t.last ?? '').startsWith(one(t.subject.slice(11)));
 /** Instagram's camera in its colors, as on the site (OneInbox.tsx). */
 const Insta = () => <svg className="ib-insta" width="18" height="18" viewBox="0 0 20 20" aria-hidden><rect x="4" y="4" width="12" height="12" rx="3.600" /><circle cx="10" cy="10" r="2.900" /><path d="M13.400 6.600v.01" /></svg>;
+/** Where somebody found Alex, in a few quiet words (server/channels.ts cameFrom): the ad and its campaign, the site, or how they wrote. */
+const WAYS: Record<Channel, string> = { 'google-ads': 'Google ad', 'instagram-ads': 'Instagram ad', 'facebook-ads': 'Facebook ad', 'microsoft-ads': 'Microsoft ad', 'reddit-ads': 'Reddit ad', 'other-ads': 'Ad', google: 'Google search', youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', sites: 'Another site', projects: 'Your projects', mail: 'Your email', direct: '', email: '', whatsapp: '', 'instagram-dm': '', hand: '', unknown: '' };
+const way = (w: { channel: Channel; detail: string | null }) => { const d = w.detail && w.detail !== 'Search' ? campaign(w.detail).replace(/, unclear which$/, '') : ''; return ['sites', 'projects'].includes(w.channel) ? d || WAYS[w.channel] : [WAYS[w.channel], d].filter(Boolean).join(' · '); };
+const BY: Record<string, string> = { site: 'Form', email: 'Email', portal: 'Client portal', care: 'Care' };
+const cameFrom = (t: Any) => { const w = (t.came ?? []).map(way).filter(Boolean).join(', then '); return w || (chatName(t.channel) ? '' : BY[t.channel] ?? ''); };
 const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Junk']] as const;
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
@@ -25,7 +33,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
   const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
   /** After an answer: who has waited longest, one tap away. */
   const told = useRef(0); useEffect(() => { drop(told.current); }, [open]); // It would cover Send in the next one.
-  const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${one(w.name || w.email).split(' ')[0]}`, to: `#${w.id}` } } : {}); };
+  const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${first(w)}`, to: `#${w.id}` } } : {}); };
   // Fills whatever room the admin's frame leaves. On a phone it also needs to know how much its top and bottom bars cover.
   const root = useRef<HTMLDivElement>(null), [wide, setWide] = useState(false);
   useLayoutEffect(() => { const fit = () => { const e = root.current; if (!e) return;
@@ -44,8 +52,8 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
         {!list && !fail && <Bones n={6} h={64} style={{ padding: 16 }} />}
         {list?.length === 0 && <p className="ib-empty">{find ? 'Nothing matches that.' : folder === 'inbox' ? `All answered. New emails${said} and ideas from the site land here.` : 'Nothing here.'}</p>}
-        <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
-          <b>{t.name || t.email}</b><time>{ago(t.last_at)}</time>{chatName(t.channel) ? <span className={`ib-subject ib-chat is-${t.channel}`}>{t.channel === 'instagram' ? <Insta /> : <Icon n="chat" s={16} />}{chatName(t.channel)}</span> : !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span></button></li>; })}{more && <li key="more"><button onClick={() => setMost(most + 200)}>Show more</button></li>}</ul>
+        <ul>{list?.map((t) => { const lost = t.direction === 'out' && /failed|bounced/.test(t.status), from = cameFrom(t); return <li key={t.id}><button id={`talk${t.id}`} className={`${t.unread ? 'ib-unread ' : ''}${open === Number(t.id) ? 'ib-now' : ''}`} aria-current={open === Number(t.id) || undefined} onClick={() => go(Number(t.id))}>
+          <b>{called(t)}</b><time>{ago(t.last_at)}</time>{chatName(t.channel) ? <span className={`ib-subject ib-chat is-${t.channel}`}>{t.channel === 'instagram' ? <Insta /> : <Icon n="chat" s={16} />}{chatName(t.channel)}</span> : !twice(t) && <span className="ib-subject">{subjectOf(t.subject)}</span>}<span className={`ib-last${lost ? ' ib-bad' : ''}${twice(t) ? ' ib-two' : ''}`}>{lost ? "Didn't arrive: " : t.direction === 'out' ? 'You: ' : ''}{t.last}</span><span className={`ib-stage ib-${t.stage}`}>{STAGES.find(([k]) => k === t.stage)![1]}</span>{from && <small className="ib-from">{from}</small>}</button></li>; })}{more && <li key="more"><button onClick={() => setMost(most + 200)}>Show more</button></li>}</ul>
       </section>
       {open ? <Thread key={open} id={open} back={() => go(null)} changed={load} sent={sent} ready={ready} wide={wide} stamp={list?.find((t) => Number(t.id) === open)?.last_at} /> : <section className="ib-thread ib-none"><p>Choose a conversation</p></section>}
     </div></div>

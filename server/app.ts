@@ -21,7 +21,7 @@ import { platform } from './platform.js';
 import { portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
-import { channels } from './channels.js';
+import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
@@ -129,10 +129,12 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     await checkDeliveries().catch(() => {});
     await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100), most = Math.min(10_000, Math.max(100, idOf(url.searchParams.get('most') ?? '')));
-    const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
+    const rows = await q(`SELECT t.id, t.subject, t.folder, t.unread, t.channel, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'} ORDER BY t.last_at DESC, t.id DESC LIMIT ${most + 1}`, [find ? `%${find.replace(/[%_\\]/g, '\\$&')}%` : folder]);
-    return json({ threads: rows.slice(0, most), more: rows.length > most, ...(await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk FROM threads WHERE unread`)) });
+    // Where each of them came from, as the page "Where clients come from" reads it. The visit's own number stays here.
+    const shown = rows.slice(0, most), came = await cameFrom(shown.map((r) => r.visit_id));
+    return json({ threads: shown.map(({ visit_id, ...r }) => ({ ...r, came: came.get(visit_id) ?? null })), more: rows.length > most, ...(await one(`SELECT count(*) FILTER (WHERE folder = 'inbox')::int AS unread, count(*) FILTER (WHERE folder = 'junk' AND last_at > now() - interval '7 days')::int AS junk FROM threads WHERE unread`)) });
   }
   if (a === 'threads' && n && !b) {
     if (post) {

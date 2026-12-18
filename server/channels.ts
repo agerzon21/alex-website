@@ -44,6 +44,28 @@ export function touchOf(visits: Row[], at: Date, touch: Touch): Way | null {
 }
 const WROTE: Record<string, Channel> = { email: 'email', whatsapp: 'whatsapp', instagram: 'instagram-dm' };
 
+/**
+ * For the inbox list: where the people of the visits their ideas came with found Alex. The first way in of that browser, and the last one before
+ * the idea (touchOf), only one where both are the same or the first says nothing. One query for the whole list, a dozen visits each at most.
+ */
+export async function cameFrom(ids: string[]) {
+  const out = new Map<string, Way[]>(), all = [...new Set(ids.filter(Boolean))];
+  if (!all.length) return out;
+  const rows = await q(`SELECT f.id AS of, w.* FROM visits f CROSS JOIN LATERAL (
+      SELECT f.id, f.started_at, f.channel, f.detail, f.source, f.campaign, f.clicked, f.ad, f.ad_source
+      UNION ALL (SELECT id, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE visitor_id = f.visitor_id ORDER BY started_at LIMIT 1)
+      UNION ALL (SELECT id, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE visitor_id = f.visitor_id AND started_at <= f.started_at ORDER BY started_at DESC LIMIT 10)) w
+    WHERE f.id = ANY($1::text[])`, [all]);
+  const by = new Map<string, Map<string, Row>>();
+  for (const r of rows) { const m = by.get(r.of) ?? new Map(); m.set(r.id, r); by.set(r.of, m); }
+  for (const [id, m] of by) {
+    const list = [...m.values()], now = new Date(), a = touchOf(list, now, 'first'), b = touchOf(list, now, 'last');
+    if (!a || !b) continue;
+    out.set(id, a.channel === b.channel && a.detail === b.detail ? [b] : ['direct', 'unknown'].includes(a.channel) ? [b] : [a, b]);
+  }
+  return out;
+}
+
 export async function channels(days: number, touch: Touch) {
   const n = DAYS.includes(days) ? days : 0, from = n ? start(n - 1) : `'-infinity'::timestamptz`, day = n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
   const [people, links, seen, google, weeks] = await Promise.all([
