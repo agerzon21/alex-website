@@ -29,6 +29,7 @@ import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
 import Aside, { useAsideOpen } from './Aside';
+import { Mic } from './Mic';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -339,7 +340,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} />
+        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
           {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>

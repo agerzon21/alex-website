@@ -19,6 +19,7 @@ import { change, create, note, oops, refresh, useData } from './store';
 import { addDays, clock, dayOf, local, moment, nameDay, shortDay, today } from './time';
 import { Area, DateField, Field, Icon, Seg, Select, Sheet, TimeField } from './ui';
 import { go } from './where';
+import { WithMic } from './Mic';
 
 /** The price list, with what Alex chose there for them, or else with what they seem to want. */
 const pricesFor = (id: number, o: ReturnType<typeof likely> | null) => { const pack = o && packOf(o.name); return linkTo(o && chosenFor(id) || (pack ? { pack, keys: [...(o.free ? [o.free] : []), ...o.paid].map((x) => x.key), more: o.more } : undefined)); };
@@ -58,7 +59,7 @@ export function CallSheet({ d, id, kind: picked, setKind }: Props) {
       {asks.length > 0 && <section><header><h3>Ask them</h3><Select label="Questions for" className="inline" value={kind} items={KINDS.map(([v, l]) => ({ v, label: v === 'other' ? 'Something else' : l }))} set={(v) => setKind(v as Kind)} /></header>
         <ol>{asks.map(({ key, say, ticks }) => { const v = answer(key, ticks); return <li key={key} role="group" aria-label={say}><b>{say}</b><div className="call-ticks">{ticks.map((t) => <button type="button" key={t} aria-pressed={v.on.includes(t)} onClick={() => put(key, { ...v, on: ticks.filter((x) => v.on.includes(x) !== (x === t)) })}>{t}</button>)}<Area data-saves="" min={1} value={v.text} maxLength={900} placeholder="Or type it" aria-label={`Answer: ${say}`} onChange={(e) => put(key, { ...v, text: e.target.value })} /></div></li>; })}</ol></section>}
       {!asks.length && prep && prep.questions.length > 0 && <section><h3>Ask them</h3><ol className="call-questions">{prep.questions.map((q) => <li key={q}>{q}</li>)}</ol></section>}
-      <section><h3>Your notes</h3><Area data-saves="" min={2} value={answer('note').text} maxLength={4000} placeholder="Anything else they say" aria-label="Your notes" onChange={(e) => put('note', { on: [], text: e.target.value })} /></section>
+      <section><h3>Your notes</h3><WithMic><Area data-saves="" min={2} value={answer('note').text} maxLength={4000} placeholder="Anything else they say" aria-label="Your notes" onChange={(e) => put('note', { on: [], text: e.target.value })} /></WithMic></section>
       {offer && <section className="call-offer"><h3>Probably “{offer.name}”</h3><p><b>From {money(offer.price)}</b>{offer.paid.length > 0 && <>, or {money(offer.sum)} with what they mention</>}</p>
         {offer.first.length > 0 && <ul>{offer.first.map((x) => <li key={x}>{x}</li>)}</ul>}
         {show.length === 1 && <p><b>Show them:</b> {show[0]}</p>}{show.length > 1 && <><p><b>Show them:</b></p><ul>{show.map((x) => <li key={x}>{x}</li>)}</ul></>}

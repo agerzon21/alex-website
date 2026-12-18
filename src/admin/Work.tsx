@@ -5,6 +5,7 @@ import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { since } from './time';
 import { Area } from './ui';
+import { WithMic } from './Mic';
 
 const NOW = { request: 'The assistant is preparing a preview. That takes about 10 minutes.', publish: 'It is going live. That takes a few minutes.', undo: 'It is being taken back. That takes a few minutes.' };
 /** What the worker does with this request, and the buttons for it. Shows nothing while the worker isn't connected. */
@@ -15,7 +16,7 @@ export function Work({ r }: { r: Request }) {
   const start = (p = '') => send('start', p ? { plan: p } : {}, 'The assistant is on it'), watch = w.url && <a className="btn small" href={w.url} target="_blank" rel="noreferrer">Watch</a>;
   if (w.now) return <div className="going" role="status"><p><b>{NOW[w.now]}</b> {w.since && `Started ${since(w.since)}.`}</p>{watch}</div>;
   if (open === 'undo') return <div className="going" role="group" aria-label="Before it is undone"><p><b>Take this change back?</b> The site goes back to how it was before. {r.person} is not told, so write to them if they should know.</p><button className="btn small" onClick={() => setOpen(null)}>Not now</button><button className="btn small" disabled={busy} onClick={() => send('undo', { commit: w.can.undo }, 'It is being taken back')}>Yes, undo it</button></div>;
-  if (open === 'plan') return <div className="going"><div style={{ flex: 1, minWidth: 220 }}><Area autoFocus value={plan} min={2} onChange={(e) => setPlan(e.target.value)} aria-label="What the assistant should change" placeholder="What exactly should change, and to what?" /></div><button className="btn small" onClick={() => setOpen(null)}>Cancel</button><button className="btn small" disabled={busy || plan.trim().length < 5} onClick={() => start(plan.trim())}>Start</button></div>;
+  if (open === 'plan') return <div className="going"><div style={{ flex: 1, minWidth: 220 }}><WithMic><Area autoFocus value={plan} min={2} onChange={(e) => setPlan(e.target.value)} aria-label="What the assistant should change" placeholder="What exactly should change, and to what?" /></WithMic></div><button className="btn small" onClick={() => setOpen(null)}>Cancel</button><button className="btn small" disabled={busy || plan.trim().length < 5} onClick={() => start(plan.trim())}>Start</button></div>;
   if (!w.problem && !w.stale && !w.can.start && !w.can.undo) return null;
   return (
     <div className="going">

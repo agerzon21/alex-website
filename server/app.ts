@@ -11,6 +11,7 @@ import { clickOf, google, inquiries, LIST } from './clicks.js';
 import { one, q, tx } from './db.js';
 import { aside } from './aside.js';
 import { helper } from './helper.js';
+import { hear } from './hear.js';
 import { landing } from './landing.js';
 import { googleLead } from './leadform.js';
 import { allSamples, samples, suggested } from './samples.js';
@@ -262,6 +263,8 @@ async function answer(req: Request): Promise<Response> {
     if (path.startsWith('portal/')) return await portal(req, path.slice(7));
     if (!path.startsWith('admin/')) throw new Fail(404, 'Not found.');
     await requireOwner(req);
+    // Sound, not JSON: read before admin() reads every POST as JSON (hear.ts).
+    if (path === 'admin/hear') return await hear(req);
     return await admin(req, path.slice(6), url);
   } catch (e) {
     if (e instanceof Fail) return json({ ...e.more, error: e.message }, e.status);

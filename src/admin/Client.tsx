@@ -28,6 +28,7 @@ import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { go, step } from './where';
 import { split } from './split';
+import { WithMic } from './Mic';
 import type { Estimate } from '../shared/estimate';
 
 /** The worksheet of a call, fetched when it is first opened. */
@@ -171,7 +172,7 @@ export function Private({ kind, thing, field, hint }: { kind: 'people' | 'projec
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(put, 1200); return () => clearTimeout(t); }, [v]); // eslint-disable-line
   useEffect(() => () => { put(); }, []); // eslint-disable-line
   const settle = (mine: boolean) => { const newer = String(clash!.now[field] ?? ''), own = v; was.current = newer; setClash(null); now.current.clash = null; if (mine) { put(); return; } dirty.current = false; typed.set(key, null); setV(newer); note('The newer note is here', { undo: () => { dirty.current = true; setV(own); } }); };
-  return <div className="private">{clash && <Choose clash={clash} keep={() => settle(true)} take={() => settle(false)} />}<Area data-saves="" value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" />{clash && /\n|.{60}/.test(clash.now[field] ?? '') && <details open><summary>The newer one</summary><p style={{ whiteSpace: 'pre-wrap' }}>{clash.now[field]}</p></details>}<p className="soft" role="status">{st || hint}</p></div>;
+  return <div className="private">{clash && <Choose clash={clash} keep={() => settle(true)} take={() => settle(false)} />}<WithMic><Area data-saves="" value={v} min={3} onChange={(e) => { dirty.current = true; setSt(''); setV(e.target.value); }} onBlur={put} placeholder="Anything worth remembering" aria-label="Private note" /></WithMic>{clash && /\n|.{60}/.test(clash.now[field] ?? '') && <details open><summary>The newer one</summary><p style={{ whiteSpace: 'pre-wrap' }}>{clash.now[field]}</p></details>}<p className="soft" role="status">{st || hint}</p></div>;
 }
 
 /** The heart of the page: each question Alex needs answered before naming a price, answered or not. */

@@ -6,6 +6,7 @@ import { FormatArea } from './Format';
 import './loop.css';
 import { mailed, note, oops, refresh, useData } from './store';
 import { Area, Icon } from './ui';
+import { WithMic } from './Mic';
 
 /** What Alex pasted but didn't read yet, and what OpenAI said about the last handoff, by request. They stay while the admin is open. */
 const typed = new Map<number, string>(), said = new Map<number, string>();
@@ -49,7 +50,7 @@ function Handoff({ r, name }: { r: Request; name: string }) {
   const last = said.get(r.id);
   return <>
     <h3><label htmlFor={`handoff${r.id}`}>Paste the agent's handoff</label></h3>
-    <Area id={`handoff${r.id}`} value={text} min={2} disabled={busy} placeholder={`Request #${r.id}: what changed, the preview link, what to check`} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); read(); } }} />
+    <WithMic disabled={busy}><Area id={`handoff${r.id}`} value={text} min={2} disabled={busy} placeholder={`Request #${r.id}: what changed, the preview link, what to check`} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); read(); } }} /></WithMic>
     {trouble && <p className="warn" role="alert">{trouble}</p>}
     {text.trim() ? <div className="loopacts"><button className="btn solid" disabled={busy} onClick={read}>{busy ? 'Reading…' : 'Read it'}</button><p className="soft">You get an update for {name} to check first. Nothing reaches them before you press.</p></div>
       : last && <p className="soft" role="status">{last}</p>}

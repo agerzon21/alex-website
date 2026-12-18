@@ -17,7 +17,7 @@
 .as-hints{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}.ib .as-hints button{min-height:34px;padding:0 11px;border-radius:17px;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px var(--edge);background:#fff}.ib .as-hints button:hover{background:var(--bg)}
 .as-say{display:flex;align-items:flex-end;gap:6px;margin:10px 12px 12px;padding:3px 4px 3px 0;border:1px solid var(--edge);border-radius:12px;background:#fff}.as-say:focus-within{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .as-say textarea:focus-visible{outline:none}.as-say textarea{flex:1;min-width:0;max-height:24vh;padding:9px 12px;border:0;outline:0;background:none;resize:none;overflow:auto;line-height:1.4}
-.ib .as-say button{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:9px}.ib .as-mic{color:var(--soft)}.ib .as-mic:hover{background:var(--bg);color:var(--ink)}.ib .as-mic.as-on{background:#fde8e5;color:var(--bad)}.ib .as-send{background:var(--ink);color:#fff}.ib .as-send:disabled{background:#e4e7ed;color:#7b8494}
+.ib .as-say button{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:9px}.ib .as-send{background:var(--ink);color:#fff}.ib .as-send:disabled{background:#e4e7ed;color:#7b8494}
 @media(max-width:800px),(pointer:coarse){.ib .as-fold{min-height:44px}.as-log{max-height:30vh;padding:10px 12px}.as-say{margin:8px 10px 10px}.ib .as-say button{width:44px;height:44px}.as-card .btn.small{min-height:44px}.ib .as-hints button{min-height:40px}.as-what{font-size:13px}}
 @media(max-width:800px){.as-hints{display:none}}
 /* The formatted box (RichBox.tsx, .rb-edit) keeps the same sizes here as the plain one. */

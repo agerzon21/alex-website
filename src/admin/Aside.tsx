@@ -6,6 +6,7 @@ import { note, oops, refresh } from './store';
 import { Area, Icon } from './ui';
 import { Marked } from '../shared/Marked';
 import { closed as signedOut } from './wipe';
+import { Mic } from './Mic';
 
 /**
  * The assistant under the reply box (server/aside.ts): one conversation with it for each conversation with a client, the same on every device.
@@ -22,9 +23,6 @@ export const useAsideOpen = () => useSyncExternalStore((f) => { heard.add(f); re
 const setOpen = (v: boolean) => { open = v; write(FOLD, v ? '1' : '0'); heard.forEach((f) => f()); };
 
 type Version = { text: string; used: unknown };
-/** Speaking instead of typing, where the browser can (Safari and Chrome). The words land in the box below, to be read before they go. */
-const Speech: any = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
-const Mic = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M12 3.5a3 3 0 0 0-3 3V12a3 3 0 0 0 6 0V6.5a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></svg>;
 interface Props {
   thread: number; /** What to call them. */ name: string; /** What stands in the reply box now. */ text: string; /** The box is being written or sent. */ busy: boolean;
   /** Puts a text into the box, so that Undo there brings back what stood there. Gives back what stood there. */ put: (v: Version) => Version;
@@ -78,17 +76,6 @@ export default function Aside({ thread, name, text, busy, put }: Props) {
     } catch (e) { if (here.current === thread) { setFail((e as Error).message); setWordsState((w) => { const v = w.trim() ? w : q; write(unsent(thread), v); return v; }); } }
     setAsking('');
   };
-  const [hearing, setHearing] = useState(false), ear = useRef<any>(null);
-  const listen = () => {
-    if (ear.current) { ear.current.stop(); return; }
-    const r = new Speech(), base = words.trim() ? `${words.trim()} ` : ''; ear.current = r;
-    r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = false;
-    r.onresult = (e: any) => { let t = ''; for (const x of e.results) t += x[0].transcript; setWords(base + t); };
-    r.onerror = (e: any) => { if (/not-allowed/.test(e.error)) note('The microphone is blocked for this site. Allow it in the settings of the browser.', { bad: true }); };
-    r.onend = () => { ear.current = null; setHearing(false); };
-    try { r.start(); setHearing(true); } catch { ear.current = null; setHearing(false); }
-  };
-  useEffect(() => () => { ear.current?.abort?.(); ear.current = null; }, [thread]);
   const submit = (e: FormEvent) => { e.preventDefault(); ask(words.trim()); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(words.trim()); } };
 
@@ -106,7 +93,8 @@ export default function Aside({ thread, name, text, busy, put }: Props) {
         </div> : talk && <div className="as-hints">{HINTS.map((h) => <button key={h} type="button" onClick={() => ask(h)}>{h}</button>)}</div>}
         <form className="as-say" onSubmit={submit}>
           <Area data-aside="" value={words} min={1} onChange={(e) => setWords(e.target.value)} onKeyDown={keys} placeholder={text.trim() ? `Ask about ${first}, or say what to change` : `Ask about ${first}, or say what to write`} aria-label="Talk to the assistant" maxLength={4000} />
-          {Speech && <button type="button" className={`as-mic${hearing ? ' as-on' : ''}`} aria-pressed={hearing} aria-label={hearing ? 'Stop listening' : 'Speak instead of typing'} title={hearing ? 'Stop listening' : 'Speak instead of typing'} onClick={listen}><Mic /></button>}
+          {/* Speaking instead of typing (Mic.tsx): the words land in this box, to be read before they go. */}
+          <Mic key={thread} />
           <button type="submit" className="as-send" aria-label="Send to the assistant" title="Send to the assistant (Enter)" disabled={!words.trim() || !!asking}><Icon n="up" s={20} /></button>
         </form>
       </>}
