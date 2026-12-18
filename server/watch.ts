@@ -11,6 +11,7 @@ import { tidy } from './stats.js';
 import { pushes } from './push.js';
 import { backfillSigned } from './signed.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
+import { readSearch } from './search-console.js';
 import * as checks from './watch-checks.js';
 import type { Found, Seen } from './watch-checks.js';
 
@@ -104,6 +105,7 @@ async function run(asked: boolean, only?: Name[]) {
   if (only) return;
   await q(`DELETE FROM watch_errors WHERE day < current_date - 30`);
   await tidy();
+  await readSearch().catch((e) => console.error('watch, search console:', e.message)); // Once a day, what people searched on Google (search-console.ts).
   await unfinished().catch((e) => console.error('watch, unfinished steps:', e.message));
   // A day without a check: the database was away at that hour, or Vercel skipped it. Either way Alex hears that it is over.
   if (before && real() && Date.now() - +new Date(before.whole ?? before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.whole ?? before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');

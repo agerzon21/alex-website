@@ -2,7 +2,8 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { advise, campaigns, checked, contacts, scope, spots, usd, type Ad, type Stats, type Tip } from './advice';
 import { ago, gadget, lines, origin, pageName, place, PRODUCT, source, span, story, type Trip } from './journey';
 import { go } from './where';
-import { useData } from './store';
+import { refresh, useData } from './store';
+import { api } from './api';
 import { shortDay, since } from './time';
 import Told from './Told';
 import { differ } from './adwords';
@@ -144,6 +145,29 @@ function Ready({ live, days, set }: { live: Live | undefined; days: number; set:
     {live?.last && days < 30 && <button className="btn" onClick={() => set(30)}>Show the last 30 days</button>}</section>;
 }
 
+interface Searched { set: boolean; days: number; seen: string | null; error: { at: string; said: string } | null; last: string | null; clicks: number; views: number; position: number | null; words: Hit[]; pages: Hit[] }
+interface Hit { words?: string; page?: string; clicks: number; views: number; position: number | null }
+const where = (p: number | null) => (p == null ? '' : `, place ${p.toLocaleString('en-US', { maximumFractionDigits: 1 })}`);
+/** What people searched on Google before they saw gerz.dev in the results, from Search Console (server/search-console.ts). Until it is connected, what Alex has to do. */
+function Search({ days }: { days: number }) {
+  const { data: d } = useData<Searched>(`admin/search?days=${days}`, 600_000), [busy, setBusy] = useState(false), [fail, setFail] = useState('');
+  const now = async () => { setBusy(true); setFail(''); try { await api('admin/search', {}); refresh(); } catch (e) { setFail((e as Error).message); } setBusy(false); };
+  const title = 'Google search';
+  if (!d) return <Block title={title}><Bones n={2} h={40} /></Block>;
+  if (!d.set) return <Block title={title} className="vz-search"><p>What people type into Google before they find gerz.dev, how often it is shown and clicked, and at which place, comes from Google Search Console. It isn't connected yet. Three steps, once:</p>
+    <ol className="vz-steps"><li>In Google Cloud, create a service account and download a JSON key for it.</li><li>In Search Console, add the service account's email to the gerz.dev property as a user, permission Restricted.</li><li>In Vercel, add <code>GSC_SERVICE_ACCOUNT_JSON</code> (the whole JSON file) and <code>GSC_SITE</code> (<code>sc-domain:gerz.dev</code>), for Production, and redeploy.</li></ol>
+    <p className="soft">Every step in detail: docs/redesign/SEARCH-CONSOLE.md. Paste the key only into Vercel, never into a chat.</p></Block>;
+  const again = <button type="button" className="btn small" disabled={busy} onClick={now}>{busy ? 'Reading…' : 'Read now'}</button>;
+  if (!d.seen) return <Block title={title} className="vz-search" act={again}>{d.error ? <p className="warn" role="alert">{d.error.said}</p> : <p className="quiet-line">Connected. The first numbers come with the daily check, or now with Read now. Google's own numbers are 2 to 3 days late.</p>}{fail && <p className="warn" role="alert">{fail}</p>}</Block>;
+  const row = (h: Hit): [string, ReactNode, string?] => [h.words ?? pageName((() => { try { return new URL(h.page!).pathname; } catch { return h.page!; } })()), num(h.clicks), `shown ${many(h.views, 'time')}${where(h.position)}`];
+  return <Block title={title} className="vz-search" act={<span className="soft">Read {since(d.seen)}</span>}>
+    <p className="vz-say">{d.views ? <>In Google's last {d.days} days, gerz.dev was shown <b>{many(d.views, 'time')}</b> in Google's results and clicked <b>{many(d.clicks, 'time')}</b>{d.position != null && <>, at place <b>{d.position.toLocaleString('en-US', { maximumFractionDigits: 1 })}</b> on average</>}.</> : <>Google hasn't shown gerz.dev in its results in the last {d.days} days yet.</>} Google's numbers are 2 to 3 days late{d.last ? `; the last day is ${shortDay(d.last)}` : ''}.</p>
+    {d.error && <p className="warn" role="alert">{d.error.said} {again}</p>}{fail && <p className="warn" role="alert">{fail}</p>}
+    <div className="two vz-found"><div><h3>What they searched</h3><Rows none="No searches yet." list={d.words.map(row)} /></div><div><h3>Pages they found</h3><Rows none="No pages yet." list={d.pages.map(row)} /></div></div>
+    <p className="soft vz-note">The number beside each is the clicks; below, how often it was shown and its average place, 1 is the top. Google leaves out rare searches to protect people's privacy.</p>
+  </Block>;
+}
+
 const Switch = ({ on }: { on: 'visitors' | 'channels' }) => <Seg className="cs-switch" label="Show" value={on} items={[['visitors', 'Visitors'], ['channels', 'Where clients come from']] as const} set={(v) => go(v)} />;
 export default function Visitors() {
   const [days, setDays] = useState(7), { data, fail, again } = useData<Stats>(`admin/stats?days=${days}`, 60_000), ch = useData<Sources>(`admin/channels?days=${days}&touch=first`, 60_000).data, live = useData<Live>('admin/stats/now', 15_000).data, [kept, setKept] = useState<Stats | null>(null), [pick, setPick] = useState(''), [who, setWho] = useState('');
@@ -173,6 +197,7 @@ export default function Visitors() {
           <Block title="Their devices"><Rows none="None yet." list={d.devices.map((p) => [p.device === '?' ? 'Unknown' : p.device, num(p.people), `${share(p.stayed, p.people)} stayed${p.ideas ? `, ${many(p.ideas, 'idea')}` : ''}`])} /></Block>
           {d.countries && <Block title="Their countries"><Rows none="None yet." list={d.countries.map((c) => [land(c.country), num(c.people), c.ideas ? many(c.ideas, 'idea') : undefined])} /></Block>}</div>
       </div>
+      <Search days={days} />
       <Told />
     </main>
   );
