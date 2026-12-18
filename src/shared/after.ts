@@ -22,16 +22,18 @@ export const charges = (t: Thing, hosting = true, own = '') => all(bills(t).filt
 export const CARE: [string, string][] = [['Hosting', 'Your site stays online, and you get one bill.'], ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month I make a copy of it.'], ['Small changes', 'New texts, pictures, prices or opening hours.']];
 
 const month = (n: number, taxed: boolean) => `${dollars(n)} a month${taxed ? ' plus sales tax' : ''}`;
+/** The gerz.dev line costs something only while Alex looks after the site (Alex, December 18, 2026). `care`: care is offered, or nobody knows yet. Without care it is theirs to keep or take off. */
+const lineSaid = (care: boolean | number, taxed: boolean) => `It's tiny, and it helps us. ${care ? `With care, leaving the line out adds ${month(NO_CREDIT, taxed)}. Without care the site is yours, line and all.` : 'The site is yours, so you can take it off whenever you like.'}`;
 /** In writing, as one paragraph. `care`: 0 when there is no price for it. Without a `thing` nobody knows yet what it will be, so only the line has an amount. */
 export const told = (thing: Thing | null, care: number, taxed = false) => [
   thing ? `After launch you can run it yourself. Other companies then charge you ${charges(thing)}.${care ? ` Or I look after it for ${month(care, taxed)}. That includes hosting. The rest stays the same. It is your choice, and you can stop any month.` : ''}` : 'After launch you can run it yourself. Other companies charge you for things such as hosting. How much depends on what we build, and I tell you before you pay anything.',
-  `A small gerz.dev line at the bottom is part of the price. Leaving it out is ${month(NO_CREDIT, taxed)}.`].join(' ');
+  `A small gerz.dev line at the bottom is part of the price. ${lineSaid(care || !thing, taxed)}`].join(' ');
 /** For a project Alex set up without a proposal. It goes beside the first payment, because nobody has read it yet. */
 export const toldFor = (p: Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, taxed: boolean) => told(p.kind === 'other' ? null : { app: p.kind === 'app', pays: paysIn(`${p.name} ${p.summary}`) }, p.kind === 'other' ? 0 : p.monthly, taxed);
 /** The same, the way Alex says it on the phone. */
 export const spoken = (thing: Thing | null, care: number, taxed = false): string[] => [
   thing ? `Once it's live, it's yours, and you can run it without me. Then other companies charge you ${charges(thing)}.${care ? ` Or I look after it for ${month(care, taxed)}. That includes hosting. The rest stays the same. You choose, and you can stop any month.` : ''}` : "Once it's live, it's yours, and you can run it without me. Other companies charge for things like hosting. How much depends on what we build, so I work that out first.",
-  `There's a small gerz.dev line at the bottom. It's part of the price. Leaving it out is ${month(NO_CREDIT, taxed)}.`, "You'll have all of this in writing before you pay anything."];
+  `There's a small gerz.dev line at the bottom. It's part of the price. ${lineSaid(care || !thing, taxed)}`, "You'll have all of this in writing before you pay anything."];
 
 type Offer = Pick<Proposal, 'title' | 'items' | 'intro' | 'needs' | 'steps' | 'without' | 'after' | 'monthly' | 'credit_line'> & { sent_at?: string | null };
 /** Help with getting found changes a site that runs already. */
@@ -60,7 +62,7 @@ const NY = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'A
  */
 export function runs(o: Offer, liveOn?: string | null): { self: string; either: string; all: string } | null {
   if (isSeo(o) || (liveOn && (!o.sent_at || NY(o.sent_at) > liveOn))) return null;
-  if (!o.credit_line && o.monthly < NO_CREDIT && kindOf(o) === 'other') return null;
+  if (!o.credit_line && o.monthly <= NO_CREDIT && kindOf(o) === 'other') return null; // Without care, leaving out the line costs nothing (parts.ts `monthly`).
   const names = plain([o.title, ...o.items.map((x) => x.text)].join('\n'));
   const t = { app: makesApp(o), pays: paysIn([names, ...o.items.map((x) => x.detail)].join('\n')) };
   return { self: /\bhosting\b/i.test(o.after) ? '' : `about ${dollars(HOSTING)} a month`, either: charges(t, false, o.after), all: charges(t, true, o.after) };

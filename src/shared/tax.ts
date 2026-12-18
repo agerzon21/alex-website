@@ -26,7 +26,7 @@ type Who = { tax_rate: number | null };
 
 /** The tax on whole dollars, in cents. */
 export const taxCents = (dollars: number, rate: number) => Math.round(Number((dollars * rate).toFixed(4)));
-/** The tax on a month of care, in cents. Leaving out the gerz.dev line is no hosting, so that one is taxed whole. */
+/** The tax on a month of care, in cents. Leaving out the gerz.dev line is no hosting, so a plan for the line alone (only from before December 18, 2026) is taxed whole. */
 export const careCents = (dollars: number, rate: number, hosting: number) => taxCents(dollars <= NO_CREDIT ? dollars : Math.max(0, dollars - hosting), rate);
 /** What somebody pays, tax included. */
 export const whole = (y: { amount: number; tax?: number }) => Math.round((y.amount + (y.tax ?? 0)) * 100) / 100;
@@ -45,7 +45,7 @@ export function kindOf(o: Offer): Kind {
   return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other');
 }
 export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'>): OfferTax | null {
-  const care = o.monthly || o.credit_line ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // With the gerz.dev line, it says what leaving that out costs.
+  const care = o.monthly ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // Leaving out the gerz.dev line costs something only with care (Alex, December 18, 2026), so without care there is no monthly tax to name.
   let rate = kindRate(s, who, kindOf(o)), part: Pick<OfferTax, 'part' | 'on'> = {};
   // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price. A discount on the whole proposal is shared the same way (discount.ts).
   if (groups.length > 1) {

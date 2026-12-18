@@ -299,10 +299,12 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
       await syncMoney(me.id);
       return { fresh, rest: fresh && had ? await dropAhead(id) : '' };
     });
-    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.line ? ` They had asked to leave out the gerz.dev line. Without a plan for that, the line comes back.` : ''} Hand over what they need: accounts, addresses and the instructions.`);
+    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.line ? ' They had asked to leave out the gerz.dev line. Without care the site is theirs, so it stays out, and nothing is charged for it.' : ''} Hand over what they need: accounts, addresses and the instructions.`);
     return json({ ok: true });
   }
   if (b.choice !== 'care' && b.choice !== 'line') throw new Fail(400, 'Choose one of the two.');
+  // The line alone is no plan any more (Alex, December 18, 2026): it costs something only on top of care. Plans for it from before keep running.
+  if (b.choice === 'line') throw new Fail(409, "Without care, leaving out the gerz.dev line costs nothing. The site is yours: tell me, and I'll take it off, or take it off yourself.");
   if (!cards()) {
     // Nothing is charged here. The client says what they want, and Alex arranges the rest.
     if (!plan) throw new Fail(409, 'You can choose this once your project is live.');
@@ -502,7 +504,7 @@ async function subscription(id: string): Promise<Row | undefined> {
     await tell(p.id, m.hand ? `${p.who} pays the ${name} by card from now on: ${usd(cents)} a month` : `${p.who} started the ${name}: ${usd(cents)} a month`, m.hand ? 'They pay by card from now on.' : 'A monthly plan started.', `${usd(cents)} a month, by card.${ofTax(tax)}${first ? ` Nothing is charged until ${named(first)}.` : ''}${rest}${what === 'line' ? ' Take the gerz.dev line off their site.' : ''}`);
     if ((await one(`SELECT count(*)::int AS n FROM plans WHERE project_id = $1 AND status IN ${RUNNING}`, [p.id]))!.n > 1) await tell(p.id, `${p.who} has two monthly plans`, 'Please check this in Stripe.', 'Two plans are running for this project. Cancel one of them in Stripe and refund it.');
   } else if (known) {
-    if (!runs && known !== 'canceled') await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', `${s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : 'They stopped it.'}${what === 'care' ? ' They run it themselves from now on, so hand over what they need.' : ''}${what === 'line' || (await plansOf([p.id])).get(p.id)?.line ? ' Put the gerz.dev line back on their site.' : ''}`);
+    if (!runs && known !== 'canceled') await tell(p.id, `The ${name} of ${p.who} has ended`, 'A monthly plan ended.', `${s.cancellation_details?.reason === 'payment_failed' ? "Their card kept being declined, so Stripe ended the plan. The last month wasn't paid." : 'They stopped it.'}${what === 'care' ? ' They run it themselves from now on, so hand over what they need.' : ''}${what === 'line' ? ' Put the gerz.dev line back on their site.' : (await plansOf([p.id])).get(p.id)?.line ? ' They had left out the gerz.dev line. Without care the site is theirs, so it stays out unless they want it back.' : ''}`);
     else if (runs && late.includes(r.status) && !late.includes(known)) await tell(p.id, `The monthly payment of ${p.who} didn't go through`, 'A monthly payment failed.', `${usd(cents)} for the ${name}. Stripe tries again by itself, and they see it on their page.`);
     else if (runs && r.ends_at && !r.was_ending) await tell(p.id, `${p.who} stops the ${name}`, 'A monthly plan will end.', `It runs until ${on(r.ends_at)}. Until then everything stays as it is.`);
     else if (runs && !r.ends_at && r.was_ending) await tell(p.id, `${p.who} keeps the ${name}`, 'They changed their mind.', 'The plan goes on as before.');

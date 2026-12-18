@@ -38,12 +38,13 @@ export const showPartPrices = (o: Priced) => priced(o) > 1 && partsSum(o) === o.
 
 /**
  * What a proposal says about the time after launch. Accepting never includes any of it.
- * `care`: the monthly price if Alex looks after it, 0 when there is none. `line`: what it costs a month to leave out the gerz.dev line, only for clients who asked for that;
- * the care price then includes it. A proposal can also leave the line out for nothing, when there is no site to put it on.
+ * `care`: the monthly price if Alex looks after it, 0 when there is none. `line`: what leaving out the gerz.dev line adds to care, only for clients who asked for that; the care price includes it.
+ * The line costs something only while Alex looks after the site (Alex, December 18, 2026). Without care the site is theirs, line and all, and nothing is charged for it, so a proposal that
+ * leaves the line out with no more than that in `monthly` (the old rule) has no care and costs nothing a month.
  */
 export function monthly(p: Pick<Proposal, 'monthly' | 'credit_line'>, noCredit: number): { care: number; line: number } {
-  const line = !p.credit_line && p.monthly >= noCredit ? noCredit : 0;
-  return { care: line && p.monthly <= noCredit ? 0 : p.monthly, line };
+  if (p.credit_line) return { care: p.monthly, line: 0 };
+  return p.monthly > noCredit ? { care: p.monthly, line: noCredit } : { care: 0, line: 0 };
 }
 
 /** What the two payments are called wherever they show: in the proposal, on the client's page, in emails and on the receipt. The second one gets its date at launch. */

@@ -20,7 +20,7 @@ export default function Help() {
     ...(p && !live ? [['Can I stop halfway?', <p>Yes. Write to me, and we settle it together: what is done so far, and what you have paid.</p>] as [string, JSX.Element]] : []),
     ...(p && live ? [['What if I want to stop?', <p>Then you stop, and it goes on without me. The site, the code and the accounts are yours, and I hand them over with a short guide.{p.plan && ['active', 'late', 'hand'].includes(p.plan.state) && <> You end the monthly plan yourself, any month, under <a href="#payments">Payments</a>.</>}</p>] as [string, JSX.Element]] : []),
     ['Who looks after it once it is live?', <p>You decide. Everything is yours, so you can run it yourself and pay the hosting companies directly. Or I do it, with the hosting in my account, and you can stop any month.</p>],
-    ['What is the small gerz.dev line?', <p>It's a small line at the bottom of your site that says who made it, and it's part of every price. Leaving it out costs {money(NO_CREDIT)} a month.</p>],
+    ['What is the small gerz.dev line?', <p>It's a small line at the bottom of your site that says who made it, and it's part of every price. It's tiny, and it helps us. While I look after your site, leaving it out adds {money(NO_CREDIT)} a month to care. Without care the site is yours, line and all: keep it or take it off, at no cost.</p>],
     ['Why is there no password?', <p>So there is none to forget or to steal. Each time you sign in, I send a fresh code to your email.</p>],
   ];
   return <>

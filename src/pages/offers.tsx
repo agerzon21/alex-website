@@ -143,7 +143,7 @@ const CHECKS: [string, string, string][] = [
   ['Is it one price, or does the clock run?', 'Ask what would make it more expensive, and who decides that.', 'One fixed price before we start. It only changes if you change the plan.'],
   ['What will I pay each year, and to whom?', 'Get the list before you sign: address, hosting, email, card fees.', 'You get the list for your project before we start.'],
   ['Whose account do card payments go to?', 'It should be your own account, so the money never passes through someone else.', 'Yours. We connect it, and the money goes to you.'],
-  ['Is there a line with the designer\'s name on my site?', 'Many put one in the footer. Ask whether it can go, and what that costs.', `Yes, a small gerz.dev line. If you would rather not have it, just say so.`],
+  ['Is there a line with the designer\'s name on my site?', 'Many put one in the footer. Ask whether it can go, and what that costs.', `Yes, a small gerz.dev line. It's tiny, and it helps us. If you would rather not have it, just ask.`],
 ];
 export const YOURS: Page = {
   path: '/yours', name: 'Who owns your website?', kind: 'offer', color: '#131828', published: DAY, changed: NOW,
