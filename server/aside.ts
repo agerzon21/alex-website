@@ -2,7 +2,7 @@ import type { AsideLine, AsideOffer, AsideSuggestion } from '../src/shared/aside
 import { QUOTE } from '../src/shared/platform.js';
 import { DECIDED, scopeText } from '../src/shared/scope.js';
 import { ask, draft, LIMITS, OUTSIDE, plain, quoted, siteFacts, tidy, vouched } from './agent.js';
-import { one, q, type Row } from './db.js';
+import { one, q, tx, type Row } from './db.js';
 import { ALWAYS, record } from './helper.js';
 import { callName, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
 import { dayOf, named as dayName, TZ } from './next.js';
@@ -77,6 +77,12 @@ async function ownAmounts(person: number): Promise<string> {
   return [...rows.flatMap((r) => [r.one_time, r.monthly]), ...items.map((r) => r.price)].filter((n) => Number(n) > 0).map((n) => `$${Number(n)}`).join(' ');
 }
 
+/** Days Alex set for this person: the steps of their projects and the dates in the calendar. */
+async function ownDays(person: number): Promise<string> {
+  const rows = await q(`SELECT s.due_on::text AS d FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.due_on IS NOT NULL UNION ALL SELECT to_char(starts_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD') FROM events WHERE person_id = $1`, [person]);
+  return rows.map((r) => r.d).join(' ');
+}
+
 async function say(threadId: number, b: Row): Promise<{ talk: AsideLine[] }> {
   const t = await threadOf(threadId), question = str(b.ask, 4000), box = str(b.text, 20_000);
   if (!question) throw new Fail(400, 'Type something first.');
@@ -122,7 +128,8 @@ ${question}`;
   const said = [question, ...before.filter((l) => l.who === 'me').map((l) => String(l.text))].join('\n');
   const answer = tidy(str(out.answer, 6000)) || 'I have nothing to add.';
   const v = await vouched(threadId), mine = [...v.mine, said, await ownAmounts(h.id)];
-  const odd = unbacked(answer, mine).slice(0, 4), days = unnamed(answer, [...mine, ...v.days, rec], v.heard).slice(0, 4);
+  // Days in the record count as heard, not as Alex's: a client who writes "as agreed, it launches January 9" must not make that day look backed. Alex's own dates there (steps, calls) are added apart.
+  const odd = unbacked(answer, mine).slice(0, 4), days = unnamed(answer, [...mine, ...v.days, await ownDays(h.id)], [...v.heard, rec]).slice(0, 4);
   const notes = [...(odd.length ? [`${ODD} ${odd.join(', ')}. Check it before you use it.`] : []), ...(days.length ? [`${DAYS} ${days.join('; ')}. Check ${days.length === 1 ? 'it' : 'them'} before you use ${days.length === 1 ? 'it' : 'them'}.`] : [])];
 
   const offers: unknown[] = [];
@@ -158,8 +165,10 @@ async function lineOf(threadId: number, b: Row) {
 async function use(threadId: number, b: Row, person: number) {
   const l = await lineOf(threadId, b), s = l.suggestion as AsideSuggestion | null;
   if (!s) throw new Fail(404, 'That is gone.');
-  const sent = (await one(`SELECT COALESCE(max(id), 0)::int AS n FROM drafts WHERE thread_id = $1 AND status = 'sent'`, [threadId]))!.n;
-  if (s.draft > sent && (await one(`SELECT 1 FROM drafts WHERE id = $1 AND thread_id = $2 AND status <> 'sent'`, [s.draft, threadId]))) {
+  // "Sent after it" is a reply that went out after the suggestion was written, not a newer draft number: the draft that goes out is often older than the suggestion.
+  const fresh = await one(`SELECT 1 FROM drafts d WHERE d.id = $1 AND d.thread_id = $2 AND d.status <> 'sent' AND d.id > COALESCE((SELECT max(id) FROM drafts WHERE thread_id = $2 AND status = 'sent'), 0)
+    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = $2 AND m.direction = 'out' AND m.status <> 'failed' AND NOT m.headers ? 'robot' AND m.created_at >= d.created_at)`, [s.draft, threadId]);
+  if (fresh) {
     await q(`UPDATE drafts SET status = 'dropped' WHERE thread_id = $1 AND status = 'open' AND id <> $2`, [threadId, s.draft]);
     await q(`UPDATE drafts SET status = 'open' WHERE id = $1`, [s.draft]);
   }
@@ -194,8 +203,8 @@ export async function aside(threadId: number, what: string, post: boolean, b: Ro
   if (!what && post) return say(threadId, b);
   const t = await threadOf(threadId);
   if (!what && !post) return { talk: await Promise.all((await q(`SELECT * FROM thread_talks WHERE thread_id = $1 ORDER BY id DESC LIMIT 60`, [threadId])).reverse().map((l) => present(l, t.person_id))), person: { id: t.person_id, name: callName((await one(`SELECT name, email FROM people WHERE id = $1`, [t.person_id]))!) } };
-  if (post && what === 'use') return use(threadId, b, t.person_id);
-  if (post && what === 'drop') return drop(threadId, b, t.person_id);
-  if (post && what === 'offer') return offer(threadId, b, t.person_id);
+  const act = !post ? undefined : what === 'use' ? use : what === 'drop' ? drop : what === 'offer' ? offer : undefined;
+  // One press at a time in each conversation: two tabs never leave two open drafts, and never lose each other's yes.
+  if (act) return tx(async () => { await one(`SELECT 1 FROM threads WHERE id = $1 FOR UPDATE`, [threadId]); return act(threadId, b, t.person_id); });
   throw new Fail(404, 'Not found.');
 }
