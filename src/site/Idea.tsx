@@ -174,6 +174,8 @@ export default function Idea({ pack, setPack }: { pack: string | null; setPack: 
     if (wrong.email || wrong.tel) { setMarks({ email: !!wrong.email, tel: !!wrong.tel }); point(form.current?.querySelector<HTMLInputElement>(`[data-field=${wrong.email ? 'email' : 'tel'}]`)); return; }
     send({ name: now.name, email: now.email.trim(), phone: phoneOf(now.tel).phone, idea: message(now.idea, whenSaid(now.soon ?? soon, now.by ?? '')), campaign: CAMPAIGN }, { website: now.website, took: took() });
   };
+  // What went wrong while sending stands under the button: it comes up far enough to be read, also when the button was at the bottom of the screen.
+  useEffect(() => { if (fail || state === 'slow') form.current?.querySelector('.fail')?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior }); }, [fail, state]);
   // On a phone the one to play with is below the form. A small copy looks over the box, so what you write or pick shows right there.
   const [small, setSmall] = useState(false);
   useEffect(() => setSmall(isPhone()), []);
