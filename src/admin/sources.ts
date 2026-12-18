@@ -25,7 +25,7 @@ export function brief(d: Data) {
 
 
 /** server/adsreport.ts, for the line on Today. */
-export interface Yesterday { seen: boolean; cents: number; clicks: number; ideas: number; best: { name: string; cents: number; clicks: number; ideas: number } | null }
+export interface Yesterday { seen: boolean; /** Campaigns are on, but Google showed none of them for a day (server/adsreport.ts). Older servers send nothing. */ dark?: { camps: { name: string; state: string | null; reasons: string[] }[] } | null; cents: number; clicks: number; ideas: number; best: { name: string; cents: number; clicks: number; ideas: number } | null }
 const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 && c < 10_000 ? 2 : 0, maximumFractionDigits: c < 10_000 ? 2 : 0 });
 const many = (n: number, one: string) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
 /** "Yesterday on Google Ads: $12 spent, 30 clicks, 2 ideas; best: Booking-sites (2 ideas, $6 each)." */

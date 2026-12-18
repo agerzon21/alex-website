@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type CSSProperties } from 'react';
 import { usd } from './advice';
+import { and, differ, KIND, STATE, why } from './adwords';
 import { note, useData } from './store';
 import { dayOf, shortDay, since } from './time';
 import { Block, Bones, Icon, Tick } from './ui';
@@ -8,7 +9,7 @@ import './ads.css';
 /** server/adsreport.ts */
 interface Nums { clicks: number; views: number; cents: number; conv: number | null }
 interface Net extends Nums { net: string; name: string }
-interface Camp extends Nums { name: string; kind: string | null; status: string | null; state: string | null; reasons: string[]; budget: number | null; share: number | null; lostBudget: number | null; lostRank: number | null; ideas: number; calls: number; won: number; nets: Net[] }
+interface Camp extends Nums { name: string; kind: string | null; status: string | null; state: string | null; reasons: string[]; budget: number | null; share: number | null; lostBudget: number | null; lostRank: number | null; /** Seen here, and Google's own checks left out. Older servers send neither. */ visitors?: number; checks?: number; ideas: number; calls: number; won: number; nets: Net[] }
 interface Word extends Nums { words: string; campaign: string }
 interface Place { place: string; name: string; type: string | null; url: string | null; views: number }
 interface Person { id: number; name: string; at: string; campaign: string; call: boolean; won: boolean }
@@ -17,23 +18,18 @@ export interface Report { days: number; month?: boolean; touch: string; seen: st
 const num = (n: number) => n.toLocaleString('en-US'), many = (n: number, one: string, more = `${one}s`) => `${num(n)} ${n === 1 ? one : more}`;
 const each = (cents: number, n: number) => (n ? usd(Math.round(cents / n)) : cents ? 'none yet' : '–'), pct = (x: number) => `${Math.round(x * 100)}%`;
 const counted = (c: number | null) => (c == null ? '–' : c % 1 ? c.toFixed(1) : num(c));
-const KIND: Record<string, string> = { SEARCH: 'Search', PERFORMANCE_MAX: 'Performance Max', DISPLAY: 'Display', VIDEO: 'Video', DEMAND_GEN: 'Demand Gen', SHOPPING: 'Shopping' };
-const STATE: Record<string, string> = { ELIGIBLE: 'Running', LIMITED: 'Running, limited', LEARNING: 'Learning', PAUSED: 'Paused', ENDED: 'Ended', PENDING: 'Not started yet', NOT_ELIGIBLE: 'Not running', MISCONFIGURED: 'Needs a fix', REMOVED: 'Removed' };
-const WHY: Record<string, string> = { BUDGET_CONSTRAINED: 'its budget runs out', BIDDING_STRATEGY_LEARNING: 'bidding is still learning', SEARCH_VOLUME_LIMITED: 'few people search for its words', HAS_ADS_DISAPPROVED: 'some ads are not approved', HAS_ADS_LIMITED_BY_POLICY: 'some ads are limited by a policy', BIDDING_STRATEGY_LIMITED: 'its bidding is limited', MOST_ADS_UNDER_REVIEW: 'most ads are still being reviewed' };
-const why = (r: string) => WHY[r] ?? r.toLowerCase().replace(/_/g, ' ');
 const MISSING: Record<string, string> = { nets: 'the networks', words: 'the search terms of Search campaigns', 'pmax words': 'the search terms of Performance Max', camps: 'budgets and status', share: 'how often Search ads could show', places: 'where Performance Max showed', countries: 'which countries campaigns are shown in' };
 /** What is copied stays one line each, whatever Google's text holds: a line break in it would paste as a second blocked word. */
 const line = (s: string) => s.replace(/\s+/g, ' ').trim();
-const and = (l: string[]) => (l.length < 3 ? l.join(' and ') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 
 /** One hue for what was spent, on one scale for every row, so where the money goes shows at a glance. The number beside it is the value. */
 const Bar = ({ n, top }: { n: number; top: number }) => <i className="ch-bar ga-bar" aria-hidden><u style={{ '--w': `${top ? (n / top) * 100 : 0}%` } as CSSProperties} /></i>;
-const COLS: [string, string][] = [['cents', 'Spent'], ['budget', 'A day'], ['views', 'Shown'], ['clicks', 'Clicks'], ['click', 'Per click'], ['ideas', 'Ideas'], ['idea', 'Per idea'], ['calls', 'Calls'], ['won', 'Clients'], ['conv', 'Google counted']];
+const COLS: [string, string][] = [['cents', 'Spent'], ['budget', 'A day'], ['views', 'Shown'], ['clicks', 'Clicks'], ['visitors', 'Came here'], ['click', 'Per click'], ['ideas', 'Ideas'], ['idea', 'Per idea'], ['calls', 'Calls'], ['won', 'Clients'], ['conv', 'Google counted']];
 function cells(c: Nums & Partial<Camp>, top: number, part = false) {
-  const v: Record<string, string> = { cents: usd(c.cents), budget: c.budget == null ? '–' : usd(c.budget), views: num(c.views), clicks: num(c.clicks), click: c.clicks ? usd(Math.round(c.cents / c.clicks)) : '–', ideas: part ? '–' : num(c.ideas ?? 0), idea: part ? '–' : each(c.cents, c.ideas ?? 0), calls: part ? '–' : num(c.calls ?? 0), won: part ? '–' : num(c.won ?? 0), conv: counted(c.conv) };
-  return COLS.map(([k, l]) => <td key={k} data-l={l} className={k === 'cents' ? 'ga-spent' : part && ['budget', 'ideas', 'idea', 'calls', 'won'].includes(k) ? 'ga-none' : undefined}>{k === 'cents' ? <><span>{v[k]}</span>{top > 0 && <Bar n={c.cents} top={top} />}</> : v[k]}</td>);
+  const v: Record<string, string> = { cents: usd(c.cents), budget: c.budget == null ? '–' : usd(c.budget), views: num(c.views), clicks: num(c.clicks), visitors: part || c.visitors == null ? '–' : num(c.visitors), click: c.clicks ? usd(Math.round(c.cents / c.clicks)) : '–', ideas: part ? '–' : num(c.ideas ?? 0), idea: part ? '–' : each(c.cents, c.ideas ?? 0), calls: part ? '–' : num(c.calls ?? 0), won: part ? '–' : num(c.won ?? 0), conv: counted(c.conv) };
+  return COLS.map(([k, l]) => <td key={k} data-l={l} className={k === 'cents' ? 'ga-spent' : part && ['budget', 'visitors', 'ideas', 'idea', 'calls', 'won'].includes(k) ? 'ga-none' : undefined}>{k === 'cents' ? <><span>{v[k]}</span>{top > 0 && <Bar n={c.cents} top={top} />}</> : v[k]}</td>);
 }
-const sumOf = (l: Camp[]) => l.reduce((s, c) => ({ ...s, clicks: s.clicks + c.clicks, views: s.views + c.views, cents: s.cents + c.cents, conv: c.conv == null ? s.conv : (s.conv ?? 0) + c.conv, ideas: s.ideas + c.ideas, calls: s.calls + c.calls, won: s.won + c.won, budget: c.budget == null || c.status === 'PAUSED' ? s.budget : (s.budget ?? 0) + c.budget }), { clicks: 0, views: 0, cents: 0, conv: null as number | null, ideas: 0, calls: 0, won: 0, budget: null as number | null });
+const sumOf = (l: Camp[]) => l.reduce((s, c) => ({ ...s, clicks: s.clicks + c.clicks, views: s.views + c.views, cents: s.cents + c.cents, conv: c.conv == null ? s.conv : (s.conv ?? 0) + c.conv, visitors: s.visitors + (c.visitors ?? 0), ideas: s.ideas + c.ideas, calls: s.calls + c.calls, won: s.won + c.won, budget: c.budget == null || c.status === 'PAUSED' ? s.budget : (s.budget ?? 0) + c.budget }), { clicks: 0, views: 0, cents: 0, conv: null as number | null, visitors: 0, ideas: 0, calls: 0, won: 0, budget: null as number | null });
 
 /** What deserves a look, in plain words, from what Google and this site say. */
 function advice(l: Camp[]) {
@@ -45,6 +41,8 @@ function advice(l: Camp[]) {
     if (c.clicks >= 25 && !c.ideas) out.push(`${c.name}: ${many(c.clicks, 'click')} and ${usd(c.cents)} without an idea yet. Look at its search terms below.`);
     if (c.reasons.some((r) => /DISAPPROVED|POLICY/.test(r))) out.push(`${c.name}: ${and(c.reasons.filter((r) => /DISAPPROVED|POLICY/.test(r)).map(why))}. Open it in Google Ads.`);
   }
+  // Where Google's count and this site's differ, and why.
+  for (const c of l) { const d = c.visitors == null ? '' : differ({ clicks: c.clicks, visitors: c.visitors, checks: c.checks ?? 0 }); if (d && (c.checks || Math.abs(c.clicks - c.visitors!) >= 3)) out.push(`${c.name || 'Without a campaign name'}: ${d}`); }
   const paid = l.filter((c) => c.ideas && c.cents);
   if (paid.length > 1) { const b = [...paid].sort((x, y) => x.cents / x.ideas - y.cents / y.ideas)[0]; out.push(`The cheapest ideas came from ${b.name}, at ${usd(Math.round(b.cents / b.ideas))} each.`); }
   return out;
@@ -122,7 +120,7 @@ export default function GoogleAds({ days, touch }: { days: string; touch: string
       <p className="ch-say ga-say">{a.cents || a.ideas ? <><b>{usd(a.cents)}</b> spent {when}, <b>{many(a.clicks, 'click')}</b>{a.clicks ? <> at {usd(Math.round(a.cents / a.clicks))} each</> : null}, <b>{many(a.ideas, 'idea')}</b>{a.ideas ? <> at {usd(Math.round(a.cents / a.ideas))} each</> : null}, {many(a.calls, 'call')} and {many(a.won, 'client')}.{a.budget ? <> Budgets now: {usd(a.budget)} a day.</> : null}</> : <>Nothing spent {when}.</>}</p>
       {tips.length > 0 && <ul className="ga-tips">{tips.map((t) => <li key={t}>{t}</li>)}</ul>}
       {d.campaigns.length ? <Campaigns d={d} /> : null}
-      <p className="soft ga-foot">Ideas, calls and clients are counted here, as above. A click on Performance Max doesn't say where it was shown, so ideas can't be split by network. <b>Google counted</b> is Google's own count of inquiries.{lost.length ? ` Google didn't let the script read ${and(lost)}.` : ''}</p>
+      <p className="soft ga-foot">Ideas, calls and clients are counted here, as above. A click on Performance Max doesn't say where it was shown, so ideas can't be split by network. <b>Came here</b> is the people this site saw from it, without Google's own checks of the ads. <b>Google counted</b> is Google's own count of inquiries.{lost.length ? ` Google didn't let the script read ${and(lost)}.` : ''}</p>
     </Block>
     <div className="two ga-two">
       <Block title="What people searched" count={d.words.length || undefined}><Searches words={d.words} /></Block>

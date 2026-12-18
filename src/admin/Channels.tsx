@@ -7,7 +7,8 @@ import { addDays, shortDay } from './time';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import { and, most, type Data, type Row, type Sum } from './sources';
 import { planLine } from '../shared/channels';
-import GoogleAds from './Ads';
+import GoogleAds, { type Report } from './Ads';
+import { differ } from './adwords';
 import './channels.css';
 
 /** Four, so they fit a phone of 320. Ads began on December 17, 2026: since the start is the longest view there is. */
@@ -47,11 +48,18 @@ function Best({ rows, d }: { rows: Row[]; d: Data }) {
   if (paid.length) return <>No ad brought an idea {w} yet, for {usd(paid.reduce((n, r) => n + (r.cost ?? 0), 0))} spent.</>;
   return <>No ad cost anything {w} yet.</>;
 }
+/** Google's count beside ours, campaign by campaign (server/adsreport.ts): how often Google showed it, the clicks and the cost, and the people this site saw. Says why they differ. */
+function Beside({ days, touch }: { days: string; touch: string }) {
+  const { data } = useData<Report>(`admin/adsreport?days=${days}&touch=${touch}`, 300_000), l = (data?.campaigns ?? []).filter((c) => c.visitors != null && c.views + c.clicks + c.cents + (c.visitors ?? 0) + (c.checks ?? 0) > 0);
+  if (!data?.seen || !l.length) return null;
+  return <div className="ch-beside"><h3>Google’s count beside ours</h3><ul>{l.map((c) => { const why = differ({ clicks: c.clicks, visitors: c.visitors ?? 0, checks: c.checks ?? 0 });
+    return <li key={c.name}><b>{c.name || 'Without a campaign name'}</b><span>Google: shown {many(c.views, 'time')}, {many(c.clicks, 'click')}, {usd(c.cents)}</span><span>Here: {many(c.visitors ?? 0, 'person', 'people')}</span>{why && <small>{why}</small>}</li>; })}</ul></div>;
+}
 /**
  * Which ads pay off: every paid place on its own line, side by side with what came without ads, and where each stands against its plan.
  * The plan's check is counted since the place began, whatever the period above (server/channels.ts).
  */
-function Compare({ d }: { d: Data }) {
+function Compare({ d, days, touch }: { d: Data; days: string; touch: string }) {
   const tests = new Map((d.tests ?? []).map((t) => [t.key, t]));
   const rows = ADS.map((k) => d.rows.find((r) => r.key === k) ?? (tests.has(k) ? none(k, tests.get(k)!.name) : null)).filter((r): r is Row => !!r);
   const free = d.rows.filter((r) => !r.paid), sum = (l: Row[], name: string): Row => ({ ...none('', name), paid: false, ...Object.fromEntries((['visitors', 'ideas', 'calls', 'proposals', 'won', 'cents'] as const).map((k) => [k, l.reduce((n, r) => n + r[k], 0)])), cost: l.some((r) => r.cost != null) ? l.reduce((n, r) => n + (r.cost ?? 0), 0) : null });
@@ -70,6 +78,7 @@ function Compare({ d }: { d: Data }) {
       <tbody>{rows.map((r) => line(r))}{line(sum(free, 'Without ads'))}</tbody>
       <tfoot>{line(sum(rows, 'All ads together'), true)}</tfoot>
     </table>
+    <Beside days={days} touch={touch} />
     <p className="soft ch-rule">Each test stops at half its money if no idea came and fewer than 1 in 100 visitors started the form. At its end it stays only with 2 ideas at $150 or less each, or a paying client. Google: a campaign stops at $400 without an idea. These checks count since each place began, by the last ad clicked.</p>
   </Block>;
 }
@@ -113,7 +122,7 @@ export default function Channels() {
     <main className="pg ch" aria-busy={!data}>
       {head(<Say d={d} />)}
       <p className="ch-touch">{touch === 'first' ? <><b>First visit:</b> each person counts for what brought them the very first time.</> : <><b>Last visit:</b> each person counts for the last way they came in before they wrote. Coming back by typing the address doesn't take that from an ad or a link.</>}</p>
-      <Compare d={d} />
+      <Compare d={d} days={days} touch={touch} />
       <Block title="By channel" act={<span className="soft ch-hint">Tap a channel for its campaigns</span>}>
         {d.rows.length ? <Table d={d} /> : <p className="quiet-line">Once people visit or write, each channel shows up here with what it brought.</p>}
       </Block>

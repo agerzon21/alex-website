@@ -10,6 +10,7 @@ import { addDays, due, local, longDay, since, today, until } from './time';
 import { Block, Bones, Loading, Trouble } from './ui';
 import { Alarm, Checked } from './Watch';
 import { offer } from './desk';
+import { notShown } from './adwords';
 import { linkTo, step, VERB } from './where';
 import { Badge, NotifyNudge } from './NotifyBits';
 import { OwedLine } from './Owed';
@@ -40,7 +41,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
   return (
     <main className="pg">
       <Alarm />
-      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {need === 0 ? (after.length + dlLater.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : need === 1 ? 'One thing needs you.' : `${need} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}<OwedLine o={d.owed} /></div>
+      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {need === 0 ? (after.length + dlLater.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : need === 1 ? 'One thing needs you.' : `${need} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}{ads?.dark && <p className="tdy-ads tdy-dark"><a href="#channels/ads">Your Google ads aren’t being shown{notShown(ads.dark.camps) ? `: ${notShown(ads.dark.camps)}` : '. Google gives no reason here: open Campaigns in Google Ads'}.</a></p>}<OwedLine o={d.owed} /></div>
         <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}{c.monthly > 0 && <li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li>}</ul></header>
       <div className="day3">
         <div className="col">

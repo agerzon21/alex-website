@@ -32,3 +32,7 @@
 .ch-cmp .ch-name{color:var(--text)}
 /* Nine numbers: three rows of three on a phone, so none stands alone. */
 @container view (max-width:760px){.ch-cmp .ch-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Google's count beside ours, under "Which ads pay off": one line per campaign, the reason below. */
+.ch-beside{margin-top:18px;padding-top:14px;border-top:1px solid var(--hair)}.ch-beside h3{font-size:16px;font-weight:680}.ch-beside li{display:grid;grid-template-columns:minmax(8em,1fr) auto auto;gap:2px 20px;align-items:baseline;padding:9px 0}.ch-beside li+li{border-top:1px solid var(--hair)}.ch-beside b{font-weight:650;overflow-wrap:anywhere}.ch-beside span{font-variant-numeric:tabular-nums;color:#434b59;white-space:nowrap}.ch-beside small{grid-column:1/-1;font-size:15px;color:var(--soft);text-wrap:pretty}
+@container view (max-width:760px){.ch-beside li{grid-template-columns:minmax(0,1fr)}.ch-beside span{white-space:normal}}

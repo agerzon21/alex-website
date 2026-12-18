@@ -11,7 +11,7 @@ export interface Stats {
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }
 interface Spot { scope: string; place: string; n: number }
-export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
+export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; /** How often Google showed it. */ views: number; /** Google's own checks of it, left out. */ checks: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
 export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; text: string; meter?: [have: number, need: number] }
 
 /** What was left out as Google's own checks of the ads, and in one line who did them. */
@@ -29,8 +29,10 @@ export const contacts = (d: Stats, k: string) => { const l = (d.reached ?? []).f
 const titled = (name: string, by: string) => (by === 'Google' ? (name ? campaign(name) : 'Without a campaign name') : by === SOMEWHERE ? (name ? `${campaign(name)}, not known where` : 'An ad without a name') : name ? `${campaign(name)} on ${by}` : `${by}, without a campaign name`);
 /** Every campaign once: what Google says about it beside what this site counted. The key is empty for Google's ads without a name. */
 export function campaigns(d: Stats): Ad[] {
-  const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, clicks: 0, people: 0, started: 0, sent: 0, reached: 0 }).get(key)!;
-  for (const r of d.ads.rows) { const a = at(r.campaign.toLowerCase(), campaign(r.campaign)); a.cents += r.cents; a.google += r.clicks; }
+  const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, views: 0, checks: 0, clicks: 0, people: 0, started: 0, sent: 0, reached: 0 }).get(key)!;
+  for (const r of d.ads.rows) { const a = at(r.campaign.toLowerCase(), campaign(r.campaign)); a.cents += r.cents; a.google += r.clicks; a.views += r.views ?? 0; }
+  // A campaign that only Google's own checks came from still shows, so the page can say why Google counted nothing.
+  for (const c of d.checks ?? []) { const by = c.by ?? 'Google', a = at(by === 'Google' ? c.camp : `${c.camp}|${by}`, titled(c.camp, by), by); a.checks += c.n; }
   for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), by = s.by ?? 'Google', a = at(k, titled(s.name ?? (by === 'Google' ? k : ''), by), by); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; a.reached = contacts(d, s.scope).people; }
   return [...all.values()].sort((a, b) => b.cents - a.cents || b.people - a.people);
 }

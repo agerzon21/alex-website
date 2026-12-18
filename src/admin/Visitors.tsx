@@ -5,6 +5,7 @@ import { go } from './where';
 import { useData } from './store';
 import { shortDay, since } from './time';
 import Told from './Told';
+import { differ } from './adwords';
 import { Block, Bones, Icon, Loading, Seg, Trouble } from './ui';
 import './visitors.css';
 
@@ -59,8 +60,10 @@ const Advice = ({ list }: { list: Tip[] }) => <ul className="vz-tips">{list.map(
 
 function Campaigns({ list, words, seen }: { list: Ad[]; words: Stats['ads']['words']; seen: string | null }) {
   if (!list.length) return <p className="quiet-line">{seen ? 'No ads ran in this period.' : 'Once the ads run, each campaign is listed here with what it cost and what one idea cost.'}</p>;
-  return <><ul className="vz-ads">{list.map((a) => <li key={a.key}><div><b>{a.name}</b><p>{[a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, people(a.people), a.started > 0 && `${num(a.started)} started the form`, a.reached > 0 && `${num(a.reached)} tapped call, text or email`].filter(Boolean).join(', ')}</p></div>
-    <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>)}</ul>
+  // Google's count beside the people seen here, for Google's campaigns once Google sends numbers; and why they differ.
+  return <><ul className="vz-ads">{list.map((a) => { const g = a.by === 'Google' && !!seen, why = g ? differ({ clicks: a.google, visitors: a.people, checks: a.checks }) : '';
+    return <li key={a.key}><div><b>{a.name}</b>{g && <p className="vz-g">Google: shown {many(a.views, 'time')}, {many(a.google, 'click')}{a.google > 0 && ` at ${usd(Math.round(a.cents / a.google))}`}. Here: {people(a.people)}.</p>}<p>{[!g && a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, !g && people(a.people), a.started > 0 && `${num(a.started)} started the form`, a.reached > 0 && `${num(a.reached)} tapped call, text or email`].filter(Boolean).join(', ')}</p>{why && <p className="vz-why">{why}</p>}</div>
+    <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>; })}</ul>
     {words.length > 0 && <details><summary>What they typed into Google</summary><ul className="plainlist words">{words.map((w) => <li key={w.words}><span>{w.words}</span><b>{many(w.clicks, 'click')}, {usd(w.cents)}</b></li>)}</ul></details>}
     <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.${list.some((a) => a.by !== 'Google') ? ' What ads elsewhere cost is not counted.' : ''}` : 'Costs appear once Google Ads sends its numbers.'}</p></>;
 }
@@ -117,7 +120,7 @@ export default function Visitors() {
   const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><div className="ch-pick"><Switch on="visitors" /><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={112} /><div className="two"><Bones n={1} h={420} /><Bones n={1} h={420} /></div></Loading>;
   const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
-  const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.length > 1 ? list.map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
+  const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.filter((a) => a.people).length > 1 ? list.filter((a) => a.people).map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
   const k = views.some(([v]) => v === pick) ? pick : views[0][0], before = d.days === 1 ? 'yesterday' : `in the ${d.days} days before`;
   const checks = <Checks d={d} show={() => { setWho('checks'); requestAnimationFrame(() => document.getElementById('visits')?.scrollIntoView({ block: 'start' })); }} />;
   if (!d.now.visits && !list.length && who !== 'checks') return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}{checks}<Now d={live} /><Ready live={live} days={days} set={setDays} /><Told /></main>;

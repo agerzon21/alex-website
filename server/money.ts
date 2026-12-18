@@ -41,6 +41,8 @@ export async function takeAds(req: Request, url: URL) {
       const camps = [...new Map(b.camps.filter((r: Row) => r && str(r.campaign, 120)).map((r: Row) => [str(r.campaign, 120), r])).values()] as Row[], word = (v: unknown) => (/^[A-Z_]{2,40}$/.test(String(v)) ? String(v) : null);
       const part = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(1, Math.max(0, Number(v))));
       await q('DELETE FROM ads_camps');
+      // Since when campaigns are switched on, so that "not shown for a day" can be said only after a day (adsreport.ts).
+      if (camps.some((r) => r.status === 'ENABLED')) await q(`INSERT INTO settings VALUES ('ads_first', to_jsonb(now())) ON CONFLICT (key) DO NOTHING`);
       // Where each is shown, as country codes: an empty list is everywhere, none is not known (an older script). checks.ts reads it.
       const countries = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...new Set(v.map(String).filter((c) => /^[A-Z]{2}$/.test(c)))].slice(0, 250) : null);
       if (camps.length) await q(`INSERT INTO ads_camps (campaign, kind, status, state, reasons, budget, share, lost_budget, lost_rank, countries) SELECT c, k, s, st, ARRAY(SELECT jsonb_array_elements_text(r)), bu, sh, lb, lr, CASE WHEN jsonb_typeof(co) = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(co)) END FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::jsonb[], $6::int[], $7::real[], $8::real[], $9::real[], $10::jsonb[]) x(c, k, s, st, r, bu, sh, lb, lr, co)`,
