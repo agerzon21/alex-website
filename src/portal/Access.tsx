@@ -14,13 +14,22 @@ function useAccess() {
 const on = (s: string) => { const t = near(s); return /^(today|yesterday|tomorrow)$/.test(t) ? t : `on ${t}`; };
 const toDo = (d: ClientAccess | null, id?: number) => d?.projects.filter((p) => id === undefined || p.id === id).flatMap((p) => (p.handoff ? [] : p.lines)) ?? [];
 
+/** The invites of the chosen project: to send, and sent but not confirmed yet. Null while it loads. */
+export function useAccessToDo() {
+  const { project } = usePortal(), [d] = useAccess(), mine = toDo(d, project?.id);
+  return d && { ask: mine.filter((l) => l.state === 'asked').length, wait: mine.filter((l) => l.state === 'sent').length, any: d.projects.length > 0 };
+}
+type ToDo = ReturnType<typeof useAccessToDo>;
 /** On Home and under More: a row to the list, while there is something on it. */
-export function AccessRow({ always = false, wrap = false }: { always?: boolean; /** In a list of its own. */ wrap?: boolean }) {
-  const { project } = usePortal(), [d] = useAccess(), mine = toDo(d, project?.id), ask = mine.filter((l) => l.state === 'asked').length, wait = mine.filter((l) => l.state === 'sent').length;
-  if (!d || (!ask && !wait && !(always && d.projects.length))) return null;
-  const row = <Row href="#access" icon="door" title={ask ? 'Give access' : 'Access'} text={ask ? (ask === 1 ? 'One invite to send' : `${ask} invites to send`) : wait ? 'Sent. Waiting for Alex to confirm' : 'What we have access to'} dot={ask > 0} />;
+export function AccessRow({ n, always = false, wrap = false }: { n: ToDo; always?: boolean; /** In a list of its own. */ wrap?: boolean }) {
+  if (!n || (!n.ask && !n.wait && !(always && n.any))) return null;
+  const row = <Row href="#access" icon="door" title={n.ask ? 'Give access' : 'Access'} text={n.ask ? (n.ask === 1 ? 'One invite to send' : `${n.ask} invites to send`) : n.wait ? 'Sent. Waiting for Alex to confirm' : 'What we have access to'} dot={n.ask > 0} />;
   return wrap ? <div className="rows acc-row">{row}</div> : row;
 }
+/** On Home, when nothing else waits for them: the invites are their turn. */
+export const AccessTurn = ({ ask }: { ask: number }) => <section className="sheet turn" aria-labelledby="turn"><p className="tag" id="turn"><b>Your turn</b></p><div className="try"><h2>{ask === 1 ? 'One invite to send' : `${ask} invites to send`}</h2><p>So the work can start in your own accounts. Each takes a minute, with steps for each service.</p><div className="acts"><Go href="#access">Give access</Go></div></div></section>;
+/** Under More, with its own reading. */
+export const AccessMore = () => <AccessRow n={useAccessToDo()} always />;
 
 /** The page: each invite we ask for, with steps for that service. They say when it is sent; Alex confirms when it arrives. */
 export default function Access() {

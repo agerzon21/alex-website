@@ -40,7 +40,7 @@ export const TEMPLATES: { key: 'site' | 'app'; name: string; hint: string; servi
   { key: 'app', name: 'App in the stores', hint: 'Apple and Google, this app only', services: ['apple', 'google'] },
 ];
 
-export const NEVER = 'Never send a password or a key, here or anywhere. An invite is all we need, and you can take it back any time.';
+export const NEVER = 'Never send a password or a key, here or anywhere. An invite is all we need.';
 
 /** The steps a client follows for one service. Our names come from Alex's settings; one that isn't known yet is asked for in Messages instead of guessed. */
 export function howTo(service: Service, a: Accounts, app: string): string[] {

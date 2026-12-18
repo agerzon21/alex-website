@@ -3,7 +3,7 @@ import { flat } from '../shared/markup';
 import { DESIGN, LAUNCH } from '../shared/parts';
 import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
-import { AccessRow } from './Access';
+import { AccessRow, AccessTurn, useAccessToDo } from './Access';
 import { TurnCard, turnDue, turnName } from './cards';
 import { first, isLive, isOpen, late, newMessages, said, soon, STATUS, thing, turns, type Proj } from './logic';
 import { Empty, Face, Go, Icon, Line, Row, Top, toTop, usePortal } from './ui';
@@ -12,7 +12,7 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : 
 
 /** One page that always says where the project is and what comes next. */
 export default function Home() {
-  const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main && (t.kind !== 'message' || t.asks));
+  const { home, project: p, pick } = usePortal(), [big, setBig] = useState(''), access = useAccessToDo(), list = turns(home, p), live = isLive(p), doable = live && !home.cards ? list.filter((t) => t.kind !== 'payment') : list, main = doable.find((t) => t.key === big) ?? doable[0], rest = list.filter((t) => t !== main && (t.kind !== 'message' || t.asks));
   const others = home.projects.filter((x) => x !== p).map((x) => ({ x, n: turns(home, x).filter((t) => (t.kind !== 'offer' || t.offer.project_id === x.id) && t.kind !== 'message').length })).filter((o) => o.n);
   const who = first(home.me.name), next = p?.steps.filter((s) => s.who === 'me' && !s.done_at) ?? [], fix = p?.deliverables.find((d) => d.status === 'changes'), agreed = home.proposals.find((o) => o.status === 'accepted');
   const url = web(p?.url), fresh = live && !!p?.live_on && daysTo(p.live_on) > -7, passed = p?.phase === 'review' && p.deliverables.some((d) => d.status === 'accepted' && d.kind === 'link' && !DESIGN.test(d.title)) && !next.some((s) => !LAUNCH.test(s.title));
@@ -20,11 +20,11 @@ export default function Home() {
     <Top title={fresh ? `It's live${who ? `, ${who}` : ''}.` : `${hello()}${who ? `, ${who}` : ''}.`} sub={p ? undefined : main ? undefined : agreed ? "It's agreed. I'm setting up your project now." : 'This is where your project will live.'}>{p && <Line p={p} />}{live && url && <a className="visit" href={url} target="_blank" rel="noreferrer"><span>{bare(url)}</span><Icon n="out" /></a>}</Top>
     <div className="wide body two">
       <div>
-        {main ? <section className="sheet turn" key={main.key} aria-labelledby="turn"><p className="tag" id="turn"><b>{(main.kind === 'answer' || main.kind === 'message') && !main.asks ? 'News' : main.kind === 'payment' && !home.cards ? 'To pay' : 'Your turn'}</b>{turnDue(main) && <span>{turnDue(main)}</span>}</p><TurnCard t={main} /></section>
+        {!main && access?.ask ? <AccessTurn ask={access.ask} /> : main ? <section className="sheet turn" key={main.key} aria-labelledby="turn"><p className="tag" id="turn"><b>{(main.kind === 'answer' || main.kind === 'message') && !main.asks ? 'News' : main.kind === 'payment' && !home.cards ? 'To pay' : 'Your turn'}</b>{turnDue(main) && <span>{turnDue(main)}</span>}</p><TurnCard t={main} /></section>
           : live ? <section className="sheet turn" aria-labelledby="turn">{!rest.length && <p className="tag"><b>Nothing for you to do</b></p>}<div className="try"><h2 id="turn">Want something changed?</h2><p>New opening hours, another picture, a whole new page. Tell me in your own words.</p><div className="acts"><Go href="#changes">Ask for a change</Go></div></div></section>
           : p ? <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try">{fix && p.phase !== 'paused' && p.phase !== 'ended' ? <><h2>I'm changing it: {fix.title}</h2>{fix.answer && <p>You wrote: {fix.answer}</p>}<p>I'll email you when you can look at it again.</p></> : <><h2>{p.phase === 'paused' ? "We're taking a break." : p.phase === 'ended' ? 'This project is over.' : passed ? 'You said yes. Now I put it live.' : "I'm on it."}</h2>{p.phase === 'paused' || p.phase === 'ended' ? <p>Write to me any time.</p> : passed ? <p>I'll email you the moment it's out.</p> : <><p>I'll email you as soon as I need you or there is something to see.</p>{next[0] && <p><b>Next:</b> {next[0].title}.{next[0].due_on && daysTo(next[0].due_on) >= 0 && ` Planned for ${near(next[0].due_on)}.`}</p>}</>}</>}</div></section>
           : <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try"><h2>{agreed ? `Next: ${agreed.title}` : 'We are just getting started.'}</h2><p>{agreed ? "You'll see every step here, and I'll email you when it's your turn." : "Once we agree on what to build, you'll follow every step here: how it looks, what's ready to try, and what comes next."}</p></div></section>}
-        {p && <AccessRow wrap />}
+        {p && (main || !access?.ask) && <AccessRow n={access} wrap />}
         {main && live && <div className="rows"><Row href="#changes" icon="pen" title="Want something changed?" text="Tell me in your own words" /></div>}
         {rest.length > 0 && <section className="group"><h2>{main ? 'After that' : 'Also open'}</h2><div className="rows">{rest.map((t) => <Row key={t.key} icon={t.kind === 'answer' || t.kind === 'message' ? 'chat' : t.kind === 'offer' ? 'offer' : t.kind === 'payment' ? 'card' : t.kind === 'step' ? 'check' : 'window'} title={turnName(t)} text={turnDue(t)} href={t.kind === 'payment' ? '#payments' : t.kind === 'message' ? '#messages' : t.kind === 'answer' ? `#changes/${t.request.id}` : undefined} onClick={() => { setBig(t.key); toTop(); }} />)}</div></section>}
         {others.length > 0 && <section className="group"><h2>On your other projects</h2><div className="rows">{others.map(({ x, n }) => <Row key={x.id} icon={x.kind === 'app' ? 'phone' : 'window'} title={x.name} text={n === 1 ? 'One thing is waiting for you' : `${n} things are waiting for you`} dot onClick={() => { pick(x.id); scrollTo({ top: 0 }); }} />)}</div></section>}

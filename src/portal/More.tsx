@@ -1,6 +1,6 @@
 import { whole } from '../shared/tax';
 import { money } from './api';
-import { AccessRow } from './Access';
+import { AccessMore } from './Access';
 import { stateOf } from './Offer';
 import { Row, Top, usePortal } from './ui';
 
@@ -12,7 +12,7 @@ export default function More() {
       <div><div className="rows">
         {p && <Row href="#payments" icon="card" title="Payments" text={left ? `${money(left)} open` : p.payments.length ? 'Everything is paid' : 'Nothing to pay right now'} />}
         {home.proposals.map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={stateOf(o)} />)}
-        <AccessRow always />
+        <AccessMore />
         <Row href="#help" icon="help" title="Help" text="Questions, the care plan, and how to reach me" />
       </div></div>
       <div><div className="rows"><Row onClick={signOut} icon="door" title="Sign out" text="You'll get a new code when you come back" /></div></div>

@@ -72,7 +72,7 @@ function LineForm({ line, d, path, close }: { line: AdminLine | null; d: AccessP
       <Field label="Got it" group><DateField label="Got it" none="Not yet" value={f.got_on} set={(got_on) => setF({ ...f, got_on })} /></Field>
       <Field label="Removed" group><DateField label="Removed" none="Not yet" value={f.removed_on} set={(removed_on) => setF({ ...f, removed_on })} /></Field></>}
     {line && !f.removed_on && <Field label="Why it stays after the handoff" hint="Only if it stays. The client sees this" wide><input value={f.why} onChange={(e) => setF({ ...f, why: e.target.value })} maxLength={300} placeholder="For example: DNS stays with us for the care plan" autoComplete="off" /></Field>}
-    <Field label="Steps for the client" hint="Empty: the usual ones below. One step per line" wide><Area value={f.step} min={2} maxLength={2000} placeholder={usual.join('\n')} onChange={(e) => setF({ ...f, step: e.target.value })} /></Field>
+    <Field label="Steps for the client" hint={f.step.trim() ? 'One step per line' : 'Empty: the usual ones below'} wide><Area value={f.step} min={2} maxLength={2000} placeholder="Your own steps, one per line, if the usual ones don't fit" onChange={(e) => setF({ ...f, step: e.target.value })} /></Field>
     {!f.step.trim() && <ol className="acc-how wide">{usual.map((x) => <li key={x}>{x}</li>)}</ol>}
     <Field label="Note" hint="Only you see this" wide><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={1000} autoComplete="off" /></Field>
     {bad ? <p className="acc-warn wide" role="alert"><Icon n="alert" s={18} />{SECRET_REFUSED(bad)}</p> : <p className="soft wide">Never a password or a key here. An invite is always enough.</p>}
@@ -96,7 +96,7 @@ function HandBack({ d, path, name, close }: { d: AccessPage; path: string; name:
     <footer><i /><button type="button" className="btn" onClick={close}>Close</button><button type="button" className="go" onClick={() => copy(done)}><Icon n="copy" s={18} />Copy</button></footer></div></Sheet>;
   return <Sheet title="Hand back" close={close}><div className="form">
     <p className="wide">Ask {name} to remove us from each service, then mark it here. Anything that stays needs a reason.</p>
-    <ul className="acc-hand wide">{lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{l.removed_on ? `Removed ${shortDay(l.removed_on)}` : l.got_on ? `Got it ${shortDay(l.got_on)}` : 'Never arrived'}</small></div>
+    <ul className="acc-hand wide">{lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{l.removed_on ? `Removed ${shortDay(l.removed_on)}` : l.got_on ? `Got it ${shortDay(l.got_on)}` : l.sent_on ? `Invite sent ${shortDay(l.sent_on)}, never confirmed` : 'Asked, never arrived'}</small></div>
       {l.removed_on ? <Icon n="check" /> : <><button type="button" className="btn small" disabled={busy} onClick={() => removed(l)}>Removed</button><input aria-label={`Why ${l.name} stays`} placeholder="Or: why it stays" value={l.why} maxLength={300} onChange={(e) => setWhy({ ...why, [l.id]: e.target.value })} /></>}</li>)}</ul>
     {bad && <p className="acc-warn wide" role="alert"><Icon n="alert" s={18} />{SECRET_REFUSED(bad)}</p>}
     <footer><span className="soft">{left.length ? `${left.length} still open` : 'All set'}</span><i /><button type="button" className="btn" onClick={close}>Cancel</button><button type="button" className="go" disabled={busy || left.length > 0 || !!bad} onClick={go}>Hand back</button></footer>
