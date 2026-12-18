@@ -106,7 +106,7 @@ export async function report(days: number) {
     // Whether the phone beside the form helps: who ticked something on it, and how many of them wrote.
     q(`WITH v AS (${now}), ${SCOPES} SELECT scope, count(DISTINCT who)::int AS people, count(DISTINCT who) FILTER (WHERE lead)::int AS sent FROM s WHERE EXISTS (SELECT 1 FROM visit_pages g WHERE g.visit_id = s.id AND g.steps @> '[["tick"]]') GROUP BY 1`),
     // Who tapped the phone number, a text, WhatsApp, Instagram or the email address, or copied one of them. way is empty for all of them together.
-    q(`WITH v AS (${now}), ${SCOPES}, r AS (SELECT DISTINCT s.scope, s.who, replace(e->>0, 'copy:', '') AS way FROM s JOIN visit_pages g ON g.visit_id = s.id CROSS JOIN LATERAL jsonb_array_elements(g.steps) e WHERE e->>0 IN ('tel', 'text', 'whatsapp', 'instagram', 'mail', 'copy:tel', 'copy:mail'))
+    q(`WITH v AS (${now}), ${SCOPES}, r AS (SELECT DISTINCT s.scope, s.who, replace(e->>0, 'copy:', '') AS way FROM s JOIN visit_pages g ON g.visit_id = s.id CROSS JOIN LATERAL jsonb_array_elements(g.steps) e WHERE e->>0 IN ('tel', 'text', 'whatsapp', 'instagram', 'linkedin', 'mail', 'copy:tel', 'copy:mail'))
       SELECT scope, way, count(DISTINCT who)::int AS people FROM r GROUP BY GROUPING SETS ((scope), (scope, way)) ORDER BY scope, way IS NOT NULL, people DESC, way`),
   ]);
   return { days: n, step, now: sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked, reached };

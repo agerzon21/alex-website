@@ -15,7 +15,7 @@ export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; t
 export const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 && cents < 10_000 ? 2 : 0, maximumFractionDigits: cents < 10_000 ? 2 : 0 });
 const none: Omit<Scope, 'scope'> = { name: null, clicks: 0, people: 0, stayed: 0, started: 0, sent: 0 };
 export const scope = (d: Stats, k: string): Scope => d.scopes.find((s) => s.scope === k) ?? { scope: k, ...none };
-const WAY: Record<string, string> = { tel: 'your number', text: 'a text', whatsapp: 'WhatsApp', instagram: 'Instagram', mail: 'your email address' };
+const WAY: Record<string, string> = { tel: 'your number', text: 'a text', whatsapp: 'WhatsApp', instagram: 'Instagram', linkedin: 'LinkedIn', mail: 'your email address' };
 /** Who tapped a way to reach Alex besides the form, and which: '3 your number, 1 a text'. */
 export const contacts = (d: Stats, k: string) => { const l = (d.reached ?? []).filter((x) => x.scope === k); return { people: l.find((x) => !x.way)?.people ?? 0, ways: l.filter((x) => x.way).map((x) => `${x.people} ${WAY[x.way!] ?? x.way}`).join(', ') }; };
 /** A campaign outside Google says where it ran. */

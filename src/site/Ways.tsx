@@ -7,6 +7,7 @@ const SIGN: Record<Way, JSX.Element> = {
   whatsapp: <path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.2-.1-.4-.1-.6.2-.2.3-.8.9-1 1.1-.1.2-.3.3-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.7-1.7-2-.1-.3 0-.5.2-.6.1-.2.3-.4.4-.6.2-.1.2-.3.3-.5.1-.2.1-.3 0-.5-.1-.1-.7-1.6-.9-2.2-.3-.6-.5-.5-.7-.5-.2 0-.4 0-.6 0-.2 0-.5.1-.8.4-.2.3-1 1-1 2.5 0 1.4 1.1 2.8 1.2 3 .2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.3 1.4.2 1.9.2.5-.1 1.7-.8 2-1.5.2-.7.2-1.2.1-1.4 0-.1-.2-.2-.5-.3m-5.5 7.4a9.9 9.9 0 0 1-5-1.4l-.3-.2-3.8 1 1-3.7-.2-.3a9.9 9.9 0 0 1-1.5-5.3c0-5.5 4.4-9.9 9.9-9.9 2.6 0 5.1 1 6.9 2.9a9.8 9.8 0 0 1 2.9 7c0 5.5-4.4 9.9-9.9 9.9m8.5-18.3A11.8 11.8 0 0 0 12.1 0C5.5 0 .2 5.3.2 11.9c0 2.1.5 4.1 1.5 5.9L.1 24l6.3-1.7a11.9 11.9 0 0 0 5.6 1.5h.1c6.5 0 11.8-5.3 11.8-11.9a11.8 11.8 0 0 0-3.4-8.4z" />,
   instagram: <g className="line"><rect x="1.650" y="1.650" width="20.700" height="20.700" rx="6.200" /><circle cx="12" cy="12" r="4.830" /><path d="M17.640 6.360v.01" /></g>,
   mail: <><rect x="1" y="3.750" width="22" height="16.500" rx="3.300" /><path className="flap" d="m2.650 6.500 9.350 7.150 9.350-7.150" /></>,
+  linkedin: <path transform="matrix(1.2 0 0 1.2 -2.23 -2.25)" d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 4.91v6.276zM5.337 7.433a2.064 2.064 0 1 1 0-4.128 2.064 2.064 0 0 1 0 4.128zm1.782 13.019H3.555V9h3.564v11.452z" />,
   form: <g className="line"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z" /><path d="m14.5 6 3.5 3.5" /></g>,
 };
 export const Sign = ({ of }: { of: Way }) => <i className={`sign is-${of}`} aria-hidden><svg viewBox="0 0 24 24">{SIGN[of]}</svg></i>;
@@ -40,10 +41,10 @@ export default function Reach() {
 
 /** The small button in the header, always close. The browser opens and closes the card (popover), so it works on the reading pages too. Nothing as long as there is only the form and email. */
 export const Quickly = () => QUICK ? <button type="button" className="quickly" aria-label={TEL ? `WhatsApp or call ${TEL_SHOWN}` : 'Send a message'} {...{ popovertarget: 'reach-card' }}><Sign of="whatsapp" />{TEL && <span aria-hidden>{TEL_SHOWN}</span>}</button> : null;
-/** That card, with all the ways. It stands at the end of the header. A finger can call the large number. */
+/** That card, with the quick ways and the form. It stands at the end of the header. A finger can call the large number. LinkedIn stays out, so a phone keeps one row of buttons there. */
 export const Card = ({ we, start }: { we?: boolean; start?: string }) => QUICK ? <div id="reach-card" className="reach-card" role="dialog" aria-label="Get in touch" {...{ popover: 'auto' }}>
   <p className="reach-head">{TEL ? 'WhatsApp or call' : 'Send a message'}</p>
   {TEL && <a className="reach-tel for-finger" href={WAY.call.href} aria-label={`Call ${TEL_SHOWN}`}><Sign of="call" />{TEL_SHOWN}</a>}
-  <Ways only={ORDER} start={start} />
+  <Ways only={ORDER.filter((w) => w !== 'linkedin')} start={start} />
   {TEL && <p className="reach-note"><Note we={we} /></p>}
 </div> : null;

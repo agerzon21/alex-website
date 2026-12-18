@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** What src/server.tsx offers. */
 interface Page { path: string }
-interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; drawPage(p: Page): string; drawReach(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
 
 /**
  * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
@@ -153,7 +153,7 @@ export const prerender = (): Plugin => {
       write('404.html', fill(page, s, s.NOT_FOUND))
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
       const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out') + `<style>${fs.readFileSync(path.join(root, 'src/site/glow.css'), 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '')}</style>`
-      for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), slim(must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--calls-->', s.callsNote)))
+      for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), slim(must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--reviews-->', s.drawReviews).replace('<!--calls-->', s.callsNote)))
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
       fs.rmSync(tmp, { recursive: true, force: true })

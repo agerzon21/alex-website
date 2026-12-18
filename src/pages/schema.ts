@@ -1,5 +1,5 @@
 import { PACKAGES, RUNS } from '../site/pricing';
-import { EMAIL, INSTAGRAM, TEL } from '../shared/contact';
+import { EMAIL, INSTAGRAM, TEL, WAY } from '../shared/contact';
 import type { Page } from './list';
 
 /**
@@ -8,7 +8,7 @@ import type { Page } from './list';
  */
 const O = 'https://www.gerz.dev', ME = { '@id': `${O}/#alex` }, STUDIO = { '@id': `${O}/#studio` };
 const alex = { '@type': 'Person', ...ME, name: 'Alex Gerzon', url: `${O}/`, image: `${O}/worlds/alex.webp`, jobTitle: 'Software developer', email: EMAIL, knowsAbout: ['Web design', 'Web development', 'Mobile app development'], sameAs: ['https://linkedin.com/in/gerzon', 'https://github.com/agerzon21', ...(INSTAGRAM ? [`https://www.instagram.com/${INSTAGRAM}/`] : [])] };
-const studio = { '@type': 'Organization', ...STUDIO, name: 'gerz.dev', alternateName: 'Alex Gerzon', url: `${O}/`, logo: `${O}/icon-192.png`, email: EMAIL, ...(TEL && { telephone: TEL, contactPoint: { '@type': 'ContactPoint', contactType: 'sales', telephone: TEL, email: EMAIL, areaServed: 'US', availableLanguage: 'en' } }), founder: ME, description: 'A one-person studio that designs and builds websites, apps and games for small businesses.', address: { '@type': 'PostalAddress', addressRegion: 'PA', addressCountry: 'US' } };
+const studio = { '@type': 'Organization', ...STUDIO, name: 'gerz.dev', alternateName: 'Alex Gerzon', url: `${O}/`, logo: `${O}/icon-192.png`, email: EMAIL, ...(TEL && { telephone: TEL, contactPoint: { '@type': 'ContactPoint', contactType: 'sales', telephone: TEL, email: EMAIL, areaServed: 'US', availableLanguage: 'en' } }), founder: ME, ...(WAY.linkedin.href && { sameAs: [WAY.linkedin.href] }), description: 'A one-person studio that designs and builds websites, apps and games for small businesses.', address: { '@type': 'PostalAddress', addressRegion: 'PA', addressCountry: 'US' } };
 const from = (n: number, url: string) => ({ '@type': 'Offer', url, priceSpecification: { '@type': 'PriceSpecification', minPrice: n, priceCurrency: 'USD' } });
 const service = (path: string, name: string, type: string, price: number | null, about: string) => ({ '@type': 'Service', '@id': `${O}${path}#service`, name, serviceType: type, description: about, url: `${O}${path}`, provider: STUDIO, areaServed: { '@type': 'Country', name: 'United States' }, ...(price && { offers: from(price, `${O}${path}`) }) });
 const SERVICES: Record<string, object> = {
