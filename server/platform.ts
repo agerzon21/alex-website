@@ -123,7 +123,7 @@ async function projectPage(id: number) {
   const p = await project(id);
   const [who, steps, deliverables, files, asked, payments, proposals, events] = await Promise.all([
     person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
-    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR o.id = $2 ORDER BY o.id DESC`, [id, p.paid_with ?? null]), calendar(...YEARS, { project: id }),
+    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR (o.id = $2 AND o.person_id = $3) ORDER BY o.id DESC`, [id, p.paid_with ?? null, p.person_id]), calendar(...YEARS, { project: id }),
   ]);
   return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null, siblings: await siblings(p) };
 }
@@ -303,7 +303,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   if (kind === 'payments') {
     const all = { ...old, ...set };
     if (all.monthly) set.dual = false;
-    else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE (project_id = $1 OR id = (SELECT paid_with FROM projects WHERE id = $1)) AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
+    else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE (project_id = $1 OR id = (SELECT paid_with FROM projects WHERE id = $1 AND person_id = proposals.person_id)) AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
     if (old && set.dual === old.dual) delete set.dual;
   }
   if (old) await update(kind, id, set); else id = await insert(kind, set);

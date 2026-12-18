@@ -4,7 +4,7 @@ import { runs } from '../src/shared/after.js';
 import { IN_A_DAY, IN_AN_HOUR, LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
 import { firstSteps, halves, letterOf, monthly, type FirstStep } from '../src/shared/parts.js';
 import { careTax, kindOf, kindOfGroup, payRate, plusTax, sums } from '../src/shared/tax.js';
-import { groupsOf, stepGroups } from '../src/shared/groups.js';
+import { groupsOf, MOST_GROUPS, stepGroups } from '../src/shared/groups.js';
 import type { Proposal } from '../src/shared/platform.js';
 import { dollars, NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
@@ -72,7 +72,7 @@ const SHARED = `(f."by" = 'client' OR EXISTS (SELECT 1 FROM deliverables d WHERE
 async function home(me: Me) {
   const mine = [me.id];
   const [projects, steps, deliverables, files, asked, notes, payments, events, proposals, messages] = await Promise.all([
-    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, p.paid_with::int, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), p.id DESC`, mine),
+    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), p.id DESC`, mine),
     q(`SELECT s.project_id::int, s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.visible ORDER BY s.sort, s.id`, mine),
     q(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND d.status <> 'draft' ORDER BY d.id DESC`, mine),
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
@@ -262,6 +262,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   const others = waysNamed(await ways());
   // A proposal for several projects (src/shared/groups.ts) makes one project per group. The first gets the money, the steps it is named in or no other is, and the yes.
   const groups = groupsOf(o as Proposal), split = groups.length > 1, kinds = groups.map(kindOfGroup), letter = letterOf(o as Proposal), kind = split ? kinds[0] : kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
+  if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to me, and I will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
   const all = firstSteps(letter, USUAL(kind === 'app')), to = split ? stepGroups(all.map((x) => x.title), groups) : all.map(() => 0), sorted = (l: FirstStep[]) => l.map((x, i) => ({ ...x, sort: i + 1 })), own = sorted(all.filter((_, i) => !to[i]));
   // A project that no step names gets its parts as its steps, so its page always says what comes next.
   const more = groups.slice(1).map((g, k) => ({ g, steps: ((l) => (l.length ? l : g.items.map((x): FirstStep => ({ who: 'me', title: x.text, detail: x.detail, done: false, sort: 0 }))))(all.filter((_, i) => to[i] === k + 1)) }));

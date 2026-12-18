@@ -11,10 +11,17 @@ type Item = Proposal['items'][number];
 export interface Group { name: string; items: Item[]; /** Where its parts stand among all the parts. */ at: number[]; /** The proposal's own group, named after the whole proposal. */ own: boolean }
 /** The most projects one proposal can make. */
 export const MOST_GROUPS = 6;
-const key = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-/** The name a part was given, as it is stored: one line, at most 120 characters. Empty: the proposal's own project. */
-export const groupName = (s: unknown) => (typeof s === 'string' ? [...s.replace(/\s+/g, ' ').trim()].slice(0, 120).join('') : '');
+/**
+ * The name a part was given, as it is stored: one line, at most 120 characters. Empty: the proposal's own project.
+ * It becomes a project's name, in emails and on pages, so control characters (a NUL can't even be stored), direction overrides that turn the text around
+ * and invisible spaces go. Letters of every script stay, and so does the joiner inside emoji.
+ */
+// eslint-disable-next-line no-control-regex
+const HIDDEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g;
+export const groupName = (s: unknown) => (typeof s === 'string' ? [...s.normalize('NFC').replace(HIDDEN, '').replace(/\s+/g, ' ').trim()].slice(0, 120).join('').replace(/[\uD800-\uDBFF]$/, '').trim() : '');
 
+/** Two names are one group when they read the same, also in other capitals. */
+const key = (s: string | undefined) => groupName(s).toLowerCase();
 /** The groups, the proposal's own first, then the others in the order their first part stands. Always at least one. */
 export function groupsOf(o: Pick<Proposal, 'title' | 'items'>): Group[] {
   const own = key(o.title), out = new Map<string, Group>([['', { name: o.title, items: [], at: [], own: true }]]);
