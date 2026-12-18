@@ -15,6 +15,8 @@ const TZ = `'America/New_York'`, DAYS = [7, 30, 90];
 const start = (back: number) => `(((now() AT TIME ZONE ${TZ})::date - ${back})::timestamp AT TIME ZONE ${TZ})`;
 /** Only the code as the site writes it, in capitals and in brackets: "ref" before an ordinary word ("refurbished") would link a message to a visit that a stranger named after that word. */
 const CODE = '\\(ref ([A-Z2-7]{8})\\)';
+/** Visits of one browser that are read for a person: its first ones. Nobody real comes back this often, but a stranger can send that many with one browser number, and each person linked to it would read them all. */
+const SAME = 300;
 
 export type Touch = 'first' | 'last';
 interface Way { channel: Channel; detail: string | null }
@@ -52,12 +54,15 @@ export async function channels(days: number, touch: Touch) {
         COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents
       FROM h WHERE (h.first_in IS NOT NULL OR h.by_hand) AND COALESCE(h.first_in, h.created_at) >= ${from}`),
     // Their visits: the one the form came from, and those whose code stands in a message, each with every other visit of the same browser.
-    q(`WITH l AS (SELECT id AS person_id, visit_id, 'form' AS how FROM people WHERE visit_id IS NOT NULL
-        UNION SELECT DISTINCT t.person_id, v.id, 'code' FROM messages m JOIN threads t ON t.id = m.thread_id
-          CROSS JOIN LATERAL (SELECT lower(substring(m.subject || ' ' || m.body FROM $1)) AS code) c JOIN visits v ON v.id LIKE c.code || '%' OR v.id LIKE 'early' || c.code || '%'
-          WHERE m.direction = 'in' AND t.folder <> 'junk' AND c.code IS NOT NULL),
-      lv AS (SELECT l.person_id, l.how, v.id, v.visitor_id FROM l JOIN visits v ON v.id = l.visit_id)
-      SELECT DISTINCT lv.person_id::int, lv.how, w.id, w.started_at, w.channel, w.detail, w.source, w.campaign, w.clicked, w.ad, w.ad_source FROM lv JOIN visits w ON w.id = lv.id OR (lv.visitor_id IS NOT NULL AND w.visitor_id = lv.visitor_id)`, [CODE]),
+    // The codes are read once from each message, then looked up by the start of each visit's number in one pass: matching every message with every visit took minutes at 50,000 visits.
+    q(`WITH c AS MATERIALIZED (SELECT DISTINCT t.person_id, lower(substring(m.subject || ' ' || m.body FROM $1)) AS code FROM messages m JOIN threads t ON t.id = m.thread_id
+          WHERE m.direction = 'in' AND t.folder <> 'junk' AND strpos(m.subject || ' ' || m.body, '(ref ') > 0),
+      l AS (SELECT id AS person_id, visit_id, 'form' AS how FROM people WHERE visit_id IS NOT NULL
+        UNION SELECT c.person_id, v.id, 'code' FROM c JOIN visits v ON left(v.id, 8) = c.code
+        UNION SELECT c.person_id, v.id, 'code' FROM c JOIN visits v ON substr(v.id, 6, 8) = c.code AND v.id LIKE 'early%'),
+      lv AS MATERIALIZED (SELECT l.person_id, l.how, v.id, v.visitor_id FROM l JOIN visits v ON v.id = l.visit_id)
+      SELECT lv.person_id::int, lv.how, w.id, w.started_at, w.channel, w.detail, w.source, w.campaign, w.clicked, w.ad, w.ad_source FROM lv JOIN visits w ON w.id = lv.id
+      UNION SELECT lv.person_id::int, lv.how, w.* FROM lv CROSS JOIN LATERAL (SELECT id, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE visitor_id = lv.visitor_id ORDER BY started_at LIMIT ${SAME}) w`, [CODE]),
     // Everybody who visited in this period, with every visit of theirs, so that their first one is known too.
     q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
     q(`SELECT campaign, sum(cents)::int AS cents FROM ads_days WHERE day >= ${day} GROUP BY campaign`),
@@ -70,12 +75,13 @@ export async function channels(days: number, touch: Touch) {
   const add = (w: Way, f: (s: Sum) => void) => { for (const s of [...at(w), total]) f(s); };
 
   // Visitors: one each, by the first visit of their browser or by the last way in.
-  const byWho = new Map<string, Row[]>(); for (const v of seen) byWho.set(v.who, [...(byWho.get(v.who) ?? []), v]);
+  // Lists grow in place: copying them for each visit took seconds for one browser with many visits.
+  const byWho = new Map<string, Row[]>(); for (const v of seen) { const l = byWho.get(v.who); if (l) l.push(v); else byWho.set(v.who, [v]); }
   for (const list of byWho.values()) { const w = touchOf(list, new Date(), touch); if (w) add(w, (s) => s.visitors++); }
 
   // People.
   const visits = new Map<number, Row[]>(), how = new Map<number, Set<string>>();
-  for (const l of links) { visits.set(l.person_id, [...(visits.get(l.person_id) ?? []), l]); how.set(l.person_id, (how.get(l.person_id) ?? new Set()).add(l.how)); }
+  for (const l of links) { const v = visits.get(l.person_id); if (v) v.push(l); else visits.set(l.person_id, [l]); how.set(l.person_id, (how.get(l.person_id) ?? new Set()).add(l.how)); }
   const wrote = { all: 0, code: 0, form: 0, none: 0 };
   for (const h of people) {
     if (h.email && test(h.email)) continue;
