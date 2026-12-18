@@ -47,3 +47,8 @@
   .as-open>.as-log{flex:1 1 0;min-height:0}
   .ib .as-fold{min-height:40px}.as-what{display:none}
 }
+/* The formatted box (RichBox.tsx) has its toolbar on top. On a phone, while the chat is open, the box gives up the toolbar's height so Send stays in sight,
+   and on short phones the toolbar is lower. Under 620 pixels it steps aside, like the quick changes (folding the chat brings both back). Nothing here depends on focus, so nothing moves under a tap. */
+@media(max-width:800px){.ib-reply:has(>.as-open) .ib-letter .rb-edit{max-height:max(72px,calc(18dvh - 48px))}}
+@media(max-width:800px) and (max-height:700px){.ib-reply:has(>.as-open) .rb-bar{padding:0 6px}.ib-reply:has(>.as-open) .rb-bar :is(.fm-tool,.rb-see){height:36px;min-height:36px}.ib-reply:has(>.as-open) .ib-letter .rb-edit{max-height:max(64px,calc(17dvh - 36px))}}
+@media(max-width:800px) and (max-height:620px){.ib-reply:has(>.as-open) .rb-bar{display:none}.ib-reply:has(>.as-open) .ib-letter .rb-edit{max-height:13dvh}}
