@@ -69,7 +69,8 @@ export async function reviewsAdmin(id: number, post: boolean, b: Row) {
     if (!r) throw new Fail(404, 'That review is gone.');
     const name = 'shown_name' in b ? str(b.shown_name, 200).replace(/\s+/g, ' ') : r.shown_name as string, status = 'status' in b ? b.status : r.status;
     if (!['pending', 'approved', 'hidden'].includes(status)) throw new Fail(400, 'Approve it or hide it.');
-    const wrong = nameProblem(name, r);
+    // Hiding is always possible, even when the client's details changed since and the old name no longer passes.
+    const wrong = status === 'approved' || 'shown_name' in b ? nameProblem(name, r) : '';
     if (wrong) throw new Fail(400, wrong);
     if (status === 'approved') {
       if (!r.may_show) throw new Fail(409, "They didn't say yes to showing it, so it stays between you.");
