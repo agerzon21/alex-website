@@ -35,7 +35,7 @@ export function Access({ id, name }: { id: number; name: string }) {
         <div className="acc-act"><span className={`acc-state ${l.state !== 'removed' && l.why.trim() ? 'stays' : l.state}`}>{stateName(l)}</span>
           {l.state === 'sent' ? <button className="go small" disabled={busy} onClick={() => move(l, 'got', `Got it: ${l.name}`)}>Got it</button>
             : l.state === 'asked' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'got', `Got it: ${l.name}`)}>Got it</button>
-              : l.state === 'got' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'removed', `Removed: ${l.name}`)}>Removed</button> : null}</div>
+              : l.state === 'got' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'removed', `Removed: ${l.name}`)}>Mark removed</button> : null}</div>
       </li>)}</ul>}
     {noGithub && <p className="acc-warn"><Icon n="alert" s={18} />Our GitHub name isn't set, so {name} is told to wait for it in Messages. <button className="txt" onClick={() => setNames(true)}>Add it</button></p>}
     {d.phase === 'ended' && d.open > 0 && !d.handoff && <p className="acc-warn"><Icon n="alert" s={18} />The project is over, and {d.open === 1 ? 'one access is' : `${d.open} accesses are`} not given back yet.</p>}
@@ -97,7 +97,7 @@ function HandBack({ d, path, name, close }: { d: AccessPage; path: string; name:
   return <Sheet title="Hand back" close={close}><div className="form">
     <p className="wide">Ask {name} to remove us from each service, then mark it here. Anything that stays needs a reason.</p>
     <ul className="acc-hand wide">{lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{l.removed_on ? `Removed ${shortDay(l.removed_on)}` : l.got_on ? `Got it ${shortDay(l.got_on)}` : l.sent_on ? `Invite sent ${shortDay(l.sent_on)}, never confirmed` : 'Asked, never arrived'}</small></div>
-      {l.removed_on ? <Icon n="check" /> : <><button type="button" className="btn small" disabled={busy} onClick={() => removed(l)}>Removed</button><input aria-label={`Why ${l.name} stays`} placeholder="Or: why it stays" value={l.why} maxLength={300} onChange={(e) => setWhy({ ...why, [l.id]: e.target.value })} /></>}</li>)}</ul>
+      {l.removed_on ? <Icon n="check" /> : <><button type="button" className="btn small" disabled={busy} onClick={() => removed(l)}>Mark removed</button><input aria-label={`Why ${l.name} stays`} placeholder="Or: why it stays" value={l.why} maxLength={300} onChange={(e) => setWhy({ ...why, [l.id]: e.target.value })} /></>}</li>)}</ul>
     {bad && <p className="acc-warn wide" role="alert"><Icon n="alert" s={18} />{SECRET_REFUSED(bad)}</p>}
     <footer><span className="soft">{left.length ? `${left.length} still open` : 'All set'}</span><i /><button type="button" className="btn" onClick={close}>Cancel</button><button type="button" className="go" disabled={busy || left.length > 0 || !!bad} onClick={go}>Hand back</button></footer>
   </div></Sheet>;

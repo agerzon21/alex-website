@@ -28,7 +28,7 @@ const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Unrelated']] as
 const FROM = 'gerz-inbox-from', kept = () => { try { const v = localStorage.getItem(FROM) ?? ''; return ORIGINS.includes(v) ? v : ''; } catch { return ''; } };
 const keep = (v: string) => { try { if (v) localStorage.setItem(FROM, v); else localStorage.removeItem(FROM); } catch { /* A private window keeps nothing. */ } };
 /** A small red number at the top right of a tab, as on an app's icon. Nothing at 0. */
-const Badge = ({ n, what }: { n: number; what: string }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
+const Badge = ({ n, what, quiet }: { n: number; what: string; /** Gray: nothing there asks for Alex first (Unrelated). */ quiet?: boolean }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}${quiet ? ' ib-gray' : ''}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
 const kindOf = (t: Any): Kind => (t.kind && t.kind !== 'inbox' ? t.kind : 'spam');
 
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
@@ -60,7 +60,7 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     <div ref={root} className="ib-room"><div className={`ib${open ? ' ib-reading' : ''}`}>
       <section className="ib-list" aria-label="Conversations">
         <div className="ib-find"><input type="search" value={find} onChange={(e) => { setFind(e.target.value); setMost(100); }} placeholder="Search names, emails, words" aria-label="Search" />
-          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); setMost(100); }}><span>{l}<Badge n={counts[k] ?? 0} what={k === 'junk' ? 'new' : 'unread'} /></span></button>)}</div>
+          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); setMost(100); }}><span>{l}<Badge n={counts[k] ?? 0} what={k === 'junk' ? 'new' : 'unread'} quiet={k === 'junk'} /></span></button>)}</div>
           <div className="ib-sort"><span className="ib-sort-from"><span aria-hidden>From</span><Select className="select inline" label="Where it came from" value={from} set={(v) => { setFrom(v); keep(v); setMost(100); }} items={[{ v: '', label: 'All' }, ...ORIGINS.map((o) => ({ v: o, label: ORIGIN_NAMES[o as keyof typeof ORIGIN_NAMES] }))]} /></span>
             {folder === 'junk' && !find && <span><span aria-hidden>Kind</span><Select className="select inline" label="Which kind of unrelated" value={kind} set={(v) => { setKind(v); setMost(100); }} items={[{ v: '', label: `All${counts.junk ? ` (${counts.junk})` : ''}` }, ...KINDS.map((k) => ({ v: k, label: `${KIND_NAMES[k]}${counts[k] ? ` (${counts[k]})` : ''}` }))]} /></span>}</div></div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}
