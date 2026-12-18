@@ -60,6 +60,8 @@ export async function merge(id: number, b: Row) {
     // What the assistant offered to remember names its person.
     moved.offers = await q(`SELECT id::int, offers FROM talks WHERE offers @> jsonb_build_array(jsonb_build_object('person', $1::bigint))`, [id]);
     await q(`UPDATE talks SET offers = (SELECT jsonb_agg(CASE WHEN o->'person' = to_jsonb($1::bigint) THEN o || jsonb_build_object('person', $2::bigint) ELSE o END ORDER BY n) FROM jsonb_array_elements(offers) WITH ORDINALITY x(o, n)) WHERE offers @> jsonb_build_array(jsonb_build_object('person', $1::bigint))`, [id, into]);
+    // Who was joined into this one earlier stays undoable: those records now name the person who stays, and an Undo of this merge gives them back.
+    moved.merges = (await q(`UPDATE merges SET into_id = $2 WHERE into_id = $1 RETURNING id::int`, [id, into])).map((r) => r.id);
     const was = await one(`SELECT row_to_json(f) AS r FROM people f WHERE id = $1`, [id]), after = (await one(`SELECT * FROM people WHERE id = $1`, [into]))!;
     await q(`DELETE FROM people WHERE id = $1`, [id]);
     const m = await one(`INSERT INTO merges (into_id, from_id, was, before, after, moved) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::int`, [into, id, JSON.stringify(was!.r), JSON.stringify({ ...pick(to, FILLED), old_emails: to.old_emails }), JSON.stringify({ ...pick(after, FILLED), old_emails: after.old_emails }), JSON.stringify(moved)]);
@@ -83,6 +85,7 @@ export async function unmerge(into: number, b: Row) {
     await q(`INSERT INTO people (${cols.map((c) => `"${c}"`).join(', ')}) SELECT ${cols.map((c) => `r."${c}"`).join(', ')} FROM jsonb_populate_record(NULL::people, $1) r`, [JSON.stringify(was)]);
     for (const t of ['threads', 'events', 'client_memory', 'talks']) await q(`UPDATE ${t} SET person_id = $1 WHERE person_id = $2 AND id = ANY($3::bigint[])`, [from, into, moved[t] ?? []]);
     await q(`UPDATE letters_sent SET person_id = $1 WHERE person_id = $2 AND delivery_id = ANY($3::text[])`, [from, into, moved.letters ?? []]);
+    await q(`UPDATE merges SET into_id = $1 WHERE into_id = $2 AND id = ANY($3::bigint[])`, [from, into, moved.merges ?? []]);
     for (const f of moved.facts ?? []) {
       if ((moved.added ?? []).includes(f.key)) await q(`DELETE FROM facts WHERE person_id = $1 AND key = $2 AND value = $3`, [into, f.key, f.value]);
       await q(`INSERT INTO facts (person_id, key, value, "by", updated_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (person_id, key) DO NOTHING`, [from, f.key, f.value, f.by, f.updated_at]);
