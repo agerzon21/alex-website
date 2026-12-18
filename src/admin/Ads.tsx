@@ -110,8 +110,8 @@ function People({ list, days }: { list: Person[]; days: number }) {
 export default function GoogleAds({ days, touch }: { days: string; touch: string }) {
   const { data } = useData<Report>(`admin/adsreport?days=${days}&touch=${touch}`, 300_000), [kept, setKept] = useState<Report | null>(null);
   if (data && data !== kept) setKept(data); const d = data ?? kept;
-  // From the line on Today: straight to this part, once it is there.
-  useEffect(() => { if (d && location.hash === '#channels/ads') document.getElementById('ads')?.scrollIntoView({ block: 'start' }); }, [!!d]); // eslint-disable-line react-hooks/exhaustive-deps
+  // From the line on Today: straight to this part, once it is there, after the page has gone to its top.
+  useEffect(() => { if (!d || location.hash !== '#channels/ads') return; const t = setTimeout(() => document.getElementById('ads')?.scrollIntoView({ block: 'start' }), 150); return () => clearTimeout(t); }, [!!d]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return <Block title="Google Ads, campaign by campaign"><Bones n={3} h={52} /></Block>;
   if (!d.seen && !d.campaigns.length) return <Block title="Google Ads, campaign by campaign"><p className="quiet-line">Once the script in Google Ads runs, each campaign shows up here with what it cost and brought.</p></Block>;
   const a = sumOf(d.campaigns), tips = advice(d.campaigns), lost = d.missing.map((m) => MISSING[m]).filter(Boolean), when = d.days ? `in the last ${d.days} days` : 'so far';
