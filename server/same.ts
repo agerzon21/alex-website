@@ -9,11 +9,17 @@ import { Fail } from './util.js';
  * Here are the people it could be, with the reason. Only Alex's click brings them together.
  * The same for somebody whose address came back: often they wrote once more with the right one.
  */
-export const likely = (id: number) => q(`WITH me AS (SELECT h.id, lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) AS name, right(regexp_replace(COALESCE(c.phone, h.phone, ''), '\\D', '', 'g'), 10) AS phone, c.apart, c.thread_id FROM people h JOIN threads t ON t.person_id = h.id JOIN contacts c ON c.thread_id = t.id WHERE h.id = $1 AND h.email IS NULL ORDER BY c.created_at LIMIT 1)
-  SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN strpos(said.text, ' ' || h.email || ' ') > 0 THEN 'They wrote this address' WHEN length(me.phone) = 10 AND right(regexp_replace(COALESCE(h.phone, ''), '\\D', '', 'g'), 10) = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
+/**
+ * A phone number as digits with its country code, so that only the same number matches: "+44 7700 900124" is 447700900124 and never (770) 090-0124.
+ * Ten digits without a code are a US or Canadian number, as people type them here: "(555) 222-0000" and "+1 555 222 0000" are both 15552220000. Under ten digits it is nobody's ('').
+ */
+export const TEL = (x: string) => `(CASE WHEN length(regexp_replace(COALESCE(${x}, ''), '\\D', '', 'g')) < 10 THEN '' WHEN COALESCE(${x}, '') ~ '^\\s*\\+' THEN regexp_replace(${x}, '\\D', '', 'g')
+  WHEN COALESCE(${x}, '') ~ '^\\s*00' THEN regexp_replace(regexp_replace(${x}, '\\D', '', 'g'), '^00', '') WHEN length(regexp_replace(${x}, '\\D', '', 'g')) = 10 THEN '1' || regexp_replace(${x}, '\\D', '', 'g') ELSE regexp_replace(${x}, '\\D', '', 'g') END)`;
+export const likely = (id: number) => q(`WITH me AS (SELECT h.id, lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) AS name, CASE WHEN COALESCE(c.phone, '') <> '' THEN ${TEL(`'+' || c.phone`)} ELSE ${TEL('h.phone')} END AS phone, c.apart, c.thread_id FROM people h JOIN threads t ON t.person_id = h.id JOIN contacts c ON c.thread_id = t.id WHERE h.id = $1 AND h.email IS NULL ORDER BY c.created_at LIMIT 1)
+  SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN strpos(said.text, ' ' || h.email || ' ') > 0 THEN 'They wrote this address' WHEN me.phone <> '' AND ${TEL('h.phone')} = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
     FROM me CROSS JOIN LATERAL (SELECT ' ' || regexp_replace(regexp_replace(COALESCE(lower(string_agg(body, ' ')), ''), '[^a-z0-9._%+@-]+', ' ', 'g'), '\\.*( |$)', ' ', 'g') AS text FROM messages WHERE thread_id = me.thread_id AND direction = 'in') said JOIN people h ON h.id <> me.id AND NOT h.id = ANY(me.apart)) x WHERE x.why IS NOT NULL ORDER BY x.why = 'Same name', x.id LIMIT 3`, [id]).then(async (l) => [...l, ...(await twins(id))]);
-const twins = (id: number) => q(`SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN length(me.phone) = 10 AND right(regexp_replace(COALESCE(h.phone, ''), '\\D', '', 'g'), 10) = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
-    FROM (SELECT id, lower(btrim(regexp_replace(name, '\\s+', ' ', 'g'))) AS name, right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) AS phone FROM people WHERE id = $1 AND mail_bad = 'bounced') me JOIN people h ON h.id <> me.id) x WHERE x.why IS NOT NULL ORDER BY x.why = 'Same name', x.id LIMIT 3`, [id]);
+const twins = (id: number) => q(`SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN me.phone <> '' AND ${TEL('h.phone')} = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
+    FROM (SELECT id, lower(btrim(regexp_replace(name, '\\s+', ' ', 'g'))) AS name, ${TEL('phone')} AS phone FROM people WHERE id = $1 AND mail_bad = 'bounced') me JOIN people h ON h.id <> me.id) x WHERE x.why IS NOT NULL ORDER BY x.why = 'Same name', x.id LIMIT 3`, [id]);
 
 /** Whether `id` can become a part of somebody else: only who wrote in a chat, or whose address came back, and who has nothing of their own yet. */
 export const loose = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.mail_bad = 'bounced' OR (h.email IS NULL AND EXISTS (SELECT 1 FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id))) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)`, [id]));
@@ -111,12 +117,7 @@ export async function unmerge(into: number, b: Row) {
 /* ---------- One person, all channels ---------- */
 /** The channel of a thread as Alex sees it: a site thread that came from a Google ad's form is "google". */
 export const CHANNEL = (t: string) => `CASE WHEN ${t}.channel = 'site' AND EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = ${t}.id) THEN 'google' ELSE ${t}.channel END`;
-const tidyName = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-/** A number counts from ten digits on, and only its last ten: "+1 (555) 222-0000" and "5552220000" are the same. An empty one is nobody's. */
-const tel = (s: unknown) => { const d = String(s ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
-const FULL = (n: string) => n.includes(' ') && !/^\+?\d/.test(n) && !/^someone on /.test(n);
-const WHY = ['They wrote this address', 'Same email', 'Same phone number', 'Same name'];
-
+const WHY = ['Same email', 'Same phone number', 'They wrote this address', 'Same name'];
 /** The conversations of one person, by channel, newest first. */
 async function channelsOf(id: number, email: string | null) {
   const out: { channel: string; handle: string | null; threads: Row[] }[] = [];
@@ -127,46 +128,64 @@ async function channelsOf(id: number, email: string | null) {
   }
   return out;
 }
+const NAME = (x: string) => `lower(btrim(regexp_replace(${x}, '\\s+', ' ', 'g')))`;
 /**
- * GET people/:id/same: their channels, who else they could be, and who was joined into them. Only suggestions: nothing happens without Alex's press.
- * Somebody without a number or an address (a WhatsApp username) is only ever suggested by a full name, never by an empty number.
+ * What can tie two people together, one row each: an address (also an old one), a number they typed, a number WhatsApp gave ("chat"), a full name.
+ * Two people match where a key is the same. Postgres joins these once, so the list of clients doesn't compare everybody with everybody.
  */
-const PEOPLE = `SELECT h.id::int, h.name, h.email, h.company, h.phone, h.old_emails, h.mail_bad,
-      ARRAY(SELECT c.phone FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id AND c.phone IS NOT NULL) AS phones,
-      ARRAY(SELECT DISTINCT ${CHANNEL('t')} FROM threads t WHERE t.person_id = h.id) AS channels,
-      (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed FROM people h`;
-const mails = (p: Row) => [p.email, ...(p.old_emails ?? [])].filter(Boolean).map((e: string) => e.toLowerCase()), phones = (p: Row) => [p.phone, ...(p.phones ?? [])].map(tel).filter(Boolean);
-/** Why `y` could be `x`, by address, number or full name, or ''. "They wrote this address" needs their messages and is only in sameAs. */
-const alike = (x: Row, y: Row) => { const n = tidyName(x.name); return mails(y).some((e) => mails(x).includes(e)) ? WHY[1] : phones(y).some((p) => phones(x).includes(p)) ? WHY[2] : FULL(n) && tidyName(y.name) === n ? WHY[3] : ''; };
-const apartPairs = async () => { const m = new Map<number, Set<number>>(), put = (a: number, b: number) => { if (!m.has(a)) m.set(a, new Set()); m.get(a)!.add(b); };
-  for (const r of await q(`SELECT a::int, b::int FROM people_apart UNION SELECT t.person_id::int, unnest(c.apart)::int FROM contacts c JOIN threads t ON t.id = c.thread_id`)) { put(r.a, r.b); put(r.b, r.a); }
-  return m; };
+const KEYS = `SELECT h.id, 'e:' || lower(e) AS k, 'email' AS how FROM people h CROSS JOIN LATERAL unnest(array_append(h.old_emails, h.email)) e WHERE COALESCE(e, '') <> ''
+  UNION SELECT h.id, 'p:' || ${TEL('h.phone')}, 'typed' FROM people h WHERE ${TEL('h.phone')} <> ''
+  UNION SELECT t.person_id, 'p:' || ${TEL(`'+' || c.phone`)}, 'chat' FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE ${TEL(`'+' || c.phone`)} <> ''
+  UNION SELECT h.id, 'n:' || ${NAME('h.name')}, 'name' FROM people h WHERE ${NAME('h.name')} LIKE '% %' AND h.name !~ '^\\s*\\+?\\d' AND ${NAME('h.name')} NOT LIKE 'someone on %'`;
+const OFF = `SELECT a, b FROM people_apart UNION SELECT b, a FROM people_apart UNION SELECT t.person_id, x FROM contacts c JOIN threads t ON t.id = c.thread_id, unnest(c.apart) x UNION SELECT x, t.person_id FROM contacts c JOIN threads t ON t.id = c.thread_id, unnest(c.apart) x`;
+/** Everybody who shares a key with one of `ids`, unless Alex said they are not the same. `sure`: the same number, given by WhatsApp on both sides. */
+const pairs = (ids: number[]) => q(`WITH k AS (${KEYS}), off AS (${OFF})
+  SELECT a.id::int AS me, b.id::int AS other, array_agg(DISTINCT left(a.k, 1)) AS kinds, bool_or(left(a.k, 1) = 'p' AND a.how = 'chat' AND b.how = 'chat') AS sure
+  FROM k a JOIN k b ON a.k = b.k AND a.id <> b.id WHERE a.id = ANY($1::bigint[]) AND NOT EXISTS (SELECT 1 FROM off WHERE off.a = a.id AND off.b = b.id) GROUP BY a.id, b.id`, [ids]);
 /** For the list of clients: how many "Same person?" suggestions each of these has, by address, number or name. */
 export async function sameCounts(ids: number[]): Promise<Map<number, number>> {
-  const all = await q(PEOPLE), off = await apartPairs(), out = new Map<number, number>();
-  for (const x of all.filter((p) => ids.includes(p.id))) out.set(x.id, all.filter((y) => y.id !== x.id && !off.get(x.id)?.has(y.id) && alike(x, y)).length);
+  const out = new Map<number, number>();
+  for (const r of await pairs(ids)) out.set(r.me, (out.get(r.me) ?? 0) + 1);
   return out;
 }
+/** How much a reason proves. Anybody can type a number, an address or a name into a form or a chat; WhatsApp checks a number itself. */
+const STRENGTH: Record<string, ['strong' | 'weak', string]> = {
+  'Same email': ['strong', 'One of their addresses is the same.'],
+  'Same phone number sure': ['strong', 'WhatsApp gave this number on both sides.'],
+  'Same phone number': ['weak', 'A number typed into a form or a chat proves nothing. Ask them first.'],
+  'They wrote this address': ['weak', 'Anybody can type an address. Ask them first.'],
+  'Same name': ['weak', 'Different people can have the same name. Ask them first.'],
+};
+/**
+ * GET people/:id/same: their channels, who else they could be, and who was joined into them. Only suggestions: nothing happens without Alex's press.
+ * Each suggestion says why, how much that proves, and warns before somebody is joined into a client with a project, a proposal or the portal.
+ * Somebody without a number or an address (a WhatsApp username) is only ever suggested by a full name, never by an empty number.
+ */
 export async function sameAs(id: number) {
   const me = await one(`SELECT id::int, name, email, phone, old_emails FROM people WHERE id = $1`, [id]);
   if (!me) throw new Fail(404, 'That person is gone.');
-  const all = await q(PEOPLE), x = all.find((p) => p.id === id)!, apartOf = (await apartPairs()).get(id) ?? new Set<number>();
-  const said = ` ${String((await one(`SELECT lower(string_agg(body, ' ')) AS s FROM (SELECT m.body FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND m.direction = 'in' AND m.warning IS NULL ORDER BY m.created_at DESC LIMIT 50) x`, [id]))?.s ?? '').replace(/[^a-z0-9._%+@-]+/g, ' ')} `;
-  const mine = { mails: mails(x) };
-  // Somebody else's chat in which they wrote this person's address.
-  const wrote = new Set(mine.mails.length ? (await q(`SELECT DISTINCT t.person_id::int AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND m.warning IS NULL AND t.person_id <> $1 AND t.channel IN ('whatsapp','instagram') AND lower(m.body) LIKE ANY($2::text[])`, [id, mine.mails.map((e) => `%${e.replace(/[%_\\]/g, '\\$&')}%`)])).map((r) => r.id) : []);
+  const found = new Map<number, { why: string; sure: boolean }>();
+  for (const r of await pairs([id])) found.set(r.other, { why: r.kinds.includes('e') ? WHY[0] : r.kinds.includes('p') ? WHY[1] : WHY[3], sure: r.sure });
+  // An address they wrote in their messages, and somebody else's chat in which this person's address stands.
+  const said = String((await one(`SELECT lower(string_agg(body, ' ')) AS s FROM (SELECT m.body FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND m.direction = 'in' AND m.warning IS NULL ORDER BY m.created_at DESC LIMIT 50) x`, [id]))?.s ?? '');
+  const addresses = [...new Set(said.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/g) ?? [])].slice(0, 20), mine = [me.email, ...(me.old_emails ?? [])].filter(Boolean).map((e: string) => e.toLowerCase());
+  const wrote = [...(addresses.length ? await q(`SELECT id::int FROM people WHERE id <> $1 AND (lower(email) = ANY($2::text[]) OR old_emails && $2::text[])`, [id, addresses]) : []),
+    ...(mine.length ? await q(`SELECT DISTINCT t.person_id::int AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND m.warning IS NULL AND t.person_id <> $1 AND t.channel IN ('whatsapp','instagram') AND lower(m.body) LIKE ANY($2::text[])`, [id, mine.map((e) => `%${e.replace(/[%_\\]/g, '\\$&')}%`)]) : [])];
+  const off = new Set((await q(`WITH off AS (${OFF}) SELECT b::int FROM off WHERE a = $1`, [id])).map((r) => r.b));
+  for (const w of wrote) if (!off.has(w.id) && (!found.has(w.id) || found.get(w.id)!.why === WHY[3])) found.set(w.id, { why: WHY[2], sure: false });
+  const ids = [id, ...found.keys()], all = await q(`SELECT h.id::int, h.name, h.email, h.company, ARRAY(SELECT DISTINCT ${CHANNEL('t')} FROM threads t WHERE t.person_id = h.id) AS channels,
+      (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed FROM people h WHERE h.id = ANY($1::bigint[])`, [ids]), x = all.find((p) => p.id === id)!;
   const matches: Row[] = [];
   for (const y of all) {
-    if (y.id === id || apartOf.has(y.id)) continue;
-    const why = mails(y).some((e) => said.includes(` ${e} `)) || wrote.has(y.id) ? WHY[0] : alike(x, y);
-    if (!why) continue;
+    const f = found.get(y.id); if (!f) continue;
     // Who stays: the one with a project, a proposal or the portal; else the one with an address; else the first.
     const [into, from] = x.fixed !== y.fixed ? (x.fixed ? [x, y] : [y, x]) : !!x.email !== !!y.email ? (x.email ? [x, y] : [y, x]) : x.id < y.id ? [x, y] : [y, x];
-    const free = await loose(from.id), can = free || (await joinable(from.id, true));
-    matches.push({ id: y.id, name: y.name, email: y.email, company: y.company, channels: y.channels, why, from: from.id, into: into.id, emails: !free && !!from.email,
+    const free = await loose(from.id), can = free || (await joinable(from.id, true)), [strength, proof] = STRENGTH[f.why === WHY[1] && f.sure ? `${WHY[1]} sure` : f.why];
+    matches.push({ id: y.id, name: y.name, email: y.email, company: y.company, channels: y.channels, why: f.why, strength, proof, from: from.id, into: into.id, emails: !free && !!from.email,
+      warn: into.fixed ? `Only merge if you're sure: drafts to them will know ${into.name || 'this client'}'s project, proposal and history.` : null,
       blocked: can ? null : 'Both have a project, a proposal or the portal of their own, so they stay apart.' });
   }
-  matches.sort((a, b) => WHY.indexOf(a.why) - WHY.indexOf(b.why) || a.id - b.id);
+  matches.sort((a, b) => Number(a.strength === 'weak') - Number(b.strength === 'weak') || WHY.indexOf(a.why) - WHY.indexOf(b.why) || a.id - b.id);
   const merges = await q(`SELECT id::int, at, from_id::int, was->>'name' AS name, was->>'email' AS email, moved->'threads' AS threads FROM merges WHERE into_id = $1 AND undone_at IS NULL ORDER BY id DESC LIMIT 20`, [id]);
   return {
     person: { id: me.id, name: me.name, email: me.email, phone: me.phone }, channels: await channelsOf(id, me.email), matches: matches.slice(0, 5),
