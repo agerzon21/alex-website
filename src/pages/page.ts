@@ -23,6 +23,10 @@ if (ad) document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach((a)
   if (to.pathname === '/') to.pathname = '/build';
   to.search = ad; a.href = to.href;
 });
+// Other visits keep the utm_ part of their address on the way to that form too, from this page or the one before, so the admin knows where they came from.
+const utm = (u: string) => { try { const { origin, searchParams } = new URL(u), k = new URLSearchParams([...searchParams].filter(([n]) => n.startsWith('utm_'))).toString(); return origin === location.origin && k ? `?${k}` : ''; } catch { return ''; } };
+const came = ad ? '' : utm(location.href) || utm(document.referrer);
+if (came) document.querySelectorAll<HTMLAnchorElement>('a[href^="/build"]').forEach((a) => { const to = new URL(a.href); to.search = came; a.href = to.href; });
 // The form keeps its draft there (site/send.ts). What somebody wrote themselves stays.
 if (start) addEventListener('click', (e) => {
   if (!(e.target as Element).closest?.('a[href$="#start"]')) return;

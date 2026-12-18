@@ -187,7 +187,7 @@ export const BOOKING: Page = {
   teaser: 'Or is an app like Booksy enough?', h1: 'Your own booking website, or an app like Booksy?',
   lead: <p>Often the app is enough, and I'd rather tell you now than after you've paid me. Here is how to decide, with the prices next to each other.</p>,
   actions: <><Go>Tell me how you book</Go><a className="plain" href="/examples/salon">Try a booking site</a></>, sideKind: 'inbox',
-  side: <OneInbox />,
+  side: <OneInbox start="/build#start" />,
   body: <>
     <Part h="The short answer">
       <p><b>Take an app</b> if you work alone or in a small team, people book fixed services by the hour, and you are happy to look like everyone else on it. It runs today.</p>
