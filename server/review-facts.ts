@@ -82,6 +82,8 @@ function bright(c: string): number | null {
   const lin = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
+/** A color bright() could read, in our own words: #abc, #aabbcc, rgb(1, 2, 3) or white. Nothing else of the page's text. */
+const colorOf = (c: string) => { const s = c.trim().toLowerCase(), hex = s.match(/^#(?:[0-9a-f]{3}){1,2}$/), rgb = s.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/); return hex ? hex[0] : rgb ? `rgb(${rgb[1]}, ${rgb[2]}, ${rgb[3]})` : s === 'white' || s === 'black' ? s : ''; };
 const BOOKING: [RegExp, string][] = [[/calendly\.com/, 'Calendly'], [/acuityscheduling\.com|\.as\.me\b/, 'Acuity'], [/squareup\.com\/appointments|square\.site|book\.squareup/, 'Square Appointments'], [/setmore\.com/, 'Setmore'], [/vagaro\.com/, 'Vagaro'], [/booksy\.com/, 'Booksy'], [/fresha\.com/, 'Fresha'], [/schedulicity\.com/, 'Schedulicity'], [/opentable\.com/, 'OpenTable'], [/resy\.com/, 'Resy'], [/exploretock\.com/, 'Tock'], [/mindbodyonline\.com|mindbody\.io/, 'Mindbody'], [/simplybook\./, 'SimplyBook'], [/zocdoc\.com/, 'Zocdoc'], [/styleseat\.com/, 'StyleSeat'], [/glossgenius\.com/, 'GlossGenius'], [/housecallpro\.com/, 'Housecall Pro'], [/getjobber\.com/, 'Jobber'], [/booker\.com/, 'Booker'], [/honeybook\.com/, 'HoneyBook'], [/dubsado\.com/, 'Dubsado'], [/tidycal\.com/, 'TidyCal'], [/youcanbook\.me/, 'YouCanBookMe'], [/cal\.com\//, 'Cal.com']];
 const GOOGLE = /(^|\/\/|\.)g\.page\/|maps\.app\.goo\.gl|goo\.gl\/maps|google\.[a-z.]{2,6}\/maps|maps\.google\.|business\.google\.com|search\.google\.com\/local|g\.co\/kgs/i;
 const PLATFORMS: [RegExp, string][] = [[/wordpress/i, 'WordPress'], [/wix\.com/i, 'Wix'], [/squarespace/i, 'Squarespace'], [/shopify/i, 'Shopify'], [/weebly/i, 'Weebly'], [/godaddy|website builder/i, 'GoDaddy'], [/webflow/i, 'Webflow'], [/joomla/i, 'Joomla'], [/drupal/i, 'Drupal'], [/duda/i, 'Duda']];
@@ -164,7 +166,8 @@ export function measure(got: Got, site: string): Facts {
     if (!sel.split(',').some((s) => /^(html|body|p|main|article)$/i.test(s.trim()))) continue;
     const color = body.match(/(?:^|;)\s*color\s*:\s*([^;!]+)/i)?.[1], bg = body.match(/background(?:-color)?\s*:\s*([^;!]+)/i)?.[1], size = body.match(/font-size\s*:\s*(\d+(?:\.\d+)?)px/i)?.[1];
     const c = color ? bright(color) : null, b = bg ? bright(bg.trim().split(/\s+/)[0]) : null;
-    if (!lightText && c !== null && c > 0.35 && (b === null || b > 0.6)) lightText = color!.trim().slice(0, 30);
+    // Written the way bright() read it, never as the page wrote it: "rgb(255,255,255) visit evil.example" would otherwise carry their words into our review and email.
+    if (!lightText && c !== null && c > 0.35 && (b === null || b > 0.6)) lightText = colorOf(color!);
     if (size && Number(size) < 13) tiny++;
   }
 
