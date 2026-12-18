@@ -3,7 +3,7 @@ import type { Glyph } from './Does';
 import type { ProjectId } from './projects';
 
 /**
- * What the two big projects do, one part at a time. The list in the details, the devices beside it and the tour all read this.
+ * What a project does, one part at a time. The list in the details, the devices beside it and the tour all read this.
  * Facts and pictures come from docs/redesign/briefs; names and numbers inside the pictures are made up.
  *
  * A picture is a file in /play, or one of: `flip:<screen>:<card>` turns a role card over, `film:<name>` plays a recording,
@@ -17,6 +17,8 @@ export interface Feature {
   facts: string[];
   /** On an iPhone, on an Android phone, in a browser window. */
   ios?: string; droid?: string; web?: string;
+  /** Which part of a wide page a narrow window shows, in percent: 0 its left edge (the default), 50 its middle. */
+  x?: number;
   /** Seconds on screen before the next one. */
   s?: number;
   /** The tour card's color. */
@@ -49,5 +51,25 @@ export const FEATURES: Partial<Record<ProjectId, Feature[]>> = {
     { name: 'All bookings', g: 'list', k: '#7b6555', title: 'What needs her comes first', text: 'Every booking in one list: who still has to sign, who still has to pay, and whose photos are due.', facts: ['A list or a calendar', 'In English or Russian'], web: 'vw-clients', c: '#1d1a17', dark: true },
     { name: 'One booking', g: 'rings', k: '#a07d3c', title: 'One page per couple', text: 'Date, place, contract, payments and gallery belong together, so she types nothing twice.', facts: ['Every step at a glance', 'On her phone or her computer'], web: 'vw-booking', c: '#f1e8d7' },
     { name: 'Visitors', g: 'bars', k: '#5d8fa3', title: 'She can see what works', text: 'How many people came, what they looked at, and how many of them booked.', facts: ['Plain numbers, no jargon', 'From first visit to booking'], web: 'vw-visits', c: '#fdf9f0' },
+  ],
+  neptolab: [
+    { name: 'A demo first', g: 'demo', k: '#12a0d4', title: 'A working demo in 24 hours', text: 'Say what you want built, and get something to click through, free, before any quote.', facts: ['Free, before any quote', 'Websites, apps and automations'], web: 'nw-home', x: 50, ios: 'na-home', c: '#eef5fb' },
+    { name: 'How they work', g: 'list', k: '#4a4fd8', title: 'Four steps, one team', text: 'Plan, build, test, ship. AI does the repetitive work, and people make the calls.', facts: ['Tests on every change', 'Weeks instead of months'], web: 'nw-process', c: '#ffffff' },
+    { name: 'Client work', g: 'image', k: '#0b76c6', title: 'Shipped for others', text: 'An online shop for car parts, a kefir maker, a wedding photographer. All live, on phones and computers.', facts: ['Shops and company sites', 'Made for phones too'], web: 'film:nf-work', x: 50, s: 8.6, c: '#0b2a4a', dark: true },
+    { name: 'More hands', g: 'back', k: '#e07a1f', title: 'Engineers who join your team', text: 'For a company that needs more people: experienced engineers work inside your own team, employed by NeptoLab, so they stay.', facts: ['Ready in 1 to 2 weeks', 'Health insurance and paid time off'], web: 'nw-staff', ios: 'na-staff', c: '#fff6ec' },
+    { name: 'Own products', g: 'box', k: '#7a5cf0', title: 'Products of its own', text: 'The same team builds and runs its own products: a private cloud, a posting tool, games and more.', facts: ['SpySocial and DuoTrackr too', 'Built the same way'], web: 'nw-products', x: 50, c: '#eef5fb' },
+  ],
+  duotrackr: [
+    { name: 'Finds learners', g: 'search', k: '#6fce2f', title: 'Learners likely to follow back', text: "It looks through your followers' followers for active learners, and follows a few at a time.", facts: ['Only active learners', 'A few at a time'], web: 'film:df-find', s: 7, c: '#0b0f14', dark: true },
+    { name: 'Its rules', g: 'gauge', k: '#45b4ff', title: 'Would it follow them?', text: 'Streak, XP, following and followers decide. Change the numbers, and it changes its mind.', facts: ['Rules you can change', 'It checks back in 7 days'], web: 'film:df-rules', s: 8, c: '#1d6a35', dark: true },
+    { name: 'Checks back', g: 'back', k: '#58b82c', title: 'Who followed back', text: 'A week later it checks who followed you too, and shows it in one picture.', facts: ['Followed back, waiting or not', 'On a phone too'], web: 'dw-follows', ios: 'da-follows', c: '#0b0f14', dark: true },
+    { name: 'Cheers friends', g: 'chat', k: '#ffb020', title: 'A word for every streak', text: 'Streaks and badges get a short comment written for that post, and a reaction.', facts: ['In ten languages', 'Posts kept after the feed forgets'], web: 'dw-social', ios: 'da-social', c: '#0d3a4e', dark: true },
+    { name: 'Its schedule', g: 'watch', k: '#ff6fae', title: 'Six jobs, each on its own clock', text: 'From every 15 minutes to once a week. When Duolingo says slow down, it waits.', facts: ['Each job on or off', '30 commands in Discord'], web: 'dw-tasks', c: '#0b0f14', dark: true },
+    { name: 'Dashboard', g: 'bars', k: '#a78bfa', title: 'See how it went', text: 'Followers, comments and every job at a glance, on a phone or a big screen.', facts: ['A demo with sample data', 'No account needed'], web: 'dw-home', ios: 'da-home', c: '#1d6a35', dark: true },
+  ],
+  grumpyshib: [
+    { name: 'The token', g: 'coin', k: '#f59f2a', title: 'A token made for kindness', text: 'The site says what GrumpyShiba is for, and shows how to buy it.', facts: ['Launched in 2021', 'On phones too'], web: 'gw-home', ios: 'ga-home', c: '#7a5cf0', dark: true },
+    { name: 'Giving', g: 'heart', k: '#ff5c8a', title: 'Three ways to give', text: 'Charity funds, single people and big projects. Fundraisers by anybody were planned on ShibHope.', facts: ['Charity, donations, crowdfunding', 'Planned on ShibHope'], web: 'gw-giving', x: 50, c: '#fff4e0' },
+    { name: 'The supply', g: 'pie', k: '#a07cff', title: 'Where every share goes', text: 'Most of it keeps trading easy. A tenth each goes to charity, donations and projects.', facts: ['10% for charity', 'One trillion in all'], web: 'gw-supply', x: 50, c: '#4b2fb8', dark: true },
   ],
 };

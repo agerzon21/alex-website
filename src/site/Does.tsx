@@ -53,9 +53,6 @@ export const Chip = ({ g, k }: { g: Glyph; k: string }) => <i className="glyph" 
 const MADE: Partial<Record<ProjectId, [Glyph, string][]>> = {
   wellinhaled: [['tag', '#f08a24'], ['flask', '#e2447c'], ['star', '#3f9f4f'], ['gauge', '#1d9a9a'], ['pin', '#4b56d6'], ['words', '#8a4fd6']],
   whathelped: [['plus', '#0a7784'], ['trend', '#2b7fd4'], ['marked', '#e0634f'], ['offline', '#6a5ad6'], ['report', '#d98a12'], ['lock', '#2f9a5c']],
-  grumpyshib: [['coin', '#f59f2a'], ['heart', '#ff5c8a'], ['pie', '#7a4fe8']],
-  duotrackr: [['search', '#6fce2f'], ['back', '#45b4ff'], ['chat', '#ffb020'], ['pause', '#ff6fae']],
-  neptolab: [['code', '#0069b8'], ['demo', '#12a0d4'], ['box', '#4a4fd8']],
 };
 /** The color a share `a` of the way from white to `k`: a soft ground without color-mix. */
 const soft = (k: string, a: number) => '#' + [1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(k.slice(i, i + 2), 16)) * a).toString(16).padStart(2, '0')).join('');

@@ -16,7 +16,7 @@ export interface Project {
   parts?: [name: string, text: string, group?: string][];
   /** The line after the parts, where there is room for it. */
   end?: string;
-  /** What it does, in a few words each. The two big projects have features.ts instead. */
+  /** What it does, in a few words each, for a project that has nothing in features.ts. */
   made?: string[];
   /** [technology, what it is used for] */
   stack: [name: string, use: string][];
@@ -94,7 +94,6 @@ const ALL: Project[] = [
     parts: [['The token', 'Crypto, made for giving to good causes.'], ['ShibHope', 'Planned for fundraisers by anybody.'], ['#FellowShib', 'His pack, from around the world.'], ['GrumpyPaper', 'The whole plan, for anyone to read.']],
     end: 'I co-led development and ran the cloud infrastructure behind it.',
     since: [2021.4, '2021'],
-    made: ['Explains the token and how to buy it', 'Supports charities, people and big projects', 'Shows where every share of the supply goes'],
     stack: [['React', 'the website'], ['TypeScript', 'fewer mistakes'], ['Chakra UI', 'the interface'], ['Blockchain', 'the token and its rules']],
     stats: [['2021', 'launched'], ['3', 'ways to give'], ['10%', 'of the supply for charity']],
     url: 'https://grumpyshib.com', host: 'grumpyshib.com',
@@ -106,7 +105,6 @@ const ALL: Project[] = [
     parts: [['bot', 'Does the rounds and reports in Discord.'], ['dashboard', 'Sets the schedule, shows how it went.'], ['archive', 'Keeps posts the feed forgets.'], ['favorites', 'Checks the posts you mark for replies.'], ['in-doubt', 'Stops, so nobody gets unfollowed.']],
     end: 'The demo is open to everyone, with sample data and no account.',
     since: [2026.06, 'January 2026'],
-    made: ['Finds learners likely to follow back', 'Checks a week later who did', 'Writes short comments for friends', 'Pauses when Duolingo says slow down'],
     stack: [['Next.js', 'the dashboard'], ['Supabase', 'accounts and data'], ['Python', 'the automation'], ['Discord.py', 'the bot'], ['TypeScript', 'fewer mistakes'], ['Tailwind CSS', 'the look']],
     stats: [['6', 'jobs, each on its own schedule'], ['30', 'commands in Discord'], ['10', 'languages']],
     url: 'https://duotrackr.com', host: 'duotrackr.com',
@@ -118,7 +116,6 @@ const ALL: Project[] = [
     parts: [['Games', 'SpySocial, and a card game called Straza.'], ['Websites', 'OKSY-G for kefir, WCO Market for car parts.'], ['Tools', 'QiQ Social, for posting to 11+ platforms.'], ['Community', 'DuoTrackr for learners, GrumpyShib for giving.']],
     end: 'I helped build the company and its site. The rest is teamwork.',
     since: [2026.14, 'February 2026'],
-    made: ['Builds websites, apps and automations', 'Shows a working demo first, for free', 'Runs its own products too'],
     stack: [['HTML', 'a light, fast site'], ['Tailwind CSS', 'the look'], ['JavaScript', 'the demos and the showcase']],
     stats: [['17', 'projects shipped'], ['5+', 'industries'], ['24 h', 'to a free demo']],
     url: 'https://neptolab.com', host: 'neptolab.com',

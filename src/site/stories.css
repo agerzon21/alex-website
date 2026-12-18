@@ -1,4 +1,4 @@
-/* The Story tab of the three smaller projects (Story.tsx, story.css), and "What it does" of the five smaller ones (Does.tsx). main.tsx fetches this once the home page stands: nobody sees it before opening one of them, and the pages for ads, where none of them are, stay as light as they were. */
+/* The Story tab of the three smaller projects (Story.tsx, story.css), and "What it does" of the smaller ones (Does.tsx). main.tsx fetches this once the home page stands: nobody sees it before opening one of them, and the pages for ads, where none of them are, stay as light as they were. */
 :is([data-p=duotrackr],[data-p=neptolab],[data-p=grumpyshib]) .story .end{display:block}
 
 /* DuoTrackr: its channels in Discord, with the owl's server on the left. */
@@ -33,13 +33,19 @@
 /* What the five smaller projects do (Does.tsx): each line with a glyph on its own color, in the project's material. The ground --t is that color, soft. */
 [data-p=wellinhaled] .does li{border-radius:10px;color:#23205a}[data-p=wellinhaled] .glyph{--g:1.6em;border-radius:32%;background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,0)) var(--k)}
 [data-p=whathelped] .does li{padding-right:1em;border-radius:99px}[data-p=whathelped] .glyph{--g:1.6em;border-radius:50%}
-[data-p=grumpyshib] .does li{gap:16px;padding:8px 14px 8px 12px;border-radius:18px;color:#2b2250;font-weight:700}[data-p=grumpyshib] .glyph{--g:2.3em;border-radius:50%;box-shadow:0 0 0 3px #fff,0 6px 12px -5px var(--k);rotate:-7deg}[data-p=grumpyshib] .does li:nth-child(2) .glyph{rotate:6deg}
-[data-p=duotrackr] .does li{background:#1a222b;box-shadow:inset 0 0 0 1px #2a3440}[data-p=duotrackr] .glyph{border-radius:28%;color:#0b1206}[data-p=duotrackr] .glyph svg{stroke-width:2.4}
-[data-p=neptolab] .does{gap:0}[data-p=neptolab] .does li{gap:18px;padding:10px 4px 10px 9px;border-radius:0;background:none;font-size:1.04em}[data-p=neptolab] .does li+li{border-top:1px solid #dfe9f3}[data-p=neptolab] .glyph{--g:1.75em;border-radius:50%;box-shadow:0 0 0 3px var(--bg),0 0 0 4.5px var(--k),0 0 0 7.5px var(--bg),0 0 0 8.3px var(--t)}
-/* Beside the projects on a computer: DuoTrackr's four in a square. */
+/* Beside the projects on a computer. */
 @media(min-width:901px) and (min-height:501px){
  .does{gap:4px}[data-p=wellinhaled] .glyph,[data-p=whathelped] .glyph{--g:1.5em}
- [data-p=grumpyshib] .does{gap:9px}[data-p=grumpyshib] .does li{gap:18px;padding-left:16px;font-size:1.06em}[data-p=grumpyshib] .glyph{--g:2.5em}
- [data-p=duotrackr] .does{grid-template-columns:1fr 1fr;gap:8px}[data-p=duotrackr] .does li{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 14px 12px 12px}[data-p=duotrackr] .glyph{--g:2.35em}
 }
-@media(forced-colors:active){.does li{border:1px solid}[data-p=neptolab] .glyph{box-shadow:none}}
+@media(forced-colors:active){.does li{border:1px solid}}
+/* "What it does" of NeptoLab, DuoTrackr and GrumpyShib: a button for each part (Does.tsx), in each one's material, and their worlds step back behind the devices (Parts in scenes.tsx). */
+[data-p=neptolab] .feats .glyph{border-radius:50%;box-shadow:0 0 0 2px #fff}[data-p=neptolab] .feats [aria-current] .glyph{background:#fff;color:#0069b8}
+[data-p=duotrackr] .feats button{background:#1a222b;box-shadow:inset 0 0 0 1px #2a3440;color:#e9f0f5}[data-p=duotrackr] .feats .glyph{border-radius:28%;color:#0b1206}[data-p=duotrackr] .feats svg{stroke-width:2.4}
+[data-p=duotrackr] .feats [aria-current]{background:#58b82c;box-shadow:none;color:#0b1206}[data-p=duotrackr] .feats [aria-current] .glyph{background:#0b1206;color:#8fdc55}
+[data-p=grumpyshib] .feats{grid-template-columns:1fr;gap:9px}[data-p=grumpyshib] .feats button{border:2.5px solid #1d1450;border-radius:14px;background:#fff;color:#2b2250;font-weight:750}[data-p=grumpyshib] .feats .glyph{border-radius:50%;rotate:-7deg}
+[data-p=grumpyshib] .feats [aria-current]{background:#ffe07a;color:#1d1450}[data-p=grumpyshib] .feats [aria-current]::after{opacity:.5}
+.busy :is(.wheel,.lineup,.duo-bird,.grumpy-dog,.give,.mark){opacity:0;pointer-events:none;transition:opacity .5s}.busy .wheel>div{animation-play-state:paused}
+.busy .sky{opacity:.28;transition:opacity .6s}.nepto.busy{background:#04192c}.duo.busy{background:#05070a}.grumpy.busy{background:#24165c}
+[data-p=neptolab] .story .end a{color:#0069b8;font-weight:700;white-space:nowrap}
+:is(.nepto,.duo,.grumpy) .words-on h3,.tour:is([data-t=neptolab],[data-t=duotrackr],[data-t=grumpyshib]) h3{font-family:inherit;font-weight:850;font-stretch:82%;letter-spacing:-.01em;text-wrap:balance}
+:is(.nepto,.duo,.grumpy) .words-on .glyph,.tour:is([data-t=neptolab],[data-t=duotrackr],[data-t=grumpyshib]) .glyph{border:0;border-radius:30%}

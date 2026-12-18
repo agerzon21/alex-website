@@ -60,13 +60,13 @@ type Kind = 'ios' | 'droid' | 'web';
 const Bars = ({ c }: { c: string }) => <svg className="droid-bar" viewBox="0 0 412 40" aria-hidden><text x={24} y={26} fontSize={15} fontWeight={600} fontFamily="system-ui,sans-serif" fill={c}>9:41</text><path d="M338 28l14-14v14zM360 18c5-5 13-5 18 0l-9 10z" fill={c} /><rect x={384} y={13} width={9} height={15} rx={2} fill={c} /></svg>;
 
 /** One device with its frame. `shots` are stacked; only the one that is `now` shows. */
-export function Device({ kind, shots, light, host, wait, films = true }: { /** Recordings are only fetched for somebody who is looking at the project. */ films?: boolean; kind: Kind; shots: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string }[]; light: boolean; host: string; wait?: number }) {
+export function Device({ kind, shots, light, host, wait, films = true }: { /** Recordings are only fetched for somebody who is looking at the project. */ films?: boolean; kind: Kind; shots: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string; x?: number }[]; light: boolean; host: string; wait?: number }) {
   const ink = light ? '#1d1a17' : '#fff';
   return (
     <div className={`dev ${kind}`}>
       {kind === 'web' ? <div className="web-bar"><i /><i /><i /><span>{host}</span></div> : <><i className="dk k1" /><i className="dk k2" /></>}
       <div className="dev-glass">
-        {shots.map((s) => <div key={s.key} className={`shot ${s.state}${s.shot === 'film:draw' || s.shot === 'film:caught' ? ' low' : ''}`}><Shot shot={s.shot} now={s.state === 'now'} play={films} sizes={s.sizes} wait={wait} /></div>)}
+        {shots.map((s) => <div key={s.key} className={`shot ${s.state}${s.shot === 'film:draw' || s.shot === 'film:caught' ? ' low' : ''}`} style={s.x === undefined ? undefined : { '--fx': `${s.x}%` } as CSSProperties}><Shot shot={s.shot} now={s.state === 'now'} play={films} sizes={s.sizes} wait={wait} /></div>)}
         {kind === 'ios' && <><svg className="ios-bar" viewBox="0 0 402 60" aria-hidden><Status c={ink} /></svg><i className="pill" /></>}
         {kind === 'droid' && <><Bars c={ink} /><i className="dot" /></>}
       </div>
@@ -82,7 +82,7 @@ export const isLight = (id: ProjectId) => id === 'vero' || id === 'neptolab';
 
 /** The devices of one feature, standing still: for the tour. */
 export function Still({ id, f, now }: { id: ProjectId; f: Feature; now: boolean }) {
-  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now' }]} light={isLight(id)} host={host(id)} wait={0} films={now} />)}</>;
+  return <>{(['web', 'ios', 'droid'] as Kind[]).map((k) => f[k] && <Device key={k} kind={k} shots={[{ key: 0, shot: f[k]!, state: 'now', x: f.x }]} light={isLight(id)} host={host(id)} wait={0} films={now} />)}</>;
 }
 
 interface Props { id: ProjectId; at: number; go: (n: number) => void; running: boolean; /** Somebody chose a part, so it stays. */ held: boolean; hold: (on: boolean) => void; /** Words and the pause button. */ words: boolean; films: boolean }
@@ -99,13 +99,13 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
     return () => clearTimeout(t);
   }, [at, running, held, go, list.length, f.s]);
   const stack = (k: Kind) => {
-    const out: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string }[] = [], next = (at + 1) % list.length;
+    const out: { key: number; shot: string; state: 'now' | 'was' | 'next'; sizes?: string; x?: number }[] = [], next = (at + 1) % list.length;
     // A device that has nothing to show keeps its last picture while it leaves.
     const last = f[k] ? prev : prev !== null && list[prev][k] ? prev : null;
     if (last !== null && last !== at && list[last][k]) out.push({ key: last, shot: list[last][k]!, state: f[k] ? 'was' : 'now' });
     if (f[k]) out.push({ key: at, shot: f[k]!, state: 'now' });
     if (ahead && next !== last && next !== at && list[next][k]) out.push({ key: next, shot: list[next][k]!, state: 'next' });
-    return out.map((s) => ({ ...s, sizes: list[s.key].web && list[s.key].ios ? TOGETHER[k] : undefined })).sort((a, b) => a.key - b.key);
+    return out.map((s) => ({ ...s, x: list[s.key].x, sizes: list[s.key].web && list[s.key].ios ? TOGETHER[k] : undefined })).sort((a, b) => a.key - b.key);
   };
   return (
     <div className={`play${words ? ' worded' : ''}`} data-mode={f.web ? 'web' : 'duo'} data-ios={f.ios ? '' : undefined}>
