@@ -27,8 +27,8 @@
 .ig-problem .i{flex:none;margin-top:1px}.ig-problem b{font-weight:700}
 .ig-fix,.ig-note{font-size:15px;color:var(--soft);text-wrap:pretty;overflow-wrap:anywhere}.ig-fix code{font:600 13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);overflow-wrap:anywhere}
 .ig-card footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:auto;padding-top:2px}
-.ig-card footer .btn{max-width:100%;white-space:normal;text-align:left}.ig-card footer .btn .i{flex:none}
+.ig-card footer .btn{max-width:100%;white-space:normal;text-align:left}.ig-card footer .txt{min-height:44px;align-content:center}.ig-card footer .btn .i{flex:none}
 .ig-foot{margin-top:8px;font-size:15px;text-wrap:pretty}
-@media(max-width:800px),(max-height:500px){.ig-card{padding:16px 16px 16px}.ig-card footer .btn{flex:1 1 auto;justify-content:center}.ig-card footer .txt{min-height:44px;align-content:center}}
+@media(max-width:800px),(max-height:500px){.ig-card{padding:16px 16px 16px}.ig-card footer .btn{flex:1 1 auto;justify-content:center}}
 @media(max-width:360px){.ig-top{flex-wrap:wrap}.ig-state{order:3;margin-left:54px}.ig-counts span{font-size:14px;padding:0 12px 0 10px}}
 @media(forced-colors:active){.ig-state,.ig-counts span,.ig-problem{border:1px solid}.ig-mark{border:1px solid;forced-color-adjust:auto}}
