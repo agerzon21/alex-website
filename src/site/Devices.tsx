@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { FEATURES, type Feature } from './features';
+import { FEATURES, WARN, type Feature } from './features';
 import { Chip } from './Does';
 import { reducedMotion } from './loop';
 import { Status } from './Phone';
@@ -78,7 +78,7 @@ export function Device({ kind, shots, light, host, wait, films = true }: { /** R
 const TOGETHER: Partial<Record<Kind, string>> = { web: onDevice('min(84vw, 552px)', 1600), ios: onDevice('120px', 700) };
 const host = (id: ProjectId) => PROJECTS.find((p) => p.id === id)?.host ?? '';
 /** These pages are white, so the clock on their phones is dark. */
-export const isLight = (id: ProjectId) => id === 'vero' || id === 'neptolab';
+export const isLight = (id: ProjectId) => ['vero', 'neptolab', 'wellinhaled', 'whathelped'].includes(id);
 
 /** The devices of one feature, standing still: for the tour. */
 export function Still({ id, f, now }: { id: ProjectId; f: Feature; now: boolean }) {
@@ -110,6 +110,7 @@ export default function Devices({ id, at, go, running, held, hold, words, films 
   return (
     <div className={`play${words ? ' worded' : ''}`} data-mode={f.web ? 'web' : 'duo'} data-ios={f.ios ? '' : undefined}>
       <div className="devs" aria-hidden>{(['web', 'droid', 'ios'] as Kind[]).map((k) => list.some((x) => x[k]) && <Device key={k} kind={k} shots={stack(k)} light={isLight(id)} host={host(id)} wait={k === 'droid' ? 1500 : 1000} films={films} />)}</div>
+      {WARN[id] && <p className="warn">{WARN[id]}</p>}
       {words && (
         <div className="words-on">
           <div key={at} style={{ '--s': `${f.s ?? 4.8}s` } as CSSProperties}><h3 aria-level={2}><Chip g={f.g} k={f.k} />{f.title}</h3><p>{f.text}</p></div>

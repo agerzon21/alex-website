@@ -27,6 +27,9 @@ export interface Feature {
   g: Glyph; k: string;
 }
 
+/** Said wherever a project's pictures show. */
+export const WARN: Partial<Record<ProjectId, string>> = { wellinhaled: 'Contains nicotine. Nicotine is addictive. For adults 21 and over.' };
+
 export const FEATURES: Partial<Record<ProjectId, Feature[]>> = {
   spysocial: [
     { name: 'Rooms', g: 'door', k: '#ffcf5a', title: 'A room in seconds', text: 'Friends join with a code, a link or a QR scan. Everyone plays on their own phone.', facts: ['3 to 21 players', 'iPhone and Android together'], ios: 'a-lobby', droid: 'b-lobby', c: '#fefaea' },
@@ -51,6 +54,23 @@ export const FEATURES: Partial<Record<ProjectId, Feature[]>> = {
     { name: 'All bookings', g: 'list', k: '#7b6555', title: 'What needs her comes first', text: 'Every booking in one list: who still has to sign, who still has to pay, and whose photos are due.', facts: ['A list or a calendar', 'In English or Russian'], web: 'vw-clients', c: '#1d1a17', dark: true },
     { name: 'One booking', g: 'rings', k: '#a07d3c', title: 'One page per couple', text: 'Date, place, contract, payments and gallery belong together, so she types nothing twice.', facts: ['Every step at a glance', 'On her phone or her computer'], web: 'vw-booking', c: '#f1e8d7' },
     { name: 'Visitors', g: 'bars', k: '#5d8fa3', title: 'She can see what works', text: 'How many people came, what they looked at, and how many of them booked.', facts: ['Plain numbers, no jargon', 'From first visit to booking'], web: 'vw-visits', c: '#fdf9f0' },
+  ],
+  // Taken on the live sites on December 17, 2026. Well Inhaled: store names blurred, warnings about stores and brand photos left out. What Helped: its own demo with made-up data.
+  wellinhaled: [
+    { name: 'Compares prices, shipping and fees included', g: 'tag', k: '#f08a24', title: 'What it really costs', text: 'Every store it checks, cheapest first. Open one, and the price, the shipping and the fees add up to what you would pay.', facts: ['Each price with the date it was checked', 'Shipping and fees as their own bars'], web: 'film:if-prices', s: 6.6, c: '#f3f2fc' },
+    { name: 'Lists what the maker says is inside', g: 'flask', k: '#e2447c', title: 'What is in it, line by line', text: 'The ingredients from the maker or the box, each with a level of concern. When a maker won\u2019t say, the page says so.', facts: ['A score from 1 to 10, by fixed rules', 'Gaps stay gaps'], web: 'iw-inside', c: '#3a3580', dark: true },
+    { name: 'Rates only what we have used ourselves', g: 'star', k: '#3f9f4f', title: 'Rated by the two who used it', text: 'Alex and Vero rate only vapes they bought and used themselves. No maker or store gave them anything.', facts: ['No paid reviews', 'Two ratings, side by side'], web: 'iw-rated', c: '#f3f2fc' },
+    { name: 'Grades the device and every flavor on its own', g: 'gauge', k: '#1d9a9a', title: 'All, Alex or Vero', text: 'Six grades for the device, three for every flavor. One switch shows both reviewers together, or each alone.', facts: ['Juice life, battery, value and more', 'Every flavor on its own card'], web: 'film:if-grades', s: 8.4, c: '#3a3580', dark: true },
+    { name: 'Shows what each state allows', g: 'pin', k: '#4b56d6', title: 'What a store may send you', text: 'A map of the rules for stores, state by state. Pick one to see what it allows, with the date it was checked.', facts: ['All 50 states and D.C.', 'For shoppers, not legal advice'], web: 'film:if-states', s: 7.4, c: '#f3f2fc' },
+    { name: 'Reads in nine languages', g: 'words', k: '#8a4fd6', title: 'The whole site, in your language', text: 'Pick a language and every page follows. Product names stay in English, so they can still be found in a store.', facts: ['Prepared ahead, so pages stay fast', 'From Spanish to Bengali'], web: 'film:if-langs', s: 6.2, c: '#3a3580', dark: true },
+  ],
+  whathelped: [
+    { name: 'Logs a dose or a feeling in seconds', g: 'plus', k: '#0a7784', title: 'A few taps, then done', text: 'Tick the dose, rate how you feel from 0 to 10, and save. Last time\u2019s amounts are already there.', facts: ['Your own items and units', 'Undo right after saving'], web: 'film:hf-log', s: 11, c: '#eff7f8' },
+    { name: 'Compares the weeks before and after a change', g: 'trend', k: '#2b7fd4', title: 'Before and after, side by side', text: 'Pick a change, and the two weeks before it stand next to the two weeks after. It says what else changed in those weeks.', facts: ['Shows what changed, not why', 'Too few ratings? It says so'], web: 'hw-compare', c: '#0a7784', dark: true },
+    { name: 'Marks the day a dose really changed', g: 'marked', k: '#e0634f', title: 'Every change, numbered', text: 'Daily amounts on top, how you felt below, on the same dates. A new dose gets its mark once it has held for a few days.', facts: ['A day not logged stays a gap', 'Never counted as zero'], web: 'hw-marked', c: '#eff7f8' },
+    { name: 'Works offline, with no account', g: 'offline', k: '#6a5ad6', title: 'No sign-up, no signal needed', text: 'Open it and start logging. Once it has been opened, it logs and draws its charts without a connection.', facts: ['Signing in is optional', 'Can go on the Home Screen'], web: 'hw-offline', c: '#0a7784', dark: true },
+    { name: 'Prepares a report for your doctor', g: 'report', k: '#d98a12', title: 'Ready for the appointment', text: 'Pick the dates, and the log becomes a report with a one-page summary first. Print it or save it as a PDF.', facts: ['Room for your questions', 'Never sent anywhere by itself'], web: 'hw-report', c: '#eff7f8' },
+    { name: 'Keeps your log on your own device', g: 'lock', k: '#2f9a5c', title: 'Private from the start', text: 'Without an account, the log stays on the device. Signing in adds a backup and the same log on your other devices.', facts: ['No ads, no trackers', 'Export or erase it any time'], web: 'hw-device', c: '#0a7784', dark: true },
   ],
   neptolab: [
     { name: 'A demo first', g: 'demo', k: '#12a0d4', title: 'A working demo in 24 hours', text: 'Say what you want built, and get something to click through, free, before any quote.', facts: ['Free, before any quote', 'Websites, apps and automations'], web: 'nw-home', x: 50, ios: 'na-home', c: '#eef5fb' },

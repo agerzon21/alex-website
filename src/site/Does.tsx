@@ -60,6 +60,6 @@ const soft = (k: string, a: number) => '#' + [1, 3, 5].map((i) => Math.round(255
 /** The "What it does" tab. The two big projects: one button per part, which the devices beside it show. The others: what they do, each on its own color. */
 export default function Does({ project: p, part, held, pick }: { project: Project; part: number; held: boolean; pick: (n: number) => void }) {
   const list = FEATURES[p.id];
-  if (list) return <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s`, '--k': f.k } as CSSProperties} onClick={() => pick(i)}><Chip g={f.g} k={f.k} />{f.name}</button></li>)}</ul>;
+  if (list) return <ul className={`feats${held ? ' held' : ''}`}>{list.map((f, i) => <li key={f.name}><button aria-current={i === part ? 'true' : undefined} style={{ '--s': `${f.s ?? 4.8}s`, '--k': f.k, '--t': soft(f.k, .13) } as CSSProperties} onClick={() => pick(i)}><Chip g={f.g} k={f.k} />{f.name}</button></li>)}</ul>;
   return <ul className="does">{p.made!.map((m, i) => { const [g, k] = MADE[p.id]?.[i] ?? ['plus', '#555d6c']; return <li key={m} style={{ '--k': k, '--t': soft(k, .13) } as CSSProperties}><Chip g={g} k={k} /><span>{m}</span></li>; })}</ul>;
 }

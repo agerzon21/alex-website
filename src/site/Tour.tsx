@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Still } from './Devices';
 import { Chip } from './Does';
-import { FEATURES } from './features';
+import { FEATURES, WARN } from './features';
 import { isPhone } from './loop';
 import type { ProjectId } from './projects';
 
@@ -26,7 +26,7 @@ export default function Tour({ id, ask, onAt }: { id: ProjectId; ask?: { n: numb
         {stops.map((s, i) => (
           <article key={s.name} className={`${s.dark ? 'dark' : ''}${s.web ? ' wide' : ''}${s.web && !s.ios ? ' solo' : ''}`} style={{ '--k': s.c } as CSSProperties}>
             <div className="tour-shots" aria-hidden>{Math.abs(i - at) < 4 && <Still id={id} f={s} now={i === at} />}</div>
-            <div className="tour-text"><Chip g={s.g} k={s.k} /><h3 aria-level={isPhone() ? 3 : 2}>{s.title}</h3><p>{s.text}</p><ul>{s.facts.map((f) => <li key={f}>{f}</li>)}</ul></div>
+            <div className="tour-text"><Chip g={s.g} k={s.k} /><h3 aria-level={isPhone() ? 3 : 2}>{s.title}</h3><p>{s.text}</p><ul>{s.facts.map((f) => <li key={f}>{f}</li>)}</ul>{WARN[id] && <p className="warn">{WARN[id]}</p>}</div>
           </article>
         ))}
       </div>

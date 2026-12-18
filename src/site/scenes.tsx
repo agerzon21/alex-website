@@ -155,7 +155,8 @@ const Vero: FC<SceneProps> = ({ pointer, open, running, mini, panel, tour, demo,
 
 /** One real product from the site, read on December 15, 2026. Stores stay unnamed and the brand's photo stays out. */
 const INSIDE = [['Nicotine', 'Not great', '#ff9a5c'], ['Natural and artificial flavors', 'Not named', '#ffd56b'], ['Vegetable glycerin', 'Low', '#b3b0e6'], ['Propylene glycol', 'Low', '#b3b0e6']];
-const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }) => {
+const Inhaled: FC<SceneProps> = (props) => {
+  const { pointer, active, open, running, mini, panel } = props;
   const cv = useRef<HTMLCanvasElement>(null), draw = useRef<ReturnType<typeof createSmoke>>(), trail = useTrail(pointer, 0.1, 0.1, panel && !isPhone() ? 0.7 : 0.5), k = useRef(0.4), gone = useRef(0), hand = useRef({ x: 0.5, y: 0.3, k: 0, x2: 0.5, y2: 0.3, k2: 0, t: 0, scroll: 0, there: false });
   const [cleared, setCleared] = useState(false), make = () => { if (draw.current === undefined && cv.current) draw.current = createSmoke(cv.current); };
   // Made in a quiet moment, not while the page starts.
@@ -183,7 +184,7 @@ const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }
     draw.current?.(t, p.x, p.y, k.current, gone.current);
   }, running);
   return (
-    <div className="inhaled">
+    <div className={`inhaled${busy('wellinhaled', props) ? ' busy' : ''}`}>
       <Vapes />
       {/* Part of the picture, not of this page: its titles are no headings, or search engines read them as what gerz.dev is about. */}
       {!mini && <div className="sheet" aria-hidden={!active}>
@@ -199,6 +200,7 @@ const Inhaled: FC<SceneProps> = ({ pointer, active, open, running, mini, panel }
       <Vape />
       <img className="mark inhaled-mark" src="/worlds/wellinhaled.svg" alt="Well Inhaled" />
       {open && <button className="scene-btn" onClick={() => setCleared((c) => !c)}>{cleared ? 'Bring the smoke back' : 'Clear the smoke'}</button>}
+      <Parts id="wellinhaled" {...props} />
     </div>
   );
 };
@@ -214,7 +216,8 @@ function capsule(r: number) {
     return cv;
   });
 }
-const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
+const Helped: FC<SceneProps> = (props) => {
+  const { pointer, active, running, mini, panel } = props;
   const cv = useRef<HTMLCanvasElement>(null), trail = useTrail(pointer), caps = useRef<{ dx: number; dy: number; r: number; art: HTMLCanvasElement[] }[]>([]);
   useLoop((t) => {
     const { c, w, h, m, u } = fit2d(cv.current!), p = trail(t), night = 0.5 - 0.5 * Math.cos(t * 0.3), mx = (d: number, n: number) => Math.round(lerp(d, n, night));
@@ -240,10 +243,11 @@ const Helped: FC<SceneProps> = ({ pointer, active, running, mini, panel }) => {
     c.globalAlpha = 1; c.setTransform(1, 0, 0, 1, 0, 0);
   }, running);
   return (
-    <div className="helped"><canvas ref={cv} className="fill sky" />
+    <div className={`helped${busy('whathelped', props) ? ' busy' : ''}`}><canvas ref={cv} className="fill sky" />
       <p className="mark helped-mark"><svg viewBox="0 0 100 100" aria-hidden><rect width="100" height="100" rx="22.5" fill="#0a7784" /><g transform="rotate(40 50 50)"><path d="M30 49V31a20 20 0 0 1 40 0v18Z" fill="#fff" /><g fill="#9fe0e2"><path d="M30 54.500h40V62H30zM30 67.500h40V69l-1 6H31l-1-6zM33.500 80.500h33c-4 5.500-10 8.500-16.500 8.500s-12.500-3-16.500-8.500Z" /></g></g></svg>What Helped</p>
       <Capsule />
       {!mini && <Log active={active} />}
+      <Parts id="whathelped" {...props} />
     </div>
   );
 };
