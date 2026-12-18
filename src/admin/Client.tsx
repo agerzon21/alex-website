@@ -207,7 +207,7 @@ export function Soon({ person, open }: { person: Person; /** Their payments that
 const story = (x: Payment) => {
   const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '', tax = x.tax ? `, with ${money(x.tax)} sales tax` : '';
   const card = x.dual && byCard(x) !== whole(x) ? `, ${money(byCard(x))} by card` : '';
-  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}${card}` };
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : x.open_days != null ? `Due ${x.open_days === 7 ? 'a week' : `${x.open_days} days`} after payments open` : 'No date yet'}${every}${tax}${card}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
   return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${how(x.method)}` : ''}${x.charged && Math.abs(x.charged - whole(x)) >= 0.005 ? `, ${money(x.charged)} with the card price` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
 };

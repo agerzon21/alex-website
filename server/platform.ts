@@ -16,7 +16,7 @@ import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, op
 import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, TODAY, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
@@ -207,6 +207,8 @@ async function savePerson(id: number, b: Row) {
  */
 async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emailed?: boolean }> {
   await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
+  // A due date counts from now: what got no date while payments were closed gets it today (payments.open_days). A date Alex typed himself stays.
+  await q(`UPDATE payments y SET due_on = COALESCE(y.due_on, ${TODAY} + y.open_days), open_days = NULL FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon AND y.open_days IS NOT NULL AND y.paid_on IS NULL`, [id]);
   const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
     WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.id`, [id]);
   if (!open.length) return { told: 'nothing' };
@@ -258,9 +260,11 @@ export async function onlyOpen(id: number): Promise<string | undefined> {
 async function launched(id: number): Promise<{ label: string; amount: number; card?: number; others?: string; due: string; link?: string; soon?: boolean } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7)]);
-  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]), soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
-  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }), others: waysNamed(await ways()) } : {}), due: named(y.due), link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
+  // While their payments are closed, what is due a week after launch is due a week after they open instead (`opened`).
+  const soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
+  const dated = await q(`UPDATE payments SET due_on = CASE WHEN $3 THEN NULL ELSE $2::date END, open_days = CASE WHEN $3 THEN 7 END WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND open_days IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7), soon]);
+  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }), others: waysNamed(await ways()) } : {}), due: y.due ? named(y.due) : '', link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:
@@ -326,6 +330,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   // Two prices only for a single payment. A new one has them when the project's proposal had them, unless the form says otherwise.
   if (kind === 'payments') {
     const all = { ...old, ...set };
+    if (set.due_on || set.paid_on) set.open_days = null; // A date Alex gives it is the date.
     if (all.monthly) set.dual = false;
     else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE (project_id = $1 OR id = (SELECT paid_with FROM projects WHERE id = $1 AND person_id = proposals.person_id)) AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
     if (old && set.dual === old.dual) delete set.dual;
