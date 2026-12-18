@@ -51,8 +51,8 @@ function form(o: Row, at = '', out = new URLSearchParams()) {
   for (const [k, v] of Object.entries(o)) { if (v == null) continue; const name = at ? `${at}[${k}]` : k; if (typeof v === 'object') form(v, name, out); else out.append(name, String(v)); }
   return out;
 }
-async function stripe(path: string, body?: Row, once?: string): Promise<Row> {
-  const r = await fetch(`${base()}/v1/${path}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(12_000), headers: { authorization: `Bearer ${key()}`, 'stripe-version': VERSION, ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}), ...(once ? { 'idempotency-key': once } : {}) }, body: body ? form(body).toString() : undefined })
+async function stripe(path: string, body?: Row, once?: string, ms = 12_000): Promise<Row> {
+  const r = await fetch(`${base()}/v1/${path}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(ms), headers: { authorization: `Bearer ${key()}`, 'stripe-version': VERSION, ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}), ...(once ? { 'idempotency-key': once } : {}) }, body: body ? form(body).toString() : undefined })
     .catch((e) => { throw new StripeFail(`No answer: ${e.message}`, 0); });
   const b: any = await r.json().catch(() => null);
   if (!r.ok || !b) throw new StripeFail(str(b?.error?.message, 300) || `Answer ${r.status}`, r.status, str(b?.error?.code, 80) || str(b?.error?.type, 80));
@@ -371,14 +371,30 @@ async function finished(s: Row, created: number) {
   const y = fits ? await one(`UPDATE payments y SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL, card_cents = $4, card_tax_cents = ${CARD_TAX} WHERE y.id = $1 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND ${CARD_TOTAL} = $4 RETURNING y.label, y.project_id::int, y.card_tax_cents AS tax, y.amount * 100 AS price, ${TOTAL} AS kept`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
   if (y) {
     await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]);
+    await keepFee(pi);
     const name = await nameOf(y.project_id);
     return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax)}${y.kept !== c.cents ? ` That is the card price; the lower price for paying another way is ${usd(y.kept)}.` : ''}`);
   }
-  if (pi && (await one(`SELECT 1 FROM payments WHERE stripe_pi = $1`, [pi]))) { await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]); return; } // Heard before.
+  if (pi && (await one(`SELECT 1 FROM payments WHERE stripe_pi = $1`, [pi]))) { await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]); await keepFee(pi); return; } // Heard before. What Stripe kept may not be known yet.
   if (!(await one(`UPDATE checkouts SET status = 'odd', pi = $2 WHERE id = $1 AND status <> 'odd' RETURNING id`, [c.id, pi]))) return;
   const now = c.pay ? await one(`SELECT y.label, ${CARD_TOTAL} AS cents, y.paid_on::text, y.method FROM payments y WHERE y.id = $1`, [c.pay]) : undefined;
   const why = !now ? 'The payment it was for has been removed here.' : now.paid_on ? `"${now.label}" was already marked as paid on ${now.paid_on}${now.method ? ` (${now.method})` : ''}, so this may be paid twice.` : `"${now.label}" is ${usd(now.cents)} here.`;
   return tell(c.proj, "A card payment doesn't match", 'Please check this payment.', `${usd(s.amount_total)} (${str(s.currency, 5)}) arrived by card. ${why} Nothing was changed. Look at it in Stripe, and refund it there if it shouldn't have been paid.`);
+}
+/**
+ * What Stripe kept of a card payment: the fee on the balance transaction of its charge, asked of Stripe itself, never taken from a message.
+ * Null when Stripe doesn't say it (yet), says it in another currency, or doesn't answer in time: then the Money page works it out (costs.ts), and says "about".
+ */
+async function feeOf(pi: string): Promise<number | null> {
+  const p = await stripe(`payment_intents/${encodeURIComponent(pi)}?expand[]=latest_charge.balance_transaction`, undefined, undefined, 5000).catch((e) => { console.error('card fee:', e.message); return null; });
+  const c = p?.latest_charge, t = c?.balance_transaction, fee = t?.fee;
+  return t && typeof t === 'object' && t.currency === 'usd' && Number.isInteger(fee) && fee >= 0 && fee <= (c.amount ?? 0) ? fee : null;
+}
+/** Writes it down once, for the one payment of this charge that is paid. Stripe not answering never makes its message fail: the payment counts either way. */
+async function keepFee(pi: string | null) {
+  if (!pi) return;
+  const y = await one(`SELECT id FROM payments WHERE stripe_pi = $1 AND paid_on IS NOT NULL AND card_fee_cents IS NULL ORDER BY id LIMIT 1`, [pi]), fee = y ? await feeOf(pi) : null;
+  if (fee !== null) await q(`UPDATE payments SET card_fee_cents = $2 WHERE id = $1 AND stripe_pi = $3 AND card_fee_cents IS NULL`, [y!.id, fee, pi]);
 }
 /** Only for single payments. The first one a day is worth an email; somebody trying three cards is not worth three. */
 async function declined(pi: Row) {
@@ -466,6 +482,7 @@ async function invoice(id: string) {
     const pi = ref(v.payments?.data?.find((x: Row) => x.status === 'paid')?.payment?.payment_intent), on = dayOf((v.status_transitions?.paid_at ?? v.created) * 1000);
     await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, paid_on, method, monthly, stripe_invoice, stripe_plan, stripe_pi, tax_cents) VALUES ($1,$2,$3,$4,$4,'Card',true,$5,$6,$7,$8)
       ON CONFLICT (stripe_invoice) DO UPDATE SET amount = EXCLUDED.amount, tax_cents = EXCLUDED.tax_cents, paid_on = EXCLUDED.paid_on, method = 'Card', failed_at = NULL, stripe_pi = EXCLUDED.stripe_pi WHERE y.paid_on IS NULL`, [plan.project_id, label, split(v.amount_paid)[0], on, v.id, sub, pi, split(v.amount_paid)[1]]);
+    await keepFee(pi);
   } else if (v.status === 'open' && v.attempted && plan.status !== 'canceled') {
     await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, monthly, stripe_invoice, stripe_plan, failed_at, tax_cents) VALUES ($1,$2,$3,$4,true,$5,$6,now(),$7) ON CONFLICT (stripe_invoice) DO UPDATE SET failed_at = now() WHERE y.paid_on IS NULL`, [plan.project_id, label, split(v.amount_due)[0], dayOf(v.created * 1000), v.id, sub, split(v.amount_due)[1]]);
   } else if (v.status === 'void' || v.status === 'uncollectible') await q(`DELETE FROM payments WHERE stripe_invoice = $1 AND paid_on IS NULL`, [v.id]);

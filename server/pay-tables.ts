@@ -3,6 +3,7 @@
  * Two prices (src/shared/pay.ts): proposals.card_pricing defaults to one price, so nothing that exists changes; only the code that shows the card price writes 'dual'.
  * payments.dual is copied from the proposal at acceptance; payments.card_cents is what a card really paid, beside the price we keep (amount and tax_cents), and card_tax_cents the sales tax in it.
  * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them.
+ * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
  */
 export const STRIPE_SCHEMA = `
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS link uuid NOT NULL DEFAULT gen_random_uuid();
@@ -47,6 +48,7 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS dual boolean NOT NULL DEFAULT fals
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_cents int;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_tax_cents int;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_soon boolean NOT NULL DEFAULT false;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_fee_cents int CHECK (card_fee_cents >= 0);
 `;
 export const AGREEMENT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS agreements (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());

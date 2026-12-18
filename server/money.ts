@@ -2,7 +2,8 @@ import { one, q, tx, type Row } from './db.js';
 import { ranOn } from './stats.js';
 import { spent } from './spend.js';
 import { CHANNELS, type Channel } from '../src/shared/channels.js';
-import { MONTHLY } from './stripe.js';
+import { BY_CARD, CARD_FEE, FEE } from './costs.js';
+import { cards, MONTHLY } from './stripe.js';
 import { GOT, KEPT_TAX } from './tax.js';
 import { how } from '../src/shared/platform.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
@@ -76,19 +77,21 @@ export async function year(which: string) {
   // Nothing is asked about the months before the first dollar.
   const since = (await one(`SELECT to_char(least((SELECT min(starts) FROM money), (SELECT min(paid_on) FROM payments), (SELECT min(won_at AT TIME ZONE '${TZ}') FROM people)::date, (SELECT min(day) FROM ads_days), (SELECT min(at AT TIME ZONE '${TZ}') FROM ai_use)::date), 'YYYY-MM') AS m`))?.m ?? now;
   for (let i = 1; i <= 12; i++) { const m = `${y}-${String(i).padStart(2, '0')}`; if (m > now) break; if (m >= since) all.push(m); }
-  const months = (await Promise.all(all.map(month))).map((x) => ({ month: x.month, in: x.in, out: x.out, tax: x.tax })), first = months.findIndex((x) => x.in || x.out || x.tax), list = first < 0 ? [] : months.slice(first);
-  return { year: y, months: list, in: list.reduce((t, x) => t + x.in, 0), out: list.reduce((t, x) => t + x.out, 0), tax: list.reduce((t, x) => t + x.tax, 0) };
+  const months = (await Promise.all(all.map(month))).map((x) => ({ month: x.month, in: x.in, out: x.out, tax: x.tax, fees: x.fees })), first = months.findIndex((x) => x.in || x.out || x.tax), list = first < 0 ? [] : months.slice(first), add = (k: 'in' | 'out' | 'tax' | 'fees') => list.reduce((t, x) => t + x[k], 0);
+  /** `fees`: what Stripe kept, already in `out`, said once more because it is a cost of its own on the tax return. */
+  return { year: y, months: list, in: add('in'), out: add('out'), tax: add('tax'), fees: add('fees') };
 }
 
 /**
- * One month, in plain sums: clients and extra income in; tools, ads and the assistant out.
+ * One month, in plain sums: clients and extra income in; tools, ads, the assistant and what Stripe kept of card payments out.
  * Each client counts once. What was really paid, by card or marked by hand, beats what was agreed: as soon as a client has payments,
  * their price no longer counts, and as soon as they have monthly ones, neither does their monthly amount. Refunds and lost disputes are taken off. Sales tax is no income and stands by itself.
+ * Card fees count in the month the card paid, also after a refund, because Stripe doesn't give them back. The sales tax is on what the client paid, so they don't touch it.
  */
 export async function month(which: string) {
   const m = /^\d{4}-\d\d$/.test(which) ? which : new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7), a = `'${m}-01'::date`, z = `(${a} + interval '1 month')::date`;
   const local = (c: string) => `(${c} AT TIME ZONE '${TZ}')::date`, has = (monthly: boolean) => `EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND ${monthly ? '' : 'NOT '}y.monthly)`;
-  const [lines, paid, clients, adRows, ai, tools, elsewhere] = await Promise.all([
+  const [lines, paid, clients, adRows, ai, tools, elsewhere, fees] = await Promise.all([
     q(`SELECT * FROM money WHERE starts < ${z} AND (ends IS NULL OR ends >= ${a}) AND (repeats = 'month' OR (repeats = 'once' AND starts >= ${a}) OR (repeats = 'year' AND extract(month FROM starts) = extract(month FROM ${a}))) ORDER BY cents DESC, id`),
     q(`SELECT COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, ${KEPT_TAX} AS tax, CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${GOT} - y.refunded_cents - (${KEPT_TAX}) END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
     q(`SELECT h.id, COALESCE(h.name, h.email) AS name, CASE WHEN ${local('h.won_at')} >= ${a} AND NOT ${has(false)} THEN h.one_time ELSE 0 END AS once, CASE WHEN ${has(true)} THEN 0 ELSE c.monthly END AS monthly, c.monthly AS every FROM people h, LATERAL (SELECT COALESCE((SELECT sum(${MONTHLY()}) FROM projects WHERE person_id = h.id), h.monthly)::int AS monthly) c WHERE h.won_at IS NOT NULL AND ${local('h.won_at')} < ${z} AND (h.ended_at IS NULL OR ${local('h.ended_at')} >= ${a}) ORDER BY h.won_at`),
@@ -96,13 +99,17 @@ export async function month(which: string) {
     q(`SELECT label, cents, repeats, starts < ${z} AND ends IS NULL AS on FROM money WHERE kind = 'out'`),
     // Ads elsewhere, as Alex wrote down their weeks (spend.ts).
     spent(a, `(${z} - 1)`),
+    one(`SELECT count(*)::int AS n, COALESCE(sum(${CARD_FEE}), 0)::int AS cents, count(*) FILTER (WHERE y.card_fee_cents IS NULL)::int AS guessed, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS plans FROM payments y WHERE ${BY_CARD} AND y.paid_on >= ${a} AND y.paid_on < ${z}`),
   ]);
   const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
   const real = paid.map((y) => ({ label: y.label, cents: y.cents, note: [y.method ? `Paid, ${how(y.method)}` : 'Paid', y.dispute === 'lost' ? 'taken back by their bank' : y.back ? `${usd(y.back)} refunded` : y.dispute ? 'disputed' : '', y.tax ? `and ${usd(y.tax)} sales tax` : ''].filter(Boolean).join(', ') }));
   const income = [...real, ...clients.flatMap((c) => [...(c.once > 0 ? [{ label: `${c.name}, project`, cents: c.once * 100 }] : []), ...(c.monthly > 0 ? [{ label: `${c.name}, monthly care`, cents: c.monthly * 100, repeats: 'month' }] : [])]), ...lines.filter((l) => l.kind === 'in')];
-  const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...[...elsewhere].filter(([c, n]) => n > 0 && c in CHANNELS).map(([c, n]) => ({ label: CHANNELS[c as Channel], cents: n, auto: true })), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
+  // What Stripe reported, and what is worked out here: its standard price where it said nothing, and Billing's share of a month of a plan, which no charge says.
+  const about = [fees!.guessed && `${FEE.percent}% + ${FEE.cents}¢ where Stripe didn't say`, fees!.plans && `${FEE.monthly}% more for monthly plans`].filter(Boolean);
+  const fee = fees!.n ? [{ label: 'Card fees (Stripe)', cents: fees!.cents, auto: true, about: about.length > 0, note: about.length ? `Counted automatically, about: ${about.join(', ')}` : 'Counted automatically, as Stripe reported it' }] : [];
+  const costs = [...(adRows!.cents ? [{ label: 'Google Ads', cents: adRows!.cents, auto: true }] : []), ...fee, ...[...elsewhere].filter(([c, n]) => n > 0 && c in CHANNELS).map(([c, n]) => ({ label: CHANNELS[c as Channel], cents: n, auto: true })), ...(ai!.cents >= 1 ? [{ label: 'The assistant', cents: Math.round(ai!.cents), auto: true }] : []), ...lines.filter((l) => l.kind === 'out')];
   const sum = (l: Row[]): number => l.reduce((t, x) => t + Number(x.cents), 0);
-  return { month: m, income, costs, in: sum(income), out: sum(costs), /** Collected for the state, so it is in no other sum. */ tax: paid.reduce((t, y) => t + y.tax, 0), every: clients.reduce((t, c) => t + c.every * 100, 0), /** What the tools cost in an average month, yearly ones included. */ fixed: Math.round(tools.filter((t) => t.on && t.repeats !== 'once').reduce((n, t) => n + (t.repeats === 'year' ? t.cents / 12 : Number(t.cents)), 0)), tools: tools.map((t) => t.label), empty: !tools.length };
+  return { month: m, income, costs, in: sum(income), out: sum(costs), /** Of `out`. */ fees: fees!.cents, /** Whether the page names the line also while it is $0. */ cards: cards(), /** Collected for the state, so it is in no other sum. */ tax: paid.reduce((t, y) => t + y.tax, 0), every: clients.reduce((t, c) => t + c.every * 100, 0), /** What the tools cost in an average month, yearly ones included. */ fixed: Math.round(tools.filter((t) => t.on && t.repeats !== 'once').reduce((n, t) => n + (t.repeats === 'year' ? t.cents / 12 : Number(t.cents)), 0)), tools: tools.map((t) => t.label), empty: !tools.length };
 }
 export async function saveMoney(id: number | null, b: Record<string, any>) {
   if (id) { if (b.remove) await q(`DELETE FROM money WHERE id = $1`, [id]); else if (b.stop) await q(`UPDATE money SET ends = (now() AT TIME ZONE '${TZ}')::date WHERE id = $1`, [id]); return { ok: true }; }
