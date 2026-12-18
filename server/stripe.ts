@@ -232,11 +232,13 @@ async function stand(target: string, settled: boolean): Promise<{ state: 'paid' 
   if (!c.waiting_since) {
     if (c.status === 'open' && !busy(await sessionOf(c.id))) return { state: 'open' };
     await q(`UPDATE checkouts SET waiting_since = now() WHERE id = $1 AND waiting_since IS NULL`, [c.id]);
-  } else {
-    const late = await one(`UPDATE checkouts SET warned_at = now() WHERE id = $1 AND warned_at IS NULL AND waiting_since < now() - interval '1 minute' RETURNING project_id::int`, [c.id]);
-    if (late) await tell(late.project_id, "A card payment is waiting for Stripe's message", 'Please check Stripe.', `${c.first_on ? `A monthly plan was started on Stripe's page, with the first ${usd(c.cents)} on ${named(c.first_on)}, but Stripe's message about it hasn't arrived here, so the plan doesn't show yet.` : `${usd(c.cents)} was paid on Stripe's page, but Stripe's message about it hasn't arrived here, so it isn't marked as paid.`} Look in Stripe under Developers, Webhooks, whether the messages to ${SITE}/api/stripe go through.`);
-  }
+  } else await overdue(c);
   return { state: 'waiting' };
+}
+/** Stripe's message about a paid page is over a minute late: Alex hears it once, from whichever page notices first, so a client who sees "Confirming" for long is never left alone with it. */
+async function overdue(c: Row) {
+  const late = await one(`UPDATE checkouts SET warned_at = now() WHERE id = $1 AND warned_at IS NULL AND waiting_since < now() - interval '1 minute' RETURNING project_id::int`, [c.id]);
+  if (late) await tell(late.project_id, "A card payment is waiting for Stripe's message", 'Please check Stripe.', `${c.first_on ? `A monthly plan was started on Stripe's page, with the first ${usd(c.cents)} on ${named(c.first_on)}, but Stripe's message about it hasn't arrived here, so the plan doesn't show yet.` : `${usd(c.cents)} was paid on Stripe's page, but Stripe's message about it hasn't arrived here, so it isn't marked as paid.`} Look in Stripe under Developers, Webhooks, whether the messages to ${SITE}/api/stripe go through.`);
 }
 
 /**
@@ -247,10 +249,10 @@ async function stand(target: string, settled: boolean): Promise<{ state: 'paid' 
 export async function confirming(ids: number[]): Promise<Map<number, 'wait' | 'check'>> {
   const out = new Map<number, 'wait' | 'check'>();
   if (!ids.length || !cards()) return out;
-  const open = await q(`SELECT c.id, c.payment_id::int AS pay, c.waiting_since, c.status FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.payment_id = ANY($1::bigint[]) AND c.what = 'pay' AND c.status IN ('open','odd') AND y.paid_on IS NULL`, [ids]);
+  const open = await q(`SELECT c.id, c.payment_id::int AS pay, c.waiting_since, c.status, c.cents, c.first_on::text FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.payment_id = ANY($1::bigint[]) AND c.what = 'pay' AND c.status IN ('open','odd') AND y.paid_on IS NULL`, [ids]);
   for (const c of open) if (c.status === 'odd') out.set(c.pay, 'check'); // Paid, but not what it should be: Alex looks at it, and no Pay button takes it twice (`checkout`).
   await Promise.all(open.filter((c) => c.status === 'open' && !out.has(c.pay)).map(async (c) => {
-    if (c.waiting_since) { out.set(c.pay, 'wait'); return; }
+    if (c.waiting_since) { out.set(c.pay, 'wait'); await overdue(c); return; }
     // Stripe is asked a few times a minute per page at most, however often the page loads. Past that the button stays, and a tap still asks Stripe first.
     if ((await tally(`ask:${c.id}`, 60)) > 6) return;
     const s = await sessionOf(c.id, 4000).catch((e) => { console.error('stripe:', e.status, e.message); return null; });
