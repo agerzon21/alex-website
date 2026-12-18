@@ -45,6 +45,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
             {waiting.length === 0 && <p className="quiet-line">{after.length ? 'All answered. What comes next is below.' : <>New ideas from the site and emails show up here. Somebody called? <button className="txt" onClick={() => openAdd({ what: 'client' })}>Add them</button></>}</p>}
           </Block>
           {after.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!waiting.length && i === 0} />)}</ul></Block>}
+          {!!c.spam && <p className="quiet-line"><a className="txt" href="#inbox/spam">The assistant moved {c.spam} to Spam</a></p>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
           <NotifyNudge />
           <Setup ready={ready} />

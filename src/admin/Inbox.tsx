@@ -31,13 +31,16 @@ const keep = (v: string) => { try { if (v) localStorage.setItem(FROM, v); else l
 const Badge = ({ n, what, quiet }: { n: number; what: string; /** Gray: nothing there asks for Alex first (Unrelated). */ quiet?: boolean }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}${quiet ? ' ib-gray' : ''}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
 const kindOf = (t: Any): Kind => (t.kind && t.kind !== 'inbox' ? t.kind : 'spam');
 
+/** #inbox/spam opens Unrelated, Spam: Today links there when the assistant moved something (Today.tsx). */
+const SPAM = '#inbox/spam', toSpam = () => location.hash === SPAM;
+
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
-  const [from, setFrom] = useState(kept), [kind, setKind] = useState(''), [counts, setCounts] = useState<Record<string, number>>({});
-  const [folder, setFolder] = useState('inbox'), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => (kept() ? null : peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null)), [fail, setFail] = useState(''), [most, setMost] = useState(100), [more, setMore] = useState(false);
+  const [from, setFrom] = useState(() => (toSpam() ? '' : kept())), [kind, setKind] = useState(() => (toSpam() ? 'spam' : '')), [counts, setCounts] = useState<Record<string, number>>({});
+  const [folder, setFolder] = useState(() => (toSpam() ? 'junk' : 'inbox')), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => (kept() || toSpam() ? null : peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null)), [fail, setFail] = useState(''), [most, setMost] = useState(100), [more, setMore] = useState(false);
   const [open, setOpen] = useState<number | null>(() => Number(location.hash.slice(1)) || null);
   const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}${from ? `&from=${from}` : ''}${folder === 'junk' && kind ? `&kind=${kind}` : ''}${most > 100 ? `&most=${most}` : ''}`).then((r) => { setList(r.threads); setMore(r.more); setCounts(r.counts ?? { inbox: r.unread, junk: r.junk }); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, from, kind, most, unread]);
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), look = () => { if (!document.hidden) load(); }, every = setInterval(look, 30_000); document.addEventListener('visibilitychange', look); /* Read on the phone meanwhile. */ return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', look); }; }, [load, find]);
-  useEffect(() => { const on = () => { if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { if (toSpam()) { setFolder('junk'); setKind('spam'); setFind(''); setFrom(''); setMost(100); } if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   // Back in the list, the focus is on the conversation they come from.
   const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
   // Back in the list on a phone, it stands where it stood: the list only hides behind the conversation, and the place is kept in case the page lost it.

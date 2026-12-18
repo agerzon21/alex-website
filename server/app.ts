@@ -37,7 +37,7 @@ import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.
 import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { KINDS, ORIGINS } from '../src/shared/inbox.js';
-import { sortOld } from './sort.js';
+import { sawSpam, sortOld } from './sort.js';
 import { CHANNEL as CHANNEL_OF, likely, loose, sameAs, timeline } from './same.js';
 import { autoDrafts, mind, notice, prep, suggest } from './mind.js';
 import { line, lineAdmin } from './line.js';
@@ -163,6 +163,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100), most = Math.min(10_000, Math.max(100, idOf(url.searchParams.get('most') ?? '')));
     // Where it came from (the dropdown above the list), and in Unrelated which kind. An old junk thread without a kind is spam.
     const from = ORIGINS.includes(url.searchParams.get('from') ?? '') ? url.searchParams.get('from') : '', kind = folder === 'junk' && !find && (KINDS as string[]).includes(url.searchParams.get('kind') ?? '') ? url.searchParams.get('kind') : '';
+    if (folder === 'junk' && !find && (!kind || kind === 'spam')) await sawSpam(); // Alex looked at Spam: Today's line "The assistant moved N to Spam" starts again (sort.ts).
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.kind, t.unread, t.channel, ${CHANNEL_OF('t')} AS origin, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(body, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'}

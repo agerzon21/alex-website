@@ -138,7 +138,7 @@ export async function sortNew(most = 3): Promise<number[]> {
     const said = (await q(`SELECT body FROM messages WHERE thread_id = $1 AND direction = 'in' AND (id = (SELECT min(id) FROM messages WHERE thread_id = $1 AND direction = 'in') OR (warning IS NULL AND from_email IS NOT DISTINCT FROM $2)) ORDER BY created_at, id LIMIT 3`, [t.id, t.m?.from_email ?? null])).map((x) => x.body ?? '').join('\n\n');
     const v = await ask<{ kind: string; sure: boolean }>('sort', SORT, `<message>\nChannel: ${t.channel === 'site' ? 'the form on the website' : t.channel}\nFrom: ${str(t.m?.from_name || t.name, 100)} ${str(t.m?.from_email, 200)}\nSubject: ${bare(str(t.m?.subject, 300))}\n\n${bare(str(said, 3000))}\n</message>`, SHAPE, 'low').catch((e) => { console.error('sort:', e.message); return null; });
     // Not if Alex answered meanwhile.
-    if (v?.sure && (KINDS as string[]).includes(v.kind) && (await tx(() => one(`UPDATE threads t SET folder = 'junk', kind = $2, moved_by = 'assistant' WHERE id = $1 AND folder = 'inbox' AND kind = 'inbox' AND moved_by IS NULL AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'out' AND y.status <> 'failed' AND NOT y.headers ? 'robot') RETURNING id`, [t.id, v.kind])))) moved.push(t.id);
+    if (v?.sure && (KINDS as string[]).includes(v.kind) && (await tx(() => one(`UPDATE threads t SET folder = 'junk', kind = $2, moved_by = 'assistant', moved_at = now() WHERE id = $1 AND folder = 'inbox' AND kind = 'inbox' AND moved_by IS NULL AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'out' AND y.status <> 'failed' AND NOT y.headers ? 'robot') RETURNING id`, [t.id, v.kind])))) moved.push(t.id);
   }
   return moved;
 }
@@ -181,9 +181,21 @@ export async function moveSpam(threadId: number, last: number): Promise<boolean>
   const t = await one(`SELECT t.channel, h.name, h.phone, ${FIRST('t')} AS m FROM threads t JOIN people h ON h.id = t.person_id WHERE t.id = $1 AND ${MOVABLE('t', 'h')}`, [threadId]);
   if (!t || own({ channel: t.channel, from: t.m?.from_email, name: t.channel === 'email' ? t.m?.from_name : t.name, subject: t.m?.subject, phone: t.phone }, await ownPhones())) return false;
   if ((await tally('spam:day', 86_400)) > MOVES_A_DAY()) return false;
-  return !!(await one(`UPDATE threads t SET folder = 'junk', kind = 'spam', moved_by = 'assistant' FROM people h WHERE t.id = $1 AND h.id = t.person_id AND ${MOVABLE('t', 'h')}
+  return !!(await one(`UPDATE threads t SET folder = 'junk', kind = 'spam', moved_by = 'assistant', moved_at = now() FROM people h WHERE t.id = $1 AND h.id = t.person_id AND ${MOVABLE('t', 'h')}
     AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.thread_id = t.id AND y.direction = 'in' AND y.id > $2 AND NOT y.headers ? 'robot') RETURNING t.id`, [threadId, last]));
 }
+
+/**
+ * A new message in a conversation, for its thread (mail.ts, chat.ts). What Alex put in Done he has looked at: it comes back to the inbox, and nothing sorts it away.
+ * What the assistant moved to Spam by itself comes back too, when a person writes again (`person`: not a robot's answer, not a newsletter): it stays the assistant's move (moved_by), so it is never moved again,
+ * and the push for it goes out at once, as for somebody Alex knows (push.ts holds only what MOVABLE could move). What Alex moved to Unrelated himself stays there.
+ */
+export const CAME = (person: boolean) => { const back = person ? `(folder = 'done' OR (folder = 'junk' AND kind = 'spam' AND moved_by = 'assistant'))` : `folder = 'done'`;
+  return `last_at = now(), unread = true, folder = CASE WHEN ${back} THEN 'inbox' ELSE folder END, kind = CASE WHEN ${back} THEN 'inbox' ELSE kind END, moved_by = CASE WHEN folder = 'done' THEN COALESCE(moved_by, 'alex') ELSE moved_by END`; };
+/** Today's line: how many conversations the assistant moved to Spam since Alex last looked at Spam (settings.spam_seen, set by the Unrelated list in app.ts). Still there: one he moved back, or that came back, is not counted. */
+export const MOVED_TO_SPAM = `(SELECT count(*) FROM threads WHERE folder = 'junk' AND kind = 'spam' AND moved_by = 'assistant' AND moved_at > COALESCE((SELECT (value #>> '{}')::timestamptz FROM settings WHERE key = 'spam_seen'), '-infinity'))`;
+/** Alex looked at Spam: Today's line starts again from 0. */
+export const sawSpam = () => q(`INSERT INTO settings VALUES ('spam_seen', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
 
 /**
  * While the assistant decides whether something new goes to Unrelated, the push for a stranger's message it could move waits for it (push.ts waits), at most HOLD: what it moves rings nobody. Nothing else waits.

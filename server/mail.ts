@@ -4,7 +4,7 @@ import { keepClick, type Click } from './clicks.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
-import { mailKind, type Kind } from './sort.js';
+import { CAME, mailKind, type Kind } from './sort.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
@@ -309,7 +309,7 @@ export async function receive(m: Incoming): Promise<number | undefined> {
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
     await attach(row.id, m, whole);
-    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END, kind = CASE WHEN folder = 'done' THEN 'inbox' ELSE kind END, moved_by = CASE WHEN folder = 'done' THEN COALESCE(moved_by, 'alex') ELSE moved_by END WHERE id = $1` /* What Alex put in Done he has looked at: back in the inbox, nothing sorts it away (sort.ts). */, [t.id]);
+    await q(`UPDATE threads SET ${CAME(!auto)} WHERE id = $1` /* Done, and the assistant's own Spam, come back to the inbox (sort.ts). */, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
   if (!at) return receive(m); // Another one under this ID was written down at the same moment. Now it is there, and it shows whether it is the same email.
