@@ -25,6 +25,7 @@ import { owed } from './owed.js';
 import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
+import { nameOf } from '../src/shared/names.js';
 import { autoStart, publishing } from './worker.js';
 import { googleReview } from './reviews.js';
 import { MOVED_TO_SPAM } from './sort.js';
@@ -145,7 +146,7 @@ async function siblings(p: Row): Promise<Row[]> {
 export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
   const [open, names, events, counts, news, deadlines] = await Promise.all([
-    matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),
+    matters(null), q(`SELECT id::int, name, email FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
     q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
@@ -162,7 +163,8 @@ export async function today() {
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
     soonDue(dayOf(now)), // The business's own tax and filing dates, from 14 days before (deadlines.ts). Apart from `next`, which is about people.
   ]);
-  const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
+  const name = new Map(names.map((p) => [p.id, (p.name || (p.email && nameOf(p.email)[0]) || p.email) as string])), // The name the inbox shows (Add.tsx called): dana.whitfield@… is Dana Whitfield there and here.
+    all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
   return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed(), deadlines };
 }
