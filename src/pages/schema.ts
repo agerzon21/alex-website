@@ -3,7 +3,7 @@ import { EMAIL, INSTAGRAM, TEL, WAY } from '../shared/contact';
 import type { Page } from './list';
 
 /**
- * What the pages say, for machines. Everything here is also written on the page. Left out on purpose: reviews and ratings (there are none),
+ * What the pages say, for machines. Everything here is also written on the page. Left out on purpose: reviews and ratings (Google calls those of a business on its own site "self-serving" and doesn't allow them for an Organization or LocalBusiness, so /reviews has none),
  * LocalBusiness (Google asks for a street address), and FAQPage (Google stopped showing it in May 2026).
  */
 const O = 'https://www.gerz.dev', ME = { '@id': `${O}/#alex` }, STUDIO = { '@id': `${O}/#studio` };

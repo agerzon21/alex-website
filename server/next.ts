@@ -83,7 +83,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'handover') add(10, `They run ${m.title} themselves. Hand it over`, 'project');
     // The free website review promised one within 24 hours (review.ts). Here the title is their site, and `at` the promise.
     else if (m.kind === 'mockup' && m.at) { const late = +new Date(m.at) < +now; add(late ? 1.5 : 2.5, `${late ? 'Late: mock-up' : 'Mock-up'} promised by ${named(m.at)} at ${clock(m.at)}: ${m.title}`, 'thread', true, true, null); }
-    else if (m.kind === 'review') add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null);
+    // The ready text has the link to their page, where the review is one tap away, and Google's when there is one. Alex sends it, nothing goes by itself.
+    else if (m.kind === 'review') { add(13, 'Ask them for a review. It has been live for a while', 'thread', false, false, null); write('review'); }
     else if (m.kind === 'backup') add(10, `Make a backup of ${m.title}. ${m.at ? `The last one was ${age} days ago` : 'None is noted yet'}`, 'project');
     else if (m.kind === 'monthly') add(11, `Read and send the monthly note about ${m.title}`, 'project');
     else if (m.kind === 'plan') add(13, `Plan the next step for ${m.title}`, 'project');

@@ -37,7 +37,7 @@ export default function Frame({ page: p }: { page: Page }) {
         {p !== NOT_FOUND && <section className="end"><h2>{p.end ?? 'Tell us what you need.'}</h2><div><p>{p.endLine ?? 'Tell us in a sentence what you have in mind. We answer within 24 hours, then we talk: five minutes are enough to start.'}</p><p className="two"><Go to={p.form ?? start}>{p.endAct ?? <Book />}</Go></p><Reach /></div></section>}
         {next.length > 0 && <nav className="next" aria-label="Read next">{next.map((n) => <a key={n.path} href={n.path} style={{ '--c': n.color, '--on': n.on ?? '#fff' } as CSSProperties}><span>{n.teaser}</span>{' '}<b>{n.name}</b></a>)}</nav>}
       </main>
-      <footer className="foot"><Links all={p.kind === 'work' && p.path !== '/work/spysocial'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><Reviews /><small>© <span>{p.changed.slice(0, 4)}</span> Gerz.dev LLC, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div></footer>
+      <footer className="foot"><Links all={p.kind === 'work' && p.path !== '/work/spysocial'} /><div className="foot-row"><a href="/" className="big-name" aria-label="gerz.dev, home"><Logo /></a><Reviews read={PAGES.some((x) => x.path === '/reviews')} /><small>© <span>{p.changed.slice(0, 4)}</span> Gerz.dev LLC, Pennsylvania, USA. <span style={{ whiteSpace: 'nowrap' }}><a href="/support">Support</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></small></div></footer>
     </div>
   );
 }

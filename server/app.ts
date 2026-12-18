@@ -46,6 +46,7 @@ import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
 import { review } from './review.js';
+import { reviewsAdmin, shown } from './reviews.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -57,6 +58,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   // A message on any channel gets a draft in the background (mind.ts). Only Alex sends it.
   if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r?.ok && req.method === 'POST') await later(autoDrafts()); return r; } // Only for what Meta signed: a stranger's POST starts no work.
   if (path.startsWith('line/')) return line(req, path.slice(5));
+  if (path === 'reviews' && req.method === 'GET') return json(await shown()); // Approved reviews only, for the build of gerz.dev/reviews (reviews.ts).
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).
@@ -113,6 +115,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
+  if (a === 'reviews' && !b && (post ? !!id : !id)) return json(await reviewsAdmin(idOf(id ?? ''), post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());

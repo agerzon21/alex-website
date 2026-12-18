@@ -81,6 +81,7 @@
     { "source": "/review", "destination": "/review/index.html" },
     { "source": "/apps", "destination": "/apps/index.html" },
     { "source": "/seo", "destination": "/seo/index.html" },
+    { "source": "/reviews", "destination": "/reviews/index.html" },
     { "source": "/work/spysocial", "destination": "/work/spysocial/index.html" },
     { "source": "/work/what-helped", "destination": "/work/what-helped/index.html" },
     { "source": "/work/well-inhaled", "destination": "/work/well-inhaled/index.html" }

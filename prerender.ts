@@ -62,6 +62,23 @@ const slim = (html: string) => {
 }
 
 /**
+ * What clients wrote and Alex approved (server/reviews.ts), for gerz.dev/reviews (src/pages/reviews.tsx). Only the real site's build asks the real site; REVIEWS_FROM names another, such as a copy on this Mac.
+ * Nothing there, or no answer in time: no page and no link to it, never a failed build. A hidden review is gone with the next build (the admin can ask for one, see `rebuild` in server/reviews.ts).
+ */
+async function approved() {
+  const from = (process.env.REVIEWS_FROM ?? (process.env.VERCEL_ENV === 'production' ? 'https://www.gerz.dev' : '')).replace(/\/$/, '')
+  if (!/^https?:\/\/[^/]+$/.test(from)) return undefined
+  try {
+    const r = await fetch(`${from}/api/reviews`, { signal: AbortSignal.timeout(10_000) }), j = await r.json() as { reviews?: unknown; changed?: unknown }
+    if (!r.ok || !Array.isArray(j.reviews)) throw new Error(`it answered ${r.status}`)
+    type R = { name: string; stars: number; text: string; month: string }
+    const reviews = (j.reviews as Partial<R>[]).filter((x): x is R => !!x && typeof x.name === 'string' && typeof x.text === 'string' && typeof x.month === 'string' && Number.isInteger(x.stars)).map(({ name, stars, text, month }) => ({ name, stars, text, month }))
+    console.log(`prerender: ${reviews.length} approved reviews from ${from}`)
+    return { reviews, changed: typeof j.changed === 'string' ? j.changed : null }
+  } catch (e) { console.warn(`prerender: no reviews from ${from}, so no page for them: ${(e as Error).message}`); return undefined }
+}
+
+/**
  * Puts real text into every public page while the site is built, so search engines, AI assistants and slow phones get it in the first answer.
  * - index.html and the pages for ads are drawn from src/App.tsx; the browser then takes them over (src/main.tsx).
  * - The pages in src/pages/list.ts are finished HTML, made from the template pages/page.html.
@@ -131,6 +148,7 @@ export const prerender = (): Plugin => {
         return `${top}${html.slice(at).replace(/<img [^>]*>/g, (img) => !/ src="[^"]+\.(webp|png|jpg)"/.test(img) ? img : img.replace(/ srcSet="/i, ' data-srcset="').replace(/ src="([^"]+)"/, ` src="${BLANK}" data-src="$1"`))}</div><script>early.later()</script>`
       }
 
+      ;(globalThis as { GERZ_REVIEWS?: unknown }).GERZ_REVIEWS = await approved()
       const s = await load()
       const home = must(must(early(read('index.html')), '<div id="root"></div>', `<div id="root" data-page="">${hold(s.drawApp())}${s.greet()}`), '<!--data-->', s.homeData())
       write('index.html', home)

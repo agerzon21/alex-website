@@ -22,6 +22,7 @@ import { DELIVERABLE, FILE, given, idOf, MAX_BODY, no, PAYMENT, projectFile, PRO
 import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
+import { googleReview, leaveReview, reviewsOf } from './reviews.js';
 import { ways } from './ways.js';
 import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
 
@@ -87,16 +88,18 @@ async function home(me: Me) {
     // An email from another address can end up in the same conversation. It isn't theirs, so it isn't shown as theirs.
     q(`SELECT m.id::int, CASE WHEN m.direction = 'in' THEN 'me' ELSE 'alex' END AS "from", m.body AS text, m.created_at, m.headers->>'key' AS key FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.channel = 'portal' AND m.status <> 'failed' AND NOT m.headers ? 'other' ORDER BY m.created_at, m.id`, mine),
   ]);
-  const back = await backOn();
+  const back = await backOn(), rv = await reviewsOf(me.id), google = rv.open.size ? googleReview() : null;
+  // Once a project is live: their review of it, or null while they can still write one (reviews.ts).
+  const reviewed = (id: number) => (rv.open.has(id) ? { review: rv.mine.get(id) ?? null } : {});
   await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
   await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
   const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
     // Only a project made by a proposal for several says which group it is, and which proposal pays for it.
-    projects: projects.map(({ paid_with, offer_group, ...p }) => ({ ...p, ...(paid_with ? { paid_with } : {}), ...(offer_group ? { offer_group } : {}), steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })) })),
+    projects: projects.map(({ paid_with, offer_group, ...p }) => ({ ...p, ...(paid_with ? { paid_with } : {}), ...(offer_group ? { offer_group } : {}), steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })), ...reviewed(p.id) })),
   };
 }
 
@@ -408,5 +411,6 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (a === 'deliverables' && !c) return json(await judge(me, id, body));
   if (a === 'proposals' && !c) return json(await answerProposal(me, id, body));
   if (a === 'projects' && c === 'files') return json(await upload(me, id, body));
+  if (a === 'projects' && c === 'review') return json(await leaveReview(me, id, body));
   return (await portalCards(req, me, path, body)) ?? missing();
 }

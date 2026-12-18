@@ -22,10 +22,14 @@ function look(f) {
 }
 
 /* ---------- Which pages there are ---------- */
+/** Pages that exist only once there is something to show: /reviews once Alex approved one (src/pages/reviews.tsx). Until then the address is a 404. */
+const SOMETIMES = ['/reviews']
+/** What clients wrote stands in these, word for word. Their words may name any price or phrase, so the rules about our own words skip them (Google's words for ads still count). */
+const theirs = (html) => html.replace(/<blockquote data-theirs[^>]*>[\s\S]*?<\/blockquote>/g, '')
 const vercel = JSON.parse(fs.readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')), routes = new Map(), ads = new Set()
 for (const r of vercel.rewrites) {
   if (r.destination.startsWith('/api/')) continue
-  if (!has(r.destination)) { bad('vercel.json', `${r.source} leads to ${r.destination}, which isn't in the build`); continue }
+  if (!has(r.destination)) { if (!SOMETIMES.includes(r.source)) bad('vercel.json', `${r.source} leads to ${r.destination}, which isn't in the build`); continue }
   if (r.source === '/build') ads.add(r.destination.slice(1))
   if (!r.has) routes.set(r.source, r.destination.slice(1))
 }
@@ -147,7 +151,7 @@ for (const [at, f] of open) {
   if (p.canonical.length !== 1 || p.canonical[0] !== url) bad(at, `canonical should be ${url}, is ${p.canonical.join(', ') || 'missing'}`)
   if (legal) { preview(at, p); continue } // A page everybody can read, but not one to be found by.
   if (!map.has(url)) bad(at, 'is missing in the sitemap')
-  if (plain(p.body).split(' ').length < 250) bad(at, 'has hardly any words in its HTML. Was it drawn at all?')
+  if (plain(p.body).split(' ').length < (at === '/reviews' ? 80 : 250)) bad(at, 'has hardly any words in its HTML. Was it drawn at all?')
   preview(at, p)
   if (p.named('og:url')[0] !== url) bad(at, `og:url should be ${url}`)
   data(at, at, p, map.get(url))
@@ -207,6 +211,14 @@ for (const to of UNDER_ADS) {
   }
 }
 
+// Reviews: /prices, where ads lead, links to them, so Google's words for ads count there too. Their words never come with markup for stars: Google calls that self-serving.
+if (routes.has('/reviews')) {
+  const p = page(routes.get('/reviews')), hit = p.html.match(NEVER)
+  if (hit) bad('/reviews', `mentions "${hit[0]}", and /prices, where ads lead, links here`)
+  if (/"@type":"(Review|AggregateRating)"/.test(p.html)) bad('/reviews', 'has Review or AggregateRating data, which Google calls self-serving on our own site')
+  if (!/<blockquote data-theirs/.test(p.html)) bad('/reviews', 'shows no review')
+}
+
 // The example salon must never pass for a real one, and ads may lead to it.
 {
   const at = '/examples/salon', f = routes.get(at)
@@ -250,7 +262,7 @@ for (const to of UNDER_ADS) {
   }
   const check = (name, s) => { for (const a of new Set(s.match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (!OURS.includes(a) && !(THEIRS[name] ?? '').split(' ').includes(a)) bad(name, `shows ${a}. The site names only ${OURS.join(', ')}. If it is somebody else's price, add it to THEIRS in check-pages.mjs`) }
   for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL, ...DEMO].includes(p)), ...[...ads].map((f) => [f, f])]) {
-    const p = page(f), html = p.html.replace(/<style[\s\S]*?<\/style>/g, ''), said = plain(p.body), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|(my|our) monthly|care plan).{0,20}/i)
+    const p = page(f), html = theirs(p.html.replace(/<style[\s\S]*?<\/style>/g, '')), said = plain(theirs(p.body)), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|(my|our) monthly|care plan).{0,20}/i)
     check(at, html)
     for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (+n !== 0 && !OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
     if (first) bad(at, `should say consultation: "${first[0]}"`)

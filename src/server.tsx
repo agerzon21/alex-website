@@ -33,8 +33,8 @@ export const drawPage = (p: Page) => renderToStaticMarkup(<Frame page={p} />);
 
 /** For /support, whose first lines already name the email address: nothing as long as there is no other way. */
 export const drawReach = () => (QUICK || INSTAGRAM || LINKEDIN ? renderToStaticMarkup(<Reach />) : '');
-/** For /support, /terms and /privacy, whose footer is written by hand: where to leave a review, once there is an address for it. */
-export const drawReviews = () => renderToStaticMarkup(<Reviews />);
+/** For /support, /terms and /privacy, whose footer is written by hand: where to leave a review, once there is an address for it, and where to read them, once there are some. */
+export const drawReviews = () => renderToStaticMarkup(<Reviews read={PAGES.some((x) => x.path === '/reviews')} />);
 /** For /privacy: who else a call or a message goes through, as soon as one of these ways is on. */
 export const callsNote = () => `${TEL ? ' If you call or text me, that goes through Google Voice. I see your number, and I keep messages the same way as emails.' : ''}${WHATSAPP || INSTAGRAM ? ` If you write to me on ${[WHATSAPP && 'WhatsApp', INSTAGRAM && 'Instagram'].filter(Boolean).join(' or ')}, your message goes through Meta.` : ''}${LINKEDIN ? ' If you write to me on LinkedIn, your message goes through LinkedIn.' : ''}`;
 
