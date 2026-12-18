@@ -14,6 +14,7 @@ import { one, q, type Row } from './db.js';
 import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
 import { fitting, shown } from './samples.js';
 import { cards } from './stripe.js';
+import { changes } from './line-count.js';
 import { unbacked, unnamed } from './promises.js';
 import { freeTimes } from './talk.js';
 import { Fail, str } from './util.js';
@@ -493,7 +494,7 @@ export const plain = (v: unknown, max: number) => String(v ?? '').replace(/(?![\
  * Whatever goes wrong here, the answer is "Alex looks at it". `reason` and `plan` are for Alex and the worker, never for the client.
  */
 export async function triage(requestId: number): Promise<Verdict> {
-  const r = await one(`SELECT r.title, r.body, p.name, p.kind, p.summary, p.repo, p.care, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1`, [requestId]);
+  const r = await one(`SELECT r.title, r.body, p.name, p.kind, p.summary, p.repo, p.care, p.person_id, p.id::int AS project FROM requests r JOIN projects p ON p.id = r.project_id WHERE r.id = $1`, [requestId]);
   if (!r) throw new Fail(404, 'That request is gone.');
   let v: Verdict;
   try {
@@ -513,7 +514,8 @@ export async function triage(requestId: number): Promise<Verdict> {
   const n = (await one(`SELECT count(*) FILTER (WHERE r.status IN ('new','working','ready') AND r.level = 'simple')::int AS open, count(*) FILTER (WHERE r.created_at > now() - interval '1 day')::int AS today
     FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = $1 AND r.id <> $2 AND r."by" = 'client'`, [r.person_id, requestId]))!;
   const stop = !plan ? 'The assistant gave no plan for it.' : !r.care ? 'This project has no care plan.' : !r.repo ? 'No code is connected to this project.' : r.body.length > 4000 ? 'It is too long to be judged as a whole.'
-    : n.open >= 3 ? 'This client already has three changes under way.' : n.today >= 10 ? 'This client already sent ten requests today.' : '';
+    : n.open >= 3 ? 'This client already has three changes under way.' : n.today >= 10 ? 'This client already sent ten requests today.'
+    : (await changes(r.project, requestId)).left <= 0 ? "This month's small changes for this project are used, so this one is extra. Tell them the price first." : '';
   return stop ? { level: 'alex', reason: `${stop} ${reason}`, plan } : { level: 'simple', reason, plan };
 }
 /** The 40 test requests are in docs/redesign/worker/triage.json. Run them against the real model after changing a word here, or the model. */

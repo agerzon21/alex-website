@@ -24,6 +24,7 @@ import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { likely, loose } from './same.js';
+import { line, lineAdmin } from './line.js';
 import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
@@ -38,6 +39,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'watch' && req.method === 'GET') return watch();
   if (path === 'whatsapp') return whatsapp.whatsapp(req, url);
   if (path === 'instagram') return instagram.instagram(req, url);
+  if (path.startsWith('line/')) return line(req, path.slice(5));
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 't') { const r = await track(req); await later(hourly(true)); return r; }
@@ -81,6 +83,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
+  if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());
