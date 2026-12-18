@@ -70,7 +70,7 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
   /** The discount: a number of dollars or a percent, as typed. Nothing typed is no discount. */
   const discount = (kind: EstDiscount['kind'], text: string) => { setOffText(text); const n = Number(text.replace(/[$,%\s]/g, '')); put({ discount: n > 0 && Number.isFinite(n) ? { kind, value: Math.round(n * 100) } : null }); };
   const [offKind, setOffKind] = useState<EstDiscount['kind']>(start.sheet.discount?.kind ?? 'percent');
-  const openOff = (show = !off) => { setOff(show); if (show) requestAnimationFrame(() => offInput.current?.focus()); };
+  const openOff = (show = !off) => setOff(show); // The field takes the focus as it opens (autoFocus), so what Alex types next lands in it.
   // D: the discount. N: what only Alex sees. Never while typing, and never with a window open.
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -135,7 +135,7 @@ function Board({ d, list: given, want }: { d: PersonPage; list: Estimate[]; want
             <ul className="ws-lines">{lines.map((l) => <li key={l.key}><span>{l.name}</span>{l.key === 'pack' ? priceOf(l) : <em>{l.price ? cents(l.price) : 'Included'}</em>}</li>)}</ul>
             {sums}
             {off && <div className="ws-off" role="group" aria-label="Discount on the whole project"><Seg label="Discount in" value={s.discount?.kind ?? offKind} items={[['percent', '%'], ['amount', '$']]} set={(k) => { setOffKind(k); discount(k, offText); }} />
-              <input ref={offInput} inputMode="decimal" aria-label={`Discount on the whole project, in ${(s.discount?.kind ?? offKind) === 'percent' ? 'percent' : 'dollars'}`} placeholder={(s.discount?.kind ?? offKind) === 'percent' ? '10' : '100'} value={offText} maxLength={12} onChange={(e) => discount(s.discount?.kind ?? offKind, e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); setOff(false); } }} />
+              <input ref={offInput} autoFocus inputMode="decimal" aria-label={`Discount on the whole project, in ${(s.discount?.kind ?? offKind) === 'percent' ? 'percent' : 'dollars'}`} placeholder={(s.discount?.kind ?? offKind) === 'percent' ? '10' : '100'} value={offText} maxLength={12} onChange={(e) => discount(s.discount?.kind ?? offKind, e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); setOff(false); } }} />
               <button type="button" className="ico" aria-label="No discount" onClick={() => { discount(offKind, ''); setOff(false); }}><Icon n="x" s={18} /></button></div>}
             <p className="soft ws-valid">Good for {VALID_DAYS} days. Half to start, half at launch.</p>
             <div className="ws-acts">

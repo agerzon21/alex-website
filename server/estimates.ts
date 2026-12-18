@@ -182,7 +182,7 @@ async function toProposal(id: number, b: Row) {
     ];
     const o = await saveProposal(0, { ...start.form, items, one_time, deposit: Math.round(one_time / 2), person_id: e.person_id, project_id: null, card_pricing: 'dual', valid_until: inDays(21) });
     await q(`UPDATE estimate_versions SET proposal_id = $2 WHERE id = $1`, [v.id, o.id]);
-    const unsure = [`Made from estimate ${e.number}${v.version > 1 ? `, version ${v.version}` : ''}: the prices are the ones from the call.`, ...(v.discount_cents ? [`The total has the discount of ${usd(v.discount_cents)}. If you change a price here, the total becomes the sum of the parts again: then take the discount off by hand.`] : []), ...start.check.filter((x) => !/is where this package starts|^Without a charge/.test(x))];
+    const unsure = [`Made from estimate ${e.number}${v.version > 1 ? `, version ${v.version}` : ''}: the prices are the ones from the call.`, ...(v.discount_cents ? [`The total has the discount of ${usd(v.discount_cents)}. If you change a price here, the total becomes the sum of the parts again: then take the discount off by hand.`] : []), ...start.check.filter((x) => !/is where this package starts|^Without a charge|^Not mentioned, so left out/.test(x) && !v.lines.some((l) => x.startsWith(`${l.name}:`)))];
     return { proposal: o, unsure };
   });
 }
