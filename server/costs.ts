@@ -7,8 +7,9 @@ import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 
 const TZ = 'America/New_York', env = (k: string) => !!process.env[k]?.trim();
-/** Stripe's standard price for a card from the US, and what Billing adds to a month of a plan. Only used where Stripe didn't say what it kept, so it is "about". */
-export const FEE = { percent: 2.9, cents: 30, monthly: 0.7 };
+/** Stripe's standard price for a card from the US, and what Billing adds to a month of a plan. Only used where Stripe didn't say what it kept, so it is "about".
+ * Affirm and Klarna cost more (stripe.com/pricing/local-payment-methods, December 18, 2026): 6% and 5.99%, with the same 30 cents. */
+export const FEE = { percent: 2.9, cents: 30, monthly: 0.7, affirm: 6, klarna: 5.99 };
 /** A payment `y` that a card paid. */
 export const BY_CARD = `(y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y.stripe_invoice IS NOT NULL))`;
 /**
@@ -16,7 +17,7 @@ export const BY_CARD = `(y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y
  * A month of a plan without a payment intent (marked paid in Stripe, or paid from a credit) charged no card, so it has no card fee to guess.
  * A month of a plan adds Billing's share, which Stripe takes apart from the charge, so that part is always worked out. A refund or a lost dispute changes nothing: Stripe keeps its fee.
  */
-export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NOT NULL THEN round(${GOT} * ${FEE.percent} / 100 + ${FEE.cents})::int ELSE 0 END) + CASE WHEN y.stripe_invoice IS NOT NULL THEN round(${TOTAL} * ${FEE.monthly} / 100)::int ELSE 0 END)`;
+export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NOT NULL THEN round(${GOT} * (CASE y.method WHEN 'Affirm' THEN ${FEE.affirm} WHEN 'Klarna' THEN ${FEE.klarna} ELSE ${FEE.percent} END) / 100 + ${FEE.cents})::int ELSE 0 END) + CASE WHEN y.stripe_invoice IS NOT NULL THEN round(${TOTAL} * ${FEE.monthly} / 100)::int ELSE 0 END)`;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }), thisMonth = () => today().slice(0, 7);
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** money.service of a line written down under Costs, Other and temporary: no service owns it, whatever its name begins with. */

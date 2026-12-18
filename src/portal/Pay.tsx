@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
-import { byCard, paidSum } from '../shared/pay';
+import { byCard, laterFor, overTime, paidSum } from '../shared/pay';
 import { plusTax, untaxed, whole } from '../shared/tax';
 import { ApiError, apiOf, call, day, daysTo, money, remember } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
@@ -22,6 +22,14 @@ export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
   if (x.check) return <div className="confirming" role="status"><p><b>We have to check something.</b></p><p className="soft">Your payment went through, but something about it doesn't match. We know about it and will write to you. Please don't pay again.</p></div>;
   if (x.confirming) return <Confirming />; // Paid at Stripe, its confirmation still on the way: a second Pay would be a second charge.
   return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(byCard(x))} {x.dual ? 'by card' : 'now'}</button> : <Go busy={!!busy} onClick={go}>Pay {money(byCard(x))} by card</Go>;
+}
+/**
+ * One quiet line under the card button, only when Stripe's page will offer it too: a single payment, from the lenders' smallest sum, with cards open and the lender switched on (src/shared/pay.ts `laterFor`).
+ * Never terms, months, interest or "0%": the lender sets them, not us.
+ */
+export function OverTime({ x }: { x: Pay }) {
+  const { home } = usePortal(), t = home.cards && !home.soon && !x.monthly && !x.paid_on && !x.confirming && !x.check ? overTime(laterFor(home.later, Math.round(byCard(x) * 100), !!x.dual && !!home.others && Math.round(byCard(x) * 100) !== Math.round(whole(x) * 100))) : '';
+  return t ? <p className="soft later">{t}</p> : null;
 }
 /** In place of the Pay button while a card payment is being confirmed, wherever that button would be. */
 export function Confirming() {
@@ -60,7 +68,7 @@ const Check = () => <><Top title="Thank you. We have to check something." /><div
 export function Paid({ x, p }: { x: Pay; p: Proj }) {
   const { home } = usePortal(), { state, slow } = useStand(`pay/${x.id}`), who = first(home.me.name), next = p.steps.find((s) => !s.done_at);
   if (state === 'check') return <Check />;
-  if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing was paid yet." sub={`${x.label}: ${money(byCard(x))}${x.dual ? ' by card' : ''}`} /><div className="wide body narrow"><section className="sheet"><p>You left the card page before paying, so nothing was charged.</p><div className="acts"><PayButton x={x} /><a className="calm" href="#payments">Later</a></div></section></div></>;
+  if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing was paid yet." sub={`${x.label}: ${money(byCard(x))}${x.dual ? ' by card' : ''}`} /><div className="wide body narrow"><section className="sheet"><p>You left the card page before paying, so nothing was charged.</p><div className="acts"><PayButton x={x} /><a className="calm" href="#payments">Later</a></div><OverTime x={x} /></section></div></>;
   if (!x.paid_on) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} />;
   return <>
     <Top back={['#payments', 'Payments']} title={`Paid. Thank you${who ? `, ${who}` : ''}.`} sub={`${money(paidSum(x))} arrived on ${day(x.paid_on)}.`} />

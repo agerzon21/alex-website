@@ -98,3 +98,30 @@ export const waysNamed = (w: Partial<Ways> | null | undefined) => orList(WAY_NAM
 export const twoPrices = (card: string, keep: string, names: string) => (names ? `By card: ${card}. Paid another way (${names}): ${keep}, a lower price.` : `By card: ${card}.`);
 /** What a client reads while payments aren't open yet. */
 export const SOON = 'Payment opens here soon. Nothing to pay yet.';
+
+/**
+ * Pay over time (Alex's decision of December 18, 2026, ALEX-WORDS #189): no payment plans of our own. Affirm or Klarna carry the plan and the risk on Stripe's page,
+ * and we are paid the whole amount at once. Off until Alex switches it on under Money, and Stripe has to have switched it on too (docs/redesign/PAY-OVER-TIME.md).
+ * Only for a payment made once: never a monthly plan or a month of care. It costs what a card costs, to the cent, tax and all: both lenders forbid a higher price
+ * for them (Affirm's terms § 10, Klarna's rules), so we take their larger fee ourselves.
+ */
+export interface Later { affirm: boolean; klarna: boolean }
+export const LATER: Later = { affirm: false, klarna: false };
+export const LATER_NAMES: [keyof Later, string][] = [['affirm', 'Affirm'], ['klarna', 'Klarna']];
+/**
+ * What may be charged with them, in cents with the tax: from $50, which is our own floor (Affirm starts at $35 with a single payment in 30 days, Pay in 4 at $50),
+ * to $30,000, the most either lender takes. Below it a card is cheaper for everybody, and what Stripe keeps of a small sum would be large.
+ */
+export const LATER_FROM = 5000, LATER_TO = 3_000_000;
+/**
+ * The kinds Stripe's page may add for a single payment of `cents`, card price and tax included. Empty: by card only.
+ * `two`: the client is shown two prices, the card's and a lower one for paying another way. Then neither lender is offered: Affirm's terms (§ 10) forbid
+ * "excluding Customers from receiving or participating in any discounts", and Klarna's forbid "higher prices for Klarna purchases". With one price shown, nobody pays less another way.
+ */
+export const laterFor = (l: Partial<Later> | null | undefined, cents: number, two = false): (keyof Later)[] => (!two && cents >= LATER_FROM && cents <= LATER_TO ? LATER_NAMES.filter(([k]) => l?.[k] === true).map(([k]) => k) : []);
+/** "Affirm or Klarna", or one of them. */
+export const laterNamed = (kinds: string[]) => orList(LATER_NAMES.filter(([k]) => kinds.includes(k)).map(([, n]) => n));
+/** The one quiet line under the card button. No interest, no "0%" and no months: the lender sets the terms, not us. */
+export const overTime = (kinds: string[]) => (kinds.length ? `Or pay over time with ${laterNamed(kinds)}, at checkout.` : '');
+/** How a payment Stripe took is named on Alex's pages, from the kind Stripe says the charge was paid with. Anything else is a card. */
+export const STRIPE_KINDS: Record<string, string> = { card: 'Card', affirm: 'Affirm', klarna: 'Klarna' };

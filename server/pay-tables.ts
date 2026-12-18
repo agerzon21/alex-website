@@ -6,6 +6,8 @@
  *   pay_open_told_at: when the client got the email "You can pay now", which the proposal promised. Only one ever goes out.
  * payments.open_days: a payment that would have got a due date while payments were closed is due this many days after they open, and gets its date then (platform.ts `opened`). Nobody is late for what they couldn't pay.
  * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
+ * checkouts.later: the lenders its page offered besides the card, such as 'affirm,klarna' (src/shared/pay.ts `laterFor`), so a page made before Alex switched them on or off is never shown again.
+ * checkouts.delayed_at: Stripe said the page was finished but its money is still on its way (payment_status 'unpaid'); the end comes as async_payment_succeeded or _failed.
  * dispute_fees: what Stripe charged for a dispute (positive) or gave back after one was won (negative), one row per balance transaction of the dispute, on the day Stripe made it (stripe.ts).
  */
 export const STRIPE_SCHEMA = `
@@ -36,6 +38,8 @@ CREATE TABLE IF NOT EXISTS checkouts (
   id text PRIMARY KEY, target text NOT NULL, what text NOT NULL CHECK (what IN ('pay','care','line')), payment_id bigint REFERENCES payments ON DELETE SET NULL, project_id bigint REFERENCES projects ON DELETE SET NULL,
   cents int NOT NULL, url text NOT NULL, via text NOT NULL, status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','closed','odd')), pi text, waiting_since timestamptz, warned_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS first_on date;
+ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS later text NOT NULL DEFAULT '';
+ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS delayed_at timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS checkouts_open ON checkouts (target) WHERE status = 'open';
 CREATE TABLE IF NOT EXISTS plans (
   id text PRIMARY KEY, project_id bigint REFERENCES projects ON DELETE SET NULL, what text NOT NULL CHECK (what IN ('care','line')), cents int NOT NULL, status text NOT NULL,

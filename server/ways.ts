@@ -1,4 +1,4 @@
-import { WAYS, WAY_NAMES, waysNamed, type Ways } from '../src/shared/pay.js';
+import { LATER_NAMES, WAYS, WAY_NAMES, waysNamed, type Later, type Ways } from '../src/shared/pay.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -6,13 +6,21 @@ import { Fail, str } from './util.js';
 export const ways = async (): Promise<Ways> => ({ ...WAYS, ...((await one(`SELECT value FROM settings WHERE key = 'pay_ways'`))?.value ?? {}) });
 /** A handle, a phone number or an address: short, one line, and nothing that could be read as a link or a tag. */
 const handle = (v: unknown, name: string) => { const s = str(v, 80).replace(/\s+/g, ' ').trim(); if (s && !/^[\p{L}\p{N} @$+().,_'-]{1,60}$/u.test(s)) throw new Fail(400, `${name}: only a handle, a phone number or an email address.`); return s; };
-/** admin/ways: what is set, and changing it. */
-export async function payWays(b: Row | null): Promise<{ ways: Ways }> {
-  if (b) {
+/** Pay over time, lender by lender (src/shared/pay.ts `Later`): one setting beside the ways, off until Alex switches it on. Only a saved `true` counts. */
+export const lenders = async (): Promise<Later> => { const v = (await one(`SELECT value FROM settings WHERE key = 'pay_later'`))?.value ?? {}; return Object.fromEntries(LATER_NAMES.map(([k]) => [k, v?.[k] === true])) as unknown as Later; };
+/** admin/ways: what is set, and changing it. The handles and pay over time are saved apart, so changing one never writes the other. */
+export async function payWays(b: Row | null): Promise<{ ways: Ways; later: Later }> {
+  if (b && WAY_NAMES.some(([k]) => k in b)) {
     const now = await ways(), next = Object.fromEntries(WAY_NAMES.map(([k, name]) => [k, k in b ? handle(b[k], name) : now[k]])) as unknown as Ways;
     await q(`INSERT INTO settings (key, value) VALUES ('pay_ways', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
   }
-  return { ways: await ways() };
+  if (b && 'later' in b) {
+    const l = b.later, now = await lenders();
+    if (!l || typeof l !== 'object' || Array.isArray(l) || LATER_NAMES.some(([k]) => k in l && typeof l[k] !== 'boolean')) throw new Fail(400, 'Pay over time is on or off for each lender.');
+    const next = Object.fromEntries(LATER_NAMES.map(([k]) => [k, k in l ? l[k] : now[k]]));
+    await q(`INSERT INTO settings (key, value) VALUES ('pay_later', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
+  }
+  return { ways: await ways(), later: await lenders() };
 }
 /** For the assistant (agent.ts): the same facts as lines. Handles only for somebody who accepted a proposal; everybody else only hears that the ways exist. */
 export async function waysFor(signed: boolean | 'alex'): Promise<string> {

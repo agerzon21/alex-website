@@ -166,3 +166,5 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 @media (prefers-reduced-motion:reduce){.review .pick label{transition:none}}
 /* On a phone a part with a price: its name beside the price, and its description below both, across the width, so the words are not squeezed into a narrow column. */
 @media (max-width:480px){.items li:has(>b){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 .875rem}.items li:has(>b)>div{display:contents}.items li:has(>b)>:first-child{grid-row:1}.items li:has(>b) h3{grid-column:2;grid-row:1}.items li:has(>b)>b{grid-column:3;grid-row:1}.items li:has(>b) p{grid-column:2/-1;grid-row:2}}
+/* Pay over time: one quiet line under the card button (Pay.tsx OverTime). */
+.acts+.later{margin-top:.75rem}.how>.later{margin:0;font-size:.9375rem}
