@@ -1,4 +1,5 @@
 import { test } from './clicks.js';
+import { markChecks, PERSON } from './checks.js';
 import { q, type Row } from './db.js';
 import { spent } from './spend.js';
 import { GOT, KEPT_TAX } from './tax.js';
@@ -85,6 +86,7 @@ export async function channels(days: Period, touch: Touch, o: { tests?: boolean 
 }
 
 async function count(days: Period, touch: Touch) {
+  await markChecks();
   const month = days === 'month', n = typeof days === 'number' && DAYS.includes(days) ? days : 0;
   const first = `date_trunc('month', now() AT TIME ZONE ${TZ})`, from = month ? `(${first} AT TIME ZONE ${TZ})` : n ? start(n - 1) : `'-infinity'::timestamptz`, day = month ? `${first}::date` : n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
   const [people, links, seen, google, weeks] = await Promise.all([
@@ -107,7 +109,8 @@ async function count(days: Period, touch: Touch) {
       SELECT lv.person_id::int, lv.how, w.id, w.started_at, w.channel, w.detail, w.source, w.campaign, w.clicked, w.ad, w.ad_source FROM lv JOIN visits w ON w.id = lv.id
       UNION SELECT lv.person_id::int, lv.how, w.* FROM lv CROSS JOIN LATERAL (SELECT id, started_at, channel, detail, source, campaign, clicked, ad, ad_source FROM visits WHERE visitor_id = lv.visitor_id ORDER BY started_at LIMIT ${SAME}) w`, [CODE]),
     // Everybody who visited in this period, with every visit of theirs, so that their first one is known too.
-    q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source, form_started OR lead AS started FROM visits WHERE COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from})`),
+    // Google's own checks of the ads and Alex's own browser are no visitors (checks.ts).
+    q(`SELECT COALESCE(visitor_id, id) AS who, started_at, channel, detail, source, campaign, clicked, ad, ad_source, form_started OR lead AS started FROM visits WHERE ${PERSON()} AND COALESCE(visitor_id, id) IN (SELECT COALESCE(visitor_id, id) FROM visits WHERE started_at >= ${from} AND ${PERSON()})`),
     // With each campaign's type, so that YouTube's campaigns count as YouTube ads.
     q(`SELECT d.campaign, max(c.kind) AS kind, sum(d.cents)::int AS cents FROM ads_days d LEFT JOIN ads_camps c ON lower(c.campaign) = lower(d.campaign) WHERE d.day >= ${day} GROUP BY d.campaign`),
     // What Alex wrote down for the weeks of this period, for each place.

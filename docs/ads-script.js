@@ -68,6 +68,13 @@ function send() {
   // Budget and status now; for Search also how often it could have shown in the last 7 days, and why not.
   var camps = [], by = {};
   if (read("SELECT campaign.name, campaign.status, campaign.advertising_channel_type, campaign.primary_status, campaign.primary_status_reasons, campaign_budget.amount_micros FROM campaign WHERE campaign.status != 'REMOVED'", function (r) { var c = r.campaign; by[c.name] = { campaign: c.name, kind: c.advertisingChannelType, status: c.status, state: c.primaryStatus, reasons: c.primaryStatusReasons || [], budget: cents((r.campaignBudget || {}).amountMicros) }; camps.push(by[c.name]); })) {
+    // Where each campaign is shown, as country codes, so that the admin can tell Google's own checks from abroad from people (server/checks.ts). An empty list is everywhere.
+    var where = {}, geo = {};
+    if (read("SELECT campaign.name, campaign_criterion.type, campaign_criterion.negative, campaign_criterion.location.geo_target_constant FROM campaign_criterion WHERE campaign_criterion.type IN ('LOCATION', 'PROXIMITY') AND campaign.status != 'REMOVED'", function (r) { var c = r.campaignCriterion || {}, n = r.campaign.name, g = c.location && c.location.geoTargetConstant; if (c.negative) return; where[n] = where[n] || []; where[n].push(g || '?'); if (g) geo[g] = ''; })) {
+      var ids = Object.keys(geo), known = !ids.length || read("SELECT geo_target_constant.resource_name, geo_target_constant.country_code FROM geo_target_constant WHERE geo_target_constant.resource_name IN ('" + ids.join("', '") + "')", function (r) { var g = r.geoTargetConstant || {}; geo[g.resourceName] = g.countryCode || ''; });
+      // A radius around a place, or a place Google didn't name, says no country: then nothing is sent, and the admin assumes the United States.
+      if (known) camps.forEach(function (c) { var l = where[c.campaign] || [], codes = []; if (l.some(function (g) { return !geo[g]; })) return; l.forEach(function (g) { if (codes.indexOf(geo[g]) < 0) codes.push(geo[g]); }); c.countries = codes; });
+    } else missing.push('countries');
     if (!read("SELECT campaign.name, metrics.search_impression_share, metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share FROM campaign WHERE segments.date DURING LAST_7_DAYS AND campaign.advertising_channel_type = 'SEARCH'", function (r) { var c = by[r.campaign.name], m = r.metrics || {}; if (c) { c.share = m.searchImpressionShare; c.lostBudget = m.searchBudgetLostImpressionShare; c.lostRank = m.searchRankLostImpressionShare; } })) missing.push('share');
     got.camps = camps;
   } else missing.push('camps');

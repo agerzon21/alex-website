@@ -8,6 +8,8 @@
  * channel, detail: where the visit came from and the campaign or site within it, written once when it begins (src/shared/channels.ts). Rows from before have none.
  * content: utm_content of the ad. ref_host: only the name of the page before, never its path.
  * ad_spend: what ads outside Google cost in a week from Monday, as Alex writes it down (spend.ts).
+ * robot: what a visit was when it was no person (checks.ts): 'burst', 'place' or 'bot' for Google's own checks of an ad, 'owner' for Alex's own browser. Empty for people, and only those are counted.
+ * visitors.owner: the admin was opened in this browser.
  */
 export const STATS = `
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS ad_from text;
@@ -34,5 +36,7 @@ ALTER TABLE visits ADD COLUMN IF NOT EXISTS channel text;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS detail text;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS content text;
 ALTER TABLE visits ADD COLUMN IF NOT EXISTS ref_host text;
+ALTER TABLE visits ADD COLUMN IF NOT EXISTS robot text;
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS ad_spend (channel text NOT NULL, week date NOT NULL CHECK (extract(isodow FROM week) = 1), cents int NOT NULL CHECK (cents > 0), at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (channel, week));
 `;

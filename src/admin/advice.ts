@@ -6,12 +6,19 @@ export interface Stats {
   days: number; step: number; now: Totals; was: Totals; scopes: Scope[]; saw: Spot[]; left: Spot[]; sources: { source: string; people: number; came_back: number; ideas: number }[]; daily: { day: string; people: number; ideas: number }[];
   pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[]; /** Who ticked parts on the phone beside the form. */ ticked: { scope: string; people: number; sent: number }[]; /** Who tapped or copied a way to reach Alex besides the form. No `way`: all of them together. */ reached: { scope: string; way: string | null; people: number }[];
   ads: { rows: { campaign: string; clicks: number; views: number; cents: number }[]; words: { words: string; clicks: number; cents: number }[]; seen: string | null };
+  /** Where they were, as two-letter codes. Older servers send none. */ countries?: { country: string; people: number; ideas: number }[];
+  /** Google's own checks of the ads, left out of every number, for each campaign (server/checks.ts). Older servers send none. */ checks?: { camp: string; by: string | null; n: number }[];
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }
 interface Spot { scope: string; place: string; n: number }
 export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
 export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; text: string; meter?: [have: number, need: number] }
 
+/** What was left out as Google's own checks of the ads, and in one line who did them. */
+export function checked(d: Stats) {
+  const l = d.checks ?? [], n = l.reduce((s, c) => s + c.n, 0), by = [...new Set(l.map((c) => c.by ?? ''))];
+  return { n, who: by.length === 1 && by[0] === 'Google' ? ' by Google' : by.length === 1 && by[0] === 'Bing' ? ' by Microsoft' : '', of: (key: string) => l.filter((c) => c.camp === key).reduce((s, c) => s + c.n, 0) };
+}
 export const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 && cents < 10_000 ? 2 : 0, maximumFractionDigits: cents < 10_000 ? 2 : 0 });
 const none: Omit<Scope, 'scope'> = { name: null, clicks: 0, people: 0, stayed: 0, started: 0, sent: 0 };
 export const scope = (d: Stats, k: string): Scope => d.scopes.find((s) => s.scope === k) ?? { scope: k, ...none };

@@ -21,7 +21,7 @@ const KIND: Record<string, string> = { SEARCH: 'Search', PERFORMANCE_MAX: 'Perfo
 const STATE: Record<string, string> = { ELIGIBLE: 'Running', LIMITED: 'Running, limited', LEARNING: 'Learning', PAUSED: 'Paused', ENDED: 'Ended', PENDING: 'Not started yet', NOT_ELIGIBLE: 'Not running', MISCONFIGURED: 'Needs a fix', REMOVED: 'Removed' };
 const WHY: Record<string, string> = { BUDGET_CONSTRAINED: 'its budget runs out', BIDDING_STRATEGY_LEARNING: 'bidding is still learning', SEARCH_VOLUME_LIMITED: 'few people search for its words', HAS_ADS_DISAPPROVED: 'some ads are not approved', HAS_ADS_LIMITED_BY_POLICY: 'some ads are limited by a policy', BIDDING_STRATEGY_LIMITED: 'its bidding is limited', MOST_ADS_UNDER_REVIEW: 'most ads are still being reviewed' };
 const why = (r: string) => WHY[r] ?? r.toLowerCase().replace(/_/g, ' ');
-const MISSING: Record<string, string> = { nets: 'the networks', words: 'the search terms of Search campaigns', 'pmax words': 'the search terms of Performance Max', camps: 'budgets and status', share: 'how often Search ads could show', places: 'where Performance Max showed' };
+const MISSING: Record<string, string> = { nets: 'the networks', words: 'the search terms of Search campaigns', 'pmax words': 'the search terms of Performance Max', camps: 'budgets and status', share: 'how often Search ads could show', places: 'where Performance Max showed', countries: 'which countries campaigns are shown in' };
 /** What is copied stays one line each, whatever Google's text holds: a line break in it would paste as a second blocked word. */
 const line = (s: string) => s.replace(/\s+/g, ' ').trim();
 const and = (l: string[]) => (l.length < 3 ? l.join(' and ') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);

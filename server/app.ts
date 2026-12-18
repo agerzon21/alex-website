@@ -29,6 +29,7 @@ import { estimates } from './estimates.js';
 import { asClient, portal } from './portal.js';
 import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js';
 import { live, recent, report, track } from './stats.js';
+import { mine } from './checks.js';
 import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
@@ -124,6 +125,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'instagram' && !post && instagram.stage()) return json(await instagram.status());
   if (a === 'landing' && !id) return json(await landing(post, body));
   if (a === 'google') return json(await google(post ? body : null));
+  if (a === 'mine' && post) return json(await mine(body.visitor)); // This browser opened the admin: its visits are Alex's own (checks.ts).
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));
   if (a === 'spend') return json(await spend(url.searchParams.get('week'), post ? body : null));

@@ -41,8 +41,10 @@ export async function takeAds(req: Request, url: URL) {
       const camps = [...new Map(b.camps.filter((r: Row) => r && str(r.campaign, 120)).map((r: Row) => [str(r.campaign, 120), r])).values()] as Row[], word = (v: unknown) => (/^[A-Z_]{2,40}$/.test(String(v)) ? String(v) : null);
       const part = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(1, Math.max(0, Number(v))));
       await q('DELETE FROM ads_camps');
-      if (camps.length) await q(`INSERT INTO ads_camps (campaign, kind, status, state, reasons, budget, share, lost_budget, lost_rank) SELECT c, k, s, st, ARRAY(SELECT jsonb_array_elements_text(r)), bu, sh, lb, lr FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::jsonb[], $6::int[], $7::real[], $8::real[], $9::real[]) x(c, k, s, st, r, bu, sh, lb, lr)`,
-        [of(camps, (r) => str(r.campaign, 120)), of(camps, (r) => word(r.kind)), of(camps, (r) => word(r.status)), of(camps, (r) => word(r.state)), of(camps, (r) => JSON.stringify((Array.isArray(r.reasons) ? r.reasons : []).map(word).filter(Boolean).slice(0, 12))), of(camps, (r) => (r.budget == null ? null : n(r.budget))), of(camps, (r) => part(r.share)), of(camps, (r) => part(r.lostBudget)), of(camps, (r) => part(r.lostRank))]);
+      // Where each is shown, as country codes: an empty list is everywhere, none is not known (an older script). checks.ts reads it.
+      const countries = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...new Set(v.map(String).filter((c) => /^[A-Z]{2}$/.test(c)))].slice(0, 250) : null);
+      if (camps.length) await q(`INSERT INTO ads_camps (campaign, kind, status, state, reasons, budget, share, lost_budget, lost_rank, countries) SELECT c, k, s, st, ARRAY(SELECT jsonb_array_elements_text(r)), bu, sh, lb, lr, CASE WHEN jsonb_typeof(co) = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(co)) END FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::jsonb[], $6::int[], $7::real[], $8::real[], $9::real[], $10::jsonb[]) x(c, k, s, st, r, bu, sh, lb, lr, co)`,
+        [of(camps, (r) => str(r.campaign, 120)), of(camps, (r) => word(r.kind)), of(camps, (r) => word(r.status)), of(camps, (r) => word(r.state)), of(camps, (r) => JSON.stringify((Array.isArray(r.reasons) ? r.reasons : []).map(word).filter(Boolean).slice(0, 12))), of(camps, (r) => (r.budget == null ? null : n(r.budget))), of(camps, (r) => part(r.share)), of(camps, (r) => part(r.lostBudget)), of(camps, (r) => part(r.lostRank)), of(camps, (r) => countries(r.countries))]);
     }
     // Where Performance Max showed: the whole list of the last 7 days, or nothing changes.
     if (Array.isArray(b.places) && b.places.length <= 500) {
@@ -50,7 +52,7 @@ export async function takeAds(req: Request, url: URL) {
       await q('DELETE FROM ads_places');
       if (places.length) await q(`INSERT INTO ads_places (place, name, type, url, views) SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::int[])`, [of(places, (r) => str(r.place, 300)), of(places, (r) => str(r.name, 200)), of(places, (r) => (['WEBSITE', 'MOBILE_APPLICATION', 'YOUTUBE_VIDEO'].includes(r.type) ? r.type : null)), of(places, (r) => link(r.url)), of(places, (r) => n(r.views))]);
     }
-    if (Number(b.v) >= 2) await q(`INSERT INTO settings VALUES ('ads_missing', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify([...missing].filter((m) => ['nets', 'words', 'pmax words', 'camps', 'share', 'places'].includes(m)))]);
+    if (Number(b.v) >= 2) await q(`INSERT INTO settings VALUES ('ads_missing', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify([...missing].filter((m) => ['nets', 'words', 'pmax words', 'camps', 'share', 'places', 'countries'].includes(m)))]);
   });
   // Which name belongs to which campaign number: a lead from the form inside a Google ad only knows the number (leadform.ts).
   const names = Object.fromEntries(days.filter((r) => /^\d{1,20}$/.test(String(r.id ?? ''))).map((r) => [String(r.id), str(r.campaign, 120)]).slice(-200));
@@ -64,7 +66,7 @@ export async function ads(days: number) {
   const [rows, words, seen] = await Promise.all([
     // Somebody who writes twice is one idea. A campaign also shows when its idea came on a day without spending: people write days after their click.
     q(`SELECT COALESCE(a.campaign, v.name) AS campaign, COALESCE(a.clicks, 0) AS clicks, COALESCE(a.views, 0) AS views, COALESCE(a.cents, 0) AS cents, COALESCE(v.ideas, 0)::int AS ideas FROM (SELECT campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_days WHERE day > ${from} GROUP BY campaign) a
-       FULL JOIN (SELECT lower(campaign) AS c, max(campaign) AS name, count(DISTINCT COALESCE(visitor_id, id)) AS ideas FROM visits WHERE lead AND ad AND campaign IS NOT NULL AND ${ranOn('visits')} = 'Google' AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = lower(a.campaign) ORDER BY 4 DESC`),
+       FULL JOIN (SELECT lower(campaign) AS c, max(campaign) AS name, count(DISTINCT COALESCE(visitor_id, id)) AS ideas FROM visits WHERE lead AND ad AND robot IS NULL AND campaign IS NOT NULL AND ${ranOn('visits')} = 'Google' AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = lower(a.campaign) ORDER BY 4 DESC`),
     q(`SELECT words, sum(clicks)::int AS clicks, sum(cents)::int AS cents FROM ads_words WHERE day > ${from} GROUP BY words ORDER BY cents DESC LIMIT 12`),
     one(`SELECT value FROM settings WHERE key = 'ads_seen'`),
   ]);

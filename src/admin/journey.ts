@@ -6,6 +6,7 @@ export interface Trip {
   id: string; started_at: string; last_at: string; came_back: boolean; landing: string | null; source: string; campaign: string | null; term: string | null; ad: boolean; /** The campaign whose ad brought this person, now or earlier. Empty: an ad without a name. */ ad_from: string | null; /** Where that ad ran. */ ad_source: string | null;
   device: string | null; system: string | null; country: string | null; seconds: number; seen: string[]; projects: string[]; last_section: string | null; form_started: boolean; lead: boolean; here: boolean; /** Only the idea arrived: something in their browser blocks the counting. */ blind: boolean;
   pages: { path: string; seconds: number; depth: number; steps: [string, number][] }[] | null; earlier: number; first_at: string | null; person: { id: number; name: string } | null;
+  /** Not a person: Google's own check of an ad (server/checks.ts). */ robot?: 'burst' | 'place' | 'bot' | null;
 }
 export interface Line { text: string; seconds?: number; kind?: 'start' | 'page' | 'did' | 'sent' | 'end' }
 
