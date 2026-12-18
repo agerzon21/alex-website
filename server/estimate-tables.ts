@@ -2,7 +2,7 @@
  * Part of SCHEMA in schema.ts, for estimates.ts. Kept free of imports, because the database needs it before anything else is loaded.
  * estimates: one per piece of work offered to a client after a call; its number is E- and 100 more than its id.
  * estimate_versions: every time Alex compiles it. A version never changes, apart from when it was sent and the proposal made from it: a revision is a new version, and the old ones stay.
- * Money in cents (src/shared/estimate.ts): `lines` holds the guide price and the one that counts for each line. `note` is Alex's own and goes into no email, PDF or proposal.
+ * Money in cents (src/admin/estimate.ts): `lines` holds the guide price and the one that counts for each line. `note` is Alex's own and goes into no email, PDF or proposal.
  */
 export const ESTIMATES = `
 CREATE TABLE IF NOT EXISTS estimates (id bigserial PRIMARY KEY, person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now());

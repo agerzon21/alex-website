@@ -28,7 +28,7 @@ import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { go, step } from './where';
 import { split } from './split';
-import type { Estimate } from '../shared/estimate';
+import type { Estimate } from './estimate';
 
 /** The worksheet of a call, fetched when it is first opened. */
 const Worksheet = split(() => import('./Worksheet').then((m) => m.default));

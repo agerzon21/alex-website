@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { includedIn, linesOfSheet, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from '../shared/estimate';
+import { includedIn, linesOfSheet, percentOf, rateOf, totalsOf, VALID_DAYS, type EstDiscount, type Estimate, type EstimateVersion, type EstLine, type Sheet } from './estimate';
 import { starts } from '../shared/kit';
 import type { PersonPage, Proposal } from '../shared/platform';
 import { groupsOf, LIST, MOST } from '../shared/rates';

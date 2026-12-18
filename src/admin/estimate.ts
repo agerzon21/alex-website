@@ -1,7 +1,7 @@
-import { LIST, MOST } from './rates.js';
-import { linesOf, PAGES, SCOPE, type Extra, type Pack } from './scope.js';
-import { kindRate, taxCents, type TaxSetting } from './tax.js';
-import type { Kind } from './platform.js';
+import { LIST, MOST } from '../shared/rates.js';
+import { linesOf, PAGES, SCOPE, type Extra, type Pack } from '../shared/scope.js';
+import { kindRate, taxCents, type TaxSetting } from '../shared/tax.js';
+import type { Kind } from '../shared/platform.js';
 
 /**
  * An estimate from a call (Alex, December 18, 2026, #170): the package, the extra parts that were ticked, each with its guide price or Alex's own, and a discount on the whole project.
