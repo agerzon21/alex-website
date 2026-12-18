@@ -85,7 +85,8 @@ export const TESTS: Partial<Record<Channel, Test>> = {
   'reddit-ads': { from: '2027-01-18', to: '2027-02-14', daily: 1000, most: 28000, half: 14000 },
 };
 /** What a place has done since its test began. parts: its campaigns, for Google's rule. */
-export interface Done { cost: number; visitors: number; started: number; ideas: number; calls: number; won: number; parts?: { name: string; cost: number | null; ideas: number }[] }
+export interface Done { cost: number; visitors: number; started: number; ideas: number; calls: number; won: number; parts?: { name: string; cost: number | null; ideas: number }[];
+  /** Instagram ads only: new people who wrote an Instagram DM since the test began, without a code or a visit. A DM from an ad carries no code unless Meta sends the ad along, so they may be its ideas. */ dms?: number }
 export type Tone = 'wait' | 'run' | 'good' | 'stop' | 'end';
 const dollars = (c: number) => `$${Math.round(c / 100).toLocaleString('en-US')}`;
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -105,10 +106,14 @@ export function verdict(t: Test, d: Done, today: string): { tone: Tone; say: str
     return { tone: 'run', say: `${dollars(d.cost)} of ${dollars(t.most)}. A campaign stops at ${dollars(t.campaign)} without an idea` };
   }
   const half = t.half ?? Math.round(t.most / 2);
+  const dms = d.dms ? `${d.dms} new Instagram ${d.dms === 1 ? 'DM' : 'DMs'} during the campaign` : '';
+  // An Instagram ad can bring DMs that no code links to it: never "stop" on the ideas alone while they came (the rehearsal of December 18, 2026).
+  if (d.cost >= half && !d.ideas && few && dms) return { tone: 'run', say: `${dollars(d.cost)} spent, half its money, and no idea from a visit, but ${dms}. Read them before you stop it` };
   if (d.cost >= half && !d.ideas && few) return { tone: 'stop', say: `Stop it: ${dollars(d.cost)} spent, half its money, and no idea` };
   if (today > t.to || d.cost >= t.most) {
     const keep = d.won > 0 || (d.ideas >= 2 && d.cost / d.ideas <= 15000);
     return keep ? { tone: 'good', say: `Ended. Keep it: ${d.won ? `${d.won} ${d.won === 1 ? 'client' : 'clients'}` : `${ideas} at ${dollars(d.cost / d.ideas)} each`}` }
+      : dms && !d.ideas ? { tone: 'end', say: `Ended: no idea from a visit, but ${dms}. Read them before you decide` }
       : { tone: 'end', say: `Ended. Let it go: ${d.ideas ? `${ideas}, ${dollars(d.cost / d.ideas)} each` : 'no idea'} and no client` };
   }
   if (d.cost >= half) return { tone: 'good', say: `Past its halfway check: ${d.ideas ? ideas : `no idea yet, but ${Math.round((d.started / d.visitors) * 100)} in 100 visitors started the form`}` };

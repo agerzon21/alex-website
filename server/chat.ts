@@ -226,3 +226,33 @@ export async function sendChat(c: Channel, threadId: number, text: string, o: { 
 }
 /** When the last message came in on this channel. */
 export const lastHeard = async (c: Channel) => (await one(`SELECT max(c.last_in_at) AS at FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.channel = $1`, [c.key]))?.at ?? null;
+
+/* ---------- Where a chat came from ---------- */
+/** What Meta says about how a chat began: an ad (click-to-message; `ad` is its ID, no campaign is sent), or a link with our code (ig.me/m/…?ref=, wa.me with the code in its words). */
+export interface Referral { ad: string; title: string; ref: string; url: string }
+/**
+ * Instagram puts `referral` in the message, or, for a chat that was already open, in a `messaging_referral` event of its own: { ref, ad_id, source: 'ADS' | 'SHORTLINK(S)', type: 'OPEN_THREAD', ads_context_data: { ad_title, … } }.
+ * WhatsApp puts it in the message: { source_url, source_id, source_type: 'ad' | 'post', headline, ctwa_clid }.
+ */
+export const referral = (r: Row | undefined): Referral | null => {
+  if (!r || typeof r !== 'object') return null;
+  const ad = str(String(r.ad_id ?? (r.source_type === 'ad' ? r.source_id ?? '' : '')), 40).replace(/[^\w-]/g, ''), x: Referral = { ad, title: line(r.ads_context_data?.ad_title ?? r.headline, 100), ref: str(String(r.ref ?? ''), 100), url: str(String(r.source_url ?? ''), 300) };
+  return x.ad || /^[A-Z2-7]{8}$/i.test(x.ref) ? x : null;
+};
+/**
+ * Gives the person of this chat the visit it came from, as the form does (people.visit_id), unless they already have one: the visit whose code the link carried,
+ * or, for an ad, a visit of its own that stands for the click (channel instagram-ads, or facebook-ads for a WhatsApp ad shown on Facebook). The reports then count them there.
+ */
+export async function credit(c: Channel, theirs: string, r: Referral | null, at: Date): Promise<void> {
+  if (!r || !theirs) return;
+  const t = await one(`SELECT t.person_id FROM contacts x JOIN threads t ON t.id = x.thread_id WHERE x.ours = $1 AND x.theirs = $2 AND t.channel = $3 AND t.folder <> 'junk'`, [await c.ours(), theirs, c.key]);
+  if (!t) return;
+  const code = /^[A-Z2-7]{8}$/i.test(r.ref) ? r.ref.toLowerCase() : '', v = code ? await one(`SELECT id FROM visits WHERE left(id, 8) = $1 OR (id LIKE 'early%' AND substr(id, 6, 8) = $1) ORDER BY started_at DESC LIMIT 1`, [code]) : undefined;
+  if (v) { await q(`UPDATE people SET visit_id = $2 WHERE id = $1 AND visit_id IS NULL`, [t.person_id, v.id]); return; }
+  if (!r.ad) return;
+  const channel = c.key === 'instagram' || /instagram/i.test(r.url) ? 'instagram-ads' : 'facebook-ads', id = `${c.mark}ad-${sha(`${theirs}:${r.ad}`).slice(0, 24)}`, name = r.title || `Ad ${r.ad}`, source = channel === 'instagram-ads' ? 'Instagram' : 'Facebook';
+  // A person who wrote is no robot: it counts as a visit with time on it and an idea.
+  await q(`INSERT INTO visits (id, started_at, last_at, landing, source, medium, campaign, ad, clicked, ad_source, channel, detail, seconds, lead) VALUES ($1, $2, $2, $3, $4, 'cpc', $5, true, true, $4, $6, $5, 60, true) ON CONFLICT (id) DO NOTHING`,
+    [id, new Date(+at - 1000), `${CHATS[c.key]} message from an ad (${r.ad})`, source, name, channel]);
+  await q(`UPDATE people SET visit_id = $2 WHERE id = $1 AND visit_id IS NULL`, [t.person_id, id]);
+}

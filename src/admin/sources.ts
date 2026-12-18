@@ -2,7 +2,7 @@
 /** server/channels.ts */
 export interface Sum { visitors: number; started?: number; ideas: number; calls: number; proposals: number; won: number; cents: number; cost: number | null }
 /** Where a paid place stands against its plan (src/shared/channels.ts, TESTS and verdict), since it began. */
-export interface Test { key: string; name: string; plan: { from: string; to: string; daily: number; most: number; half?: number; campaign?: number; note?: string }; tone: 'wait' | 'run' | 'good' | 'stop' | 'end'; say: string; spent: number; ideas: number; won: number }
+export interface Test { key: string; name: string; plan: { from: string; to: string; daily: number; most: number; half?: number; campaign?: number; note?: string }; tone: 'wait' | 'run' | 'good' | 'stop' | 'end'; say: string; spent: number; ideas: number; won: number; /** Instagram ads: new DMs without a code during its test (server/channels.ts). An older server sends none. */ dms?: number }
 /** count: all its campaigns or sites; past 30, `parts` ends with one line for the rest. */
 export interface Row extends Sum { key: string; name: string; paid: boolean; count?: number; parts: (Sum & { name: string })[] }
 export interface Data { days: number; month?: boolean; today?: string; tests?: Test[]; touch: 'first' | 'last'; rows: Row[]; total: Sum; wrote: { all: number; code: number; form: number; none: number }; google?: { id: number; name: string; at: string; campaign: string; call: boolean; won: boolean }[] }

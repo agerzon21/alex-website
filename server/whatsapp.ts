@@ -1,4 +1,4 @@
-import { ask, careful, deleted, download, edited, fetchFiles, heard, LARGEST, lastHeard, line, named, notify, reacted, Silent, take, type Came, type Channel, type Photo, type Prepared, type Said } from './chat.js';
+import { ask, careful, credit, deleted, download, edited, fetchFiles, heard, LARGEST, lastHeard, line, named, notify, reacted, referral, Silent, take, type Came, type Channel, type Photo, type Prepared, type Said } from './chat.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { Fail, json, str } from './util.js';
@@ -71,7 +71,11 @@ async function got(m: Row, c: Row): Promise<Came | null> {
   if (m.type === 'revoke') { await deleted(WA, about, theirs); return null; }
   if (m.type === 'edit') { const x = read(m.edit?.message ?? {}); if (x.body) await edited(WA, about, theirs, x.body); return null; }
   // Meta gives whole seconds. Its end, so that an answer to something Alex sent in the same second comes after it.
-  return take(WA, { ...read(m), id: str(m.id, 300), theirs, phone, name: line(c.profile?.name, 100), username: line(c.profile?.username, 100), sent: new Date(Math.min(Date.now(), Number(m.timestamp) * 1000 + 999 || Date.now())), answers: str(m.context?.id, 300) });
+  const sent = new Date(Math.min(Date.now(), Number(m.timestamp) * 1000 + 999 || Date.now())), came = await take(WA, { ...read(m), id: str(m.id, 300), theirs, phone, name: line(c.profile?.name, 100), username: line(c.profile?.username, 100), sent, answers: str(m.context?.id, 300) });
+  // A click-to-WhatsApp ad, or the code a link from the site put in their words (src/site/track.ts): the visit it came from, for the reports and their Details.
+  const code = String(m.text?.body ?? '').match(/\(ref ([A-Z2-7]{8})\)/)?.[1] ?? '';
+  if (came) await credit(WA, theirs, referral(m.referral) ?? (code ? { ad: '', title: '', ref: code, url: '' } : null), sent);
+  return came;
 }
 /** They have a new phone number, and with it a new ID at Meta. The chat stays the same. If they hide the new number, the old one goes too: it may belong to somebody else soon, and the ID is enough. */
 async function moved(s: Row, theirs: string): Promise<null> {

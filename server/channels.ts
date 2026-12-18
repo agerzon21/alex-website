@@ -1,6 +1,6 @@
 import { test } from './clicks.js';
 import { markChecks, PERSON } from './checks.js';
-import { q, type Row } from './db.js';
+import { one, q, type Row } from './db.js';
 import { spent } from './spend.js';
 import { GOT, KEPT_TAX } from './tax.js';
 import { CHANNELS, channelOf, onYouTube, PAID, TESTS, verdict, type Channel, type Test } from '../src/shared/channels.js';
@@ -78,11 +78,22 @@ export async function channels(days: Period, touch: Touch, o: { tests?: boolean 
   const r = await count(days, touch);
   if (!o.tests) return r;
   const all = r.days === 0 && !r.month && touch === 'last' ? r : await count(0, 'last'), [t] = await q(`SELECT to_char((now() AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS today`);
-  const tests = Object.entries(TESTS as Record<string, Test>).map(([key, plan]) => {
-    const row = all.rows.find((x) => x.key === key), done = { cost: row?.cost ?? 0, visitors: row?.visitors ?? 0, started: row?.started ?? 0, ideas: row?.ideas ?? 0, calls: row?.calls ?? 0, won: row?.won ?? 0, parts: row?.parts ?? [] };
-    return { key, name: CHANNELS[key as Channel], plan, ...verdict(plan, done, t.today), spent: done.cost, ideas: done.ideas, won: done.won };
-  });
+  const tests = await Promise.all(Object.entries(TESTS as Record<string, Test>).map(async ([key, plan]) => {
+    const row = all.rows.find((x) => x.key === key), done = { cost: row?.cost ?? 0, visitors: row?.visitors ?? 0, started: row?.started ?? 0, ideas: row?.ideas ?? 0, calls: row?.calls ?? 0, won: row?.won ?? 0, parts: row?.parts ?? [], ...(key === 'instagram-ads' ? { dms: await dms(plan) } : {}) };
+    return { key, name: CHANNELS[key as Channel], plan, ...verdict(plan, done, t.today), spent: done.cost, ideas: done.ideas, won: done.won, ...(done.dms !== undefined ? { dms: done.dms } : {}) };
+  }));
   return { ...r, today: t.today, tests };
+}
+
+/**
+ * New people whose first message was an Instagram DM during an Instagram ads test, with no visit linked to them (no code in a link, no ad that Meta named): they may have come from the ad.
+ * Junk doesn't count, nor what Alex's own test sent.
+ */
+async function dms(plan: Test): Promise<number> {
+  const r = await one(`SELECT count(*)::int AS n FROM people h JOIN LATERAL (SELECT t.channel, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) f ON true
+    WHERE f.channel = 'instagram' AND h.visit_id IS NULL AND f.created_at >= ($1::date::timestamp AT TIME ZONE ${TZ}) AND f.created_at < (($2::date + 1)::timestamp AT TIME ZONE ${TZ})
+      AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND strpos(m.body, '(ref ') > 0)`, [plan.from, plan.to]);
+  return r?.n ?? 0;
 }
 
 async function count(days: Period, touch: Touch) {

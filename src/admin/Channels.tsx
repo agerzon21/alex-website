@@ -67,7 +67,7 @@ function Compare({ d, days, touch }: { d: Data; days: string; touch: string }) {
   const line = (r: Row, foot = false) => {
     const t = tests.get(r.key), v: Record<string, string> = { cost: r.cost == null ? '–' : usd(r.cost), visitors: num(r.visitors), ideas: num(r.ideas), calls: num(r.calls), won: num(r.won), cents: r.cents ? usd(r.cents) : '–', idea: each(r.cost, r.ideas), call: each(r.cost, r.calls), client: each(r.cost, r.won) };
     return <tr key={r.key || r.name} className={`ch-row${r.cost == null ? ' free' : ''}`}>
-      <th scope="row"><span className="ch-name">{r.name}</span>{t && <><small className="ch-plan">{planLine(t.plan)}{t.plan.note ? `. ${t.plan.note}` : ''}</small><span className={`ch-tone ${t.tone}`}>{t.say}</span></>}
+      <th scope="row"><span className="ch-name">{r.name}</span>{t && <><small className="ch-plan">{planLine(t.plan)}{t.plan.note ? `. ${t.plan.note}` : ''}</small><span className={`ch-tone ${t.tone}`}>{t.say}</span>{(t.dms ?? 0) > 0 && <small className="ch-plan ch-dms">{t.dms} new Instagram {t.dms === 1 ? 'DM' : 'DMs'} during the campaign, without a code: some may be from the ad</small>}</>}
         {!t && r.paid && !foot && <small className="ch-plan">No plan of its own</small>}{!r.paid && !foot && <small className="ch-plan">Search, links, messages and typing the address</small>}</th>
       {CMP.map(([k, l, short]) => <td key={k} data-l={short ?? l} className={['cost', 'idea', 'call', 'client'].includes(k) ? 'ch-c' : undefined}>{v[k]}</td>)}
     </tr>;

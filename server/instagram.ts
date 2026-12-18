@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
-import { ask, careful, deleted, download, edited, fetchFiles, heard, lastHeard, line, named, notify, reacted, sendChat, Silent, take, took, unnamed, type Came, type Channel, type Photo, type Said } from './chat.js';
+import { ask, careful, credit, deleted, download, edited, fetchFiles, heard, lastHeard, line, named, notify, reacted, referral, sendChat, Silent, take, took, unnamed, type Came, type Channel, type Photo, type Said } from './chat.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { Fail, json, same, sha, str, tally } from './util.js';
@@ -89,7 +89,7 @@ async function renew(a: Awaited<ReturnType<typeof account>>): Promise<string | n
 export async function keepAlive() {
   const a = await account(); let { until, at } = a, failed = a.failed ?? '';
   if (!a.at || Date.now() - +new Date(a.at) > KEEP) { const u = await renew(a); if (u) { until = u; at = new Date().toISOString(); failed = ''; } else failed = (await held()).failed ?? ''; }
-  const deaf = await meta(`${a.id}/subscribed_apps?subscribed_fields=messages,message_reactions,messaging_postbacks,messaging_seen`, {}).then(() => '', (e) => { if (e instanceof Silent) throw e; return (e as Error).message; });
+  const deaf = await meta(`${a.id}/subscribed_apps?subscribed_fields=messages,message_reactions,messaging_postbacks,messaging_seen,messaging_referral`, {}).then(() => '', (e) => { if (e instanceof Silent) throw e; return (e as Error).message; });
   return { username: a.username, until, /** When it was last renewed. */ at, /** What Meta said when it was last asked for a new one, if that didn't work. */ failed, /** Why Meta sends us nothing. */ deaf };
 }
 
@@ -120,11 +120,15 @@ async function got(x: Row, me: string): Promise<Came | null> {
   if (x.read && !mine) await q(`UPDATE messages m SET status = 'read' FROM messages r JOIN contacts c ON c.thread_id = r.thread_id WHERE r.message_id = $1 AND c.theirs = $2 AND m.thread_id = r.thread_id AND m.direction = 'out' AND m.status = 'sent' AND m.created_at <= r.created_at`, [`ig:${about(x.read)}`, theirs]);
   if (x.message_edit && !mine) { const t = str(x.message_edit.text, 70_000); if (t) await edited(IG, about(x.message_edit), theirs, t); }
   const m: Row | undefined = x.message ?? (x.postback && { mid: x.postback.mid, text: x.postback.title });
-  if (!m || !about(m)) return null;
+  // An ad or a link with our code that opened the chat (Meta's referral). For a chat that was already open, it comes alone, as a messaging_referral event.
+  const from = mine ? null : referral(x.message?.referral ?? x.postback?.referral ?? x.referral);
+  if (!m || !about(m)) { if (from) await credit(IG, theirs, from, sent); return null; }
   if (m.is_deleted) { await deleted(IG, about(m), theirs); return null; }
   const w = { ...read(m), id: about(m), theirs, sent, answers: about(m.reply_to ?? {}) };
   if (mine) { await took(IG, w); return null; }
-  return take(IG, w);
+  const came = await take(IG, w);
+  if (from) await credit(IG, theirs, from, sent);
+  return came;
 }
 const FILES: Record<string, [string, string, string]> = { image: ['photo', 'Photo', 'image/jpeg'], video: ['video', 'Video', 'video/mp4'], audio: ['voice note', 'Voice note', 'audio/mp4'], file: ['file', 'File', 'application/pdf'], ig_post: ['post', 'Post', 'image/jpeg'], share: ['post', 'Post', 'image/jpeg'] };
 /** What can't be kept here: Meta doesn't send it, or asks that nobody keeps it. */
