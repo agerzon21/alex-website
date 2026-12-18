@@ -1,0 +1,14 @@
+.w-booking-app,.w-booking-own{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:22px 18px 24px}
+.w-booking-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a5a3c}.w-booking-own .w-booking-brand{color:#ffc75c}
+.w-booking h3{font-size:24px}
+.w-booking-list{display:grid;gap:8px}.w-booking-list .chip{width:100%;justify-content:space-between;border-radius:14px;padding:10px 14px}.w-booking-list small{font-size:14px;font-weight:500;opacity:.75}
+.w-booking-days,.w-booking-times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.w-booking-days .chip,.w-booking-times .chip{padding-inline:6px}
+.w-booking-times .chip:disabled{opacity:.45;cursor:default}
+.w-booking-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
+.w-booking-sum{color:#4b5263}
+.w-booking-ok{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e3f1df;color:#2f6b2a;font-size:28px;font-weight:700}
+.w-booking-col{display:grid;gap:10px}
+.w-booking-mail{padding:12px 14px;border-radius:12px;background:#f3f4f7;font-size:15px}.w-booking-mail p+p{margin-top:4px}
+.w-booking-cal{display:grid;gap:6px;margin:0;padding:0;list-style:none}.w-booking-cal li{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:10px;min-height:48px;padding:6px 12px;border-radius:12px;background:#1b2030;font-size:15px}
+.w-booking-cal time{font-variant-numeric:tabular-nums;color:#b3bbcc}.w-booking-cal .busy{background:#252b3d}.w-booking-cal .new{background:#ffb938;color:#191204}.w-booking-cal .new time{color:#191204}.w-booking-cal b{display:block}.w-booking-free{color:#7f889b}
+.w-booking-own .said{color:#b3bbcc}

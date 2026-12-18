@@ -1,0 +1,28 @@
+.w-classes-site,.w-classes-own{display:flex;flex-direction:column;gap:12px;padding:18px 16px 20px}
+.w-classes-own{gap:12px;min-height:100%;padding:24px 16px}
+.w-classes-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a5a3c}
+.w-classes h3{font-size:22px}
+.w-classes h4{font-size:18px;line-height:1.2}
+.w-classes-list{display:grid;gap:10px}
+.w-classes-c{display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:#f7f3ef}
+.w-classes-c.full{background:#f1f1f3}
+.w-classes-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.w-classes-left{font-size:15px;font-weight:650;color:#2f6b2a;white-space:nowrap}.w-classes-left.full{padding:1px 10px;border-radius:999px;background:#191c24;color:#fff}
+.w-classes-when{font-size:15px;color:#4b5263}
+.w-classes-dots{display:flex;flex-wrap:wrap;gap:5px}.w-classes-dots i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #c8b4a3}.w-classes-dots .on{background:#c8b4a3;box-shadow:none}.w-classes-dots .me{background:#8a5a3c}
+.w-classes-act{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.w-classes-yes{display:flex;align-items:center;min-height:44px;font-weight:650;color:#2f6b2a}
+.w-classes-count{font-size:16px}
+.w-classes-sub{margin-top:4px;font-size:15px;font-weight:700;color:#4b5263}
+.w-classes-roster{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.w-classes-roster li{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 10px;border-radius:10px;background:#f3f4f7;font-size:15px}
+.w-classes-roster li.open{background:transparent;box-shadow:inset 0 0 0 1.5px #e0e3e9;color:#8a909c}
+.w-classes-roster li.me{background:#ffe7b3}
+.w-classes-roster small{margin-left:auto;padding:1px 8px;border-radius:999px;background:#191c24;color:#fff;font-size:12px;font-weight:700}
+.w-classes-own-act{display:flex;flex-wrap:wrap;gap:0 16px}
+.w-classes .two-only{align-self:flex-start}
+@media(prefers-reduced-motion:no-preference){.w-classes-dots i{transition:background .25s}}
+@container (min-width:760px){.w-classes-site{padding:20px 20px 22px}}
+.w-classes h4{margin:0}
+.w-classes-own .seg{gap:6px}.w-classes-own .chip{padding-inline:11px;font-size:15px}
+.w-classes .frame-in{color-scheme:light}

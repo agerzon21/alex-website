@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** What src/server.tsx offers. */
 interface Page { path: string }
-interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; DEMO_PATHS: string[]; drawDemo(path: string): string; demoHead(path: string): { title: string; text: string }; demoGaps(): string[]; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
 
 /**
  * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
@@ -89,7 +89,7 @@ export const prerender = (): Plugin => {
       // The reading pages look the same while developing. The home page starts empty there, as before.
       server.middlewares.use(async (req, res, next) => {
         const at = (req.url ?? '').split('?')[0].replace(/(.)\/$/, '$1')
-        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|support|terms|examples)\b/.test(at)) return next()
+        if (!/^\/(sitemap\.xml|404|[a-z-]+|work\/[a-z-]+)$/.test(at) || /^\/(api|admin|login|portal|build|privacy|support|terms|examples|demo)\b/.test(at)) return next()
         try {
           const s = await server.ssrLoadModule('/src/server.tsx') as Server
           if (at === '/sitemap.xml') { res.setHeader('content-type', 'application/xml'); return res.end(s.sitemap()) }
@@ -149,6 +149,18 @@ export const prerender = (): Plugin => {
       write('pages/salon.html', must(must(read('pages/salon.html'), '<div id="root"></div>', `<div id="root">${s.drawSalon()}</div>`), '<!--font-->', letters.map((f) => `<link rel="preload" as="font" type="font/woff2" href="/assets/${f}" crossorigin />`).join(''))
         .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (_, f) => `<style>${read(f).trim()}</style>`))
 
+      // The demos for calls (src/demo): drawn like the salon, each at its own address, and never shown to search engines. Not slimmed: their own class names may sound like pieces of the home page.
+      const gaps = s.demoGaps(), { rewrites: routes } = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[] }
+      for (const at of s.DEMO_PATHS) if (!routes.some((r) => r.source === at && r.destination === `${at}/index.html`)) gaps.push(`vercel.json has no address for ${at}`)
+      if (gaps.length) throw new Error(`prerender: the demos aren't complete: ${gaps.join('; ')}`)
+      const demo = early(read('pages/demo.html')), esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+      for (const at of s.DEMO_PATHS) {
+        const h = s.demoHead(at), f = path.join(out, at.slice(1), 'index.html')
+        fs.mkdirSync(path.dirname(f), { recursive: true })
+        fs.writeFileSync(f, locked(must(demo, '<div id="root"></div>', `<div id="root">${s.drawDemo(at)}</div>`).replace(/<title>[^<]*<\/title>/, () => `<title>${esc(h.title)}</title>`).replace(/(<meta name="description" content=")[^"]*/, (_, a) => a + esc(h.text))))
+      }
+      fs.rmSync(path.join(out, 'pages/demo.html'))
+
       const page = early(read('pages/page.html'))
       // Ads also lead to the pages about prices and services, so the name Google doesn't let ads lead to isn't in their styles either.
       for (const p of s.PAGES) { const html = fill(page, s, p); write(`${p.path.slice(1)}/index.html`, p.path.startsWith('/work/') ? html : html.replace(/<style>[\s\S]*?<\/style>/g, (css) => css.replace(/well-inhaled/g, 'left-out'))) }
@@ -159,7 +171,7 @@ export const prerender = (): Plugin => {
       write('sitemap.xml', s.sitemap())
       fs.rmSync(path.join(out, 'pages/page.html'))
       fs.rmSync(tmp, { recursive: true, force: true })
-      console.log(`prerendered: home, build, 404 and ${s.PAGES.length} pages`)
+      console.log(`prerendered: home, build, 404, ${s.PAGES.length} pages and ${s.DEMO_PATHS.length} demo pages`)
     },
   }
 }

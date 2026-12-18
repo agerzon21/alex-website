@@ -1,0 +1,26 @@
+.w-ratings-site{display:flex;flex-direction:column;gap:12px;padding:18px 16px 20px}
+.w-ratings-own{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:24px 16px}
+.w-ratings-brand{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#3f7a3a}
+.w-ratings h3{font-size:22px}
+.w-ratings-soft{font-size:15px;color:#4b5263}
+.w-ratings-hero{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center}
+.w-ratings-price{margin-top:2px;font-size:18px;font-weight:650}
+.w-ratings-avg{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:4px;font-size:16px}.w-ratings-avg span{color:#4b5263;font-size:15px}
+.w-ratings-stars{display:inline-flex;gap:1px;font-size:14px;line-height:1;vertical-align:-1px}.w-ratings-stars.big{font-size:20px}
+.w-ratings-stars i{font-style:normal;color:#d5d8de}.w-ratings-stars .on{color:#e0a13a}.w-ratings-stars .half{background:linear-gradient(90deg,#e0a13a 50%,#d5d8de 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.w-ratings-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.w-ratings-form{display:grid;gap:10px;padding:12px;border-radius:14px;background:#f3f6f1}
+.w-ratings-pick{display:flex;gap:2px}.w-ratings-pick button{width:44px;height:44px;border-radius:10px;font-size:28px;line-height:1;color:#cfd3da}.w-ratings-pick button.on{color:#e0a13a}
+@media(hover:hover){.w-ratings-pick button:hover{background:#e8ece5}}
+.w-ratings-list{display:grid;gap:8px}
+.w-ratings-list li{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:#f3f4f7;font-size:15px;line-height:1.4}.w-ratings-list small{color:#6b7280}
+.w-ratings-list li.mine{background:#eaf4e6;box-shadow:inset 3px 0 0 #3f7a3a}
+@media(prefers-reduced-motion:no-preference){.w-ratings-list li.mine{animation:w-ratings-in .35s var(--ease)}@keyframes w-ratings-in{from{opacity:0;transform:translateY(-6px)}}}
+.w-ratings-wait{display:grid;gap:10px}
+.w-ratings-wait li{display:grid;gap:6px;padding:12px;border-radius:14px;background:#f3f4f7;font-size:15px;line-height:1.4}
+.w-ratings-wait li.mine{background:#fff4dc;box-shadow:inset 0 0 0 1.5px #f2d48f}
+.w-ratings-on{font-size:13px;color:#6b7280}
+.w-ratings-wait .w-ratings-row{justify-content:flex-start}
+.w-ratings .two-only{align-self:flex-start}
+@container (min-width:760px){.w-ratings-hero{grid-template-columns:120px minmax(0,1fr)}}
+.w-ratings .frame-in{color-scheme:light}

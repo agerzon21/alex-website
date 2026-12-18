@@ -1,0 +1,48 @@
+.w-room-site{min-height:420px;background:#fbf8f4;color:#1f1a17}
+.w-room-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:4px 18px;border-bottom:1px solid #ece3d8}
+.w-room-brand{font-family:Georgia,'Times New Roman',serif;font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#8a5a3c}
+.w-room h3{font-family:Georgia,'Times New Roman',serif;font-size:26px;letter-spacing:0}
+.w-room h4{margin:0;font-size:17px}
+.w-room-in{display:grid;gap:12px;max-width:400px;margin:0 auto;padding:24px 18px 28px}.w-room-in>p{color:#5a4f47}
+.w-room-mail{display:grid;gap:8px;padding:12px 14px;border-radius:14px;background:#fff;box-shadow:0 8px 24px -10px rgba(60,40,20,.35),0 0 0 1px #ece3d8;font-size:15px}
+@media(prefers-reduced-motion:no-preference){.w-room-mail{animation:w-room-in .35s ease}@keyframes w-room-in{from{opacity:0;transform:translateY(-8px)}}}
+.w-room-mail-top{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:#8a7d72}
+.w-room-code{font-variant-numeric:tabular-nums;letter-spacing:.06em;white-space:nowrap}
+.w-room-mail .btn{justify-self:start}
+.w-room-in .field input{letter-spacing:.04em}
+.w-room-page{display:grid;gap:14px;padding:18px 16px 22px}
+.w-room-head p{font-size:15px;color:#5a4f47}
+.w-room-bar{height:6px;margin-top:10px;border-radius:9px;background:#ece3d8;overflow:hidden}.w-room-bar i{display:block;height:100%;background:#8a5a3c;transition:width .4s ease}
+.w-room-cols{display:grid;gap:18px}
+.w-room-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.w-room-steps>li{border-radius:14px;background:#fff;box-shadow:0 0 0 1px #ece3d8}
+.w-room-steps>li.open{box-shadow:0 0 0 1.5px #c9b8a6}
+.w-room-steps>li>button{display:grid;grid-template-columns:26px minmax(0,1fr) 20px;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 14px;text-align:left}
+.w-room-steps>li>button i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px #c9b8a6;font-style:normal;font-size:13px;font-weight:800}
+.w-room-steps>li.done>button i{background:#2f6b2a;color:#fff;box-shadow:none}
+.w-room-steps>li>button b{display:block;font-size:16px}.w-room-steps>li>button small{display:block;font-size:14px;color:#6b5f56}
+.w-room-steps>li>button em{font-style:normal;font-size:22px;font-weight:500;color:#8a5a3c;text-align:center}
+.w-room-body{display:grid;gap:10px;padding:0 14px 14px 50px;font-size:15px;color:#3d3530}
+.w-room-body .btn{justify-self:start}
+.w-room-plan{display:grid;gap:4px;margin:0;padding:0;list-style:none}.w-room-plan time{display:inline-block;width:46px;font-variant-numeric:tabular-nums;font-weight:700;color:#8a5a3c}
+.w-room-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.w-room .said{color:#5a4f47}
+.w-room-pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.w-room-pics li{position:relative}.w-room-pics img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.w-room-heart{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:44px;height:44px}
+.w-room-heart svg{width:26px;height:26px;fill:rgba(0,0,0,.25);stroke:#fff;stroke-width:1.8;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));transition:fill .15s}
+.w-room-heart[aria-pressed=true] svg{fill:#e0445a}
+.w-room-msgs{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #ece3d8}
+.w-room-thread{display:grid;gap:8px}
+.w-room-thread li{max-width:88%;justify-self:start;padding:8px 12px;border-radius:14px 14px 14px 4px;background:#f3ece4;font-size:15px}
+.w-room-thread li.me{justify-self:end;border-radius:14px 14px 4px 14px;background:#8a5a3c;color:#fff}
+.w-room-thread small{display:block;margin-top:2px;font-size:12px;opacity:.75}
+.w-room-say{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.w-room-steps>li>button:focus-visible,.w-room-heart:focus-visible{--ring:0 0 0 3px #1f1a17}
+@container (min-width:700px){
+  .w-room-page{padding:22px 24px 26px}
+  .w-room-cols{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+  .w-room-in{padding-top:40px;padding-bottom:44px}
+}
+@container (max-width:340px){.w-room-body{padding-left:14px}.w-room-say{grid-template-columns:minmax(0,1fr)}.w-room-say .btn{justify-self:start}}
+.w-room-top .lnk{white-space:nowrap}

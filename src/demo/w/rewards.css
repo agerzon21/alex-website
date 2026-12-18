@@ -1,0 +1,43 @@
+/* Stride, the made-up running club app: points, levels, a badge and a free coffee. */
+.w-rewards-app{display:flex;flex-direction:column;gap:14px;min-height:100%;padding:24px 18px 22px;--acc:#e4572e}
+.w-rewards-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.w-rewards-brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:17px}
+.w-rewards-lvl{padding:3px 11px;border-radius:999px;background:#191c24;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+.w-rewards h3{font-size:24px}.w-rewards h4{margin:0;font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8a5a3c}
+.w-rewards-dim{color:#5b6272;font-size:14.5px}
+.w-rewards-pts{display:grid;gap:8px;padding:16px;border-radius:16px;background:#fff3ee}
+.w-rewards-big{display:flex;align-items:baseline;gap:8px}.w-rewards-big b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.w-rewards-bar{height:10px;border-radius:9px;background:#f6d3c6;overflow:hidden}.w-rewards-bar i{display:block;height:100%;border-radius:9px;background:var(--acc);transition:width .5s var(--ease)}
+.w-rewards-runs{display:grid;gap:6px}
+.w-rewards-runs li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:4px 6px 4px 14px;border-radius:12px;background:#f3f4f7;font-size:15px}
+.w-rewards-runs li>span{display:grid;line-height:1.25}.w-rewards-runs small{color:#5b6272;font-size:13px}
+.w-rewards-app .btn{background:var(--acc)}.w-rewards-runs .btn{min-width:108px;padding-inline:12px;font-size:15px}
+.w-rewards-runs .btn:disabled{opacity:1;background:#eaf4e6;color:#24521f}
+.w-rewards-badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.w-rewards-badge{display:grid;justify-items:center;gap:4px;padding:10px 4px;border-radius:14px;background:#f3f4f7;font-size:12.5px;font-weight:650;text-align:center;line-height:1.2;color:#8a909c}
+.w-rewards-badge svg{width:40px;height:40px}
+.w-rewards-badge.got{background:#fff3ee;color:#171a22}
+.w-rewards-gift{display:grid;gap:8px;padding:14px;border-radius:16px;box-shadow:inset 0 0 0 1.5px #e1e4ea}
+.w-rewards-gift.used{background:#f3f4f7}
+.w-rewards-code{justify-self:start;padding:6px 14px;border-radius:10px;background:#191c24;color:#fff;font-size:20px;font-weight:750;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.w-rewards-stamp{justify-self:start;padding:2px 10px;border-radius:999px;background:#e9ebf0;color:#3a404d;font-size:13px;font-weight:700}
+/* The café and the rules */
+.w-rewards-side{display:grid;gap:14px;align-content:start}
+.w-rewards-card{display:grid;gap:10px;padding:20px;border-radius:18px;background:#fff;color:#171a22;font-size:16px;line-height:1.45}
+.w-rewards-card h3{font-size:21px}
+.w-rewards-levels{display:grid;gap:4px}.w-rewards-levels li{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-radius:10px;font-size:15px}.w-rewards-levels li.now{background:#191c24;color:#fff}.w-rewards-levels span{opacity:.75;font-variant-numeric:tabular-nums}
+.w-rewards-till{display:grid;gap:6px}.w-rewards-till li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding:9px 12px;border-radius:10px;background:#f3f4f7;font-size:15px}.w-rewards-till li.new{background:#eaf4e6}
+@media(prefers-reduced-motion:no-preference){
+  .w-rewards-badge.pop{animation:w-rewards-pop .6s var(--ease)}@keyframes w-rewards-pop{0%{transform:scale(.6);opacity:.2}60%{transform:scale(1.12)}100%{transform:none}}
+  .w-rewards-plus{animation:w-rewards-up .9s ease-out forwards}@keyframes w-rewards-up{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-14px)}}
+}
+@media(prefers-reduced-motion:reduce){.w-rewards-bar i{transition:none}.w-rewards-badge.pop{box-shadow:0 0 0 3px #ffb938}}
+.w-rewards-plus{color:#2f6b2a;font-weight:800;font-size:16px}
+.w-rewards-sec{display:grid;gap:8px}
+.w-rewards-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.w-rewards-tile{display:grid;gap:1px;width:100%;min-height:76px;padding:8px 10px;border-radius:12px;background:#f3f4f7;text-align:left;line-height:1.2;font-size:14.5px}
+.w-rewards-tile small{font-size:12.5px;color:#5b6272}
+.w-rewards-act{justify-self:start;margin-top:5px;padding:3px 10px;border-radius:8px;background:var(--acc);color:#fff;font-size:13.5px;font-weight:700}
+.w-rewards-tile:disabled{cursor:default;background:#eaf4e6}.w-rewards-tile:disabled .w-rewards-act{background:none;padding:3px 0;color:#24521f}
+.w-rewards-act em{font-style:normal}
+@media(hover:hover){.w-rewards-tile:not(:disabled):hover{background:#eceef2}}

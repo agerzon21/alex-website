@@ -32,7 +32,9 @@ for (const r of vercel.rewrites) {
 routes.set('/', 'index.html')
 if (ads.size !== 5) bad('/build', `expected five versions (four campaigns and a general one), found ${ads.size}`)
 const LEGAL = ['/privacy', '/support', '/terms'] // Plain files in public/, for clients rather than for search.
-const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon'], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
+// The demos for calls (src/demo) are for Alex to show, not for search engines.
+const DEMO = [...routes.keys()].filter((p) => /^\/demo(\/|$)/.test(p))
+const PRIVATE = ['/admin', '/login', '/portal', '/build', '/examples/salon', ...DEMO], open = [...routes].filter(([p]) => !PRIVATE.includes(p))
 // Finished pages nobody can reach: forgotten in vercel.json.
 const walk = (d) => fs.readdirSync(file(d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [])
 for (const f of walk('.')) if (f !== '404.html' && !/^google[0-9a-f]+\.html$/.test(f) && ![...routes.values(), ...ads].includes(f)) bad(f, 'is in the build, but vercel.json has no address for it')
@@ -247,7 +249,7 @@ for (const to of UNDER_ADS) {
     '/examples/salon': '$68 $24 $145 $96 $45 $80', 'main.js': '$35.99 $19.99 $16.00 $40 $95 $320 $4 $13 $25 $2 $1',
   }
   const check = (name, s) => { for (const a of new Set(s.match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (!OURS.includes(a) && !(THEIRS[name] ?? '').split(' ').includes(a)) bad(name, `shows ${a}. The site names only ${OURS.join(', ')}. If it is somebody else's price, add it to THEIRS in check-pages.mjs`) }
-  for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL].includes(p)), ...[...ads].map((f) => [f, f])]) {
+  for (const [at, f] of [...[...routes].filter(([p]) => !['/admin', '/login', '/portal', '/build', ...LEGAL, ...DEMO].includes(p)), ...[...ads].map((f) => [f, f])]) {
     const p = page(f), html = p.html.replace(/<style[\s\S]*?<\/style>/g, ''), said = plain(p.body), first = said.match(/.{0,40}(first call|free call|call is free).{0,20}/i), monthly = said.match(/.{0,40}(monthly care|(my|our) monthly|care plan).{0,20}/i)
     check(at, html)
     for (const [, n] of html.matchAll(/"(?:price|minPrice|maxPrice)":(\d+)/g)) if (+n !== 0 && !OURS.includes(`$${(+n).toLocaleString('en-US')}`)) bad(at, `tells search engines a price of ${n}`)
@@ -258,6 +260,26 @@ for (const to of UNDER_ADS) {
   const old = fs.existsSync(file('kept.json')) ? JSON.parse(read('kept.json')) : {};
   for (const f of fs.readdirSync(file('assets')).filter((f) => /^(main|page)-.*\.js$/.test(f) && !old[f])) { const js = read(`assets/${f}`); check(f.replace(/-.*/, '.js'), js); if (/first call is free|free call/i.test(js)) bad(f, 'should say consultation') }
   for (const at of ['/', '/booking']) if (!/made-up salon/i.test(plain(page(routes.get(at)).body.split('class="ib"')[1] ?? ''))) bad(at, "doesn't say beside the inbox that the salon is made up")
+}
+
+// The demos: one page for each thing on the price list, kept out of search engines. They may be shown on a call, so none of our own prices stands in them: Alex says those. Made-up businesses have prices of their own.
+{
+  const src = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ours = new Set([...src('./src/shared/scope.ts').matchAll(/\bprice: (\d+)/g), ...src('./src/site/pricing.ts').matchAll(/\b(?:from|care): (\d+)|\b(?:SEO_ONCE|NO_CREDIT) = (\d+)/g)].map((m) => `$${(+(m[1] ?? m[2])).toLocaleString('en-US')}`))
+  if (!DEMO.includes('/demo') || DEMO.length < 40) bad('/demo', `expected the list and a page for every offer, found ${DEMO.length} pages`)
+  const js = new Set()
+  for (const at of DEMO) {
+    const p = page(routes.get(at)), said = plain(p.body)
+    if (p.titles.length !== 1 || !p.titles[0]) bad(at, 'needs one title')
+    if (tags(p.body, 'h1').length !== 1) bad(at, 'needs one h1')
+    if (!p.noindex) bad(at, 'should say noindex')
+    if (map.has(ORIGIN + at)) bad(at, "doesn't belong in the sitemap")
+    if (at !== '/demo' && !/Start over/.test(said)) bad(at, 'has no "Start over"')
+    for (const i of tags(p.body, 'img')) { if (!('alt' in i)) bad(at, `a picture has no alt text: ${i.src}`); if (/\/source\//.test(i.src ?? '')) bad(at, `shows a picture from a source folder: ${i.src}`); target(at, i.src) }
+    for (const a of tags(p.body, 'a')) if (a.href) target(at, a.href)
+    for (const t of ['script', 'link']) for (const x of tags(p.html, t)) { const u = x.src ?? x.href ?? ''; if (/^\/assets\/.*\.js$/.test(u)) js.add(u.slice(1)) }
+    for (const a of new Set(p.html.replace(/<style[\s\S]*?<\/style>/g, '').match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (ours.has(a)) bad(at, `shows ${a}, one of our own prices. Alex says prices on the call`)
+  }
+  for (const f of js) if (has(f)) for (const a of new Set(read(f).match(/\$\d(?:[\d,.]*\d)?/g) ?? [])) if (ours.has(a) && /demo/.test(f)) bad(f, `holds ${a}, one of our own prices, in the demos' script`)
 }
 
 // What a phone loads for the pages ads lead to. Each kind may grow by a tenth over what was agreed (weights.json), so a release can't make them slow without anybody noticing.
