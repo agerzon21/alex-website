@@ -142,10 +142,13 @@ const OFF = `SELECT a, b FROM people_apart UNION SELECT b, a FROM people_apart U
 const pairs = (ids: number[]) => q(`WITH k AS (${KEYS}), off AS (${OFF})
   SELECT a.id::int AS me, b.id::int AS other, array_agg(DISTINCT left(a.k, 1)) AS kinds, bool_or(left(a.k, 1) = 'p' AND a.how = 'chat' AND b.how = 'chat') AS sure
   FROM k a JOIN k b ON a.k = b.k AND a.id <> b.id WHERE a.id = ANY($1::bigint[]) AND NOT EXISTS (SELECT 1 FROM off WHERE off.a = a.id AND off.b = b.id) GROUP BY a.id, b.id`, [ids]);
-/** For the list of clients: how many "Same person?" suggestions each of these has, by address, number or name. */
-export async function sameCounts(ids: number[]): Promise<Map<number, number>> {
-  const out = new Map<number, number>();
-  for (const r of await pairs(ids)) out.set(r.me, (out.get(r.me) ?? 0) + 1);
+/**
+ * For the list of clients: how many "Same person?" suggestions each of these has, by address, number or name, and whether one of them is strong (as in STRENGTH).
+ * Only weak ones (a name, a number typed into a form): the list marks them "maybe". Either way they are only suggestions, nothing joins without Alex's press.
+ */
+export async function sameCounts(ids: number[]): Promise<Map<number, { n: number; strong: boolean }>> {
+  const out = new Map<number, { n: number; strong: boolean }>();
+  for (const r of await pairs(ids)) { const was = out.get(r.me); out.set(r.me, { n: (was?.n ?? 0) + 1, strong: !!was?.strong || r.kinds.includes('e') || !!r.sure }); }
   return out;
 }
 /** How much a reason proves. Anybody can type a number, an address or a name into a form or a chat; WhatsApp checks a number itself. */

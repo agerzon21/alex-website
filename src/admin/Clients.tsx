@@ -15,7 +15,7 @@ export const moveTo = (p: Person, stage: Stage) => { setTimeout(() => { if (docu
 const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const idea = (s?: string) => (!s ? '' : s === 'Your idea' ? 'Asked what it would cost' : subjectOf(s).replace(/^(Re: )+/i, ''));
 /** The signs of every channel they wrote on, the form and a Google lead form as one. */
-const Ways = ({ p }: { p: Person }) => { const l = [...new Set((p.channels ?? (p.email ? ['email'] : [])).map((c) => (c === 'google' ? 'site' : c)))]; return l.length ? <span className="pways">{l.map((c) => <Chan key={c} of={c} size="s" />)}{(p.same ?? 0) > 0 && <em>Same person?</em>}</span> : null; };
+const Ways = ({ p }: { p: Person }) => { const l = [...new Set((p.channels ?? (p.email ? ['email'] : [])).map((c) => (c === 'google' ? 'site' : c)))]; return l.length ? <span className="pways">{l.map((c) => <Chan key={c} of={c} size="s" />)}{(p.same ?? 0) > 0 && <em>Same person?{p.same_maybe && <small className="maybe-tag">maybe</small>}</em>}</span> : null; };
 const sortKey = (p: Person) => (p.next?.urgent ? '1' : '0') + (p.last_at ?? p.created_at);
 
 export default function Clients() {

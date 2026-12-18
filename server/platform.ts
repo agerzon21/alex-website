@@ -104,8 +104,8 @@ async function people(where: string, params: unknown[]): Promise<Row[]> {
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
       COALESCE((SELECT status = 'declined' FROM proposals WHERE person_id = h.id AND status <> 'draft' ORDER BY id DESC LIMIT 1), false) AS said_no
     FROM people h LEFT JOIN visits v ON v.id = h.visit_id WHERE ${where} ORDER BY COALESCE(GREATEST(h.created_at, (SELECT max(last_at) FROM threads WHERE person_id = h.id)), h.created_at) DESC LIMIT 300`, params);
-  const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map(), twins = rows.length ? await sameCounts(rows.map((r) => r.id)) : new Map<number, number>();
-  return rows.map((r) => ({ ...r, same: twins.get(r.id) ?? 0, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
+  const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map(), twins = rows.length ? await sameCounts(rows.map((r) => r.id)) : new Map<number, { n: number; strong: boolean }>();
+  return rows.map((r) => ({ ...r, same: twins.get(r.id)?.n ?? 0, same_maybe: twins.has(r.id) && !twins.get(r.id)!.strong, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
 }
 export const person = async (id: number) => (await people('h.id = $1', [id]))[0] ?? gone('person');
 export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1 ORDER BY key`, [id]);
