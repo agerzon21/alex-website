@@ -149,7 +149,7 @@ const icon = (n: 'mail' | 'phone', alt: string, size = 18) => `<img src="${SITE}
 /** One line with a picture and an address or a number, in a table so that Outlook keeps them side by side. */
 const reach = (n: 'mail' | 'phone', alt: string, inner: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;table-layout:fixed;width:100%"><tr><td width="28" valign="middle" style="width:28px;padding:0 8px 0 0;font-size:0;line-height:0">${icon(n, alt)}</td><td class="b" valign="middle" style="${WRAP};font-family:${SANS};font-size:17px;line-height:25px;color:#2a3040">${inner}</td></tr></table>`;
 /** gerz.dev's number in emails to clients: underlined, with a phone in front, so a tap calls. */
-const OUR_TEL = TEL && `<a class="k" href="tel:${TEL}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${icon('phone', 'Phone', 16)}&nbsp;${esc(TEL_SHOWN)}</a>`;
+const OUR_TEL = TEL && `<a class="k" href="tel:${TEL}" style="color:#2b4fd8;text-decoration:none;white-space:nowrap">${icon('phone', 'Phone', 16)}&nbsp;<span style="text-decoration:underline">${esc(TEL_SHOWN)}</span></a>`;
 /** Near the end of that first email. The number only while it is on (contact.ts). */
 const ADD = `Want to add something? Just reply to this email${TEL && `, or call or message me on WhatsApp at ${TEL_SHOWN}`}.`;
 const ADD_HTML = `Want to add something? Just reply to this email${TEL && `, or call or message me on WhatsApp at ${OUR_TEL}`}.`;
