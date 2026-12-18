@@ -344,6 +344,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   // Opens at the start of the newest email and stays there while pictures load, until Alex scrolls.
   const here = !!t, count = t?.messages.length;
   useEffect(() => { if (!here) return; show(); const stop = () => { pinned.current = false; }, w = setTimeout(stop, 3000), on = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const; on.forEach((e) => addEventListener(e, stop, { passive: true })); return () => { clearTimeout(w); on.forEach((e) => removeEventListener(e, stop)); }; }, [here, count, show]);
+  // The summary, pictures and the answer box take their size a moment later: until Alex scrolls, the end stays in view.
+  useEffect(() => { const box = here ? document.querySelector<HTMLElement>('.ib-mails') : null; if (!box) return; const w = new ResizeObserver(() => show()); w.observe(box); [...box.children].forEach((c) => w.observe(c)); return () => w.disconnect(); }, [here, count, show]);
   // Opened from another page, the focus stands on "Inbox" until the conversation is there.
   useEffect(() => { const h = document.querySelector<HTMLElement>('.ib-thread h2'); if (here && h && document.activeElement?.matches('h1')) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [here]);
   // Something new came in, according to the list.
