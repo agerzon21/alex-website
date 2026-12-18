@@ -21,8 +21,10 @@ export function nameProblem(shown: string, who: { name?: string | null; email?: 
   if (/[@<>{}\\]|https?:|www\.|\.(com|net|org|dev|io)\b/i.test(s)) return 'No email address or link in the name.';
   if (/\d[\d\s().-]{5,}/.test(s)) return 'No phone number in the name.';
   if (who.email && s.toLowerCase().includes(who.email.toLowerCase())) return 'That is their email address.';
-  const firm = (who.company ?? '').trim().toLowerCase(), rest = firm ? s.toLowerCase().split(firm).join(' ') : s.toLowerCase();
-  const last = words(who.name).slice(1).filter((w) => w.length > 1).map((w) => w.toLowerCase()), found = last.find((w) => words(rest).some((x) => x.toLowerCase() === w));
+  // The business's name is left out only where it stands as whole words: a business called "Rey" doesn't let "Reyes" through.
+  const low = (x: string | null | undefined) => words(x).map((w) => w.toLowerCase()), all = low(s), firm = low(who.company), rest: string[] = [];
+  for (let i = 0; i < all.length; ) { if (firm.length && firm.every((w, j) => all[i + j] === w)) i += firm.length; else rest.push(all[i++]); }
+  const last = low(who.name).slice(1).filter((w) => w.length > 1), found = last.find((w) => rest.includes(w));
   return found ? `Only their first name can show, not "${found.charAt(0).toUpperCase()}${found.slice(1)}".` : '';
 }
 /** Whether a review may go on the public site at all, whoever approved it. */
