@@ -4,13 +4,12 @@ import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { monthName } from './time';
 import { go } from './where';
-import { Block, Bones, Field, Icon, Loading, Seg, Select, Trouble } from './ui';
+import { Block, Bones, Field, Loading, Seg, Select, Trouble } from './ui';
 
 type Cell = { key: string; name: string; cents: number; about: boolean; basis: string };
 type Month = { month: string; rows: Cell[]; cents: number; about: boolean };
 type Price = { id: number; cents: number; repeats: 'month' | 'year' | 'once'; from: string; until: string | null };
 type Data = { month: string; months: Month[]; next: Month; missing: { key: string; name: string; per: 'month' | 'year' }[]; mail: { month: number; plan: number | null }; services: { key: string; name: string; cost: string; per: 'month' | 'year'; prices: Price[] }[] };
-type Tile = { key: string; name: string; does: string; link: string; button: string; state: 'ok' | 'off' | 'bad' | 'look' | 'unknown'; said: string };
 
 const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 /** "about" goes in front of every number the site worked out by itself. */
@@ -78,15 +77,3 @@ function PriceForm({ s, now, done }: { s: Data['services'][number]; now: string;
 /** Both pages are one place in the rail, so each has the way to the other at its top. */
 const Switch = ({ on }: { on: 'costs' | 'integrations' }) => <Seg className="cs-switch" label="Show" value={on} items={[['costs', 'Costs'], ['integrations', 'Integrations']]} set={(v) => go(v)} />;
 
-const STATE: Record<Tile['state'], [string, string]> = { ok: ['Connected', 'check'], off: ['Not set up', 'minus'], bad: ['Failing', 'x'], look: ['Needs a look', 'alert'], unknown: ['Can\'t check', 'help'] };
-/** Every service the site runs on, and one press to the right page there. */
-export function Integrations() {
-  const { data, fail, again } = useData<{ services: Tile[] }>('admin/integrations', 60_000);
-  const head = <header className="head"><div><h1>Integrations</h1><p className="lead">Everything this site runs on. One press opens the right page there; you sign in there as usual. What each costs is under <a href="#costs">Costs</a>.</p></div><Switch on="integrations" /></header>;
-  if (!data) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head}<Bones n={6} h={150} /></Loading>;
-  return <main className="pg costs">{head}
-    <ul className="cs-tiles">{data.services.map((s) => { const [word, icon] = STATE[s.state]; return <li key={s.key} className={`cs-tile ${s.state}`}>
-      <h2>{s.name}</h2><p className={`cs-state ${s.state}`}><Icon n={icon} s={16} />{word}</p><p className="cs-does">{s.does}</p><p className="soft cs-said">{s.said}</p>
-      <a className="btn" href={s.link} target="_blank" rel="noopener noreferrer">{s.button}<span className="hush">, at {s.name}, opens in a new tab</span><Icon n="out" s={16} /></a></li>; })}</ul>
-  </main>;
-}

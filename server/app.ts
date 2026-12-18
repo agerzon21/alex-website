@@ -18,6 +18,7 @@ import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
 import { costs, integrations, setPrice } from './costs.js';
+import { connections } from './connections.js';
 import { talk } from './talk.js';
 import { tax } from './tax.js';
 import { platform } from './platform.js';
@@ -121,6 +122,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'stats') { const days = Number(url.searchParams.get('days')); return json({ ...(await report(days)), ads: await ads(days) }); }
   if (a === 'costs') return json(post ? await setPrice(body) : await costs());
   if (a === 'integrations') return json(await integrations());
+  if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : await month(url.searchParams.get('month') ?? ''));
 
   if (a === 'tax' && post) await beforeTax();

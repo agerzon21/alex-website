@@ -20,19 +20,20 @@ import { split } from './split';
 import { forget, note, oops, patch, settled, undoLast, useData } from './store';
 import { unsaved, uploads } from './unsaved';
 import Today from './Today';
+import { More } from './More';
 import { Bones, Icon, Loading, Menu, Notes } from './ui';
 import { go, read, useWhere, waits, type Page, type Where } from './where';
 import { listen, pushPath, quiet, stayOn, type PushPage } from './push';
 
 const Inbox = split(() => import('./Inbox').then((m) => m.default)), Clients = split(() => import('./Clients').then((m) => m.default)), Client = split(() => import('./Client').then((m) => m.default)), ProposalHome = split(() => import('./Client').then((m) => m.ProposalHome)), WriteHome = split(() => import('./Client').then((m) => m.WriteHome));
 const ProjectView = split(() => import('./Project').then((m) => m.default)), Calendar = split(() => import('./Calendar').then((m) => m.default)), Requests = split(() => import('./Requests').then((m) => m.default));
-const Money = split(() => import('./Money').then((m) => m.default)), Costs = split(() => import('./Costs').then((m) => m.default)), Integrations = split(() => import('./Costs').then((m) => m.Integrations)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Channels = split(() => import('./Channels').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
+const Money = split(() => import('./Money').then((m) => m.default)), Costs = split(() => import('./Costs').then((m) => m.default)), Integrations = split(() => import('./Integrations').then((m) => m.default)), Visitors = split(() => import('./Visitors').then((m) => m.default)), Channels = split(() => import('./Channels').then((m) => m.default)), Assistant = split(() => import('./Rest').then((m) => m.Assistant)), Prices = split(() => import('./Prices').then((m) => m.default));
 const Notifications = split(() => import('./Notify').then((m) => m.default));
 const PAGES: Partial<Record<Page, { load: () => Promise<unknown> }>> = { notifications: Notifications, inbox: Inbox, clients: Clients, client: Client, project: ProjectView, proposal: ProposalHome, calendar: Calendar, requests: Requests, money: Money, costs: Costs, integrations: Integrations, visitors: Visitors, channels: Channels, assistant: Assistant, prices: Prices };
 // The page in the address starts loading at once, the others as soon as it is quiet.
 PAGES[read().page]?.load().catch(() => {});
 
-/** Integrations and Channels have no place of their own in the rail: they sit behind Costs and Visitors, with a switch on both pages, so the rail fits a laptop. */
+/** Integrations and Channels have no place of their own in the rail: they sit behind Costs and Visitors, with a switch on both pages, so the rail fits a laptop. On a phone Integrations has its own row in More. */
 const TABS: [Page, string, string][] = [['today', 'Today', 'today'], ['inbox', 'Inbox', 'inbox'], ['clients', 'Clients', 'clients'], ['calendar', 'Calendar', 'calendar'], ['requests', 'Requests', 'requests'], ['prices', 'Price list', 'prices'], ['money', 'Money', 'money'], ['costs', 'Costs', 'costs'], ['visitors', 'Visitors', 'visitors'], ['assistant', 'Assistant', 'guide']];
 const MAIN = 4, THREADS = 'admin/threads?folder=inbox&find=';
 /** Opened from the Home Screen, like an app (admin.webmanifest). There the site opens in Safari or Chrome, so the admin stays where it was. */
@@ -68,9 +69,11 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
   const [start] = useState<Where>({ page: 'today', id: null, rest: [] }), w = under.current ?? start, shut = useCallback(() => (home ? history.back() : go('today')), [home]);
   const [find, setFind] = useState(false), helper = useDesk().open;
   const inbox = useData<{ unread: number }>(THREADS, 60_000).data, requests = useData<{ requests: Request[] }>('admin/requests', 60_000).data?.requests ?? [];
+  // Integrations sit behind Costs in the rail: a red number there when a connection needs Alex (More.tsx asks the same, on a phone).
+  const needs = useData<{ needs: number }>('admin/connections', 300_000).data?.needs ?? 0;
   const unread = inbox?.unread ?? 0, count: Partial<Record<Page, number>> = { inbox: unread, requests: requests.filter(waits).length };
   const tab: Page = w.page === 'client' || w.page === 'project' || w.page === 'proposal' ? 'clients' : w.page === 'integrations' ? 'costs' : w.page === 'channels' ? 'visitors' : w.page === 'notifications' ? 'assistant' : w.page, title = !priced && w.page === 'notifications' ? 'Notifications' : !priced && w.page === 'integrations' ? 'Integrations' : !priced && w.page === 'channels' ? 'Where clients come from' : TABS.find(([k]) => k === (priced ? 'prices' : tab))![1];
-  // Notifications (push.ts): their page is in More and in the search, once the server has keys for them. A device that is on keeps the server up to date.
+  // Notifications (push.ts): their page is in More (More.tsx) and in the search, once the server has keys for them. A device that is on keeps the server up to date.
   const push = useData<PushPage>(pushPath()).data, bell: [Page, string, string][] = push ? [['notifications', 'Notifications', 'bell']] : [];
   useEffect(() => { if (push) stayOn(push).catch(() => {}); }, [push]);
   const heard = useCallback((n: number) => patch((d, p) => (p === THREADS && d.unread !== n ? { ...d, unread: n } : d)), []);
@@ -93,7 +96,7 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
       <aside className="rail">
         <a href="/" className="home" aria-label="gerz.dev, the site" {...out}><Logo still /></a>
         <button className="railfind" onClick={() => setFind(true)} title="Search"><Icon n="search" s={22} /><span>Search</span><kbd>{mac ? '⌘' : 'Ctrl '}K</kbd></button>
-        <nav aria-label="Admin">{TABS.map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><Icon n={i} s={22} /><span>{l}</span>{badge(k)}</a>)}</nav>
+        <nav aria-label="Admin">{TABS.map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><Icon n={i} s={22} /><span>{l}</span>{badge(k)}{k === 'costs' && needs > 0 && <b className="n bad" title="Integrations" aria-label={`Integrations: ${needs} ${needs === 1 ? 'needs' : 'need'} you`}>{needs}</b>}</a>)}</nav>
         <div className="railadd"><HelperButton className="railbtn" /><Menu items={adds} choose={add} label="Add" className="railbtn" right={false}><Icon n="plus" s={22} /><span>Add</span></Menu></div>
         <Account email={email} here={signOut} everywhere={signOutAll} />
         <Ribbon />
@@ -108,7 +111,7 @@ function Desk({ me, signOut, signOutAll }: { me: any; signOut: () => void; signO
       {priced && <Suspense fallback={null}><Prices rest={at.rest} person={w.page === 'client' && /^(call|after)$/.test(w.rest[1]) ? w.id : null} close={shut} /></Suspense>}
       <Helper where={w} ready={me} />
       <nav className="tabs" aria-label="Admin"><Ribbon />{TABS.slice(0, MAIN).map(([k, l, i]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}><span className="tabicon"><Icon n={i} s={23} />{badge(k)}</span>{l}</a>)}
-        <Menu className={`tabmore${TABS.slice(MAIN).some(([k]) => k === tab) ? ' on' : ''}`} label={count.requests ? `More, ${count.requests} waiting for you` : 'More'} items={[...TABS.slice(MAIN), ...bell].map(([v, label, icon]) => ({ v, label, icon, hint: count[v] ? `${count[v]} waiting for you` : undefined })).concat({ v: 'out' as Page, label: 'Sign out on this device', icon: 'exit', hint: email || undefined })} choose={(v) => (v === 'out' ? signOut() : go(v))}><span className="tabicon"><Icon n="more" s={23} />{badge('requests')}</span>More</Menu></nav>
+        <More pages={[...TABS.slice(MAIN), ...bell, ['integrations', 'Integrations']].map(([k, l]) => [k, l] as [Page, string])} page={w.page} on={TABS.slice(MAIN).some(([k]) => k === tab)} waiting={count.requests ?? 0} email={email} signOut={signOut} /></nav>
       {find && <Palette close={() => setFind(false)} pages={[...TABS, ['integrations', 'Integrations', 'plug'], ['channels', 'Where clients come from', 'channels'], ...bell]} signOut={signOut} />}
       <Adding /><Notes />
     </div>

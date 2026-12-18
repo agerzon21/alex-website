@@ -1,4 +1,4 @@
-/* Costs and Integrations. The chart borrows .days and .day from admin.css, so it looks like the one on Visitors. */
+/* Costs. The chart borrows .days and .day from admin.css, so it looks like the one on Visitors. */
 .costs .block+.two,.costs .two+.block{margin-top:var(--gap)}
 .cs-days{height:200px;gap:6px}
 .cs-days .day{cursor:pointer;border-radius:6px}
@@ -11,19 +11,8 @@
 .cs-prices>p.soft:first-of-type{margin-bottom:6px;font-size:15px;max-width:60ch}
 .cs-prices .rowlist li>div{flex-wrap:wrap}
 .cs-form{margin:4px 0 14px}
-.cs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:var(--gap);margin-top:8px}
-.cs-tile{display:flex;flex-direction:column;gap:6px;padding:20px 22px 22px;border-radius:14px;background:#fff;min-width:0}
-.cs-tile h2{font-size:20px;font-weight:720;letter-spacing:-.01em}
-.cs-state{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:3px 10px 3px 8px;border-radius:99px;font-size:15px;font-weight:650;background:var(--bg);color:var(--soft)}
-.cs-state.ok{color:var(--good);background:#e6f4ec}
-.cs-state.bad{color:var(--bad);background:#fbe9e7}
-.cs-state.look{color:#7a4d00;background:#fff3d6}
-.cs-does{font-weight:560;text-wrap:pretty;overflow-wrap:anywhere}
-.cs-said{font-size:15px;text-wrap:pretty;overflow-wrap:anywhere;flex:1}
-.cs-tile .btn{align-self:flex-start;margin-top:8px;max-width:100%;white-space:normal;text-align:left}
-.cs-tile .btn .i{flex:none}
 @media (max-width:520px){.cs-ends span:nth-last-child(2n){visibility:hidden}.cs-days{gap:3px;height:170px}}
-@media (forced-colors:active){.cs-days .day>i{background:CanvasText}.cs-days .day[aria-pressed=true]>i{background:Highlight}.cs-state{border:1px solid}}
+@media (forced-colors:active){.cs-days .day>i{background:CanvasText}.cs-days .day[aria-pressed=true]>i{background:Highlight}}
 .costs .sum{white-space:nowrap}
 .cs-form.form.line{grid-template-columns:minmax(120px,.8fr) minmax(200px,1.2fr) minmax(200px,1.2fr) auto}
 .cs-form .select{width:100%}
