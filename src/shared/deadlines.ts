@@ -92,8 +92,10 @@ const keyOf = (key: string, period: string) => `${key}|${period}`;
 /** The first period of a rule that is not done yet. A late one stays until it is done; then the next shows. */
 export function nextOf(r: Rule, today: string, done: Set<string>): Due | null {
   const y = Number(today.slice(0, 4)), start = Number(r.from.slice(0, 4)), list = periods(r, start, Math.max(start, y) + 2), p = list.find((x) => !done.has(keyOf(r.key, x.period)));
-  if (!p) return null;
-  const days = daysBetween(today, p.due), first = p.period === list[0].period && r.first;
+  return p ? dueOf(r, p, today, p.period === list[0].period) : null;
+}
+function dueOf(r: Rule, p: { period: string; named: string; due: string }, today: string, isFirst: boolean): Due {
+  const days = daysBetween(today, p.due), first = isFirst && r.first;
   return { key: r.key, title: r.title, what: first ? `${r.what} ${r.first}` : r.what, where: r.where, url: r.url, period: p.period, named: p.named, due: p.due, days, soon: days <= SOON, urgent: days <= URGENT };
 }
 /** All deadlines, the next one of each, soonest first. `done` holds "key|period". */
@@ -105,11 +107,15 @@ export function known(key: string, period: string, today: string) {
   return periods(r, start, Math.max(start, y) + 1).some((p) => p.period === period);
 }
 /**
- * The reminders that are due today: 14 and 3 days before each due date, for what isn't done. Each one counts for its day and the next,
- * so a day without a look at the site doesn't lose it; `told` (push_sent) keeps it from coming twice.
+ * The reminders that are due today: 14 and 3 days before each due date, for every period that isn't done. Each one counts for its day and the next,
+ * so a day without a look at the site doesn't lose it; `told` (push_sent) keeps it from coming twice. Every period, not only the next of each:
+ * an earlier one left late and not marked done must not silence the reminders of the one after it.
  */
 export function reminders(today: string, done: Set<string>) {
-  return upcoming(today, done).flatMap((d) => REMIND.filter((n) => { const on = plus(d.due, -n); return today >= on && today <= plus(on, 1) && d.days >= 0; }).map((n) => ({ ...d, before: n, id: `dl:${d.key}:${d.period}:${n}` })));
+  const y = Number(today.slice(0, 4));
+  return DEADLINES.flatMap((r) => periods(r, y - 1, y + 1).filter((p) => !done.has(keyOf(r.key, p.period))).map((p) => dueOf(r, p, today, false)))
+    .flatMap((d) => REMIND.filter((n) => { const on = plus(d.due, -n); return today >= on && today <= plus(on, 1) && d.days >= 0; }).map((n) => ({ ...d, before: n, id: `dl:${d.key}:${d.period}:${n}` })))
+    .sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
 }
 /** 'Tuesday, April 20' or, in another year, 'Tuesday, April 20, 2027'. */
 export const sayDay = (d: string, today = '') => noon(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC', ...(d.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
