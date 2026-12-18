@@ -6,7 +6,9 @@ import { Fail } from './util.js';
  * What ads outside Google cost, written down by Alex once a week for each place (Instagram, Facebook, Microsoft, Reddit, others). Google sends its own (money.ts).
  * A week starts on Monday, in New York. Its money is spread evenly over its days: the days so far while the week still runs, so a sum written on Wednesday is Monday to Wednesday.
  */
-const TZ = `'America/New_York'`, TODAY = `(now() AT TIME ZONE ${TZ})::date`, DAY = /^\d{4}-\d\d-\d\d$/;
+const TZ = `'America/New_York'`, TODAY = `(now() AT TIME ZONE ${TZ})::date`;
+/** A day that exists, such as 2026-12-14. Date.parse takes February 30 and the year 0, which the database refuses with an error. */
+const real = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && d >= '2000' && new Date(`${d}T12:00:00Z`).toJSON()?.startsWith(d) === true;
 /** Monday of the week of a day, or of today. */
 const monday = (day?: string) => `(${day ? '$1::date' : TODAY} - (extract(isodow FROM ${day ? '$1::date' : TODAY})::int - 1))`;
 
@@ -21,14 +23,14 @@ export async function spend(week: string | null, b: Record<string, any> | null) 
   if (b) {
     const said = String(b.amount ?? '').replace(/[$,\s]/g, ''), cents = said === '' ? 0 : Math.round(Number(said) * 100);
     if (!BY_HAND.includes(b.channel)) throw new Fail(400, 'That place is unknown.');
-    if (!DAY.test(b.week ?? '') || Number.isNaN(Date.parse(b.week))) throw new Fail(400, 'That week could not be read.');
+    if (!real(b.week)) throw new Fail(400, 'That week could not be read.');
     if (!Number.isFinite(cents) || cents < 0 || cents > 10_000_000) throw new Fail(400, 'Write the amount in dollars, such as 70.');
     const ok = await q(`SELECT 1 WHERE ${monday(b.week)} <= ${monday()}`, [b.week]); if (!ok.length) throw new Fail(400, 'That week hasn’t started yet.');
     if (cents) await q(`INSERT INTO ad_spend (channel, week, cents) VALUES ($2, ${monday(b.week)}, $3) ON CONFLICT (channel, week) DO UPDATE SET cents = EXCLUDED.cents, at = now()`, [b.week, b.channel, cents]);
     else await q(`DELETE FROM ad_spend WHERE channel = $2 AND week = ${monday(b.week)}`, [b.week, b.channel]);
     week = b.week;
   }
-  const w = week && DAY.test(week) && !Number.isNaN(Date.parse(week)) ? week : null;
+  const w = real(week) ? week : null;
   const [r] = await q(`SELECT to_char(LEAST(${monday(w ?? undefined)}, ${monday()}), 'YYYY-MM-DD') AS week, to_char(${monday()}, 'YYYY-MM-DD') AS now`, w ? [w] : []);
   const have = new Map((await q(`SELECT channel, cents FROM ad_spend WHERE week = $1::date`, [r.week])).map((x) => [x.channel, x.cents]));
   return { week: r.week, current: r.week === r.now, places: BY_HAND.map((c) => ({ channel: c, name: CHANNELS[c], cents: have.get(c) ?? 0 })) };
