@@ -16,9 +16,11 @@ const b64 = (b: Buffer) => b.toString('base64url'), raw = (s: string) => Buffer.
 const bytes = (s: unknown, n: number, first?: number) => typeof s === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(s) && raw(s).length === n && (first === undefined || raw(s)[0] === first);
 export function keys() {
   const pub = (process.env.VAPID_PUBLIC_KEY ?? '').trim(), priv = (process.env.VAPID_PRIVATE_KEY ?? '').trim(), sub = (process.env.VAPID_SUBJECT ?? '').trim();
-  if (!bytes(pub, 65, 4) || !bytes(priv, 32)) return null;
+  // A private key with zeros in front may come shorter (Node's ECDH leaves them off): they are put back.
+  const d = /^[A-Za-z0-9_-]+$/.test(priv) && raw(priv).length >= 28 && raw(priv).length <= 32 ? Buffer.concat([Buffer.alloc(32 - raw(priv).length), raw(priv)]) : null;
+  if (!bytes(pub, 65, 4) || !d) return null;
   // Apple refuses a subject that is no real address or web address.
-  return { pub: b64(raw(pub)), p: raw(pub), d: raw(priv), subject: /^(mailto:[^\s@]+@[^\s@]+\.[a-z]{2,}|https:\/\/[^\s/]+\.[a-z]{2,}\S*)$/i.test(sub) ? sub : 'mailto:alex@gerz.dev' };
+  return { pub: b64(raw(pub)), p: raw(pub), d, subject: /^(mailto:[^\s@]+@[^\s@]+\.[a-z]{2,}|https:\/\/[^\s/]+\.[a-z]{2,}\S*)$/i.test(sub) ? sub : 'mailto:alex@gerz.dev' };
 }
 type Keys = NonNullable<ReturnType<typeof keys>>;
 
