@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { toldFor } from '../src/shared/after.js';
 import { monthly } from '../src/shared/parts.js';
 import type { Plan, Project } from '../src/shared/platform.js';
+import { OTHER_WAYS, SOON, WHY_TWO } from '../src/shared/pay.js';
 import { careBy, careCents, plusTax, rateFor } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, tx, type Row } from './db.js';
@@ -11,7 +12,7 @@ import { tellAlex } from './mail.js';
 import { dayOf, named } from './next.js';
 import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
-import { setting, taxOn, TOTAL } from './tax.js';
+import { CARD_TOTAL, GOT, setting, taxOn, TOTAL } from './tax.js';
 import { esc, Fail, json, limit, str, who } from './util.js';
 
 /**
@@ -114,7 +115,7 @@ export async function withCards<T extends Row>(h: T): Promise<T> {
 }
 
 /* ---------- Opening Stripe's pages ---------- */
-interface Due { target: string; what: 'pay' | 'care' | 'line'; /** With the tax. */ cents: number; name: string; tax?: { cents: number; rate: number; /** Dollars of a month of care that are hosting, which isn't taxed. */ hosting?: number }; payment: number | null; project: number; person: { id: number; /** None for somebody who only wrote on WhatsApp. Then Stripe's page asks for it. */ email: string | null; name: string | null }; via: 'portal' | 'link'; ok: string; no: string; /** For a plan: the day of the first charge, when that isn't today. `hand`: they paid another way until now. */ first?: string | null; hand?: boolean }
+interface Due { target: string; what: 'pay' | 'care' | 'line'; /** With the tax. */ cents: number; /** With two prices: the lower one, which we keep. `cents` is then the card price. */ kept?: number; name: string; tax?: { cents: number; rate: number; /** Dollars of a month of care that are hosting, which isn't taxed. */ hosting?: number }; payment: number | null; project: number; person: { id: number; /** None for somebody who only wrote on WhatsApp. Then Stripe's page asks for it. */ email: string | null; name: string | null }; via: 'portal' | 'link'; ok: string; no: string; /** For a plan: the day of the first charge, when that isn't today. `hand`: they paid another way until now. */ first?: string | null; hand?: boolean }
 async function customer(p: Due['person']): Promise<string> {
   const live = isLive(), old = await one(`SELECT id, email FROM stripe_customers WHERE person_id = $1 AND live = $2`, [p.id, live]), mail = p.email ?? '', about = { email: p.email ?? undefined, name: p.name ?? undefined, metadata: { person_id: p.id } };
   if (old?.email === mail) return old.id;
@@ -140,14 +141,14 @@ async function checkout(d: Due): Promise<string> {
     if (s?.status === 'open' && s.url) return s.url;
     if (s?.status === 'complete' || (await close(old)) === 'complete') throw new Fail(409, WAIT);
   }
-  const once = d.what === 'pay', metadata = { target: d.target, project_id: d.project, what: d.what, ...(d.hand ? { hand: 1 } : {}), ...(once ? { payment_id: d.payment } : {}), ...(d.tax ? { tax_cents: d.tax.cents, total_cents: d.cents } : {}) };
+  const once = d.what === 'pay', two = once && !!d.kept && d.kept !== d.cents, metadata = { target: d.target, project_id: d.project, what: d.what, ...(d.hand ? { hand: 1 } : {}), ...(once ? { payment_id: d.payment } : {}), ...(d.tax ? { tax_cents: d.tax.cents, total_cents: d.cents } : {}), ...(two ? { kept_cents: d.kept } : {}) };
   // The tax is a line of its own, and so is the hosting: Pennsylvania doesn't tax hosting that is stated by itself.
   const hosting = (d.tax?.hosting ?? 0) * 100, row = (name: string, cents: number) => ({ quantity: 1, price_data: { currency: 'usd', unit_amount: cents, product_data: { name }, ...(once ? {} : { recurring: { interval: 'month' } }) } });
   const body = {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,
     allowed_payment_method_types: ['card'], wallet_options: { link: { display: 'never' } }, adaptive_pricing: { enabled: false }, // Dollars, at once, and what we asked for. Link would bring bank payments and Klarna along.
-    line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
-    ...(once ? { payment_intent_data: { metadata, description: d.name, ...(d.person.email ? { receipt_email: d.person.email } : {}) } } : { subscription_data: { metadata, description: d.name, ...(first ? { trial_end: noon(first) } : {}) }, custom_text: { submit: { message: (first ? `Nothing is charged today. The first ${usd(d.cents)} is charged on ${named(first)}. Stripe calls the days until then a free trial. They belong to the month you already have with me. ` : '') + 'This repeats every month until you stop it. You can stop any month, on your page at gerz.dev, under Payments.' } } }),
+    line_items: [row(hosting ? `${d.name} (updates, backups, small changes)` : two ? `${d.name.slice(0, 180)}, card price` : d.name, d.cents - (d.tax?.cents ?? 0) - hosting), ...(hosting ? [row('Hosting', hosting)] : []), ...(d.tax ? [row(`Sales tax (${d.tax.rate}%)`, d.tax.cents)] : [])],
+    ...(once ? { payment_intent_data: { metadata, description: two ? `${d.name.slice(0, 180)}, card price` : d.name, ...(d.person.email ? { receipt_email: d.person.email } : {}) }, ...(two ? { custom_text: { submit: { message: `This is the card price, ${usd(d.cents)}. By ${OTHER_WAYS} it is ${usd(d.kept!)}. ${WHY_TWO}` } } } : {}) } : { subscription_data: { metadata, description: d.name, ...(first ? { trial_end: noon(first) } : {}) }, custom_text: { submit: { message: (first ? `Nothing is charged today. The first ${usd(d.cents)} is charged on ${named(first)}. Stripe calls the days until then a free trial. They belong to the month you already have with me. ` : '') + 'This repeats every month until you stop it. You can stop any month, on your page at gerz.dev, under Payments.' } } }),
   };
   // Two quick clicks send the same key and get the same page. The number of earlier pages is part of it, so a closed one never comes back.
   const n = (await one(`SELECT count(*)::int AS n FROM checkouts WHERE target = $1`, [d.target]))!.n, s = await stripe('checkout/sessions', body, `gerz-${hash(`${n}:${Math.floor(Date.now() / 300_000)}:${JSON.stringify(body)}`)}`);
@@ -158,15 +159,16 @@ async function checkout(d: Due): Promise<string> {
   return s.url as string;
 }
 /** One open payment, by its number and owner, or by its link. */
-const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${TOTAL} AS cents, y.due_on::text, y.paid_on, y.monthly, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
+const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${CARD_TOTAL} AS cents, ${TOTAL} AS kept, ${GOT} AS got, y.dual AND NOT y.monthly AS dual, h.pay_soon AS soon, y.due_on::text, y.paid_on, y.monthly, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
 async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promise<string> {
+  if (y.soon && !y.paid_on) throw new Fail(409, SOON); // Alex hasn't opened their payments yet: no card at all, whatever the page shows.
   if (!cards()) throw new Fail(409, "Paying by card isn't possible right now. Write to me, and I'll send you the details.");
   if (y.paid_on) throw new Fail(409, 'This one is already paid. Thank you.');
   if (y.stripe_invoice) { const v = await stripe(`invoices/${y.stripe_invoice}`); if (v.status === 'paid') throw new Fail(409, WAIT); if (!v.hosted_invoice_url) throw new StripeFail('The invoice has no page', 0); return v.hosted_invoice_url as string; }
   if (!(y.amount > 0)) throw new Fail(409, 'There is nothing to pay here.');
   if (y.monthly && !(y.due_on <= dayOf())) await beforePrice(y.project_id).catch((e) => { throw e.status === 409 ? new Fail(409, 'Your monthly plan by card started a moment ago. Reload the page to see it.') : new StripeFail(e.message, 0); }); // A month ahead and a plan that begins with it must not both be open.
   const at = home(req), back = via === 'link' ? `${at}/api/pay/${link}` : `${at}/portal#payments`;
-  return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(y.tax_cents ? { tax: { cents: y.tax_cents, rate: y.tax_rate } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
+  return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(y.dual ? { kept: y.kept } : {}), ...(y.tax_cents ? { tax: { cents: y.tax_cents, rate: y.tax_rate } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
 }
 /** Open pages for months by hand that haven't begun yet. */
 const pagesAhead = (projectId: number) => q(`SELECT c.* FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.project_id = $1 AND c.status = 'open' AND y.monthly AND y.due_on > ${TODAY}`, [projectId]);
@@ -261,6 +263,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     if (fresh) await tell(id, b.choice === 'care' ? `${who} wants you to look after it: ${p.name}` : `${who} wants to leave out the gerz.dev line: ${p.name}`, b.choice === 'care' ? 'They chose the care plan.' : 'They chose to leave out the line.', `${usd(dollars * 100)}${plusTax(b.choice === 'line' ? plan.line_tax : plan.tax)} a month${b.choice === 'care' ? ' for hosting, updates, backups and small changes' : ', and nothing else'}. Nothing was charged. Write to them about how they pay, and add the first payment to the project.`);
     return json({ ok: true });
   }
+  if ((await one(`SELECT pay_soon FROM people WHERE id = $1`, [me.id]))?.pay_soon) throw new Fail(409, SOON);
   await limit(`pay:${me.id}`, 40, 3600);
   return json({ url: await calmly(planPage(req, me, p, b.choice, b.first_on ?? null)) });
 }
@@ -282,16 +285,17 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   const y = await one(`${BILL} WHERE y.link = $1::uuid`, [link]);
   if (!y) return goneLink();
   if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? (y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '') : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
-  const page = y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '', bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.cents);
+  const page = y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '', two = y.dual && y.cents !== y.kept, bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${y.tax_cents ? `<p>${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax</p>` : ''}`, sum = usd(y.paid_on ? y.got : y.cents);
   // Whoever comes back has most likely just paid. When Stripe doesn't answer, nobody may read that nothing was charged.
   const state = y.paid_on ? 'paid' : url.searchParams.get('back') ? await stand(`pay:${y.id}`, false).then((s) => s.state, (e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.message); return 'unknown'; }) : 'open';
   if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>${page}`);
   if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. I'm waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
   if (state === 'unknown') return paper('One moment.', `${bill}<p>I'm looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
   if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
+  if (y.soon) return paper('Payment opens here soon.', `${bill}<p>Nothing to pay yet. I'll write to you when it opens.</p>${page}`);
   if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I'll send you the details.</p>`);
   const costs = y.monthly ? undefined : await unsaid(y.project_id);
-  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
+  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${sum} by card, or ${usd(y.kept)} by ${OTHER_WAYS}. ${WHY_TWO}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
 }
 const goneLink = () => paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I will send you a new one.</p>', 404);
 /** A small page of its own, because whoever opens a payment link isn't signed in. It looks like the emails, and its button has the finish of the site (gold.css, made by vite.config.ts); without that file it is plain amber. Sent in a message, the link shows og:title, without the sum. */
@@ -349,15 +353,16 @@ async function finished(s: Row, created: number) {
   const c = await one(`SELECT *, payment_id::int AS pay, project_id::int AS proj FROM checkouts WHERE id = $1`, [s.id]), pi = ref(s.payment_intent);
   if (!c) { if (s.metadata?.payment_id) await tell(null, "A card payment I can't place", 'Please look in Stripe.', `${usd(s.amount_total)} arrived for payment ${str(s.metadata.payment_id, 20)}, but it wasn't started here. Nothing was marked as paid.`); return; }
   const fits = c.pay && pi && s.currency === 'usd' && s.amount_total === c.cents;
-  const y = fits ? await one(`UPDATE payments SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL AND amount * 100 + tax_cents = $4 RETURNING label, project_id::int, tax_cents`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
+  // The card price is checked again here, from the payment as it is now: whatever the page asked for, only the price shown on their page counts.
+  const y = fits ? await one(`UPDATE payments y SET paid_on = $2, method = 'Card', stripe_pi = $3, failed_at = NULL, card_cents = $4 WHERE y.id = $1 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND ${CARD_TOTAL} = $4 RETURNING y.label, y.project_id::int, y.tax_cents, ${TOTAL} AS kept`, [c.pay, dayOf(created * 1000), pi, c.cents]) : undefined;
   if (y) {
     await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]);
     const name = await nameOf(y.project_id);
-    return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax_cents)}`);
+    return tell(y.project_id, `${name} paid ${usd(c.cents)}`, 'A payment arrived.', `${y.label}: ${usd(c.cents)}, by card.${ofTax(y.tax_cents)}${y.kept !== c.cents ? ` That is the card price: after Stripe's share, ${usd(y.kept)} stays, the price for ${OTHER_WAYS}.` : ''}`);
   }
   if (pi && (await one(`SELECT 1 FROM payments WHERE stripe_pi = $1`, [pi]))) { await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]); return; } // Heard before.
   if (!(await one(`UPDATE checkouts SET status = 'odd', pi = $2 WHERE id = $1 AND status <> 'odd' RETURNING id`, [c.id, pi]))) return;
-  const now = c.pay ? await one(`SELECT label, amount * 100 + tax_cents AS cents, paid_on::text, method FROM payments WHERE id = $1`, [c.pay]) : undefined;
+  const now = c.pay ? await one(`SELECT y.label, ${CARD_TOTAL} AS cents, y.paid_on::text, y.method FROM payments y WHERE y.id = $1`, [c.pay]) : undefined;
   const why = !now ? 'The payment it was for has been removed here.' : now.paid_on ? `"${now.label}" was already marked as paid on ${now.paid_on}${now.method ? ` (${now.method})` : ''}, so this may be paid twice.` : `"${now.label}" is ${usd(now.cents)} here.`;
   return tell(c.proj, "A card payment doesn't match", 'Please check this payment.', `${usd(s.amount_total)} (${str(s.currency, 5)}) arrived by card. ${why} Nothing was changed. Look at it in Stripe, and refund it there if it shouldn't have been paid.`);
 }
@@ -365,7 +370,7 @@ async function finished(s: Row, created: number) {
 async function declined(pi: Row) {
   const id = idOf(String(pi.metadata?.payment_id ?? ''));
   if (!id) return;
-  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
+  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${CARD_TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
   if (y?.news) await tell(y.project_id, `A card didn't go through: ${y.label}`, 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${pi.last_payment_error?.message ? `They read: "${str(pi.last_payment_error.message, 200)}"` : 'The bank said no.'} Nothing was charged. They can try again by themselves.`);
 }
 
@@ -454,7 +459,7 @@ async function invoice(id: string) {
 /** Finds our payment behind one of Stripe's. A message can overtake the one that says it was paid; then Stripe has to send it again. */
 async function paymentOf(pi: string | null, meta: Row | undefined): Promise<Row | undefined> {
   if (!pi) return undefined;
-  const find = () => one(`SELECT id::int, label, amount * 100 + tax_cents AS cents, tax_cents, project_id::int FROM payments WHERE stripe_pi = $1`, [pi]);
+  const find = () => one(`SELECT y.id::int, y.label, ${GOT} AS cents, y.tax_cents, y.project_id::int FROM payments y WHERE y.stripe_pi = $1`, [pi]);
   const y = await find();
   if (y || (await one(`SELECT 1 FROM checkouts WHERE pi = $1 AND status = 'odd'`, [pi]))) return y;
   if (meta?.payment_id) throw new StripeFail(`Not paid here yet: ${pi}`, 0);
@@ -480,9 +485,9 @@ async function dispute(id: string) {
 /** What Stripe collected can't be changed by hand, a month by hand moves the first charge of a plan, and an open checkout page is closed first, so nobody pays an old amount or something Alex just marked as paid. */
 export async function beforePayment(id: number, b: Row, removed: boolean) {
   if (!id) return b.monthly === true ? beforePrice(idOf(String(b.project_id ?? ''))) : undefined;
-  const y = await one(`SELECT id::int, project_id::int, label, amount, tax_cents > 0 AS taxed, due_on::text, paid_on::text, method, monthly, stripe_pi, stripe_invoice FROM payments WHERE id = $1`, [id]);
+  const y = await one(`SELECT id::int, project_id::int, label, amount, tax_cents > 0 AS taxed, due_on::text, paid_on::text, method, monthly, dual, stripe_pi, stripe_invoice FROM payments WHERE id = $1`, [id]);
   if (!y) return;
-  const differs = (k: string) => k in b && (b[k] ?? '') !== (y[k] ?? ''), touched = removed || ['amount', 'paid_on', 'method', 'monthly', 'taxed'].some(differs);
+  const differs = (k: string) => k in b && (b[k] ?? '') !== (y[k] ?? ''), touched = removed || ['amount', 'paid_on', 'method', 'monthly', 'taxed', 'dual'].some(differs);
   if (touched && y.stripe_pi) throw new Fail(409, 'This was paid by card. Refund it in Stripe, and it changes here by itself.');
   if (touched && y.stripe_invoice) throw new Fail(409, 'Stripe collects this one every month. Cancel or settle it in Stripe, and it changes here by itself.');
   if ((y.monthly || b.monthly === true) && (touched || differs('due_on'))) await beforePrice(y.project_id);
@@ -490,6 +495,14 @@ export async function beforePayment(id: number, b: Row, removed: boolean) {
   if (!open || !cards()) return;
   // If Stripe can't be reached, Alex can still go on. Should it be paid twice, `finished` notices.
   if ((await close(open).catch((e) => { console.error('checkout stays open:', e.message); return 'closed'; })) === 'complete') throw new Fail(409, WAIT);
+}
+/** Their payments are about to open soon instead of now: every page at Stripe that is still open for them is closed first, so nobody pays meanwhile. */
+export async function beforeSoon(personId: number) {
+  if (!cards()) return;
+  for (const c of await q(`SELECT c.id FROM checkouts c JOIN projects p ON p.id = c.project_id WHERE c.status = 'open' AND p.person_id = $1`, [personId])) {
+    const now = await close(c).catch((e) => { console.error('checkout stays open:', e.message); throw new Fail(502, "A card page of theirs is still open, and Stripe doesn't answer, so I can't close it. Try again in a moment."); });
+    if (now === 'complete') throw new Fail(409, WAIT);
+  }
 }
 /** The sales tax is about to change, for one client or for everybody. The page for their monthly plan would go on asking for the old sum. */
 export async function beforeTax(personId: number | null = null) {

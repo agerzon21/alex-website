@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
+import { byCard, paidSum } from '../shared/pay';
 import { plusTax, untaxed, whole } from '../shared/tax';
 import { ApiError, call, day, daysTo, money, remember } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
@@ -18,11 +19,11 @@ function useLeave(): [string, (path: string, body?: unknown) => Promise<void>] {
 }
 export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
   const [busy, leave] = useLeave(), go = () => leave(`pay/${x.id}`);
-  return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(whole(x))} now</button> : <Go busy={!!busy} onClick={go}>Pay {money(whole(x))} by card</Go>;
+  return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(byCard(x))} {x.dual ? 'by card' : 'now'}</button> : <Go busy={!!busy} onClick={go}>Pay {money(byCard(x))} by card</Go>;
 }
 export const receiptOf = (x: Pay) => `/api/portal/receipt/${x.id}`;
 /** What came in, after everything that went back. */
-export const kept = (x: Pay) => (x.state === 'lost' ? 0 : whole(x) - (x.refunded ?? 0));
+export const kept = (x: Pay) => (x.state === 'lost' ? 0 : paidSum(x) - (x.refunded ?? 0));
 
 /** Asks until Stripe's message has arrived: often at first, then patiently. */
 function useStand(path: string) {
@@ -52,10 +53,10 @@ const Check = () => <><Top title="Thank you. I have to check something." /><div 
 export function Paid({ x, p }: { x: Pay; p: Proj }) {
   const { home } = usePortal(), { state, slow } = useStand(`pay/${x.id}`), who = first(home.me.name), next = p.steps.find((s) => !s.done_at);
   if (state === 'check') return <Check />;
-  if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing was paid yet." sub={`${x.label}: ${money(whole(x))}`} /><div className="wide body narrow"><section className="sheet"><p>You left the card page before paying, so nothing was charged.</p><div className="acts"><PayButton x={x} /><a className="calm" href="#payments">Later</a></div></section></div></>;
+  if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing was paid yet." sub={`${x.label}: ${money(byCard(x))}${x.dual ? ' by card' : ''}`} /><div className="wide body narrow"><section className="sheet"><p>You left the card page before paying, so nothing was charged.</p><div className="acts"><PayButton x={x} /><a className="calm" href="#payments">Later</a></div></section></div></>;
   if (!x.paid_on) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} />;
   return <>
-    <Top back={['#payments', 'Payments']} title={`Paid. Thank you${who ? `, ${who}` : ''}.`} sub={`${money(whole(x))} arrived on ${day(x.paid_on)}.`} />
+    <Top back={['#payments', 'Payments']} title={`Paid. Thank you${who ? `, ${who}` : ''}.`} sub={`${money(paidSum(x))} arrived on ${day(x.paid_on)}.`} />
     <div className="wide body narrow"><section className="sheet"><h2>{x.label}</h2><p>{isLive(p) ? `Your ${thing(p)} is live${p.payments.some((y) => !y.paid_on) ? '' : ', and everything is paid'}.` : <>{next ? next.who === 'me' ? `Next, I take care of this: ${next.title}.` : `Next, it's your turn: ${next.title}.` : `Your ${thing(p)} goes on as planned.`} You'll see every step on your page.</>}</p><div className="acts"><Go href="#">See your project</Go>{x.card && <a className="calm" href={receiptOf(x)} target="_blank" rel="noreferrer"><Icon n="file" />Receipt</a>}</div></section></div>
   </>;
 }

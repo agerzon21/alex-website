@@ -12,6 +12,7 @@ import { dayOf, named as dayName, TZ } from './next.js';
 import { calendar, isDay } from './shapes.js';
 import { report } from './stats.js';
 import { Fail, limit, str } from './util.js';
+import { waysFor } from './ways.js';
 
 /**
  * The assistant beside every admin page. On a client's pages it is that client's own: it reads everything stored about them and nothing about anybody else.
@@ -213,7 +214,9 @@ async function converse(b: Row): Promise<{ person: HelperPage['person']; talk: L
 
 # General knowledge, shared by all assistants
 ${siteFacts().map((f) => `- ${f}`).join('\n')}
-${pool.map((k) => `- ${k.text}`).join('\n')}${h ? `\n\n# What fits into each package, only for Alex\n${DECIDED ? '' : "The prices of extra parts and the weeks are suggestions that Alex hasn't decided: call them suggested. "}Never put any of this into a reply.\n${scopeText()}\n\n# Keys for "fact"\n${QUOTE.map((x) => `- ${x.key}: ${x.ask}`).join('\n')}` : ''}`;
+${pool.map((k) => `- ${k.text}`).join('\n')}
+
+${await waysFor('alex')}${h ? `\n\n# What fits into each package, only for Alex\n${DECIDED ? '' : "The prices of extra parts and the weeks are suggestions that Alex hasn't decided: call them suggested. "}Never put any of this into a reply.\n${scopeText()}\n\n# Keys for "fact"\n${QUOTE.map((x) => `- ${x.key}: ${x.ask}`).join('\n')}` : ''}`;
   const draft = h && at.thread ? quoted(b.text, 6000) : '', input = `<record>
 ${h ? await record(h) : await overview()}
 </record>

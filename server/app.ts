@@ -27,6 +27,7 @@ import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
+import { payWays } from './ways.js';
 import { Fail, isCheck, isEmail, json, limit, readJson, str, who } from './util.js';
 import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
@@ -123,6 +124,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'tax') return json(await tax(post ? body : null));
   if (a === 'talk') return json(await talk(post ? body : null));
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
+  if (a === 'ways' && !id) return json(await payWays(post ? body : null));
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
   if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));

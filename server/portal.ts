@@ -20,6 +20,8 @@ import { DELIVERABLE, FILE, given, idOf, MAX_BODY, no, PAYMENT, projectFile, PRO
 import { beforePrice, cards, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
+import { ways } from './ways.js';
+import { cardsOf, WAY_NAMES } from '../src/shared/pay.js';
 
 /**
  * The clients' side. The rule here: every query names the signed-in person, in SQL, next to whatever id came from the browser.
@@ -28,7 +30,7 @@ import { autoStart } from './worker.js';
  */
 const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
-interface Me { id: number; email: string; name: string | null; company: string | null; read: number }
+interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean }
 const called = (me: Me) => me.name || me.email;
 const admin = (where = '') => `https://www.gerz.dev/admin${where}`;
 
@@ -58,7 +60,7 @@ async function signOut(req: Request) {
 }
 /** Every route below the sign-in passes through here. Checked anew each time, so taking somebody's access away works at once. */
 async function requireClient(req: Request): Promise<Me> {
-  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
+  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
   if (!me) throw new Fail(401, 'Please sign in.');
   return me as Me;
 }
@@ -87,8 +89,10 @@ async function home(me: Me) {
   await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
   await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
+  // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
+  const w = projects.length ? await ways() : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null;
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}),
     projects: projects.map((p) => ({ ...p, steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })) })),
   };
 }
@@ -253,7 +257,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if ((name.match(/\p{L}/gu) ?? []).length < 2) no('Type your full name to accept.');
   if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to me and I will renew it.');
   if (Number.isNaN(Date.parse(seen)) || +new Date(seen) !== +new Date(o.sent_at)) throw changed;
-  const letter = letterOf(o as Proposal), kind = kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
+  const letter = letterOf(o as Proposal), kind = kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
   const r = await one(`WITH n AS (
       SELECT COALESCE(o.project_id, (SELECT p.id FROM projects p WHERE p.person_id = o.person_id AND p.phase = 'planning' AND NOT EXISTS (SELECT 1 FROM proposals x WHERE x.project_id = p.id AND x.status = 'accepted') ORDER BY p.id DESC LIMIT 1), nextval(pg_get_serial_sequence('projects', 'id'))) AS id
       FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status = 'sent'),
@@ -265,16 +269,16 @@ async function answerProposal(me: Me, id: number, b: Row) {
       FROM a, (SELECT NOT EXISTS (SELECT 1 FROM proposals x, n WHERE x.project_id = n.id AND x.status = 'accepted') AS first) f WHERE p.id = a.project_id AND p.person_id = $2 RETURNING p.id),
     todo AS (INSERT INTO steps (project_id, title, detail, who, sort, done_at) SELECT a.project_id, s.title, s.detail, s.who, s.sort + COALESCE((SELECT max(sort) FROM steps WHERE project_id = a.project_id), 0), CASE WHEN s.done THEN now() END FROM a, jsonb_to_recordset($7::jsonb) AS s(title text, detail text, who text, sort int, done boolean) WHERE NOT EXISTS (SELECT 1 FROM steps WHERE project_id = a.project_id AND done_at IS NULL) RETURNING id),
     x AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM payments y, a WHERE y.project_id = a.project_id AND NOT y.monthly) THEN ': ' || left(a.title, 60) ELSE '' END AS more FROM a),
-    owed AS (INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7, $13::numeric, $14::int FROM a, x WHERE a.deposit > 0 RETURNING id),
-    rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int FROM a, x WHERE a.one_time > a.deposit RETURNING id),
+    owed AS (INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents, dual) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7, $13::numeric, $14::int, a.card_pricing = 'dual' FROM a, x WHERE a.deposit > 0 RETURNING id),
+    rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents, dual) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int, a.card_pricing = 'dual' FROM a, x WHERE a.one_time > a.deposit RETURNING id),
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
     SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(firstSteps(letter, USUAL(kind === 'app'))), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
-    JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), t.rate, t.cents.first, t.cents.rest]);
+    JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: `The prices above are for Zelle, Venmo or Cash App. By card each payment costs more, by exactly what the card company keeps: $${cash(card.total)} together.` } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), line_means: o.credit_line ? `Part of the price. Leaving it out is ${dollars(NO_CREDIT)} a month.` : '' }), t.rate, t.cents.first, t.cents.rest]);
   if (!r) throw changed;
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.
   await syncMoney(me.id);
-  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}\nAccepted by ${name}.${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
-  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs }, cards(), named(inDays(7)), await onlyOpen(r.project_id)), true), 4000);
+  await tell(me, `${called(me)} accepted your proposal: ${o.title}`, 'You have a yes.', `${o.number}: ${o.title}\n$${cash(t.total)} once${t.tax ? `, $${cash(t.tax)} of it sales tax` : ''}${card ? `, or $${cash(card.total)} by card` : ''}\nAccepted by ${name}.${me.pay_soon ? '\nTheir payments open soon: nobody can pay by card until you open them on their page.' : ''}${after.care ? `\n\nNothing monthly starts with this. After launch they choose on their page: run it themselves, or care for $${after.care.toLocaleString('en-US')}${plusTax(careTax(after.care, o.tax))} a month.` : ''}${after.line ? `\n\nThey asked to leave out the gerz.dev line. That is $${after.line} a month from launch, and they start it on their page.` : ''}\n\nThe project is set up with its steps and payments.${o.deposit && !cards() && !me.pay_soon ? ` Tell them how to pay the ${pay.first.toLowerCase()}, $${cash(t.first)}.` : ''}`, admin(`#project/${r.project_id}`), true);
+  await later(tellClient(me.email, acceptedLetter(me.name ?? '', { ...(o as Proposal), later: !!costs, soon: !!me.pay_soon }, cards(), named(inDays(7)), await onlyOpen(r.project_id)), true), 4000);
   return now();
   async function now() { return one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2`, [id, me.id]); }
 }

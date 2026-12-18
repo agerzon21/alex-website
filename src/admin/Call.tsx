@@ -90,7 +90,7 @@ export function AfterSheet({ d, id, kind: picked, agent }: Props & { agent: bool
     if (draft) { await mark('proposal'); return go(`client/${p.id}/proposal/${draft.id}`); }
     // The assistant writes it from the conversation. Without it, or when it can't, the ready-made one does.
     if (agent && !want) try { await writeProposal(p.id); await mark('proposal'); return; } catch { /* below */ }
-    const b = begin(starts(now, picked).best, now, want ?? undefined), x = await create<Proposal>('proposals', { person_id: p.id, ...b.form, valid_until: addDays(today(), 21) }); if (!x) return;
+    const b = begin(starts(now, picked).best, now, want ?? undefined), x = await create<Proposal>('proposals', { person_id: p.id, ...b.form, card_pricing: 'dual', valid_until: addDays(today(), 21) }); if (!x) return;
     unsure.set(x.id, b.check); forgetChoice(p.id); await mark('proposal'); go(`client/${p.id}/proposal/${x.id}`);
   });
   const again = () => run(async () => { const starts_at = moment(when.day, when.min), x = await create('events', { kind: 'call', person_id: p.id, project_id: call?.project_id ?? null, title: `Call with ${name}`, starts_at, ends_at: moment(when.day, when.min + 15), link: call?.link ?? null, visible: call?.visible ?? false }); if (!x) return; await mark('again'); note(`Call with ${name}: ${shortDay(when.day)}, ${clock(when.min)}`); close(d); });

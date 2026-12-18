@@ -2,6 +2,7 @@ import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
 import { QUOTE } from '../src/shared/platform.js';
+import { byCard } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, look, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
@@ -14,9 +15,10 @@ import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
-import { beforePrice, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
+import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
+import { ways } from './ways.js';
 import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
@@ -92,7 +94,7 @@ export const open = async (now = new Date()) => things(await matters(null), now)
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, ARRAY(SELECT x.c FROM (SELECT ${CHANNEL('t')} AS c, max(t.last_at) AS at FROM threads t WHERE t.person_id = h.id GROUP BY 1 ORDER BY 2 DESC) x) AS channels, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
@@ -114,7 +116,7 @@ export async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ways: await ways(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);
@@ -161,7 +163,7 @@ export async function syncMoney(personId: number) {
       COALESCE(sum(${MONTHLY()}), 0)::int AS monthly FROM projects WHERE person_id = $1) s WHERE h.id = $1 AND s.n > 0`, [personId]);
 }
 async function savePerson(id: number, b: Row) {
-  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars, tax_rate: (v) => (v == null ? null : Number(v) === 0 ? 0 : percent(v)), tax_why: text(200) });
+  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars, tax_rate: (v) => (v == null ? null : Number(v) === 0 ? 0 : percent(v)), tax_why: text(200), pay_soon: flag });
   if (set.tax_rate === 0 && !(set.tax_why ?? old.tax_why)) no('Say why they pay no sales tax. You need the reason if the state ever asks.');
   if ('tax_rate' in set && set.tax_rate !== 0) set.tax_why = '';
   for (const k of ['one_time', 'monthly']) if (k in set && old.projects > 0) { if (set[k] !== old[k]) throw new Fail(409, 'This amount comes from the projects now. Change it there.'); delete set[k]; }
@@ -177,6 +179,7 @@ async function savePerson(id: number, b: Row) {
     }
   }
   if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
+  if (set.pay_soon && !old.pay_soon) await beforeSoon(id); // Pages at Stripe that are open now close first.
   await update('people', id, set);
   if (set.email) await renamed(id, old.email, String(set.email));
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
@@ -221,12 +224,12 @@ export async function onlyOpen(id: number): Promise<string | undefined> {
   return open.length === 1 ? open[0].link : undefined;
 }
 /** What going live settles by itself: its step is done and so is Alex's work before it (a note only Alex sees stays open), and what was agreed to be paid at launch gets a date. Gives the payment that is open now. */
-async function launched(id: number): Promise<{ label: string; amount: number; due: string; link?: string } | null> {
+async function launched(id: number): Promise<{ label: string; amount: number; card?: number; due: string; link?: string; soon?: boolean } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due`, [id, inDays(7)]);
-  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
-  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), due: named(y.due), link: await onlyOpen(id) } : null;
+  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, dual, due_on::text AS due`, [id, inDays(7)]);
+  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]), soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; dual: boolean }) } : {}), due: named(y.due), link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:
@@ -256,7 +259,7 @@ const order: Parse = (v) => Math.min(100_000, Math.max(-100_000, Math.round(Numb
 const ITEMS: Record<string, { noun: string; select: string; must: string[]; rules: Record<string, Parse> }> = {
   steps: { noun: 'step', select: `SELECT ${STEP} FROM steps s WHERE s.id = $1`, must: ['title'], rules: { title: need(200, 'Say what has to happen.'), detail: text(4000), who: oneOf('me', 'client'), due_on: day, done_at: done, sort: order, visible: flag } },
   deliverables: { noun: 'deliverable', select: `SELECT ${DELIVERABLE} FROM deliverables d WHERE d.id = $1`, must: ['title'], rules: { title: need(200, 'Give it a title.'), note: text(8000), kind: oneOf('link', 'file', 'guide'), url: web, file_id: (v) => (v == null ? null : idOf(String(v)) || no('That file is gone.')), status: oneOf('draft', 'ready', 'accepted', 'changes') } },
-  payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag } },
+  payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag, dual: flag } },
   events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible, e.outcome FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag, outcome: (v) => (v == null ? null : oneOf('write', 'proposal', 'again', 'no', 'done')(v)) } },
 };
 /** One of them as its form shows it: a payment's form has a switch for the tax. */
@@ -289,6 +292,13 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     const all = { ...old, ...set }, plan = !old && all.monthly ? (await plansOf([all.project_id])).get(all.project_id) : null, taxed = 'taxed' in b ? b.taxed === true : old ? old.tax > 0 : !plan || !!plan.tax;
     if (!old || all.amount !== old.amount || all.monthly !== old.monthly || taxed !== old.tax > 0) Object.assign(set, await paymentTax(all.project_id, all.amount, !!all.monthly, taxed, old?.tax_rate || (taxed && b.tax_rate ? percent(b.tax_rate) : plan?.by?.rate), plan?.by?.hosting));
   }
+  // Two prices only for a single payment. A new one has them when the project's proposal had them, unless the form says otherwise.
+  if (kind === 'payments') {
+    const all = { ...old, ...set };
+    if (all.monthly) set.dual = false;
+    else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE project_id = $1 AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
+    if (old && set.dual === old.dual) delete set.dual;
+  }
   if (old) await update(kind, id, set); else id = await insert(kind, set);
   const row = (await one(select, [id]))!;
   if (kind === 'payments' && (row.monthly || old?.monthly)) await syncMoney((await personOf(row.project_id))!.id); // A month paid by hand is what makes a plan paid by hand.
@@ -302,7 +312,7 @@ const PARTS = ['intro', 'needs', 'steps', 'without', 'after'] as const;
 const proposal = async (id: number) => (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1`, [id])) ?? gone('proposal');
 const lines: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 20).map((x) => str(x, 400).replace(/\s+/g, ' ')).filter(Boolean));
 const items: Parse = (v) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, 40).map((x) => ({ text: str(x?.text, 200), detail: str(x?.detail, 1000), price: dollars(x?.price) as number })).filter((x) => x.text));
-const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
+const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
 /** One after the other, so that two tabs can't both believe they were first. */
 const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });
 async function writeProposal(id: number, b: Row): Promise<Row> {
@@ -517,7 +527,7 @@ async function write(a: string, id: number, c: string | undefined, b: Row): Prom
     if (['read', 'questions', 'proposal'].includes(c)) await person(id);
     if (c === 'read') { await gather(id, QUOTE.map((x) => x.key)); return { facts: await facts(id) }; }
     if (c === 'questions') return { text: str((await assistant('askMissing', id))?.text, 10_000) };
-    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, valid_until: d.valid_until ?? inDays(21), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
+    if (c === 'proposal') { const d: Row = await assistant('draftProposal', id); return { ...(await saveProposal(0, { ...d, card_pricing: 'dual', valid_until: d.valid_until ?? inDays(21), title: d.title || 'Proposal', project_id: null, person_id: id })), unsure: d.unsure ?? [] }; }
   }
   if (a === 'projects') { if (!c) return saveProject(id, b); if (c === 'files' && id) return saveFile((await project(id)).id, given(b), 'me'); }
   if (a === 'proposals') { if (!c) return saveProposal(id, b); if (c === 'send' && id) return sendProposal(id, b.was); }

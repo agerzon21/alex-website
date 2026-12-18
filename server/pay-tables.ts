@@ -1,4 +1,9 @@
 /** Parts of SCHEMA in schema.ts, for card payments (stripe.ts) and the agreement (agreement.ts). Kept free of imports, because the database needs it before anything else is loaded. */
+/**
+ * Two prices (src/shared/pay.ts): proposals.card_pricing defaults to one price, so nothing that exists changes; only the code that shows the card price writes 'dual'.
+ * payments.dual is copied from the proposal at acceptance; payments.card_cents is what a card really paid, beside the price we keep (amount and tax_cents).
+ * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them.
+ */
 export const STRIPE_SCHEMA = `
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS link uuid NOT NULL DEFAULT gen_random_uuid();
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS stripe_pi text;
@@ -37,6 +42,10 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS tax jsonb;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS tax_rate numeric;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS tax_why text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS stripe_events (id text PRIMARY KEY, type text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS card_pricing text NOT NULL DEFAULT 'single' CHECK (card_pricing IN ('single','dual'));
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS dual boolean NOT NULL DEFAULT false;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_cents int;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_soon boolean NOT NULL DEFAULT false;
 `;
 export const AGREEMENT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS agreements (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());

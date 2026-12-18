@@ -3,6 +3,7 @@ import { shownPhone } from '../shared/typed';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Proposal, type Stage } from '../shared/platform';
 import { callOf, missing, needed } from '../shared/call';
 import { kindOf, letters } from '../shared/kit';
+import { byCard, SOON } from '../shared/pay';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf, type Clash } from './api';
 import { AfterSheet, CallSheet } from './Call';
@@ -63,7 +64,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   const askIt = () => run('ask', async () => { setLetter((await api<{ text: string }>(`admin/people/${p.id}/questions`, {})).text); requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); });
   const draftIt = () => run('draft', () => writeProposal(p.id));
   const invite = () => run('invite', async () => { await api(`admin/people/${p.id}/invite`, {}); note(`The invitation went to ${p.email}`); refresh(); });
-  const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || p.name || p.email || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
+  const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || p.name || p.email || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, card_pricing: 'dual', weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
   const n = p.next, here = !n || n.where === 'person', draft = d.proposals.find((x) => x.status === 'draft'), lead = ['new', 'talking'].includes(p.stage);
@@ -98,7 +99,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
-          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}</Block>}
+          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} /></Block>}
         </div>
         <div className="col last">
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
@@ -179,18 +180,25 @@ function Facts({ id, facts, asks, must, total, settled, reading }: { id: number;
   );
 }
 
+/** Whether a client can pay yet. "Opens soon" is for the time before the money has a place to go, such as a new business account: no card payment at all until Alex opens it. */
+export function Soon({ person }: { person: Person }) {
+  const name = first(person);
+  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link.</p><div className="actions"><button className="btn solid" onClick={() => change('people', person, { pay_soon: false }, `${name} can pay now`)}>Open payments</button></div></div>
+    : <p className="quiet-line" style={{ marginTop: 10 }}><button className="txt" onClick={() => change('people', person, { pay_soon: true }, `${name}'s payments open soon`)}>Not ready to take money yet? Let payments open soon</button></p>;
+}
 /** What became of a payment, in a few words. */
 const story = (x: Payment) => {
   const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '', tax = x.tax ? `, with ${money(x.tax)} sales tax` : '';
-  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}` };
+  const card = x.dual && byCard(x) !== whole(x) ? `, ${money(byCard(x))} by card` : '';
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}${card}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
-  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${how(x.method)}` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
+  return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${how(x.method)}` : ''}${x.charged && Math.abs(x.charged - whole(x)) >= 0.005 ? `, ${money(x.charged)} with the card price` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
 };
 /** One click says it was paid, and can be taken back. With cards on, a link to pay it can be copied for an email. */
-export function Payments({ list, edit, cards }: { list: Payment[]; edit?: (p: Payment) => void; cards?: boolean }) {
+export function Payments({ list, edit, cards, soon }: { list: Payment[]; edit?: (p: Payment) => void; cards?: boolean; /** Their payments open soon: no link to pay by card. */ soon?: boolean }) {
   const rows = [...list].sort((a, b) => Number(!!a.paid_on) - Number(!!b.paid_on) || (a.due_on ?? '9').localeCompare(b.due_on ?? '9'));
-  const copy = (x: Payment) => navigator.clipboard.writeText(`${location.origin}/api/pay/${x.link}`).then(() => note(`Copied. Whoever has this link can pay ${money(whole(x))} by card.`), () => note('Copying is blocked in this browser', { bad: true }));
-  return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : x.tax ? 'taxed' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(whole(x))}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
+  const copy = (x: Payment) => navigator.clipboard.writeText(`${location.origin}/api/pay/${x.link}`).then(() => note(`Copied. Whoever has this link can pay ${money(byCard(x))} by card.`), () => note('Copying is blocked in this browser', { bad: true }));
+  return <ul className="rowlist pays">{rows.map((x) => { const s = story(x), text = <span><b>{x.label}</b><small className={s.bad ? 'late' : ''}>{s.text}</small></span>, stripes = x.monthly && x.state === 'failed'; return <li key={x.id} className={x.paid_on ? 'done' : x.tax ? 'taxed' : ''}><div>{edit ? <button className="rowtext" onClick={() => edit(x)}>{text}</button> : text}<em>{money(whole(x))}</em>{x.paid_on ? <span className="paid">{x.state === 'paid' || x.state === 'part' ? <Icon n="check" s={17} /> : <Icon n="undo" s={17} />}</span> : <>{cards && !soon && <button className="ico" title="Copy a link to pay this by card" aria-label={`Copy a link to pay ${x.label} by card`} onClick={() => copy(x)}><Icon n="link" s={18} /></button>}{!stripes && <button className="btn small" onClick={() => change('payments', x, { paid_on: today() }, `${x.label} is paid`)}>Paid</button>}</>}</div></li>; })}</ul>;
 }
 
 /** On the way from a next thing to their conversation, with the ready text that fits (see `letters` in kit.ts). It takes its own place in the history, so Back leads to where Alex was. */

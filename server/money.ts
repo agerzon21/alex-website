@@ -3,7 +3,7 @@ import { ranOn } from './stats.js';
 import { spent } from './spend.js';
 import { CHANNELS, type Channel } from '../src/shared/channels.js';
 import { MONTHLY } from './stripe.js';
-import { KEPT_TAX, TOTAL } from './tax.js';
+import { GOT, KEPT_TAX } from './tax.js';
 import { how } from '../src/shared/platform.js';
 import { Fail, json, limit, readJson, same, str, who } from './util.js';
 
@@ -90,7 +90,7 @@ export async function month(which: string) {
   const local = (c: string) => `(${c} AT TIME ZONE '${TZ}')::date`, has = (monthly: boolean) => `EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND ${monthly ? '' : 'NOT '}y.monthly)`;
   const [lines, paid, clients, adRows, ai, tools, elsewhere] = await Promise.all([
     q(`SELECT * FROM money WHERE starts < ${z} AND (ends IS NULL OR ends >= ${a}) AND (repeats = 'month' OR (repeats = 'once' AND starts >= ${a}) OR (repeats = 'year' AND extract(month FROM starts) = extract(month FROM ${a}))) ORDER BY cents DESC, id`),
-    q(`SELECT COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, ${KEPT_TAX} AS tax, CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
+    q(`SELECT COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, ${KEPT_TAX} AS tax, CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${GOT} - y.refunded_cents - (${KEPT_TAX}) END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
     q(`SELECT h.id, COALESCE(h.name, h.email) AS name, CASE WHEN ${local('h.won_at')} >= ${a} AND NOT ${has(false)} THEN h.one_time ELSE 0 END AS once, CASE WHEN ${has(true)} THEN 0 ELSE c.monthly END AS monthly, c.monthly AS every FROM people h, LATERAL (SELECT COALESCE((SELECT sum(${MONTHLY()}) FROM projects WHERE person_id = h.id), h.monthly)::int AS monthly) c WHERE h.won_at IS NOT NULL AND ${local('h.won_at')} < ${z} AND (h.ended_at IS NULL OR ${local('h.ended_at')} >= ${a}) ORDER BY h.won_at`),
     one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_days WHERE day >= ${a} AND day < ${z}`), one(`SELECT COALESCE(sum(cents), 0)::real AS cents FROM ai_use WHERE ${local('at')} >= ${a} AND ${local('at')} < ${z}`),
     q(`SELECT label, cents, repeats, starts < ${z} AND ends IS NULL AS on FROM money WHERE kind = 'out'`),

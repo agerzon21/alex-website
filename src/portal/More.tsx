@@ -10,7 +10,7 @@ export default function More() {
     <Top title={home.me.name || 'Your account'} sub={[home.me.company, home.me.email].filter(Boolean).join(', ')} />
     <div className="wide body two even">
       <div><div className="rows">
-        {p && <Row href="#payments" icon="card" title="Payments" text={left ? `${money(left)} open` : p.payments.length ? 'Everything is paid' : 'Nothing to pay right now'} />}
+        {p && <Row href="#payments" icon="card" title="Payments" text={left && home.soon ? 'Payment opens here soon' : left ? `${money(left)} open` : p.payments.length ? 'Everything is paid' : 'Nothing to pay right now'} />}
         {home.proposals.map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={stateOf(o)} />)}
         <AccessMore />
         <Row href="#help" icon="help" title="Help" text="Questions, the care plan, and how to reach me" />

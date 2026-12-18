@@ -1,7 +1,7 @@
 import { test } from './clicks.js';
 import { q, type Row } from './db.js';
 import { spent } from './spend.js';
-import { KEPT_TAX, TOTAL } from './tax.js';
+import { GOT, KEPT_TAX } from './tax.js';
 import { CHANNELS, channelOf, PAID, type Channel } from '../src/shared/channels.js';
 
 /**
@@ -75,7 +75,7 @@ export async function channels(days: number, touch: Touch) {
         (SELECT t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_way FROM people h)
       SELECT h.id::int, h.email, h.name, h.by_hand, h.won, h.first_way, COALESCE(h.first_in, h.created_at) AS at,
         EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call') AS call, EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft') AS proposal,
-        COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TOTAL} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents
+        COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${GOT} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents
       FROM h WHERE (h.first_in IS NOT NULL OR h.by_hand) AND COALESCE(h.first_in, h.created_at) >= ${from}`),
     // Their visits: the one the form came from, and those whose code stands in a message, each with every other visit of the same browser.
     // The codes are read once from each message, then looked up by the start of each visit's number in one pass: matching every message with every visit took minutes at 50,000 visits.

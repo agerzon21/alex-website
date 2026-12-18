@@ -1,7 +1,7 @@
 import { q, tx, type Row } from './db.js';
 import { inUse, SERVICES, type Service } from './services.js';
 import { cardState } from './stripe.js';
-import { TOTAL } from './tax.js';
+import { GOT, TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
 import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
@@ -60,7 +60,7 @@ export async function costs() {
     q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service FROM money WHERE kind = 'out' ORDER BY starts, id`),
     q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
     q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
-    q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${TOTAL})::float8 AS c, COALESCE(sum(${TOTAL}) FILTER (WHERE y.monthly), 0)::float8 AS mc FROM payments y WHERE y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y.stripe_invoice IS NOT NULL) GROUP BY 1`),
+    q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${GOT})::float8 AS c, COALESCE(sum(${TOTAL}) FILTER (WHERE y.monthly), 0)::float8 AS mc FROM payments y WHERE y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y.stripe_invoice IS NOT NULL) GROUP BY 1`),
     q(`SELECT to_char(m.created_at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, count(*)::int AS n FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'out' AND m.delivery_id IS NOT NULL AND m.status <> 'failed' AND t.channel NOT IN ('whatsapp','instagram') GROUP BY 1`),
   ]);
   const by = (rows: Row[]) => new Map(rows.map((r) => [r.m, r])), A = by(ads), I = by(ai), C = by(cards), M = by(mails);

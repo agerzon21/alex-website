@@ -8,7 +8,8 @@ import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { callFirst, checks, EXTRAS, scopeText, weeksFor } from '../src/shared/scope.js';
 import { firstGuess } from '../src/shared/names.js';
 import { listed } from '../src/shared/talk.js';
-import { careTax, plusTax, sums } from '../src/shared/tax.js';
+import { byCard, cardsOf } from '../src/shared/pay.js';
+import { careTax, plusTax, sums, whole } from '../src/shared/tax.js';
 import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
@@ -18,6 +19,7 @@ import { cards } from './stripe.js';
 import { changes } from './line-count.js';
 import { unbacked, unnamed } from './promises.js';
 import { freeTimes } from './talk.js';
+import { waysFor } from './ways.js';
 import { Fail, str } from './util.js';
 
 /** The same model and settings Alex's other projects use for writing. Change it with AI_MODEL; prices are dollars per million tokens. */
@@ -137,8 +139,8 @@ export const decided = () => [
   'Alex calls them, and fifteen minutes are enough. Suggest only times that stand under "When Alex can talk", and never say that a call is fixed: Alex confirms it. If there are no such times, ask them for two that suit them.',
   ...(TEL ? [`People can message Alex by WhatsApp or call at ${TEL_SHOWN}, the same number. During the day nobody may pick up a call: then they leave a message and hear back within 24 hours.`] : []),
   'Alex looks at every kind of project. Whether one fits is decided together after the first questions.',
-  cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Whoever pays for care another way can change to the card there, and the first charge waits until the month they have is over. Any other way to pay, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
-    : 'How to send the money, by card or another way: only what Alex wrote in the conversation. Otherwise it is a question for Alex.',
+  cards() ? 'Once they accept a proposal, they pay by card on their own page at gerz.dev/login, under Payments. Whoever pays for care another way can change to the card there, and the first charge waits until the month they have is over. Zelle, Venmo and Cash App: as "How clients pay" says. Any other way, such as a check: only what Alex wrote in the conversation. Otherwise it is a question for Alex.'
+    : 'Paying by card: only what Alex wrote in the conversation. Zelle, Venmo and Cash App: as "How clients pay" says. Otherwise it is a question for Alex.',
 ];
 // <facts>
 /** Copied from the public pages by `node scripts/try-assistant.ts --facts`, word for word. Never change it by hand: change the page, then run that again. */
@@ -235,16 +237,16 @@ Alex hasn't read their message yet. Write the reply Alex would most likely send.
 async function agreed(personId: number): Promise<string> {
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
-    q(`SELECT title, status, one_time, monthly, credit_line, deposit, tax, weeks, valid_until::text, items, without, after FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
-    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
+    q(`SELECT title, status, one_time, monthly, credit_line, deposit, tax, card_pricing, weeks, valid_until::text, items, without, after FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
+    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.due_on::text, y.paid_on::text, y.dual, y.card_cents / 100.0::float8 AS charged, h.pay_soon FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
   ]);
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
   // What this proposal names counts for them, also where the price list says something else.
   const after = (o: Row) => { const { care, line } = monthly(o as Proposal, NO_CREDIT), other = runs(o as Proposal)?.all, a = (n: number) => `${dollars(n)}${plusTax(careTax(n, o.tax))} a month`; return ` After launch, for them instead of the price list: looking after it ${care ? `is ${a(care)}, only if they choose it` : 'has no price yet, so ask Alex'}${line ? `; leaving out the gerz.dev line is ${a(line)}` : ''}${other ? `; other companies charge ${other}` : ''}.${o.after?.trim() ? ` Alex wrote about it: ${quoted(o.after, 600)}` : ''}`; };
   return [
-    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
+    ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${cardsOf(o as Proposal) ? `; that is the price for Zelle, Venmo or Cash App, and by card it is ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start by card)` : ''}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
-    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}${plusTax(y.tax)}: ${y.paid_on ? `paid ${y.paid_on}` : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
+    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${dollars(y.amount)}${plusTax(y.tax)}${y.dual ? `, or ${dollars(byCard(y as { amount: number; tax: number; dual: boolean }))} by card` : ''}: ${y.paid_on ? `paid ${y.paid_on}${y.charged && y.charged !== whole(y as { amount: number; tax: number }) ? `, ${dollars(y.charged)} by card` : ''}` : y.pay_soon ? 'payment opens soon, nothing can be paid yet' : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
     ...list('Already known, so never ask for it again:', facts.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
   ].join('\n') || 'Nothing is agreed yet.';
 }
@@ -255,14 +257,14 @@ async function context(threadId: number) {
   if (!t) throw new Fail(404, 'That conversation is gone.');
   const msgs = (await q(`SELECT * FROM messages WHERE thread_id = $1 AND status <> 'failed' ORDER BY created_at DESC LIMIT 20`, [threadId])).reverse(), real = msgs.filter((m) => !m.headers?.robot);
   const known = await q(`SELECT * FROM knowledge WHERE status = 'active' ORDER BY kind, id`), list = (k: string) => known.filter((r) => r.kind === k).map((r) => `- ${r.text}`).join('\n') || '- (none yet)';
-  const times = await freeTimes(), deal = await agreed(t.person_id), memory = await remembered(t.person_id);
+  const times = await freeTimes(), deal = await agreed(t.person_id), memory = await remembered(t.person_id), pay = await waysFor(!!(await one(`SELECT 1 FROM proposals WHERE person_id = $1 AND status = 'accepted'`, [t.person_id])));
   // A day counts as named by Alex only from what Alex wrote or confirmed. One learned from their own words after a reply (mind.ts notice) is still theirs.
   const ownDays = (await q(`SELECT text FROM client_memory WHERE person_id = $1 AND status = 'active' AND source IS DISTINCT FROM 'reply'`, [t.person_id])).map((r) => String(r.text)).join('\n');
   return {
-    t, known, list, /** What Alex said to them so far, and what is agreed. */ backed: [deal, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))],
+    t, known, list, /** What Alex said to them so far, and what is agreed. */ backed: [deal, pay, ...real.filter((m) => m.direction === 'out').map((m) => String(m.body))],
     /** The days that Alex's notes name, and those that they or the times for a call name. */ days: [String(t.note ?? ''), ownDays], heard: [listed(times), ...real.filter((m) => m.direction === 'in').map((m) => String(m.body).slice(0, 6000))], answered: real.some((m) => m.direction === 'out'), last: [...real].reverse().find((m) => m.direction === 'in'),
     silent: real.at(-1)?.direction === 'out' ? Math.floor((Date.now() - +new Date(real.at(-1)!.created_at)) / DAY) : null,
-    facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${await terms()}`,
+    facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${pay}\n\n${await terms()}`,
     about: `# About this person
 ${nameLine(t)} Stage: ${t.stage}.${t.phone ? ` Phone: ${sure(t.phone, 40)}.` : ''}
 Private, for you: act on it, but never write about it.${t.one_time || t.monthly ? `\n- Amounts Alex noted, not a price they were given: ${dollars(t.one_time)} once, ${dollars(t.monthly)} a month.` : ''}${t.note ? `\n- Alex's note: ${t.note}` : ''}
