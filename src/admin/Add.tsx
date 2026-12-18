@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { appName } from '../shared/access';
 import { titleOf } from '../shared/change';
 import { nameOf } from '../shared/names';
 import type { CalEvent, Kind, Person, Project, Request } from '../shared/platform';
@@ -62,7 +63,7 @@ function ClientForm({ person, close }: { person?: Person; close: () => void }) {
 
 function ProjectForm({ project, person_id, close }: { project?: Project; person_id?: number; close: () => void }) {
   const people = usePeople(), [busy, setBusy] = useState(false), [miss, setMiss] = useState('');
-  const [f, setF] = useState(() => ({ person_id: project?.person_id ?? person_id ?? 0, name: project?.name ?? '', kind: project?.kind ?? 'website' as Kind, summary: project?.summary ?? '', one_time: project?.one_time ?? 0, monthly: project?.monthly ?? 0, care: project?.care ?? false, start_on: project ? project.start_on : today(), due_on: project?.due_on ?? null, live_on: project?.live_on ?? null, url: project?.url ?? '', admin_url: project?.admin_url ?? '', preview_url: project?.preview_url ?? '', repo: project?.repo ?? '' }));
+  const [f, setF] = useState(() => ({ person_id: project?.person_id ?? person_id ?? 0, name: project?.name ?? '', kind: project?.kind ?? 'website' as Kind, summary: project?.summary ?? '', one_time: project?.one_time ?? 0, monthly: project?.monthly ?? 0, care: project?.care ?? false, start_on: project ? project.start_on : today(), due_on: project?.due_on ?? null, live_on: project?.live_on ?? null, url: project?.url ?? '', admin_url: project?.admin_url ?? '', preview_url: project?.preview_url ?? '', repo: project?.repo ?? '', app_name: project?.app_name ?? '' }));
   const edit = useEdit('projects', project), put = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const address = (s: string) => { const t = s.trim(); return !t ? null : /^https?:\/\//i.test(t) ? t : `https://${t}`; };
   const save = async (e: FormEvent) => {
@@ -77,6 +78,7 @@ function ProjectForm({ project, person_id, close }: { project?: Project; person_
       {!project && <Field label="For whom" wide group><Select label="For whom" value={String(f.person_id)} items={peopleItems(people)} find="Find a client" none="Choose a client" set={(v) => { setF({ ...f, person_id: Number(v) }); setMiss(''); }} />{miss && <p className="warn" role="alert">{miss}</p>}</Field>}
       <Field label="Name" wide><input value={f.name} onChange={put('name')} required autoComplete="off" data-first /></Field>
       <Field label="What is it?" wide group><Seg label="What is it?" value={f.kind} items={KINDS} set={(kind) => setF({ ...f, kind })} className="full" /></Field>
+      {(f.kind === 'app' || !!f.app_name) && <Field label="The app's name in the stores" hint={`For the invite steps: "Under Apps, choose ${appName(f)} only." Empty: from the name.`} wide><input value={f.app_name} onChange={put('app_name')} placeholder={appName({ name: f.name })} autoComplete="off" maxLength={80} /></Field>}
       <Field label="In one or two sentences" hint="The client sees this." wide><Area value={f.summary} onChange={put('summary')} /></Field>
       <Field label="Price" group><Dollars label="Price" value={f.one_time} set={(n) => setF({ ...f, one_time: n })} /></Field>
       <Field label="Care, a month" hint="Their choice, after launch." group><Dollars label="Care, a month" value={f.monthly} set={(n) => setF({ ...f, monthly: n })} /></Field>

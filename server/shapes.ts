@@ -8,7 +8,7 @@ import { Fail, str } from './util.js';
  * How rows become the shapes in src/shared/platform.ts, for the admin and the portal alike.
  * Postgres hands out bigints as text and days as moments, so numbers and days are cast here, once.
  */
-export const PROJECT = `p.id::int, p.person_id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.repo, p.start_on::text, p.due_on::text, p.live_on::text, p.one_time, p.monthly, p.care, p.private_note, p.created_at, p.paid_with::int, p.offer_group`;
+export const PROJECT = `p.id::int, p.person_id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.repo, p.start_on::text, p.due_on::text, p.live_on::text, p.one_time, p.monthly, p.care, p.private_note, p.created_at, p.paid_with::int, p.offer_group, p.app_name`;
 export const STEP = `s.id::int, s.project_id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at, s.sort, s.visible`;
 export const DELIVERABLE = `d.id::int, d.project_id::int, d.title, d.note, d.kind, d.url, d.file_id::int, d.status, d.answer, d.answered_at, d.created_at`;
 export const FILE = `f.id::int, f.project_id::int, f.name, f.type, f.size, f."by", f.created_at`;

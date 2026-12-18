@@ -19,7 +19,7 @@ export interface AccessLine {
 /** Alex's side has a little more: a private note, and their own words for the steps if the usual ones don't fit. */
 export interface AdminLine extends AccessLine { note: string; step: string }
 export interface Handoff { done_on: string; checklist: string }
-export interface AccessPage { lines: AdminLine[]; accounts: Accounts; handoff: Handoff | null; open: number; phase: string; name: string }
+export interface AccessPage { lines: AdminLine[]; accounts: Accounts; handoff: Handoff | null; open: number; phase: string; /** The app's name in the invite steps (`appName`). */ name: string; /** What Alex typed for it; empty: from the project's name. */ app_name?: string }
 export interface ClientAccess { projects: { id: number; name: string; kind: string; lines: AccessLine[]; handoff: Handoff | null }[] }
 
 export const SERVICES: { key: Service; name: string; role: string; label: string }[] = [
@@ -43,6 +43,11 @@ export const TEMPLATES: { key: 'site' | 'app'; name: string; hint: string; servi
 export const NEVER = 'Never send a password or a key, here or anywhere. An invite is all we need.';
 
 /** The steps a client follows for one service. Our names come from Alex's settings; one that isn't known yet is asked for in Messages instead of guessed. */
+/**
+ * The app's name as the stores list it, for "Under Apps, choose QiQ Social only": the name Alex gave it, or the project's name without what a proposal adds to it
+ * ("QiQ Social in the stores", "QiQ Social published"). The rehearsal of December 18, 2026 read the project's name there.
+ */
+export const appName = (p: { name: string; app_name?: string | null }) => p.app_name?.trim() || p.name.replace(/[\s,:–-]+(?:in the (?:app )?stores?|published|(?:in|on) (?:the )?(?:app store|google play)(?: and (?:on )?(?:the )?(?:app store|google play))?|for (?:iphone|ios|android)(?: and (?:iphone|ios|android))?)\s*$/i, '').trim() || p.name;
 export function howTo(service: Service, a: Accounts, app: string): string[] {
   const email = a.email || ACCOUNTS.email, apple = a.apple || email, google = a.google || email, it = app.trim() || 'your app';
   const gh = a.github ? `type ${a.github} and choose it` : 'type the GitHub name Alex sends you in Messages';

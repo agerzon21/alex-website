@@ -1,4 +1,4 @@
-import { ACCOUNTS, howTo, SECRET_REFUSED, secretIn, SERVICES, serviceOf, settled, stateOf, TEMPLATES, type AccessLine, type AccessPage, type Accounts, type AdminLine, type ClientAccess, type Service } from '../src/shared/access.js';
+import { ACCOUNTS, appName, howTo, SECRET_REFUSED, secretIn, SERVICES, serviceOf, settled, stateOf, TEMPLATES, type AccessLine, type AccessPage, type Accounts, type AdminLine, type ClientAccess, type Service } from '../src/shared/access.js';
 import { one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
 import { alert } from './letters.js';
@@ -56,7 +56,7 @@ const recheck = (project: number) => q(`DELETE FROM access_handoffs WHERE projec
 
 async function page(p: Row): Promise<AccessPage> {
   const [list, a, h] = await Promise.all([lines(p.id), accounts(), one(`SELECT done_on::text, checklist FROM access_handoffs WHERE project_id = $1`, [p.id])]);
-  return { lines: list.map((l) => forAdmin(l, a, p.name)), accounts: a, handoff: (h as AccessPage['handoff']) ?? null, open: list.filter((l) => !settled(l as any)).length, phase: p.phase, name: p.name };
+  return { lines: list.map((l) => forAdmin(l, a, appName(p as { name: string }))), accounts: a, handoff: (h as AccessPage['handoff']) ?? null, open: list.filter((l) => !settled(l as any)).length, phase: p.phase, name: appName(p as { name: string }), app_name: p.app_name ?? '' };
 }
 
 /** One line, or a whole template. A template adds only the services that aren't on the list yet, also when pressed twice at once. */
@@ -123,7 +123,7 @@ export async function accessAdmin(path: string, post: boolean, b: Row): Promise<
   if (x === 'accounts' && y === undefined) return post ? saveAccounts(b) : { accounts: await accounts() };
   const pid = idOf(x), line = idOf(z);
   if (!pid || more !== undefined || (y !== undefined && !post)) throw new Fail(404, 'Not found.');
-  const p = (await one(`SELECT id::int, name, kind, phase FROM projects WHERE id = $1`, [pid])) ?? (() => { throw new Fail(404, 'That project is gone.'); })();
+  const p = (await one(`SELECT id::int, name, kind, phase, app_name FROM projects WHERE id = $1`, [pid])) ?? (() => { throw new Fail(404, 'That project is gone.'); })();
   if (y === undefined) { if (post) await add(p, b); return page(p); }
   if (y === 'handoff' && z === undefined) { await handoff(p, b); return page(p); }
   if (y === 'lines' && line && w === undefined) { await edit(p, line, b); return page(p); }
@@ -135,11 +135,11 @@ export async function accessAdmin(path: string, post: boolean, b: Row): Promise<
 interface Me { id: number; email: string; name: string | null; company: string | null }
 async function mine(person: number): Promise<ClientAccess> {
   const [ps, ls, a] = await Promise.all([
-    q(`SELECT p.id::int, p.name, p.kind, h.done_on::text, h.checklist FROM projects p LEFT JOIN access_handoffs h ON h.project_id = p.id WHERE p.person_id = $1 AND EXISTS (SELECT 1 FROM access_lines WHERE project_id = p.id) ORDER BY (p.phase = 'ended'), p.id DESC`, [person]),
+    q(`SELECT p.id::int, p.name, p.kind, p.app_name, h.done_on::text, h.checklist FROM projects p LEFT JOIN access_handoffs h ON h.project_id = p.id WHERE p.person_id = $1 AND EXISTS (SELECT 1 FROM access_lines WHERE project_id = p.id) ORDER BY (p.phase = 'ended'), p.id DESC`, [person]),
     q(`SELECT ${COLS} FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE p.person_id = $1 ORDER BY l.sort, l.id`, [person]),
     accounts(),
   ]);
-  return { projects: ps.map((p) => ({ id: p.id, name: p.name, kind: p.kind, handoff: p.done_on ? { done_on: p.done_on, checklist: p.checklist } : null, lines: ls.filter((l) => l.project_id === p.id).map((l) => forClient(l, a, p.name)) })) };
+  return { projects: ps.map((p) => ({ id: p.id, name: p.name, kind: p.kind, handoff: p.done_on ? { done_on: p.done_on, checklist: p.checklist } : null, lines: ls.filter((l) => l.project_id === p.id).map((l) => forClient(l, a, appName(p as { name: string }))) })) };
 }
 /** "I sent the invite", or taken back. Only for a line of their own that Alex hasn't confirmed yet. Alex hears about it once. */
 async function sent(me: Me, id: number, b: Row) {

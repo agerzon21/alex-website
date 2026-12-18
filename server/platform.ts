@@ -229,7 +229,7 @@ async function newPerson(b: Row) {
   return { id: r.id };
 }
 
-const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000) };
+const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000), app_name: (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, 80)) };
 async function saveProject(id: number, b: Row) {
   const old = id ? await project(id) : null, set = pick(old ? b : { name: '', ...b }, PROJECT_RULES);
   if (set.phase === 'live' && !set.live_on && !old?.live_on) set.live_on = dayOf();
