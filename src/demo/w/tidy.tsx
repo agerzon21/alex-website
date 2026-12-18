@@ -61,14 +61,14 @@ export default function Demo() {
               <Btn quiet disabled={!clean} onClick={() => setShow(!show)} aria-pressed={show}>{show ? 'Hide the changes' : 'See what changed'}</Btn>
               <Btn quiet disabled={!clean || ask} onClick={() => setAsk(true)}>Decide the open questions</Btn>
             </div>
-            {show && <ul className="w-tidy-legend" aria-label="What the colors mean">{LEGEND.map(([k, l]) => <li key={k}><i className={`w-tidy-${k}`} aria-hidden />{l}</li>)}<li><i className="w-tidy-q" aria-hidden />Open: I couldn't decide</li></ul>}
+            {show && <ul className="w-tidy-legend" aria-label="What the colors mean">{LEGEND.map(([k, l]) => <li key={k}><i className={`w-tidy-${k}`} aria-hidden />{l}</li>)}<li><i className="w-tidy-q" aria-hidden />Open: we couldn't decide</li></ul>}
             {ask && <div className="w-tidy-qs">
               {QUESTIONS.map((q) => <div key={q.id} className="w-tidy-ask" role="group" aria-label={q.ask}>
                 <p>{q.ask}</p>
                 <div className="seg">{q.opts.map((o) => <Chip key={o} on={ans[q.id] === o} onClick={() => setAns({ ...ans, [q.id]: o })}>{o}</Chip>)}</div>
               </div>)}
             </div>}
-            {clean && <Said>{open ? (ask ? `${open === 2 ? 'Two questions' : 'One question'} left. Your answer goes straight into the table.` : `One way to write each thing, the double Hosta merged. ${open} things I couldn't decide wait for you.`) : `Done: ${rows.length} rows, 0 open. The clean table is yours to keep.`}</Said>}
+            {clean && <Said>{open ? (ask ? `${open === 2 ? 'Two questions' : 'One question'} left. Your answer goes straight into the table.` : `One way to write each thing, the double Hosta merged. ${open} things we couldn't decide wait for you.`) : `Done: ${rows.length} rows, 0 open. The clean table is yours to keep.`}</Said>}
             {!clean && done < 0 && <Said>Prices written three ways, light in five words, one plant twice and an empty cell.</Said>}
           </div>
         </div>

@@ -7,7 +7,7 @@ export const EMPTY: Letter = { intro: '', needs: [], steps: [], without: [], aft
 export const points = (s: string) => s.split('\n').map((x) => x.replace(/^\s*([-•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
 
 /** For a short time on December 16, 2026, these parts stood inside `intro`, under headings. Such proposals are still shown, and accepted, as if they had fields. */
-const HEADS: Record<string, keyof Omit<Letter, 'intro'>> = { 'Not included:': 'without', 'What I need from you:': 'needs', 'How it goes:': 'steps', 'After launch:': 'after' };
+const HEADS: Record<string, keyof Omit<Letter, 'intro'>> = { 'Not included:': 'without', 'What I need from you:': 'needs', 'What we need from you:': 'needs', 'How it goes:': 'steps', 'After launch:': 'after' };
 export function letterOf(p: Partial<Letter>): Letter {
   const own = { ...EMPTY, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k in EMPTY && v != null)) } as Letter;
   if (own.needs.length || own.steps.length || own.without.length || own.after.trim()) return own;

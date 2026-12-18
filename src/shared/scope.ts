@@ -20,7 +20,7 @@ export interface Extra {
 }
 export const EXTRAS: Extra[] = [
   { key: 'pages', name: 'More pages', price: 50, detail: `Beyond the ${PAGES} that are in the price.`, trap: 'This is for one page. Each one needs its own words and pictures.', in: ['website', 'brain', 'runs'] },
-  { key: 'texts', name: 'Texts written for you', price: 200, detail: 'I ask you questions and write the pages. You check that everything is true.', trap: 'Waiting for their answers takes longer than writing.', in: ['website', 'brain', 'runs'], heard: /\b((need|want|like) (you|help|someone|somebody)[^.]{0,30}\b(writ(e|ing)|texts?|copy|words)|write (all |our |my )?(the )?(texts?|copy|words))\b/i },
+  { key: 'texts', name: 'Texts written for you', price: 200, detail: 'We ask you questions and write the pages. You check that everything is true.', trap: 'Waiting for their answers takes longer than writing.', in: ['website', 'brain', 'runs'], heard: /\b((need|want|like) (you|help|someone|somebody)[^.]{0,30}\b(writ(e|ing)|texts?|copy|words)|write (all |our |my )?(the )?(texts?|copy|words))\b/i },
   { key: 'moved', name: 'Old posts and pages moved over', short: 'moving old posts and pages', price: 200, detail: 'Up to about 50, with their pictures.', trap: 'Look at the old site first. The redirects of their main pages are in every price.', in: ['website', 'brain', 'runs'], heard: /\b(old|existing) (blog|posts|articles)\b|\bmove (my|our|the) (blog|posts|articles)\b/i },
   { key: 'language', name: 'A second language', price: 300, detail: 'Every page in both, with a switch. Somebody on your side reads it once.', trap: 'Every later change is made twice, also in care.', in: ['website', 'brain', 'runs', 'app'], one: ['brain'], heard: /\b(bilingual|multilingual|(two|both|several|many|other|second) languages?|translat\w+|(and|in) (spanish|french|german|russian|chinese|portuguese|italian|korean|arabic))\b/i },
   { key: 'map', name: 'A map', price: 300, detail: 'People see where things are, and filter them there.', trap: 'Google bills big use. Following people in the background: no, or a price of its own.', later: ['Google Maps', 'only with big use'], in: ['brain', 'app'], one: ['brain'], heard: /\b(maps?|near (me|them|you)|nearby)\b/i },
@@ -37,7 +37,7 @@ export const EXTRAS: Extra[] = [
   { key: 'sms', name: 'Reminders by text message', price: 300, detail: 'The phone company charges a little for each one.', trap: 'In the US the sender has to be registered first, which takes days to weeks. Email is in the price.', later: ['Text messages', 'a little for each'], in: ['runs'], heard: /\b(remind\w*|confirm\w*)[^.]{0,30}\b(sms|texts?|text messages?)\b|\bsms\b/i },
   { key: 'gifts', name: 'Gift cards', price: 400, detail: 'Bought on the site, and used with a code.', trap: 'State laws say how long they have to stay good.', in: ['runs'], heard: /\bgift (cards?|certificates?|vouchers?)\b/i },
   { key: 'import', name: 'Old bookings and clients moved over', price: 200, detail: 'From one table that your old system can save.', trap: "See the table before you promise it. Cards and passwords can't come along.", in: ['runs'], heard: /\b(move|import|transfer|bring)[^.]{0,30}\b(bookings|clients|customers|appointments)\b/i },
-  { key: 'tidy', name: 'Your table put in order', price: 400, detail: 'Up to about 500 rows, with a list of what I could not decide.', trap: 'Look at 20 rows before you send the price. The state of a table decides the work, not its length.', in: ['brain'], heard: /\b(messy|all over the place|several (spreadsheets|lists|files)|different (spreadsheets|lists|files))\b/i },
+  { key: 'tidy', name: 'Your table put in order', price: 400, detail: 'Up to about 500 rows, with a list of what we could not decide.', trap: 'Look at 20 rows before you send the price. The state of a table decides the work, not its length.', in: ['brain'], heard: /\b(messy|all over the place|several (spreadsheets|lists|files)|different (spreadsheets|lists|files))\b/i },
   { key: 'desk', name: 'An admin for the list', price: 500, detail: 'You change every item on the site itself, on your phone.', trap: 'A table they send is cheaper. Start with that.', in: ['brain'], heard: /\b(change|edit|update|add) (it|them|items|products|the list|things)[^.]{0,20}\b(myself|ourselves)\b/i },
   { key: 'booking', name: 'Bookings with reminders', price: 500, detail: 'People pick a service and a free time, and you see the day on your phone.', trap: 'The ready part, set up and redrawn for this site.', in: ['brain'], heard: /\b(book(s|ing|ings)?|appointments?|reservations?)\b/i },
   { key: 'helper', name: 'An assistant that answers questions', price: 600, detail: 'It answers from your facts, and gives your phone number when it does not know.', trap: 'Their own key at the AI company, with a monthly limit. It can still be wrong.', later: ['The AI company', 'by use, with a limit'], in: ['brain', 'runs'], heard: /\b(chat ?bots?|ai (chat|answers)|(ai assistant|assistant that)(?![^.]{0,40}\b(repl(y|ies)|drafts?|e-?mails|inbox)\b))\b/i },
@@ -72,7 +72,7 @@ export const SCOPE: Record<Pack, Scope> = {
     { text: 'On your own address, ready for Google', detail: 'With a title and a description for every page.' },
   ] },
   brain: { weeks: 4, not: ['map', 'language', 'ratings', 'accounts', 'booking', 'desk'], first: [
-    { text: 'One list, found in seconds', detail: 'Search, filters and sorting, also with a few thousand items, from one tidy table that you send me.' },
+    { text: 'One list, found in seconds', detail: 'Search, filters and sorting, also with a few thousand items, from one tidy table that you send us.' },
     { text: 'A page for every item', detail: 'With its picture, its facts in plain words, and a link to share.' },
     { text: 'Compare side by side', detail: 'Up to three items next to each other, with the differences easy to see.' },
     { text: `${AROUND} around it`, detail: `Such as home, about you, and ${MAIL}.` },
@@ -93,7 +93,7 @@ export const SCOPE: Record<Pack, Scope> = {
     { text: 'Works with a bad connection', detail: 'What was loaded once can still be read.' },
     { text: 'You change the content in one place', detail: 'A simple table, or a part of your website.' },
     { text: 'A small website for it', detail: 'Three pages: what it does, help and privacy.' },
-    { text: 'Sent to both stores', detail: 'I prepare the texts and pictures, send it in, and answer the reviewers. Apple and Google decide.' },
+    { text: 'Sent to both stores', detail: 'We prepare the texts and pictures, send it in, and answer the reviewers. Apple and Google decide.' },
   ] },
 };
 
