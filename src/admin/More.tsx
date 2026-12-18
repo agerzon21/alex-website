@@ -14,8 +14,9 @@ const SUB: Partial<Record<Page, [string, string, string]>> = {
   requests: ['requests', '#5a50d0', 'Changes clients asked for'], reviews: ['chat', '#d9822b', 'What clients wrote, before it shows'], prices: ['prices', '#f39a1d', 'Your prices, for calls and proposals'],
   money: ['money', '#2b9b5c', 'What came in, and what is owed'], costs: ['costs', '#12909d', 'What running the site costs'], visitors: ['visitors', '#1b84dd', 'Who came, and from where'],
   assistant: ['guide', '#8a5cf6', 'What it knows, and how you write'], notifications: ['bell', '#e5484d', 'On your phone and laptop'], integrations: ['plug', '#3f4757', 'Email, WhatsApp, Instagram, Stripe and more'],
+  names: ['mail', '#0f7b6c', 'Your names for clients\' invites'],
 };
-const GROUPS: [string, Page[]][] = [['Work', ['requests', 'reviews', 'prices']], ['Business', ['money', 'costs', 'visitors']], ['Settings', ['assistant', 'notifications', 'integrations']]];
+const GROUPS: [string, Page[]][] = [['Work', ['requests', 'reviews', 'prices']], ['Business', ['money', 'costs', 'visitors']], ['Settings', ['assistant', 'notifications', 'integrations', 'names']]];
 
 export function More({ pages, page, on, waiting, fresh = 0, email, signOut }: { pages: [Page, string][]; page: Page; on: boolean; waiting: number; /** New reviews (Reviews.tsx). */ fresh?: number; email: string; signOut: () => void }) {
   const pop = usePop(), needs = useData<{ needs: number }>('admin/connections', 300_000).data?.needs ?? 0;
