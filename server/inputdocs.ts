@@ -137,8 +137,11 @@ export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promi
     if (d.status !== 'open') throw new Fail(409, d.status === 'draft' ? 'Send it first.' : 'They sent their answers already.');
     // One email for every check-in of theirs that is open, on all their projects (Alex #254): one reminder, one sitting.
     const p = await projectOf(d.project_id), open = await pending(p.person_id, 'open');
-    if ((await tally(`inputdoc:remind:p${p.person_id}`, 6 * 3600)) > 1) throw new Fail(429, 'You reminded them less than six hours ago.');
-    if (open.length > 1) await mailMany(p, open, true); else await mail(d, true);
+    const key = `inputdoc:remind:p${p.person_id}`;
+    if ((await tally(key, 6 * 3600)) > 1) throw new Fail(429, 'You reminded them less than six hours ago.');
+    // A reminder that didn't go out (no address yet, the email failed) doesn't count: Alex may try again at once, not in six hours, for any of their check-ins.
+    // Only the press that counted 1 sends, so when it fails nobody reminded them in this window: the whole count goes.
+    try { if (open.length > 1) await mailMany(p, open, true); else await mail(d, true); } catch (e) { await q(`DELETE FROM throttle WHERE key = $1`, [key]).catch(() => {}); throw e; }
     await q(`UPDATE input_docs SET reminded_at = now() WHERE id = ANY($1::bigint[])`, [open.length > 1 ? open.map((x) => x.id) : [id]]);
   } else if (y === 'version') {
     if (d.status !== 'done') throw new Fail(409, 'Only a check-in they sent gets a new version. Change this one instead.');
