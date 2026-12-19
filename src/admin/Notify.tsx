@@ -41,7 +41,7 @@ export function ThisDevice({ p, set }: { p: PushPage; set: (p: PushPage) => void
 export default function Notifications() {
   const { data: p, fail, again } = useData<PushPage>(pushPath()), [s, setS] = useState<PushSettings | null>(null);
   useEffect(() => { if (p) setS(p.settings); }, [p]);
-  if (!p || !s) return fail ? (/not found/i.test(fail) ? <main className="pg"><Nothing title="Notifications aren't set up yet">They need their keys in Vercel first.</Nothing></main> : <Trouble text={fail} again={again} />) : <Loading><header className="head"><h1>Notifications</h1></header><Bones n={4} h={64} /></Loading>;
+  if (!p || !s) return fail ? (/not found/i.test(fail) ? <main className="pg"><header className="head"><h1>Notifications</h1></header><Nothing title="Notifications aren't set up yet">They need their keys in Vercel first.</Nothing></main> : <Trouble text={fail} again={again} />) : <Loading><header className="head"><h1>Notifications</h1></header><Bones n={4} h={64} /></Loading>;
   const put = (page: PushPage) => patch((d, path) => (path === pushPath() ? page : d));
   const save = (next: PushSettings, change: Partial<PushSettings>) => { const was = s; setS(next); api<PushPage>('admin/push/settings', { device: deviceId(), settings: change }).then(put, (e) => { setS(was); oops(e); }); };
   const kind = (k: Kind, on: boolean) => save({ ...s, kinds: { ...s.kinds, [k]: on } }, { kinds: { ...s.kinds, [k]: on } });
