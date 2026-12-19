@@ -157,6 +157,8 @@ async function answer(me: Me, id: number, b: Row) {
       const kept = new Map((await q(`SELECT f.id::int, f.name FROM project_files f WHERE f.project_id = $1 AND f."by" = 'client' AND f.id = ANY($2::bigint[])`, [d.project_id, v.files.map((f) => f.id)])).map((r) => [r.id, String(r.name).slice(0, 200)]));
       v = { files: v.files.filter((f) => kept.has(f.id)).map((f) => ({ id: f.id, name: kept.get(f.id)! })) };
     }
+    // A login sent through the login box: only its number is kept, and it must be one sent to this project. The login itself never comes here.
+    if ('box' in v && v.box === 'sent' && !(await one(`SELECT 1 FROM secret_box WHERE id = $1 AND project_id = $2`, [v.login, d.project_id]))) no('Send the login through the login box first.');
     if ((await one(`SELECT count(*)::int AS n FROM input_answers WHERE doc_id = $1`, [id]))!.n >= 600) throw new Fail(429, 'This check-in has had a great many changes. Press Send, or write to us.');
     const was = (await latest([id])).find((r) => r.question === question.id)?.value;
     if (JSON.stringify(was ?? null) !== JSON.stringify(v)) await q(`INSERT INTO input_answers (doc_id, question, value, person_id) VALUES ($1, $2, $3, $4)`, [id, question.id, JSON.stringify(v), me.id]);

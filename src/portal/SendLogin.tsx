@@ -21,9 +21,12 @@ const WHEN: Record<Sent['state'], (s: Sent) => string> = {
 const DOTS = typeof CSS !== 'undefined' && CSS.supports?.('-webkit-text-security', 'disc');
 const QUIET = { autoComplete: 'off', autoCorrect: 'off', autoCapitalize: 'off', spellCheck: false, 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true, 'data-form-type': 'other' } as const;
 
-export default function SendLogin({ line }: { line: number }) {
+/** Inside a check-in (CheckIn.tsx): the project and what it's for come from the question, and the check-in keeps only the number of what was sent. */
+export interface Embed { project: number; label: string; sent: (id: number, label: string) => void; close: () => void }
+
+export default function SendLogin({ line = 0, embed }: { line?: number; embed?: Embed }) {
   const { home, project, say } = usePortal(), [d, setD] = useState<ClientBox | null>(null), [fail, setFail] = useState('');
-  const [pid, setPid] = useState(project?.id ?? 0), [label, setLabel] = useState(''), [user, setUser] = useState(''), [secret, setSecret] = useState(''), [note, setNote] = useState('');
+  const [pid, setPid] = useState(embed?.project ?? project?.id ?? 0), [label, setLabel] = useState(embed ? labelOf(embed.label).slice(0, LIMITS.label) : ''), [user, setUser] = useState(''), [secret, setSecret] = useState(''), [note, setNote] = useState('');
   const [show, setShow] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(''), sendKey = useRef('');
   useEffect(() => {
     let on = true;
@@ -47,7 +50,9 @@ export default function SendLogin({ line }: { line: number }) {
       for (let tries = 0; ; tries++) {
         try {
           const sealed = await seal(box, chosen.id, l, login);
-          setD(await call<ClientBox>('secretbox', { project_id: chosen.id, label: l, key_id: box.id, key, ...sealed }));
+          const now = await call<ClientBox>('secretbox', { project_id: chosen.id, label: l, key_id: box.id, key, ...sealed });
+          setD(now);
+          if (embed) { const s = now.sent.filter((x) => x.project_id === chosen.id && x.label === l).sort((a, b) => b.id - a.id)[0]; if (s) embed.sent(s.id, l); }
           break;
         } catch (e) {
           // Our box was renewed since the page opened: read the new key and seal once more.
@@ -63,6 +68,19 @@ export default function SendLogin({ line }: { line: number }) {
   };
 
   const sent = d?.sent ?? [], many = projects.length > 1;
+  if (embed) return <div className="sl sl-embed">
+    {fail ? <p className="err" role="alert">{fail}</p> : !d ? <p className="soft" role="status">One moment.</p>
+      : !d.box || !chosen ? <p className="soft">Our login box isn't set up yet. Please don't type a password anywhere on this site.</p>
+      : <form className="sl-form" noValidate onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <p className="sl-lock"><Icon n="lock" /><span>Locked on this device before it's sent. Only Alex can open it, once, and then it deletes itself.</span></p>
+        <div className="sl-f"><label htmlFor="sl-for">What it's for</label><input id="sl-for" value={label} maxLength={LIMITS.label} placeholder="App Store test account" onChange={(e) => { setLabel(e.target.value); setErr(''); }} {...QUIET} /></div>
+        <div className="sl-f"><label htmlFor="sl-user">Username or email</label><input id="sl-user" value={user} maxLength={LIMITS.user} onChange={(e) => { setUser(e.target.value); setErr(''); }} {...QUIET} /></div>
+        <div className="sl-f"><label htmlFor="sl-secret">Password or secret</label><div className="sl-pass"><input id="sl-secret" type={show || DOTS ? 'text' : 'password'} className={show ? '' : 'sl-hide'} value={secret} maxLength={LIMITS.secret} onChange={(e) => { setSecret(e.target.value); setErr(''); }} aria-describedby="sl-e" {...QUIET} /><button type="button" className="link" aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button></div></div>
+        <div className="sl-f"><label htmlFor="sl-note">Note <span className="soft">(optional)</span></label><textarea id="sl-note" rows={2} value={note} maxLength={LIMITS.note} onChange={(e) => { setNote(e.target.value); setErr(''); }} {...QUIET} /></div>
+        <p className="err" id="sl-e" role="alert">{err}</p>
+        <div className="acts"><Go type="submit" icon="lock" busy={busy}>Send it locked</Go><button type="button" className="link" onClick={embed.close}>Cancel</button></div>
+      </form>}
+  </div>;
   return <>
     <Top title="Send us a login" sub="For an account that can't invite us, like a test account for the App Store reviewers or an old host. When a service can invite us, an invite is better." back={['#access', 'Access']} />
     <div className="wide body acc sl">

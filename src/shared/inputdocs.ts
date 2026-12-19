@@ -25,9 +25,9 @@ export interface NeedQ extends Base { kind: 'need'; field: Field; guide?: Step[]
 export type Question = ChoiceQ | NeedQ;
 export interface InputDoc { format?: string; title: string; intro?: string; minutes?: number; questions: Question[] }
 
-/** The answers. A choice: an option, or 'else' with their words. A need: a value, files, the login box later, or "I can't" with why. */
+/** The answers. A choice: an option, or 'else' with their words. A need: a value, files, a login sent through the login box (the number of what they sent, never the login), the login box later while it isn't set up, or "I can't" with why. */
 export interface ChoiceA { pick: string; note?: string; else?: string }
-export interface NeedA { value?: string; own?: boolean; files?: { id: number; name: string }[]; box?: 'later'; cant?: boolean; why?: string }
+export interface NeedA { value?: string; own?: boolean; files?: { id: number; name: string }[]; box?: 'later' | 'sent'; /** box 'sent': which secret_box row, checked on the server to be of this project. */ login?: number; cant?: boolean; why?: string }
 export type Answer = ChoiceA | NeedA;
 export type Answers = Record<string, Answer>;
 
@@ -154,7 +154,12 @@ export function answerOf(q: Question, raw: unknown): Answer {
   if (!Object.keys(a).length) return {}; // Taken back: not answered.
   if (a.cant === true) { const why = said(a.why, 1000); return { cant: true, ...(why ? { why } : {}) }; }
   const t = q.field.type;
-  if (t === 'login') { if (a.box !== 'later') throw new AnswerError('Choose how you send the login.'); return { box: 'later' }; }
+  // Sent through the login box (secretbox): only the number of what they sent is kept, and the server checks it is of this project. 'later' while our box isn't set up yet.
+  if (t === 'login') {
+    if (a.box === 'sent') { const id = Number(a.login); if (!Number.isInteger(id) || id <= 0) throw new AnswerError('Send the login through the login box first.'); return { box: 'sent', login: id }; }
+    if (a.box !== 'later') throw new AnswerError('Choose how you send the login.');
+    return { box: 'later' };
+  }
   if (t === 'file') {
     if (!Array.isArray(a.files)) throw new AnswerError('Choose a file first.');
     const files = a.files.slice(0, 30).map((f: any) => ({ id: Number(f?.id), name: said(String(f?.name ?? 'file').slice(0, 200), 200) || 'file' })).filter((f: { id: number }) => Number.isInteger(f.id) && f.id > 0);
@@ -174,7 +179,7 @@ export function isAnswered(q: Question, a: Answer | undefined): boolean {
   // A pick counts only while its option is still there: Alex may edit an open check-in.
   if (q.kind === 'choice') { const c = a as ChoiceA; return c.pick === 'else' ? !!c.else?.trim() : q.options.some((o) => o.id === c.pick); }
   const n = a as NeedA;
-  return !!n.cant || (q.field.type === 'login' ? n.box === 'later' : q.field.type === 'file' ? !!n.files?.length : !!n.value?.trim());
+  return !!n.cant || (q.field.type === 'login' ? n.box === 'later' || n.box === 'sent' : q.field.type === 'file' ? !!n.files?.length : !!n.value?.trim());
 }
 export const progressOf = (d: InputDoc, a: Answers) => ({ done: d.questions.filter((q) => isAnswered(q, a[q.id])).length, total: d.questions.length });
 
@@ -187,7 +192,8 @@ export function answerText(q: Question, a: Answer | undefined): string {
   }
   const n = a as NeedA;
   if (n.cant) return `Can't: ${n.why || 'no reason given'}`;
-  if (n.box) return 'Sends it through the login box';
+  if (n.box === 'sent') return 'Sent through the login box';
+  if (n.box) return 'Sends it through the login box when it is ready';
   if (n.files) return `Files: ${n.files.map((f) => f.name).join(', ')}`;
   return `${n.value}${n.own ? ' (their own)' : ''}`;
 }

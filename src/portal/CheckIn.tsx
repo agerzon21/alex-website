@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { CHECKIN, answerText, isAnswered, isOwnPath, minutesOf, recommendedOf, SECRET_ANSWER, type Answer, type Answers, type ChoiceA, type ChoiceQ, type ClientDoc, type ClientDocs, type NeedA, type NeedQ, type Question } from '../shared/inputdocs';
 import { typedSecret } from '../shared/access';
 import { READ_ONLY } from '../shared/platform';
+import type { ClientBox } from '../shared/secretbox';
+import SendLogin from './SendLogin';
 import { ApiError, AS, apiOf, call, day, sendFile } from './api';
 import { Dots, Go, Icon, Row, usePortal } from './ui';
 import './checkin.css';
@@ -221,8 +223,7 @@ function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: Nee
   return <>
     {q.why && <p className="ci-why">{q.why}</p>}
     {!cant && <div className="ci-field">
-      {f.type === 'login' ? <div className="ci-login"><span className="ci-lock" aria-hidden><Ico n="lock" /></span><div><b>Send us a login</b><span>A secure login box is coming to this page. Never type a password here.</span></div>
-        <button type="button" className={`calm${a?.box ? ' on' : ''}`} aria-pressed={!!a?.box} disabled={readOnly} onClick={() => put(q, a?.box ? {} : { box: 'later' })}><Ico n="check" />{a?.box ? "Got it. I'll send it there" : "I'll send it there"}</button></div>
+      {f.type === 'login' ? <Login d={d} q={q} a={a} put={put} readOnly={readOnly} />
         : f.type === 'pick' ? <Pick q={q} a={a} put={put} readOnly={readOnly} />
           : f.type === 'file' ? <Files d={d} q={q} a={a} put={put} readOnly={readOnly} />
             : <><label className="sr" htmlFor={fid}>{q.title}</label>{f.type === 'address' ? <textarea id={fid} rows={3} autoComplete="street-address" placeholder={f.placeholder ?? 'Street, city, state, ZIP'} value={a?.value ?? ''} readOnly={readOnly} onChange={(e) => put(q, e.target.value ? { value: e.target.value } : {}, 900)} />
@@ -233,6 +234,23 @@ function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: Nee
     {cant ? <div className="ci-cant"><p><b>No problem.</b> We'll find another way.</p><Box id={`why-${q.id}`} label="What's in the way?" hint="Optional" value={a?.why ?? ''} readOnly={readOnly} set={(v) => put(q, { cant: true, ...(v ? { why: v } : {}) }, 900)} /><button type="button" className="link" disabled={readOnly} onClick={() => put(q, {})}>I can answer after all</button></div>
       : !readOnly && <button type="button" className="link ci-cantbtn" onClick={() => put(q, { cant: true })}>I can't, or I don't have this</button>}
   </>;
+}
+
+/**
+ * A login we need: sent through the login box right here (SendLogin.tsx, locked on their device for Alex's key). The check-in keeps only "sent through the login box"
+ * and the number of what was sent, never the login. While our box isn't set up yet, they can say they'll send it there once it is.
+ */
+function Login({ d, q, a, put, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | undefined; put: (q: Question, v: Answer, wait?: number) => void; readOnly: boolean }) {
+  const [box, setBox] = useState<boolean | null>(null), [open, setOpen] = useState(false), [label, setLabel] = useState('');
+  useEffect(() => { let on = true; call<ClientBox>('secretbox').then((x) => on && setBox(!!x.box), () => on && setBox(false)); return () => { on = false; }; }, []);
+  const sent = a?.box === 'sent';
+  return <div className="ci-login"><span className="ci-lock" aria-hidden><Ico n="lock" /></span>
+    <div><b>{sent ? 'Sent through the login box' : 'Send us a login'}</b><span>{sent ? `${label ? `${label}. ` : ''}Only Alex can open it, and it deletes itself after reading.` : box === false ? "Our login box isn't set up yet. Never type a password here." : 'Locked on your device before it leaves. Never type a password here.'}</span></div>
+    {open && !sent ? <div className="ci-sl"><SendLogin embed={{ project: d.project_id, label: q.field.service || q.title, sent: (id, l) => { setLabel(l); setOpen(false); put(q, { box: 'sent', login: id }); }, close: () => setOpen(false) }} /></div>
+      : sent ? <button type="button" className="link" disabled={readOnly} onClick={() => { put(q, {}); setOpen(true); }}>Send it again</button>
+      : box ? <button type="button" className="calm" disabled={readOnly} onClick={() => setOpen(true)}><Ico n="lock" />Send us a login</button>
+      : box === false && <button type="button" className={`calm${a?.box ? ' on' : ''}`} aria-pressed={!!a?.box} disabled={readOnly} onClick={() => put(q, a?.box ? {} : { box: 'later' })}><Ico n="check" />{a?.box ? "Got it. I'll send it there once it's ready" : "I'll send it there once it's ready"}</button>}
+  </div>;
 }
 
 function Pick({ q, a, put, readOnly }: { q: NeedQ; a: NeedA | undefined; put: (q: Question, v: Answer, wait?: number) => void; readOnly: boolean }) {

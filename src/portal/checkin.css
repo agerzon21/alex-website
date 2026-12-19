@@ -79,6 +79,7 @@
 .ci-own{flex-basis:100%;margin-top:.5rem}
 .ci-login{display:grid;grid-template-columns:auto 1fr;gap:.75rem 1rem;align-items:center;padding:1.125rem;border-radius:1.125rem;background:#fff;box-shadow:0 0 0 1px rgba(16,19,28,.09)}
 .ci-login>div{display:grid;gap:.125rem}.ci-login>div span{color:var(--mut);line-height:1.35}.ci-login .calm{grid-column:1/-1;justify-self:start}.ci-login .calm.on{box-shadow:inset 0 0 0 2px var(--rec);color:var(--rec)}
+.ci-login .ci-sl{grid-column:1/-1;min-width:0}.ci-login>.link{grid-column:1/-1;justify-self:start}
 .ci-lock{display:grid;place-items:center;width:3rem;height:3rem;border-radius:.875rem;background:var(--ink);color:var(--amber)}
 .ci-files ul{display:grid;gap:.5rem;margin-bottom:.75rem}.ci-files li{display:flex;align-items:center;gap:.625rem;padding:.375rem .375rem .375rem .875rem;border-radius:.875rem;background:#fff;box-shadow:0 0 0 1px rgba(16,19,28,.08)}.ci-files li>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.ci-files li>.i{color:var(--rec);stroke-width:2.4}
 .ci-drop{display:grid;justify-items:center;gap:.25rem;width:100%;padding:1.5rem 1rem;border-radius:1.125rem;outline:1.5px dashed var(--edge);outline-offset:-1.5px;background:#fff;color:var(--text);transition:outline-color .2s,background-color .2s}.ci-drop .i{width:2rem;height:2rem}.ci-drop span{color:var(--mut);font-size:.9375rem}
