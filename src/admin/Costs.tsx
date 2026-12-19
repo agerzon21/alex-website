@@ -133,7 +133,7 @@ export function CostForm({ l, done }: { l?: Other; done: () => void }) {
       {!once && <Field label={`First ${f.repeats === 'year' ? 'year' : 'month'}`} hint="if different"><span className="dollars"><i aria-hidden>$</i><input value={f.first} onChange={(e) => set({ first: e.target.value })} inputMode="decimal" placeholder="Same" aria-label={`First ${f.repeats === 'year' ? 'year' : 'month'}, if different`} /></span></Field>}
       <Field label={once ? 'Paid on' : 'Starts'} group><DateField label={once ? 'Paid on' : 'Starts'} value={f.starts} clear={false} set={(starts) => starts && set({ starts, ends: f.ends && f.ends < starts ? starts : f.ends })} short /></Field>
       {!once && <Field label="Ends" group><DateField label="Ends" none="No end" value={f.ends} set={(ends) => set({ ends: ends && ends < f.starts ? f.starts : ends })} short /></Field>}
-      <Field label="Group" group><Select label="Group" value={f.category} items={cats} set={(category) => set({ category })} /></Field>
+      <Field label="Group" group wide><Select label="Group" value={f.category} items={cats} set={(category) => set({ category })} /></Field>
       <Field label="Note" wide><input value={f.note} onChange={(e) => set({ note: e.target.value })} maxLength={300} placeholder="Anything to remember" autoComplete="off" /></Field>
     </div>
     <div className="cf-row"><Toggle on={f.shared} set={(shared) => set({ shared })}>Shared with {PARTNER}</Toggle>
