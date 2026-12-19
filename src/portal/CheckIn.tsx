@@ -34,6 +34,7 @@ const ICONS = {
 type Ic = keyof typeof ICONS;
 const Ico = ({ n }: { n: Ic }) => <svg className="i" viewBox="0 0 24 24" aria-hidden><path d={ICONS[n]} /></svg>;
 const FIELD_ICON: Record<NeedQ['field']['type'], Ic> = { text: 'text', url: 'globe', address: 'map', number: 'hash', date: 'day', pick: 'list', file: 'up', login: 'lock' };
+const TYPED = new Set<NeedQ['field']['type']>(['text', 'url', 'number', 'address', 'date']);
 const iconOf = (q: Question): Ic => (q.kind === 'choice' ? 'spark' : FIELD_ICON[q.field.type]);
 
 /** Where a picture comes from: uploaded with the check-in (served only to its client), or a path on our own site. */
@@ -229,7 +230,8 @@ function Box({ id, label, hint, value, set, rows = 2, readOnly, autoFocus }: { i
 }
 
 function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | undefined; put: (q: Question, v: Answer, wait?: number) => void; zoom: (s: string) => void; readOnly: boolean }) {
-  const f = q.field, cant = !!a?.cant, fid = `f-${q.id}`;
+  // Something they type (a text, an address, a number, a date): "How to answer" and "Not sure yet". Something they do (an invite, files, a login): "How to get it" and "I can't".
+  const f = q.field, cant = !!a?.cant, fid = `f-${q.id}`, typed = TYPED.has(f.type);
   return <>
     {q.why && <p className="ci-why">{q.why}</p>}
     {!cant && <div className="ci-field">
@@ -239,10 +241,10 @@ function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: Nee
             : <><label className="sr" htmlFor={fid}>{q.title}</label>{f.type === 'address' ? <textarea id={fid} rows={3} autoComplete="street-address" placeholder={f.placeholder ?? 'Street, city, state, ZIP'} value={a?.value ?? ''} readOnly={readOnly} onChange={(e) => put(q, e.target.value ? { value: e.target.value } : {}, 900)} />
               : <input id={fid} type={f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text'} inputMode={f.type === 'number' ? 'numeric' : f.type === 'url' ? 'url' : undefined} autoComplete="off" autoCapitalize={f.type === 'url' ? 'off' : undefined} spellCheck={f.type === 'text'} placeholder={f.placeholder ?? (f.type === 'url' ? 'example.com' : f.type === 'number' ? '12 345 6789' : '')} value={a?.value ?? ''} readOnly={readOnly} onChange={(e) => put(q, e.target.value ? { value: e.target.value } : {}, f.type === 'date' ? 0 : 900)} />}</>}
     </div>}
-    {q.guide?.length ? <details className="ci-guide" open={!isAnswered(q, a) && !readOnly}><summary><span><Ico n="list" />How to get it</span><small>{q.guide.length} {q.guide.length === 1 ? 'step' : 'steps'}</small><Icon n="down" /></summary>
+    {q.guide?.length ? <details className="ci-guide" open={!isAnswered(q, a) && !readOnly}><summary><span><Ico n="list" />{typed ? 'How to answer' : 'How to get it'}</span><small>{q.guide.length} {q.guide.length === 1 ? 'step' : 'steps'}</small><Icon n="down" /></summary>
       <ol>{q.guide.map((s, k) => <li key={k}><span className="ci-num" aria-hidden>{k + 1}</span><div><p>{s.text}</p>{s.link && <a className="link" href={s.link} target="_blank" rel="noopener noreferrer">Open<Ico n="out" /></a>}{s.image && <button type="button" className="ci-stepshot" onClick={() => zoom(src(d.id, s.image!))} aria-label={`Step ${k + 1}, larger`}><img src={src(d.id, s.image)} alt="" loading="lazy" /></button>}</div></li>)}</ol></details> : null}
     {cant ? <div className="ci-cant"><p><b>No problem.</b> We'll find another way.</p><Box id={`why-${q.id}`} label="What's in the way?" hint="Optional" value={a?.why ?? ''} readOnly={readOnly} set={(v) => put(q, { cant: true, ...(v ? { why: v } : {}) }, 900)} /><button type="button" className="link" disabled={readOnly} onClick={() => put(q, {})}>I can answer after all</button></div>
-      : !readOnly && <button type="button" className="link ci-cantbtn" onClick={() => put(q, { cant: true })}>I can't, or I don't have this</button>}
+      : !readOnly && <button type="button" className="link ci-cantbtn" onClick={() => put(q, { cant: true })}>{typed ? "Not sure yet, or I can't answer" : "I can't, or I don't have this"}</button>}
   </>;
 }
 
