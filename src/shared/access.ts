@@ -127,6 +127,33 @@ export function secretIn(raw: string): string | null {
   }
   return null;
 }
+/** After "password:", what reads like one: letters with digits or signs, a case change inside a word, or four digits and more after a full password word. Never a price, a time, a path or dots. */
+function pwLike(raw: string, full: boolean): boolean {
+  const v = raw.replace(/[.,;)]+$/, '');
+  if (/^[/~.$]/.test(v) || /^(.)\1*$/u.test(v) || /^\d{1,2}(?::\d\d)?(?:am|pm)/i.test(v)) return false;
+  const letter = /[A-Za-z]/.test(v), other = /[^A-Za-z]/.test(v);
+  if (letter && other) return v.length >= (full ? 4 : 6);
+  return full && (/^\d{4,}$/.test(v) || (v.length >= 6 && /[a-z][A-Z]/.test(v)));
+}
+/** "password:", "pass =", "DB_PASSWORD:" and the like, with what follows. */
+const LABELLED = /(^|[^A-Za-z])(pass(?:word|wd|code|phrase)?|pwd|pw)((?:[_-][A-Za-z0-9]{1,30}){0,4}["']?\s{0,9}[:=]\s{0,9}["']?)([^\s"']{1,200})/gi;
+/**
+ * For what a client types (Messages, a step, a change, a review): `secretIn`, made for ordinary words. Alex's access list keeps the strict `secretIn`.
+ * A web address is left out (Zoom's pwd=, a picture's token=, a-blog-post-like-this, the Bitwarden link they are asked to send), unless a password sits in the address itself.
+ * Words joined by hyphens count as Apple's app-specific password only alone, with a group without a vowel or a password named near it. After "password:" or "pass:" only what reads
+ * like a password counts, so "Day pass: free", "Password: optional" and "Forgot password: link under the button" are fine, and "Pass: Hunter22!" isn't (the walk after G-101, December 19, 2026).
+ */
+export function typedSecret(raw: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  const text = plain(raw);
+  if (/[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]{0,200}:[^\s/@]{3,200}@/i.test(text)) return 'an address with a password in it';
+  const named = /password|passcode|apple|app.?specific|icloud/i.test(text);
+  const bare = text
+    .replace(/\b(?:[a-z][a-z0-9+.-]{1,30}:\/\/|www\.)[^\s<>"'`]+/gi, ' ')
+    .replace(/[\w-]{19,}/g, (m) => (!/[a-z]{4}(?:-[a-z]{4}){3}/.test(m) || (/^[a-z]{4}(?:-[a-z]{4}){3}$/.test(m) && (named || m.split('-').some((g) => !/[aeiouy]/.test(g)))) ? m : ' ')) // Whole words, so a long text is read once.
+    .replace(LABELLED, (all, pre: string, name: string, mid: string, v: string) => (pwLike(v, name.length > 4 || /^pwd$/i.test(name)) ? all : `${pre}${name}${mid.replace(/[:=]/, ' ')}${v}`));
+  return secretIn(bare);
+}
 export const SECRET_REFUSED = (what: string) => `That looks like ${what}, so it wasn't saved. Passwords and keys never go into gerz.dev: ask for an invite instead, and let the client put keys into their host's settings themselves.`;
 
 /** How a line stands, from its dates. */
