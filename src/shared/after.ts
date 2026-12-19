@@ -32,7 +32,7 @@ export const told = (thing: Thing | null, care: number, taxed = false) => [
 export const toldFor = (p: Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, taxed: boolean) => told(p.kind === 'other' ? null : { app: p.kind === 'app', pays: paysIn(`${p.name} ${p.summary}`) }, p.kind === 'other' ? 0 : p.monthly, taxed);
 /** The same, the way Alex says it on the phone. */
 export const spoken = (thing: Thing | null, care: number, taxed = false): string[] => [
-  thing ? `Once it's live, it's yours, and you can run it without me. Then other companies charge you ${charges(thing)}.${care ? ` Or we look after it for ${month(care, taxed)}: your hosting, updates and backups, in your own accounts. You choose, and you can stop any month.` : ''}` : "Once it's live, it's yours, and you can run it without me. Other companies charge for things like hosting. How much depends on what we build, so I work that out first.",
+  thing ? `Once it's live, it's yours, and you can run it without me. Then other companies charge you ${charges(thing)}.${care ? ` Or we look after it for ${month(care, taxed)}: hosting, updates and backups, in your accounts. You choose, and you can stop any month.` : ''}` : "Once it's live, it's yours, and you can run it without me. Other companies charge for things like hosting. How much depends on what we build, so I work that out first.",
   `There's a tiny gerz.dev line at the bottom, and it helps us. ${lineSaid(care || !thing, taxed)}`, "You'll have all of this in writing before you pay anything."];
 
 type Offer = Pick<Proposal, 'title' | 'items' | 'intro' | 'needs' | 'steps' | 'without' | 'after' | 'monthly' | 'credit_line'> & { sent_at?: string | null };
