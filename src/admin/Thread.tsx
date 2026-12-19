@@ -415,7 +415,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   // Folded: one slim bar that says what waits in it. Open on a phone: a sheet over the whole conversation, with its own way back down.
   const first = nameless(p) ? 'them' : name.split(' ')[0], shut = !left.open && !busy;
   const fold = () => { setOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ib-compose-bar')?.focus({ preventScroll: true })); };
-  const slim = !open && <button type="button" className="ib-compose-bar" aria-expanded="false" onClick={() => { setOpen(true); if (!phone) requestAnimationFrame(() => box.current?.focus()); }}>
+  const slim = !open && <button type="button" className="ib-compose-bar" aria-expanded="false" onClick={() => { setOpen(true); requestAnimationFrame(() => (phone ? document.querySelector<HTMLElement>('.ib-compose-shut') : box.current)?.focus()); }}>
     <Icon n="reply" s={20} /><b>Reply</b>{busy === 'write' ? <span className="ib-soft">Writing…</span> : shut ? <span className="ib-soft">The {chatName(t.channel)} chat is closed for now</span> : drafty ? <em className="ib-drafty">Draft ready</em> : text.trim() ? <em className="ib-drafty ib-mine">Your answer</em> : null}
     <span className="ib-peek">{shut ? '' : flat(text).replace(/\s+/g, ' ')}</span><Icon n="lift" s={20} /></button>;
   // With nothing in it yet, the assistant can start from the bar: the sheet opens and the draft comes into it.
