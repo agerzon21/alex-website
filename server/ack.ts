@@ -66,7 +66,7 @@ function mailable(r: Row): boolean {
 }
 async function byEmail(r: Row, back: string): Promise<boolean> {
   await usable(r.from_email);
-  if (!(await room('form'))) return false;
+  if (!(await room('acks'))) return false; // Strangers' emails can come by the dozen: the day's emails for the form's confirmations and Alex's notices stay free.
   const text = ackText(r.from_name || r.name || '', back, true), mail = reply(text), bare = String(r.subject ?? '').replace(/^((re|fwd?|aw):\s*)+/i, '').trim(), subject = bare ? `Re: ${bare}` : 'We got your message';
   // RFC 3834: an automatic answer says so, so that their answering machine doesn't answer it. It answers their email, so it stays in the same conversation in their mailbox.
   const theirs = /^<[^<>\s]+>$/.test(r.message_id ?? '') ? r.message_id : null;
