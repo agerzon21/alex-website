@@ -226,7 +226,7 @@ async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emaile
   // A due date counts from now: what got no date while payments were closed gets it today (payments.open_days). A date Alex typed himself stays.
   await q(`UPDATE payments y SET due_on = COALESCE(y.due_on, ${TODAY} + y.open_days), open_days = NULL FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon AND y.open_days IS NOT NULL AND y.paid_on IS NULL`, [id]);
   const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
-    WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.id`, [id]);
+    WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.label, y.id`, [id]); // Same day: by name, as on their page, so the first half comes before the second.
   if (!open.length) return { told: 'nothing' };
   const h = await one(`UPDATE people SET pay_open_told_at = now() WHERE id = $1 AND NOT pay_soon AND pay_open_told_at IS NULL RETURNING email, name`, [id]);
   if (!h) return { told: 'before' };
