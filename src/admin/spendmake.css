@@ -1,9 +1,9 @@
 /* Spend vs make (SpendMake.tsx on Money, MoneyCard.tsx on Today). Every amount in tabular figures, on the right, so the columns line up. */
 .sm-sums{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.sm-sums :is(th,td){padding:9px 0 9px 12px;text-align:right;white-space:nowrap}.sm-sums :is(th,td):first-child{padding-left:0;text-align:left}
+.sm-sums :is(th,td){padding:9px 0 9px 12px;border:0;text-align:right;white-space:nowrap}.sm-sums thead>tr>*{padding-top:0;border-bottom:1px solid var(--line)}.sm-sums :is(th,td):first-child{padding-left:0;text-align:left}
 .sm-sums thead th{vertical-align:bottom;font-size:14px;font-weight:650;color:var(--text);white-space:normal}.sm-sums thead small{display:block;font-weight:500;color:var(--soft)}
 .sm-sums tbody th{font-weight:600}.sm-sums tbody td{font-size:18px;font-weight:650}.sm-sums tbody tr+tr>*{border-top:1px solid var(--hair)}
-.sm-sums .sm-net>*{border-top:1px solid var(--line)!important;font-weight:750}
+.sm-sums .sm-net>*{border-top-color:var(--line);font-weight:750}
 .sm-whole{display:none}
 .sm-pos{color:var(--good)}.sm-neg{color:var(--bad)}
 .sm-coming{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg);font-size:15px;text-wrap:pretty}.sm-coming b{font-weight:700;font-variant-numeric:tabular-nums}.sm-coming .soft{margin-top:4px;font-size:14px}
@@ -21,6 +21,8 @@
 .sm-sync::after{content:' · '}
 .sm-total{margin-top:6px;padding-top:10px;border-top:2px solid var(--line);font-weight:750}
 .sm-sub,.sm-gaps{margin-top:4px;font-size:14px;color:var(--soft);text-wrap:pretty}
+/* A wide screen: the three columns stay close enough to read across, with the month's end beside them. */
+@container view (min-width:1100px){.sm{display:grid;grid-template-columns:minmax(0,760px) minmax(0,1fr);column-gap:32px;align-items:start}.sm>*{grid-column:1/-1}.sm>.sm-sums{grid-column:1}.sm>.sm-coming{grid-column:2;margin-top:0}}
 /* Today: this month in one line. */
 .sm-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;padding:12px 18px;border-radius:14px;background:#fff;color:inherit;text-decoration:none}.sm-card:hover{box-shadow:inset 0 0 0 1px var(--edge)}
 .sm-card>span{display:grid}.sm-card small{font-size:13px;color:var(--soft)}.sm-card b{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}

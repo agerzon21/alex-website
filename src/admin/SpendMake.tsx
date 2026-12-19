@@ -30,7 +30,7 @@ export default function SpendMake() {
   return <Block title="Spend vs make" id="spendmake" className="sm" act={<button type="button" className="btn small" aria-expanded={add} onClick={() => setAdd(!add)}><Icon n={add ? 'x' : 'plus'} s={17} />{add ? 'Close' : 'Add a cost'}</button>}>
     {add && <CostForm done={() => setAdd(false)} />}
     <Totals periods={d.periods} />
-    <Coming e={e} />
+    <Coming e={e} today={d.today} />
     <button type="button" className="sm-more" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n={open ? 'up' : 'down'} s={18} />{open ? 'Hide the lines' : 'Every line, by group'}</button>
     {open && <div className="sm-lines">
       <Seg className="sm-pick" label="Which time" value={p.id} items={d.periods.map((x) => [x.id, x.title] as const)} set={setPick} />
@@ -58,12 +58,12 @@ function Totals({ periods }: { periods: Period[] }) {
 }
 
 /** This month to its last day: what is still due from clients, and what ads and the assistant will likely spend. */
-function Coming({ e }: { e: Data['expected'] }) {
+function Coming({ e, today }: { e: Data['expected']; today: string }) {
   const more = e.made.total - e.made.received, rest = e.spent.total - e.spent.actual;
   if (!more && !rest) return null;
   return <div className="sm-coming">
     <p><b>By {day(e.end)}, likely:</b> made <b>{usd(e.made.total)}</b>, spent about <b>{usd(e.spent.total)}</b>, net <b className={e.made.total - e.spent.total < 0 ? 'sm-neg' : ''}>{usd(e.made.total - e.spent.total)}</b>.</p>
-    <p className="soft">{more > 0 && <>Still to come in: {[...e.made.due.map((x) => `${x.name} ${usd(x.cents)} (${day(x.day)})`), ...(e.made.agreed ? [`${usd(e.made.agreed)} agreed, not marked paid`] : [])].join('; ')}. </>}
+    <p className="soft">{more > 0 && <>Still to come in: {[...e.made.due.map((x) => `${x.name} ${usd(x.cents)} (${x.day < today ? `late since ${day(x.day)}` : day(x.day)})`), ...(e.made.agreed ? [`${usd(e.made.agreed)} agreed, not marked paid`] : [])].join('; ')}. </>}
       {rest > 0 && <>Still to go out: {e.spent.rest.map((x) => `${x.name} about ${usd(x.cents)}`).join(', ')}.</>}</p>
   </div>;
 }
