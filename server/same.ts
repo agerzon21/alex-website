@@ -21,8 +21,16 @@ export const likely = (id: number) => q(`WITH me AS (SELECT h.id, lower(btrim(re
 const twins = (id: number) => q(`SELECT x.* FROM (SELECT h.id::int, h.name, h.email, h.company, CASE WHEN me.phone <> '' AND ${TEL('h.phone')} = me.phone THEN 'Same phone number' WHEN me.name LIKE '% %' AND lower(btrim(regexp_replace(h.name, '\\s+', ' ', 'g'))) = me.name THEN 'Same name' END AS why
     FROM (SELECT id, lower(btrim(regexp_replace(name, '\\s+', ' ', 'g'))) AS name, ${TEL('phone')} AS phone FROM people WHERE id = $1 AND mail_bad = 'bounced') me JOIN people h ON h.id <> me.id) x WHERE x.why IS NOT NULL ORDER BY x.why = 'Same name', x.id LIMIT 3`, [id]);
 
-/** Whether `id` can become a part of somebody else: only who wrote in a chat, or whose address came back, and who has nothing of their own yet. */
-export const loose = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.mail_bad = 'bounced' OR (h.email IS NULL AND EXISTS (SELECT 1 FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id))) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)`, [id]));
+/**
+ * Whether somebody has, or ever had, a client page of their own (portal.ts): invited to it, signed in once, or a conversation on it (shapes.ts ON_PAGE).
+ * Such a person is never joined into somebody else (Alex, December 19, 2026): their page conversation would move with them and show on the other person's page,
+ * since a thread on the page channel shows to whoever it belongs to. A bounced invite counts too. Into them is fine: then the other one goes, and has no page.
+ */
+export const PAGE = (h = 'h') => `(${h}.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM portal_sessions WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND channel = 'portal')
+  OR EXISTS (SELECT 1 FROM messages pm JOIN threads pt ON pt.id = pm.thread_id WHERE pt.person_id = ${h}.id AND pm.headers->>'portal' = ${h}.id::text))`;
+const hasPage = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND ${PAGE()}`, [id]));
+/** Whether `id` can become a part of somebody else: only who wrote in a chat, or whose address came back, and who has nothing of their own yet: no project, no proposal, no client page (PAGE). */
+export const loose = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.mail_bad = 'bounced' OR (h.email IS NULL AND EXISTS (SELECT 1 FROM contacts c JOIN threads t ON t.id = c.thread_id WHERE t.person_id = h.id))) AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) AND NOT ${PAGE()}`, [id]));
 /** "Not them": isn't offered again, or with `no: false` is. For chats on their contacts as before, and for everybody in people_apart. */
 export async function apart(id: number, b: Row) {
   const other = idOf(String(b.person ?? '')), no = b.no !== false;
@@ -38,10 +46,10 @@ const pick = (r: Row, keys: string[]) => Object.fromEntries(keys.map((k) => [k, 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
  * Whether `id` can become a part of somebody else. As `loose`, or, when Alex says both addresses belong to one person (`emails`), somebody with an address of their own.
- * Never anybody who could sign in to the portal, has a project, a proposal or a Stripe customer: their own things would end up with somebody else.
+ * Never anybody with a client page (PAGE), a project, a proposal or a Stripe customer: their own things would end up with somebody else.
  */
-export const joinable = async (id: number, emails: boolean) => (await loose(id)) || (emails && !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND h.email IS NOT NULL AND h.invited_at IS NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)
-  AND NOT EXISTS (SELECT 1 FROM portal_sessions WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM stripe_customers WHERE person_id = h.id)`, [id])));
+export const joinable = async (id: number, emails: boolean) => (await loose(id)) || (emails && !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND h.email IS NOT NULL AND NOT ${PAGE()} AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)
+  AND NOT EXISTS (SELECT 1 FROM stripe_customers WHERE person_id = h.id)`, [id])));
 /**
  * Brings two people together. What the other one has stays; only gaps are filled. Only Alex's press in the signed-in admin does this, never a message.
  * Everything moved is written down in `merges`, so that `unmerge` can take it back. The joined address goes to old_emails, which nobody can sign in with.
@@ -52,6 +60,7 @@ export async function merge(id: number, b: Row) {
   return tx(async () => {
     const both = await q(`SELECT * FROM people WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE`, [[id, into]]), from = both.find((p) => Number(p.id) === id), to = both.find((p) => Number(p.id) === into);
     if (!from || !to || id === into) throw new Fail(404, 'That person is gone.');
+    if (await hasPage(id)) throw new Fail(409, `They have a client page of their own (invited, even if the invite came back), so they stay apart: its messages would show on ${to.name || to.email || 'the other person'}'s page.`);
     if (!(await joinable(id, emails))) throw new Fail(409, 'They already have a project, a proposal or an email address of their own, so this stays apart.', from.email && (await joinable(id, true)) ? { emails: true } : {});
     const ids = async (t: string) => (await q(`SELECT id::int FROM ${t} WHERE person_id = $1`, [id])).map((r) => r.id);
     const moved: Row = { threads: await ids('threads'), events: await ids('events'), client_memory: await ids('client_memory'), talks: await ids('talks'), taught: await ids('taught'), letters: (await q(`SELECT delivery_id FROM letters_sent WHERE person_id = $1`, [id])).map((r) => r.delivery_id),
@@ -177,16 +186,16 @@ export async function sameAs(id: number) {
   const off = new Set((await q(`WITH off AS (${OFF}) SELECT b::int FROM off WHERE a = $1`, [id])).map((r) => r.b));
   for (const w of wrote) if (!off.has(w.id) && (!found.has(w.id) || found.get(w.id)!.why === WHY[3])) found.set(w.id, { why: WHY[2], sure: false });
   const ids = [id, ...found.keys()], all = await q(`SELECT h.id::int, h.name, h.email, h.company, ARRAY(SELECT DISTINCT ${CHANNEL('t')} FROM threads t WHERE t.person_id = h.id) AS channels,
-      (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed FROM people h WHERE h.id = ANY($1::bigint[])`, [ids]), x = all.find((p) => p.id === id)!;
+      (${PAGE()} OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id)) AS fixed, ${PAGE()} AS page FROM people h WHERE h.id = ANY($1::bigint[])`, [ids]), x = all.find((p) => p.id === id)!;
   const matches: Row[] = [];
   for (const y of all) {
     const f = found.get(y.id); if (!f) continue;
-    // Who stays: the one with a project, a proposal or the portal; else the one with an address; else the first.
+    // Who stays: the one with a project, a proposal or a client page (PAGE); else the one with an address; else the first.
     const [into, from] = x.fixed !== y.fixed ? (x.fixed ? [x, y] : [y, x]) : !!x.email !== !!y.email ? (x.email ? [x, y] : [y, x]) : x.id < y.id ? [x, y] : [y, x];
     const free = await loose(from.id), can = free || (await joinable(from.id, true)), [strength, proof] = STRENGTH[f.why === WHY[1] && f.sure ? `${WHY[1]} sure` : f.why];
     matches.push({ id: y.id, name: y.name, email: y.email, company: y.company, channels: y.channels, why: f.why, strength, proof, from: from.id, into: into.id, emails: !free && !!from.email,
       warn: into.fixed ? `Only merge if you're sure: drafts to them will know ${into.name || 'this client'}'s project, proposal and history.` : null,
-      blocked: can ? null : 'Both have a project, a proposal or the portal of their own, so they stay apart.' });
+      blocked: can ? null : from.page ? `${from.name || from.email || 'They'} ${from.name || from.email ? 'has' : 'have'} a client page of their own, so they stay apart: its messages would show on ${into.name || into.email || 'the other'}'s page.` : 'Both have a project, a proposal or the portal of their own, so they stay apart.' });
   }
   matches.sort((a, b) => Number(a.strength === 'weak') - Number(b.strength === 'weak') || WHY.indexOf(a.why) - WHY.indexOf(b.why) || a.id - b.id);
   const merges = await q(`SELECT id::int, at, from_id::int, was->>'name' AS name, was->>'email' AS email, moved->'threads' AS threads FROM merges WHERE into_id = $1 AND undone_at IS NULL ORDER BY id DESC LIMIT 20`, [id]);
@@ -221,7 +230,7 @@ export async function autoJoin(fresh: number): Promise<{ merge: number; into: nu
     const others = [...new Set(rows.map((r) => r.other))];
     if (others.length !== 1) return null;
     const other = others[0], why = rows.some((r) => r.kind === 'e') ? 'same email' : 'same phone';
-    const fixed = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.invited_at IS NOT NULL OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM portal_sessions WHERE person_id = h.id))`, [id]));
+    const fixed = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (${PAGE()} OR EXISTS (SELECT 1 FROM projects WHERE person_id = h.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id))`, [id]));
     if ((await fixed(fresh)) || (await fixed(other))) return null;
     // Who stays: the one with an address; else the one who was there first. Who goes must be free to go (loose): a chat or a bounced address, with nothing of their own.
     const both = await q(`SELECT id::int, email FROM people WHERE id = ANY($1::bigint[])`, [[fresh, other]]), f = both.find((x) => x.id === fresh), o = both.find((x) => x.id === other);
