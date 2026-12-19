@@ -54,7 +54,8 @@
 .ci-tick .i{width:1.125rem;height:1.125rem;stroke-width:2.6}
 .ci-opt.on .ci-tick{background:var(--pick);box-shadow:none;color:#fff}
 .ci-rec{position:absolute;top:-.625rem;left:1rem;display:inline-flex;align-items:center;min-height:1.5rem;padding:0 .625rem;border-radius:99px;background:var(--rec);color:#fff;font-size:.8125rem;font-weight:700;letter-spacing:.01em;pointer-events:none}
-.ci-opt.rec{margin-top:.375rem}
+/* Room for the Recommended badge above the cards, the same for every card, so cards side by side stay in line. */
+.ci-opts:not(.ci-pics):has(.rec){padding-top:.375rem;row-gap:1.125rem}
 .ci-zoombtn{position:absolute;top:.625rem;right:.625rem;display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;background:rgba(11,14,23,.72);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.ci-zoombtn .i{width:1.25rem;height:1.25rem}
 .ci-prev{display:inline-flex;align-items:center;gap:.375rem;min-height:2.75rem;margin:-.5rem 1rem .75rem;padding:0 .875rem;border-radius:.75rem;background:var(--tint);color:var(--text);font-weight:650;text-decoration:none}.ci-prev .i{width:1.125rem;height:1.125rem}
 .ci-opt.else{box-shadow:0 0 0 1.5px var(--edge) inset;background:transparent;border:0}.ci-opt.else{box-shadow:none;outline:1.5px dashed var(--edge);outline-offset:-1.5px}.ci-opt.else.on{outline:2.5px solid var(--pick)}
@@ -63,7 +64,6 @@
 .ci-opts.ci-pics .ci-shot{grid-column:1/-1;margin:0 -1rem .375rem;border-radius:1.125rem 1.125rem 0 0;overflow:hidden;background:var(--tint)}
 .ci-opts.ci-pics .ci-shot img{width:100%;aspect-ratio:16/10;object-fit:cover;transition:transform .5s var(--ease)}
 .ci-opts.ci-pics .ci-rec{top:.625rem;left:.625rem}
-.ci-opts.ci-pics .ci-opt.rec{margin-top:0}
 @media (hover:hover){.ci-opt:not(.on):hover{box-shadow:0 0 0 1.5px var(--edge),0 10px 24px -18px rgba(16,19,28,.5)}.ci-opts.ci-pics .ci-opt:hover .ci-shot img{transform:scale(1.02)}.ci-opt.else:not(.on):hover{outline-color:var(--text)}}
 @media (min-width:700px){.ci-opts{grid-template-columns:repeat(2,minmax(0,1fr))}.ci-opts .ci-opt.else{grid-column:1/-1}.ci-opts.ci-pics{gap:1.125rem}}
 
