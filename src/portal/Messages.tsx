@@ -20,7 +20,7 @@ export default function Messages() {
   };
   let before = '';
   return <>
-    <Top title="Messages" sub={`You write to us here. We answer ${soon(home, onCare(home))}, and you get an email when we do.`}>{awayNote(home) && <p className="sub away">{awayNote(home)}</p>}{project && <p className="sub"><a href="#files">Send photos or files</a></p>}</Top>
+    <Top title="Messages" sub={`Write to us here. We answer ${soon(home, onCare(home))}, and you get an email when we do.`}>{awayNote(home) && <p className="sub away">{awayNote(home)}</p>}{project && <p className="sub"><a href="#files">Send photos or files</a></p>}</Top>
     <div className="wide body chat">
       <section className="talk" role="log" aria-label="Conversation">
         {!list.length && !going.length && <div className="say"><Face /><span>Alex</span><div><p>Hi{home.me.name ? ` ${home.me.name.trim().split(/\s+/)[0]}` : ''}. Ask me anything here.</p></div></div>}
