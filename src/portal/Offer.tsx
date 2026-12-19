@@ -63,7 +63,7 @@ export default function Offer({ o }: { o: Proposal }) {
         {o.deposit > 0 && <div className="part"><dt>{rest > 0 ? pay.first : 'All of it'}<span>So that we can start{c && (others ? `. By card, or ${money(t.first)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.first : t.first)}</dd></div>}
         {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only {whenLive(o)}{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
       </dl>
-        {home.soon && <p className="soft">{SOON} Nothing is due before then.</p>}
+        {home.soon && <p className="soft">{SOON}</p>}
         {o.credit_line && <div className="credit"><div className="mock" aria-hidden><i /><i /><span>Made by gerz.dev<b /></span></div><p><b>One small line at the bottom.</b> The price includes a little "gerz.dev" line at the very end of your site. It's tiny, and it helps us. {care > 0 ? <>If you'd rather leave it out while we look after your site, that adds {money(NO_CREDIT)}{plusTax(careTax(NO_CREDIT, o.tax))} a month to care. {open ? "Tell us before you accept, and we'll change the proposal." : 'Just tell us.'} If you run it yourself, the site is yours, line and all.</> : "The site is yours, so you can take it off whenever you like."}</p></div>}
         {line > 0 && <p className="soft noline"><b>Without the gerz.dev line, as you asked.</b> While we look after your site, that is {money(line)}{plusTax(careTax(line, o.tax))} a month, included in the price for care below. If you run it yourself, it costs nothing.</p>}
         {free && <p className="soft noline"><b>Without the gerz.dev line, as you asked.</b> At no extra charge.</p>}

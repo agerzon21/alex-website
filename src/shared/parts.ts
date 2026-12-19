@@ -69,7 +69,7 @@ export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][
   const list: Omit<FirstStep, 'sort'>[] = l.steps.map((s, i) => {
     const m = s.match(/^(.*?[.!?])\s+(\S.*)$/), yes = /^you (say yes|accept|agree)\b/i.test(s);
     const who = /^(you(?!('ll| will| can| then| also)* (get|receive|see|hear|have(?! to))\b)|please|send (me|us))\b/i.test(s) ? 'client' : 'me', title = (m?.[1] ?? s).replace(/([^.])\.$/, '$1');
-    return { who, title: cut(who === 'client' && !yes ? bid(title) : title, 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
+    return { who, title: cut(who === 'client' && !yes ? bid(title) : yes ? title.replace(/\s+(by typing your (full )?name )?(below|here)$/i, '') : title, 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
   });
   const needs = l.needs.map((x) => (l.needs.length > 1 ? `- ${x}` : x)).join('\n');
   if (!list.length) for (const [i, [who, title, detail]] of usual.entries()) list.push({ who, title, detail: !i && needs ? cut(needs, 2000) : detail, done: false });
