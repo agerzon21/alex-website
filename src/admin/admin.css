@@ -198,3 +198,10 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 @container view (max-width:1154px){.person-head .where{justify-content:flex-start}}
 /* On a phone the round button is the way to the assistant (helper.css .mate-fab), so the page doesn't say it twice. */
 @media(max-width:800px),(max-height:500px){.askmate{display:none}}
+/* A client's page (December 19, 2026): proposals and projects as rows that look like what they are, a link to open, with their state, the amount and an arrow; "Add" is a small button of the same kind as the others. */
+.btn.addpill{gap:5px;min-height:34px;padding:0 12px 0 9px;font-size:14px}.addpill>.i{flex:none}
+.rowlist li>:is(a.offerrow,a.projrow)>.i:last-child{flex:none;color:var(--soft)}.rowlist li>:is(a.offerrow,a.projrow):hover>.i:last-child{color:var(--text)}
+.offerrow{gap:10px 12px}.offerrow>em{flex:none;font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}
+.offerstate{flex:none;padding:1px 9px;border-radius:6px;font-size:13px;font-style:normal;font-weight:650;line-height:20px;background:#eceef3;color:#3a4250;white-space:nowrap}
+.offerstate.s-sent{background:#ffe9c2;color:#6d4300}.offerstate.s-accepted{background:#d2f0de;color:#0b5a32}.offerstate.s-declined{background:#f6dcd9;color:#8a2a1e}
+@media(max-width:560px){.offerrow{flex-wrap:wrap}.offerrow>span{flex:1 1 100%}}
