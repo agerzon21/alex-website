@@ -124,7 +124,7 @@ export async function brief(id: number): Promise<BuildBrief> {
       'True. No invented reviews, customers, numbers, prices, certificates or photos of people. Mark every placeholder.',
       'Never publish, push to a live site, change a web address, buy, sign up, or write to anybody without a clear yes from Alex for exactly that. Show a preview instead. Payments stay in test mode until then.',
       'No password, key or private detail in the code, in a commit or in this chat, and this brief stays out of the repository. This project knows nothing about Alex\'s other clients.',
-      'The client owns the result, so use common tools that another developer knows, and accounts in the client\'s name. Only the hosting can run in Alex\'s account, as long as Alex looks after the site.',
+      'The client owns the result, so use common tools that another developer knows, and accounts in the client\'s name, the hosting too, also while Alex looks after the site: the client pays those companies directly.',
       'Other projects run on this Mac. Use your own port, and stop a program only by the exact number of a process you started.', credit,
     ])),
     part('First steps', [
