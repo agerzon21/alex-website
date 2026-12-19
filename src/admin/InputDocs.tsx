@@ -23,7 +23,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const copy = (s: string, said = 'Copied') => navigator.clipboard.writeText(s).then(() => note(said), () => note('Copying is blocked in this browser.', { bad: true }));
 
 export function InputDocs({ id, name }: { id: number; name: string }) {
-  const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0);
+  const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0), [mail, setMail] = useState<AdminDoc | null>(null);
   if (!d) return null;
   const act = async (doc: AdminDoc, what: string, said: string) => { setBusy(doc.id); try { await api(`admin/inputdocs/${doc.id}/${what}`, {}); refresh(); note(said); } catch (e) { oops(e); } finally { setBusy(0); } };
   const together = async () => { setBusy(-1); try { await api(`admin/inputdocs/person/${d.person.id}/send`, { ids: d.person.draft_ids ?? [] }); refresh(); note(`${name} got one email with ${d.person.drafts} check-ins`); } catch (e) { oops(e); } finally { setBusy(0); } };
@@ -38,7 +38,7 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
         {x.status !== 'draft' && <span className="id-bar" role="img" aria-label={`${x.done} of ${x.total} answered`}><i style={{ transform: `scaleX(${x.total ? x.done / x.total : 0})` }} /></span>}
         {x.missing.length > 0 && x.status !== 'done' && <p className="id-warn"><Icon n="alert" s={16} />Pictures to upload: {x.missing.join(', ')}</p>}
         <div className="id-acts">
-          {x.status === 'draft' && <><button className="go small" disabled={busy === x.id || x.missing.length > 0} onClick={() => act(x, 'send', `${name} got an email about it`)}>Send</button><button className="btn small" onClick={() => setEdit(x)}>Edit</button></>}
+          {x.status === 'draft' && <><button className="go small" disabled={busy === x.id || x.missing.length > 0} onClick={() => act(x, 'send', `${name} got an email about it`)}>Send</button><button className="btn small" onClick={() => setMail(x)}>Preview email</button><button className="btn small" onClick={() => setEdit(x)}>Edit</button></>}
           {x.status === 'open' && <><button className="btn small" onClick={() => open(x)}>Answers so far</button><button className="btn small" disabled={busy === x.id} onClick={() => act(x, 'remind', `${name} got a reminder`)}>Remind</button><button className="btn small" onClick={() => setEdit(x)}>Edit</button></>}
           {x.status === 'done' && <><button className={x.seen_at ? 'btn small' : 'go small'} onClick={() => open(x)}>Read answers</button><button className="btn small" disabled={busy === x.id} onClick={() => act(x, 'version', 'A new version is ready to edit')}>New version</button></>}
           <button className="btn small" onClick={() => setLook(x)}><Icon n="shown" s={16} />Preview</button>
@@ -47,6 +47,7 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
       </li>)}</ul></>}
     {edit && <Editor key={edit === 'new' ? 0 : edit.id} doc={edit === 'new' ? null : edit} project={id} close={() => setEdit(null)} />}
     {read && <Answers doc={d.docs.find((x) => x.id === read.id) ?? read} name={name} close={() => setRead(null)} />}
+    {mail && <MailLook doc={mail} close={() => setMail(null)} />}
     {look && <AsClient id={d.person.id} name={name} at={`checkin/${look.id}`} close={() => setLook(null)} />}
   </Block>;
 }
@@ -110,5 +111,17 @@ function Answers({ doc, name, close }: { doc: AdminDoc; name: string; close: () 
         {files.length > 0 && <p className="id-files">{files.map((f) => <a key={f.id} className="txt" href={`/api/admin/project-files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a>)}</p>}
         {s && <small>{s.by}, {when(s.at)}</small>}</div></li>; })}</ol>
     <footer className="id-foot"><button className="btn" onClick={() => copy(text, 'Copied for Claude')}><Icon n="copy" s={16} />Copy for Claude</button><button className="go" onClick={close}>Done</button></footer>
+  </div></Sheet>;
+}
+
+/** The email Send will send, exactly: who gets it, the subject and the email itself (server/inputdocs.ts builds it with the same letter; nothing is sent here). */
+function MailLook({ doc, close }: { doc: AdminDoc; close: () => void }) {
+  const { data: m, fail } = useData<{ to: string | null; subject: string; html: string; text: string }>(`admin/inputdocs/${doc.id}/email`);
+  return <Sheet title="The email they get" close={close} wide><div className="id-mail">
+    {fail ? <p className="id-err" role="alert">{fail}</p> : !m ? <p className="said">One moment…</p> : <>
+      <dl><dt>To</dt><dd>{m.to ?? 'No email address yet. Add it on their page before Send.'}</dd><dt>Subject</dt><dd><b>{m.subject}</b></dd></dl>
+      <iframe title={`The email: ${m.subject}`} sandbox="" srcDoc={m.html} />
+      <details className="id-plain"><summary>Plain text</summary><pre>{m.text}</pre></details></>}
+    <footer className="id-foot"><button className="go" onClick={close}>Done</button></footer>
   </div></Sheet>;
 }

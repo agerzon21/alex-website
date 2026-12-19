@@ -20,6 +20,10 @@
 .id-n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--bg);font-size:13px;font-weight:700}.id-answers li.ok .id-n{background:#e3f3e9;color:var(--good)}
 .id-answers b{display:block;overflow-wrap:anywhere}.id-said{margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere}.id-answers li.open .id-said{color:var(--soft)}.id-answers small{color:var(--soft);font-size:13px}
 .id-files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0 0}
+/* Preview email: who, the subject, the email as it arrives. */
+.id-mail dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0}.id-mail dt{color:var(--soft)}.id-mail dd{margin:0;overflow-wrap:anywhere}
+.id-mail iframe{display:block;width:100%;height:min(52vh,560px);margin-top:14px;border:1px solid var(--hair);border-radius:12px;background:#fff}
+.id-plain{margin-top:12px}.id-plain summary{cursor:pointer;color:var(--soft)}.id-plain pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;margin:8px 0 0}
 .id-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}.id-foot .btn{display:inline-flex;align-items:center;gap:6px}
 /* Send together (Alex #254). */
 .id-together{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin:0 0 .75rem;color:var(--mut,#565f72)}

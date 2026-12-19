@@ -111,6 +111,11 @@ export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promi
   if (!id || more !== undefined && y !== 'images') throw new Fail(404, 'Not found.');
   if (y === 'images' && z !== undefined && !post) return picture(await one(`SELECT type, encode(data, 'base64') AS b64 FROM input_doc_images WHERE doc_id = $1 AND name = $2`, [id, z]));
   if (y === undefined && !post) { const d = await docRow(id); return (await adminDocs(d.project_id)).find((e) => e.id === id) ?? gone(); }
+  // The email as the client will get it, before Send (Alex looks first): built by the same letter, and nothing is sent.
+  if (y === 'email' && z === undefined && !post) {
+    const d = await docRow(id), p = await projectOf(d.project_id), l = checkInLetter(p.person ?? '', { id: d.id, title: d.title, on: where(p), minutes: minutesOf(d.body) });
+    return { to: p.email ?? null, subject: l.subject, html: l.html, text: l.text };
+  }
   if (!post || z !== undefined) throw new Fail(404, 'Not found.');
   const d = await docRow(id);
   if (y === undefined) {
