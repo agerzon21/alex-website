@@ -113,6 +113,10 @@
 @media (prefers-reduced-motion:reduce){.ci-big .i{stroke-dashoffset:0}}
 
 /* Back and Next stay in reach of a thumb, above the tab bar. */
+/* A message ("Done: 3 choices set…") shows at the top during a check-in, never over Back and Next. */
+.portal:has(.ci-nav) .toasts{inset:calc(env(safe-area-inset-top) + .75rem) 0 auto}
+/* The review with questions still open: one button to the first, and every open row below leads to its question. */
+.ci-left{margin-top:1rem;max-width:44rem}.ci-left .calm .i{width:1.125rem;height:1.125rem}.ci-left .ci-fine{margin-top:.625rem}
 .ci-nav{position:sticky;bottom:var(--tabs);z-index:7;margin-top:1rem;padding:.75rem 0;background:linear-gradient(rgba(241,243,246,0),var(--page) 30%)}
 .ci-nav .wide{display:flex;align-items:center;gap:.75rem;max-width:72rem}
 .ci-nav .go{margin-left:auto;min-width:9rem}.ci-nav .calm{padding-right:1rem}.ci-nav .calm:disabled{opacity:.4}
@@ -138,5 +142,3 @@ main:has(.ci-nav){padding-bottom:calc(var(--tabs) + .5rem)}
 /* Several open check-ins (Alex #254): the next one after a Send, and the others on Home under Your turn. */
 .ci-next{margin-top:.75rem;padding:1rem 1.125rem;border-radius:1rem;background:var(--tint);width:100%;max-width:32rem}.ci-next .ci-sub{margin:0;color:var(--ink,inherit)}.ci-next .ci-fine{margin-top:.25rem}
 .ci-thanks .acts{margin-top:1.25rem}.ci-on{margin:0 0 .25rem;color:var(--mut);font-size:.9375rem}.ci-more{margin-top:1rem}
-/* A message ("Done: 3 choices set…") shows at the top during a check-in, never over Back and Next. */
-.portal:has(.ci-nav) .toasts{inset:calc(env(safe-area-inset-top) + .75rem) 0 auto}

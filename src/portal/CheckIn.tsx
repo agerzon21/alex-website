@@ -296,10 +296,12 @@ function Files({ d, q, a, put, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | 
 }
 
 function Review({ d, a, go, missing, readOnly }: { d: ClientDoc; a: Answers; go: (i: number) => void; missing: string[]; readOnly: boolean }) {
-  const h = useFocus(), left = d.doc.questions.filter((q) => !isAnswered(q, a[q.id])).length;
+  const h = useFocus(), open = d.doc.questions.map((q, i) => ({ q, i })).filter(({ q }) => !isAnswered(q, a[q.id])), left = open.length, none = left === d.doc.questions.length;
   return <div className="ci-review">
-    <h1 ref={h} tabIndex={-1} className="ci-h">{readOnly && d.sent_at ? 'What you sent' : left ? 'Almost there' : 'All set?'}</h1>
-    <p className="ci-sub">{readOnly && d.sent_at ? `Sent ${day(d.sent_at)}. Thank you.` : left ? `${left} still ${left === 1 ? 'needs' : 'need'} an answer.` : 'Check your answers, then send.'}</p>
+    <h1 ref={h} tabIndex={-1} className="ci-h">{readOnly && d.sent_at ? 'What you sent' : none ? 'Nothing answered yet' : left ? 'Almost there' : 'All set?'}</h1>
+    <p className="ci-sub">{readOnly && d.sent_at ? `Sent ${day(d.sent_at)}. Thank you.` : left ? `${left} still ${left === 1 ? 'needs' : 'need'} an answer before you send.` : 'Check your answers, then send.'}</p>
+    {!readOnly && left > 0 && <div className="ci-left"><button type="button" className="calm" onClick={() => go(open[0].i)}>{none ? 'Start with question 1' : `Go to question ${open[0].i + 1}`}<Icon n="arrow" /></button>
+      {open.some(({ q }) => q.kind === 'need') && <p className="ci-fine">Don't have something? On its screen, "I can't" counts as an answer.</p>}</div>}
     <ol className="ci-list">{d.doc.questions.map((q, i) => { const ok = isAnswered(q, a[q.id]); return <li key={q.id} className={`${ok ? 'ok' : 'open'}${missing.includes(q.id) ? ' miss' : ''}`}>
       <button type="button" onClick={() => go(i)}><span className="ci-st" aria-hidden>{ok ? <Ico n="check" /> : i + 1}</span><span className="ci-rt"><b>{q.title}</b><span className="ci-pre">{ok ? answerText(q, a[q.id]) : 'Needs an answer'}</span></span><Icon n="arrow" /></button></li>; })}</ol>
   </div>;
