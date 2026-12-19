@@ -12,7 +12,7 @@ import { careTax, offerTax, plusTax, sums } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
 import { baseOf, careOf, careOfPack, careWords, chartMonthly, sizeLine } from '../shared/careplan';
-import { careTexts, charged as planCharged, needsWhy, planOf, priceNote, withAfterLine, YEAR_MONTHS, type CarePlan } from '../shared/careflow';
+import { careTexts, charged as planCharged, fixAfterLine, needsWhy, planOf, priceNote, withAfterLine, YEAR_MONTHS, type CarePlan } from '../shared/careflow';
 import { SizePicker } from './CareSize';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
@@ -89,7 +89,13 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   useEffect(() => { if (!flying.current) took(p); }, [p, took]);
   // A draft from before the plans gets its plan as soon as it is opened (src/shared/careflow.ts): care offered is Monthly at that price, none is No care. Sending sends what is saved.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!locked && p.care_plan == null) { waiting.current = { ...waiting.current, care_plan: f.care_plan }; save(); } }, []);
+  // An older line under "Not included" about care after the first month says what is agreed now, also in the preview (sending does the same).
+  useEffect(() => {
+    if (locked) return;
+    const was = points(parts.without), w = fixAfterLine(was, f.care_plan, monthly(f, NO_CREDIT).care), b: Partial<Form> = { ...(p.care_plan == null ? { care_plan: f.care_plan } : {}) };
+    if (w.join('\n') !== was.join('\n')) { setParts((o) => ({ ...o, without: w.join('\n') })); setF((o) => ({ ...o, without: w })); Object.assign(b, { without: w }); }
+    if (Object.keys(b).length) { waiting.current = { ...waiting.current, ...b }; save(); }
+  }, []);
   const settle = (mine: boolean) => {
     const c = clash!, own = { wait: waiting.current, f, parts }; base.current = { ...base.current, ...c.now }; stuck.current = null; setClash(null);
     if (mine) { save(); return; }
