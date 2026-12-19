@@ -106,6 +106,7 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS needs jsonb NOT NULL DEFAULT '[]'
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS without jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS after text NOT NULL DEFAULT '';
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS line_free boolean NOT NULL DEFAULT false /* src/shared/parts.ts monthly: the gerz.dev line is left out at no charge, so all of monthly is care (Alex #182, for NeptoLab) */;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS line_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS paid_with bigint REFERENCES proposals ON DELETE SET NULL /* one proposal for several projects (src/shared/groups.ts): the proposal that pays for this one; its payments are on the first project */;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS offer_group text /* the group of that proposal this project was made from */;

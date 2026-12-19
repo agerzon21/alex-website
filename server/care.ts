@@ -80,7 +80,7 @@ const middle = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.length
 /** Above this many milliseconds it is clearly slower than usual. Needs a week to compare with. */
 export const tooSlow = (days: { day: string; ms: number }[], from: string, before: string) => { const l = days.filter((d) => d.day >= from && d.day < before).slice(0, 30).map((d) => d.ms); return l.length < 7 ? Infinity : Math.max(middle(l) * 2.5, middle(l) + 1500); };
 const SITES = `SELECT p.id::int, p.name, p.url, s.url AS old, s.state, s.checked_at, s.since, s.why, s.note, s.ms, s.cert_until::text, s.cert_soon, s.domain_until::text, s.domain_at, s.slow_since, s.speed_from::text,
-    (SELECT json_build_object('credit_line', o.credit_line, 'monthly', o.monthly) FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' ORDER BY o.answered_at DESC NULLS LAST, o.id DESC LIMIT 1) AS deal,
+    (SELECT json_build_object('credit_line', o.credit_line, 'line_free', o.line_free, 'monthly', o.monthly) FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' ORDER BY o.answered_at DESC NULLS LAST, o.id DESC LIMIT 1) AS deal,
     COALESCE((SELECT json_agg(json_build_object('day', d.day::text, 'ms', d.ms) ORDER BY d.day DESC) FROM care_days d WHERE d.project_id = p.id AND d.ok AND d.ms IS NOT NULL AND d.day < ${TODAY}), '[]') AS days
   FROM projects p LEFT JOIN care_sites s ON s.project_id = p.id WHERE ${IN_CARE} AND p.url IS NOT NULL ORDER BY s.checked_at NULLS FIRST, p.id`;
 /** `real`: not on a computer, where the sites of made-up clients would be looked for. `home`: our own site. If that can't be reached either, the fault is here. */
@@ -99,7 +99,7 @@ export async function lookAfter(real: boolean, home: string): Promise<Seen> {
     if (turn) await pause(3000);
     await each(list, MANY, async (s) => {
       if (left() < ms) return; // Not looked at this time. It stands first in the line tomorrow.
-      const deal = s.deal as { credit_line: boolean; monthly: number } | null, line = !deal ? null : deal.credit_line ? true : monthly(deal, NO_CREDIT).line ? false : null;
+      const deal = s.deal as { credit_line: boolean; line_free?: boolean; monthly: number } | null, line = !deal ? null : deal.credit_line ? true : deal.line_free || monthly(deal, NO_CREDIT).line ? false : null;
       const l = judge(await siteGet(https(s.url), { ms, turn }).catch((e) => (e instanceof Shut ? e : new Shut('silent'))), s.state === 'ok' || s.state === 'bad', line), was = looks.get(s.id);
       tries.set(s.id, turn + 1);
       if (!was || was.state !== 'ok') looks.set(s.id, l); else if (l.state === 'ok') looks.set(s.id, { ...l, ms: Math.min(l.ms!, was.ms!) }); // It opened once, so it opens.

@@ -11,7 +11,7 @@ import { same } from '../shared/same';
  * nothing is saved, what Alex typed stays where it is, and Alex decides.
  */
 const NAMES: Record<string, string> = {
-  title: 'the title', name: 'the name', intro: 'the opening', items: 'the parts', needs: 'what you need from them', steps: 'the steps', without: 'what is not included', after: 'after launch', one_time: 'the price', monthly: 'the monthly price', deposit: 'what they pay to start', credit_line: 'the gerz.dev line', weeks: 'the weeks', valid_until: 'the last day to accept',
+  title: 'the title', name: 'the name', intro: 'the opening', items: 'the parts', needs: 'what you need from them', steps: 'the steps', without: 'what is not included', after: 'after launch', one_time: 'the price', monthly: 'the monthly price', deposit: 'what they pay to start', credit_line: 'the gerz.dev line', line_free: 'the gerz.dev line', weeks: 'the weeks', valid_until: 'the last day to accept',
   note: 'the note', private_note: 'the note', app_name: "the app's name", summary: 'the description', email: 'the email address', phone: 'the phone number', company: 'the company', label: 'what it is for', amount: 'the amount', due_on: 'the date it is due', paid_on: 'the day it was paid', method: 'how it was paid', start_on: 'the start', live_on: 'the day it went live', starts_at: 'the time', ends_at: 'the end', url: 'the link', care: 'the care plan', days: 'the days', week: 'the times on weekdays', weekend: 'the times on weekends', visible: 'what they see', status: 'its state', taxed: 'the sales tax',
 };
 const DOLLARS = /^(one_time|monthly|deposit|amount)$/, DAY = /^\d{4}-\d\d-\d\d$/;

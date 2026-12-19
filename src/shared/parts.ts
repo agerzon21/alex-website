@@ -40,10 +40,10 @@ export const showPartPrices = (o: Priced) => priced(o) > 1 && partsSum(o) === o.
  * What a proposal says about the time after launch. Accepting never includes any of it.
  * `care`: the monthly price if Alex looks after it, 0 when there is none. `line`: what leaving out the gerz.dev line adds to care, only for clients who asked for that; the care price includes it.
  * The line costs something only while Alex looks after the site (Alex, December 18, 2026). Without care the site is theirs, line and all, and nothing is charged for it, so a proposal that
- * leaves the line out with no more than that in `monthly` (the old rule) has no care and costs nothing a month.
+ * leaves the line out with no more than that in `monthly` (the old rule) has no care and costs nothing a month. With `line_free` Alex lets them leave it out at no charge: all of `monthly` is care.
  */
-export function monthly(p: Pick<Proposal, 'monthly' | 'credit_line'>, noCredit: number): { care: number; line: number } {
-  if (p.credit_line) return { care: p.monthly, line: 0 };
+export function monthly(p: Pick<Proposal, 'monthly' | 'credit_line' | 'line_free'>, noCredit: number): { care: number; line: number } {
+  if (p.credit_line || p.line_free) return { care: p.monthly, line: 0 }; // `line_free`: Alex waived it, so the whole amount is care.
   return p.monthly > noCredit ? { care: p.monthly, line: noCredit } : { care: 0, line: 0 };
 }
 
