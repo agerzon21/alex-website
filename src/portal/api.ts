@@ -1,5 +1,14 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { LARGEST, PIECE } from '../shared/files';
+import { READ_ONLY } from '../shared/platform';
+
+/**
+ * Alex looking at a client's portal from the admin (src/admin/AsClient.tsx): /as-client?p=<person>. Everything is read from admin/as/<person>/ with Alex's own sign-in,
+ * nothing is sent from here, and nothing is kept on this device, so the client's words, drafts and what they have read stay theirs. The server refuses any write there too.
+ */
+export const AS = location.pathname.replace(/\/$/, '') === '/as-client' ? Number(new URLSearchParams(location.search).get('p')) || -1 : 0;
+/** Where a GET of the portal goes. */
+export const apiOf = (path: string) => (AS ? `/api/admin/as/${AS}/${path}` : `/api/portal/${path}`);
 
 const gone = new Set<() => void>();
 /** Called when somebody signs out, or somebody else signs in here. */
@@ -15,6 +24,7 @@ let signedOut = () => {};
 export const onSignedOut = (f: () => void) => { signedOut = f; };
 const check = (status: number, data: any) => {
   if (status >= 200 && status < 300) return data;
+  if (AS && status === 401) throw new ApiError(401, 'Sign in to the admin again, then open this once more.');
   if (status === 401) signedOut();
   throw new ApiError(status, typeof data?.error === 'string' ? data.error : status === 413 ? 'That file is too big.' : "That didn't work. Please try again in a moment.");
 };
@@ -22,8 +32,9 @@ const check = (status: number, data: any) => {
 const LONGEST = 45_000;
 /** GET without a body, POST with one. `last` lets the request finish while the page is closing. */
 export async function call<T = any>(path: string, body?: unknown, last = false): Promise<T> {
+  if (AS && body !== undefined) throw new ApiError(403, READ_ONLY);
   let r: Response, data: any; const stop = new AbortController(), t = setTimeout(() => stop.abort(), LONGEST);
-  try { r = await fetch(`/api/portal/${path}`, { signal: stop.signal, ...(body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: last }) }); data = await r.json().catch(() => null); } catch { throw new ApiError(0, OFFLINE); } finally { clearTimeout(t); }
+  try { r = await fetch(apiOf(path), { signal: stop.signal, ...(body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: last }) }); data = await r.json().catch(() => null); } catch { throw new ApiError(0, OFFLINE); } finally { clearTimeout(t); }
   if (stop.signal.aborted) throw new ApiError(0, OFFLINE);
   // A page instead of an answer means something between here and the server went wrong.
   if (r.ok && data === null) throw new ApiError(502, "That didn't work. Please try again in a moment.");
@@ -59,6 +70,7 @@ const rest = (ms: number) => new Promise<void>((ok) => setTimeout(() => { const 
 /** One request. XMLHttpRequest, because fetch can't say how far it is. When nothing moves for so long, the connection is gone, also if the phone doesn't notice. */
 const SILENT = 45_000;
 const post = (path: string, body: string, progress: (part: number) => void) => new Promise<any>((ok, no) => {
+  if (AS) return no(new ApiError(403, READ_ONLY));
   const x = new XMLHttpRequest(); let t = 0;
   const alive = () => { clearTimeout(t); t = window.setTimeout(() => x.abort(), SILENT); }, gone = () => { clearTimeout(t); no(new ApiError(0, OFFLINE)); };
   x.open('POST', `/api/portal/${path}`); x.setRequestHeader('content-type', 'application/json');
@@ -71,6 +83,7 @@ const post = (path: string, body: string, progress: (part: number) => void) => n
 const going = new WeakMap<File, { name: string; blob: Blob; key: string; n: number }>();
 /** Sends one file, in pieces if it is large. A lost connection is waited for, and the same piece sent again; the server knows it by its key. Resolves with the name it was saved under. */
 export async function sendFile(project: number, file: File, progress: (part: number, /** Waits for a connection. */ lost?: boolean) => void, from: { with?: 'request'; step?: number } = {}): Promise<string> {
+  if (AS) throw new ApiError(403, READ_ONLY);
   let g = going.get(file);
   if (!g) { g = { ...(await shrink(file)), key: newKey(), n: 0 }; going.set(file, g); }
   const { name, blob, key } = g, of = Math.max(1, Math.ceil(blob.size / PIECE));
@@ -86,7 +99,7 @@ export async function sendFile(project: number, file: File, progress: (part: num
     }
   }
 }
-export const fileUrl = (id: number) => `/api/portal/files/${id}`;
+export const fileUrl = (id: number) => apiOf(`files/${id}`);
 
 /** A value that outlives the page it belongs to: what is on its way stays on its way while they look at another one. */
 export function shared<T>(first: T) {
@@ -96,7 +109,8 @@ export function shared<T>(first: T) {
   return { get, set, use: () => useSyncExternalStore(hear, get) };
 }
 /** What somebody is typing is kept on this device until it is sent, so a closed tab or an expired sign-in loses nothing. */
-const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }, set: (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private window */ } } };
+const kept = new Map<string, string>(), store = AS ? { get: (k: string) => kept.get(k) ?? '', set: (k: string, v: string) => { if (v) kept.set(k, v); else kept.delete(k); } } // Looking as a client: only in memory.
+  : { get: (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }, set: (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private window */ } } };
 const drafts = shared<Record<string, string>>({});
 export const setDraft = (key: string, v: string) => { store.set(`portal:draft:${key}`, v); drafts.set({ ...drafts.get(), [key]: v }); };
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -109,15 +123,15 @@ export const arrived = (key: string, was: string) => { const now = draftOf(key);
 /** The name for these very words: the same when they are sent again after the answer got lost, also days later, and a new one as soon as a word is different. */
 export const keyFor = (what: string, words: string) => { const at = `try:${what}`, old = recall(at), key = old.slice(33) === words ? old.slice(0, 32) : newKey(); remember(at, `${key} ${words}`); return key; };
 /** Words somebody typed and never sent. Their name under a proposal isn't one, and neither is a beginning we wrote for them ("About the payment: "). */
-export const typed = () => { try { return Object.keys(localStorage).some((k) => /^portal:draft:(?!name)/.test(k) && /[^:\s]\s*$/.test(localStorage.getItem(k) ?? '')); } catch { return false; } };
+export const typed = () => { if (AS) return false; try { return Object.keys(localStorage).some((k) => /^portal:draft:(?!name)/.test(k) && /[^:\s]\s*$/.test(localStorage.getItem(k) ?? '')); } catch { return false; } };
 /** Nothing is cut off in silence: some paste the texts for their whole website. */
 export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'); return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : ''; };
 export const remember = (k: string, v: string) => store.set(`portal:${k}`, v);
 export const recall = (k: string) => store.get(`portal:${k}`);
 /** Read here, so it isn't new on their other devices either. Without a connection this device still knows, and the server hears it next time. */
-export const markRead = (key: string, path: string, id: number, known = 0) => { if (!id) return; remember(key, String(id)); if (id > known) call(`${path}/read`, { id }).catch(() => {}); };
+export const markRead = (key: string, path: string, id: number, known = 0) => { if (!id || AS) return; remember(key, String(id)); if (id > known) call(`${path}/read`, { id }).catch(() => {}); };
 /** On signing out nothing stays behind, because the device may be shared. */
-export const forget = () => { gone.forEach((f) => f()); try { Object.keys(localStorage).filter((k) => k.startsWith('portal:')).forEach((k) => localStorage.removeItem(k)); } catch { /* private window */ } };
+export const forget = () => { gone.forEach((f) => f()); kept.clear(); if (AS) return; try { Object.keys(localStorage).filter((k) => k.startsWith('portal:')).forEach((k) => localStorage.removeItem(k)); } catch { /* private window */ } };
 
 /* Words for dates and money */
 /** 'YYYY-MM-DD' is a day on the calendar, not a moment, so it must not move with the time zone. */

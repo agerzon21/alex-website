@@ -165,35 +165,62 @@ const waiting = () => q(`SELECT t.id::int, x.id::int AS last, EXISTS (SELECT 1 F
       AND m.created_at > COALESCE((SELECT max(y.created_at) FROM messages y JOIN threads u ON u.id = y.thread_id WHERE u.person_id = t.person_id AND y.direction = 'out' AND y.status <> 'failed'), 'epoch')) <= ${FLOOD} ORDER BY x.created_at LIMIT 10`, [sorting()]);
 /**
  * After a message arrives on any channel: a draft is written in the background, never sent. It waits a few seconds first, so a burst of messages gets one draft.
- * Each new message can bring one draft (the claim), at most three before Alex answers, and DRAFTS_A_DAY in all. One per run, so it ends within Vercel's minute.
+ * Each new message can bring one draft (the claim), at most three before Alex answers, and DRAFTS_A_DAY in all. As many as fit in ROUND_BUDGET, so it ends within Vercel's minute.
  * A draft that finds obvious spam from somebody new moves it to Unrelated (sort.ts moveSpam). Until that is decided, only the push for a stranger's message that it could move waits (push.ts waits): nothing else.
  */
+/** What is left to do: who waits to be sorted, and which conversations wait for a draft. Empty: nothing. */
+async function pending(): Promise<string> {
+  const sort = sorting() ? await q(`SELECT t.id::int FROM threads t JOIN people h ON h.id = t.person_id WHERE ${UNSORTED('t', 'h')} ORDER BY t.id LIMIT 50`) : [], write = process.env.AUTO_DRAFTS !== 'off' ? await waiting() : [];
+  return [...sort.map((x) => `s${x.id}`), ...write.map((x) => `d${x.id}:${x.last}`)].join(' ');
+}
+/** Rounds of one run at most, and no new round after so long, so the whole of it ends within Vercel's minute. What is left then waits for the next arrival or the hour. */
+const ROUNDS = 6, ROUND_BUDGET = () => Number(process.env.DRAFT_BUDGET_MS ?? 30_000);
+/** A hold on the pushes for strangers' messages while this instance may still move one to Spam (sort.ts judge). `free` lets them go; it may be called more than once. */
+const hold = () => { let free = () => {}; judge(new Promise<void>((ok) => { free = ok; })); return () => free(); };
 export function autoDrafts(): Promise<number[]> {
-  let free = () => {}; judge(new Promise<void>((ok) => { free = ok; }));
+  const free = hold(); // At once, before anything is awaited, so the arrival's push already sees it.
   return drafting(free).finally(free);
 }
-async function drafting(free: () => void): Promise<number[]> {
+async function drafting(first: () => void): Promise<number[]> {
   if (!agentReady()) return [];
-  // First the assistant says whether somebody new belongs in the inbox at all (sort.ts): nothing in Unrelated gets a draft.
-  const sort = sorting() && !!(await one(`SELECT 1 FROM threads t JOIN people h ON h.id = t.person_id WHERE ${UNSORTED('t', 'h')} LIMIT 1`)), write = process.env.AUTO_DRAFTS !== 'off' && (await waiting()).length > 0;
-  if (!sort && !write) return [];
-  // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
-  if ((await tally('drafts:run', 60)) > 1) return [];
-  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(free); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next run, within Vercel's minute.
+  // Messages that arrive within a minute of each other each get sorted and drafted (the rehearsal of December 18, 2026): an arrival that finds a run going leaves its message to it,
+  // and the run looks once more after it lets go, so nothing arrives in the gap between its last look and its end. It goes on only while what is left changes, so what can't be done (the day's drafts used up) ends it.
+  const out: number[] = [], from = Date.now();
+  let before = '';
+  for (let round = 0; round < ROUNDS && Date.now() - from < ROUND_BUDGET(); round++) {
+    // A later round may meet a stranger who arrived meanwhile and left their message to this run: their push waits for this round as it would have for their own.
+    const free = round ? hold() : first;
+    try {
+      const now = await pending();
+      if (!now || now === before) break;
+      const r = await once(now.split(' ').some((x) => x.startsWith('s')), from + ROUND_BUDGET(), round === 0, free);
+      if (r === null) break; // Another run has it, and it looks again when it ends.
+      out.push(...r); before = now;
+    } finally { free(); }
+  }
+  return out;
 }
-async function sweep(free: () => void): Promise<number[]> {
-  if (!(await waiting()).some((w) => w.movable)) free(); // Only people Alex knows wait: nothing to hold a push for.
+/** One round: first the assistant says whether somebody new belongs in the inbox at all (sort.ts), because nothing in Unrelated gets a draft; then the drafts. Null: another run is going. */
+async function once(sort: boolean, until: number, first: boolean, free: () => void): Promise<number[] | null> {
+  // One run at a time: a flood of arrivals keeps one function busy, not a hundred.
+  if ((await tally('drafts:run', 60)) > 1) return null;
+  try { const from = Date.now(); if (sort) await sortNew(); return process.env.AUTO_DRAFTS === 'off' || Date.now() - from > 20_000 ? [] : await sweep(until, first, free); } finally { await q(`DELETE FROM throttle WHERE key = 'drafts:run'`); } // A slow sort leaves the draft to the next round, within Vercel's minute.
+}
+/** Drafts for what waits, one after the other, and no new one after `until`. The first round always drafts one, as a run did before rounds; a later one only starts a draft in time, so the run ends within Vercel's minute. */
+async function sweep(until: number, first: boolean, free: () => void): Promise<number[]> {
   await new Promise((ok) => setTimeout(ok, WAIT()));
-  // The day's cap before a message is claimed: one that waited for it gets its turn later.
-  if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) return [];
-  for (const w of await waiting()) {
+  const out: number[] = [], list = await waiting();
+  for (const [i, w] of list.entries()) {
+    if (!list.slice(i).some((x) => x.movable)) free(); // Only people Alex knows are left: nothing to hold a push for.
+    if ((out.length || !first) && Date.now() > until) break; // The next run or arrival takes the rest.
+    // The day's cap before a message is claimed: one that waited for it gets its turn later.
+    if ((await one(`SELECT count(*)::int AS n FROM drafts WHERE (used->>'auto')::boolean AND created_at > now() - interval '1 day'`))!.n >= DRAFTS_A_DAY()) break;
     if ((await tally(`draft:${w.id}:${w.last}`, 7 * 86_400)) > 1) continue; // Somebody else has it.
     if ((await one(`SELECT count(*)::int AS n FROM drafts d WHERE d.thread_id = $1 AND (d.used->>'auto')::boolean AND d.created_at > COALESCE((SELECT max(created_at) FROM messages WHERE thread_id = $1 AND direction = 'out'), 'epoch')`, [w.id]))!.n >= PER_TURN) continue;
-    if (!w.movable) free();
     const d = await draft(w.id, '', undefined, false, true);
     // The same answer said whether it is obvious spam: no second question to the model. Unsure stays in the inbox.
     if (w.movable && d?.used?.spam === true) await moveSpam(w.id, w.last).catch((e) => console.error('spam move:', e.message));
-    return [w.id];
+    out.push(w.id);
   }
-  return [];
+  return out;
 }

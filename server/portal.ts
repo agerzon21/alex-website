@@ -6,7 +6,7 @@ import { firstSteps, halves, letterOf, monthly, type FirstStep } from '../src/sh
 import { careTax, kindOf, kindOfGroup, payRate, plusTax, sums } from '../src/shared/tax.js';
 import { groupsOf, MOST_GROUPS, stepGroups } from '../src/shared/groups.js';
 import { isDiscount } from '../src/shared/discount.js';
-import type { Proposal } from '../src/shared/platform.js';
+import { READ_ONLY, type Proposal } from '../src/shared/platform.js';
 import { dollars, NO_CREDIT } from '../src/site/pricing.js';
 import { ownOrigin } from './auth.js';
 import { look } from './assistant.js';
@@ -33,7 +33,7 @@ import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
  */
 const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
-interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean }
+interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean; /** Alex opened them lately (two weeks), so their page says since when. */ opened?: string | null }
 const called = (me: Me) => me.name || me.email;
 const admin = (where = '') => `https://www.gerz.dev/admin${where}`;
 
@@ -63,7 +63,7 @@ async function signOut(req: Request) {
 }
 /** Every route below the sign-in passes through here. Checked anew each time, so taking somebody's access away works at once. */
 async function requireClient(req: Request): Promise<Me> {
-  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
+  const t = read(req), me = t ? await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon, CASE WHEN NOT h.pay_soon AND h.pay_opened_at > now() - interval '14 days' THEN h.pay_opened_at END AS opened FROM portal_sessions s JOIN people h ON h.id = s.person_id WHERE s.token_hash = $1 AND s.expires_at > now() AND ${MAY}`, [sha(t)]) : undefined;
   if (!me) throw new Fail(401, 'Please sign in.');
   return me as Me;
 }
@@ -71,10 +71,11 @@ async function requireClient(req: Request): Promise<Me> {
 /* ---------- Reading ---------- */
 /** Alex's files are shown once they belong to something that was handed over. */
 const SHARED = `(f."by" = 'client' OR EXISTS (SELECT 1 FROM deliverables d WHERE d.file_id = f.id AND d.project_id = f.project_id AND d.status <> 'draft'))`;
-async function home(me: Me) {
+/** `look`: Alex looks at it from the admin (`asClient`), so nothing is marked as seen. */
+async function home(me: Me, look = false) {
   const mine = [me.id];
   const [projects, steps, deliverables, files, asked, notes, payments, events, proposals, messages] = await Promise.all([
-    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), p.id DESC`, mine),
+    q(`SELECT p.id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.due_on::text, p.live_on::text, p.monthly, p.care, (SELECT o.id::int FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id) AS paid_with, p.offer_group FROM projects p WHERE p.person_id = $1 ORDER BY (p.phase = 'ended'), COALESCE((SELECT o.project_id FROM proposals o WHERE o.id = p.paid_with AND o.person_id = p.person_id), p.id) DESC, p.paid_with IS NOT NULL, p.id`, mine), // The projects of one yes stand together, the one with the payments first: their page opens on it (the rehearsal of December 18, 2026).
     q(`SELECT s.project_id::int, s.id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at FROM steps s JOIN projects p ON p.id = s.project_id WHERE p.person_id = $1 AND s.visible ORDER BY s.sort, s.id`, mine),
     q(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND d.status <> 'draft' ORDER BY d.id DESC`, mine),
     q(`SELECT ${FILE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.person_id = $1 AND ${SHARED} ORDER BY f.id DESC`, mine),
@@ -91,13 +92,15 @@ async function home(me: Me) {
   const back = await backOn(), rv = await reviewsOf(me.id), google = rv.open.size ? googleReview() : null;
   // Once a project is live: their review of it, or null while they can still write one (reviews.ts).
   const reviewed = (id: number) => (rv.open.has(id) ? { review: rv.mine.get(id) ?? null } : {});
-  await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
-  await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
+  if (!look) {
+    await q(`UPDATE proposals SET seen_at = now() WHERE person_id = $1 AND status = 'sent' AND seen_at IS NULL`, mine);
+    await q(`UPDATE people SET portal_seen = now() WHERE id = $1`, mine);
+  }
   const of = (list: Row[], id: number) => list.filter((x) => x.project_id === id), bare = (list: Row[]) => list.map(({ project_id: _, ...x }) => x);
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
   const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : me.opened ? { opened: new Date(me.opened).toISOString() } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
     // Only a project made by a proposal for several says which group it is, and which proposal pays for it.
     projects: projects.map(({ paid_with, offer_group, ...p }) => ({ ...p, ...(paid_with ? { paid_with } : {}), ...(offer_group ? { offer_group } : {}), steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })), ...reviewed(p.id) })),
   };
@@ -324,7 +327,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
       FROM a, (SELECT NOT EXISTS (SELECT 1 FROM proposals x, n WHERE x.project_id = n.id AND x.status = 'accepted') AS first) f WHERE p.id = a.project_id AND p.person_id = $2 RETURNING p.id),
     todo AS (INSERT INTO steps (project_id, title, detail, who, sort, done_at) SELECT a.project_id, s.title, s.detail, s.who, s.sort + COALESCE((SELECT max(sort) FROM steps WHERE project_id = a.project_id), 0), CASE WHEN s.done THEN now() END FROM a, jsonb_to_recordset($7::jsonb) AS s(title text, detail text, who text, sort int, done boolean) WHERE NOT EXISTS (SELECT 1 FROM steps WHERE project_id = a.project_id AND done_at IS NULL) RETURNING id),
     x AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM payments y, a WHERE y.project_id = a.project_id AND NOT y.monthly) THEN ': ' || left(a.title, 60) ELSE '' END AS more FROM a),
-    owed AS (INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents, dual) SELECT a.project_id, $10 || x.more, a.deposit, ${TODAY} + 7, $13::numeric, $14::int, a.card_pricing = 'dual' FROM a, x WHERE a.deposit > 0 RETURNING id),
+    owed AS (INSERT INTO payments (project_id, label, amount, due_on, open_days, tax_rate, tax_cents, dual) SELECT a.project_id, $10 || x.more, a.deposit, CASE WHEN NOT h.pay_soon THEN ${TODAY} + 7 END, CASE WHEN h.pay_soon THEN 7 END, $13::numeric, $14::int, a.card_pricing = 'dual' FROM a, x, people h WHERE h.id = a.person_id AND a.deposit > 0 RETURNING id),
     rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents, dual) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int, a.card_pricing = 'dual' FROM a, x WHERE a.one_time > a.deposit RETURNING id),
     won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
     SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(own), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
@@ -380,6 +383,25 @@ async function upload(me: Me, id: number, b: Row) {
   // One email for a handful of files. Pictures that belong to a request come with the request, and what belongs to a step with the step.
   if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [id, file.id]))) await tell(me, `${called(me)} sent you a file: ${file.name}`, 'A client sent something.', `${file.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${id}`));
   return file;
+}
+
+/**
+ * admin/as/<person>/...: Alex sees a client's portal as they do, read only (src/admin/AsClient.tsx). The owner was checked in app.ts.
+ * The same reading as the client's own routes, with the person from the address instead of a session: no client session or cookie is made, nothing is marked as seen or read,
+ * nothing is sent, and every write is refused, whatever its path. Only what is theirs: every query below names that person, like the routes for a client.
+ */
+export async function asClient(req: Request, person: number, path: string): Promise<Response> {
+  if (req.method !== 'GET') throw new Fail(403, READ_ONLY);
+  const [a, b, more] = path.split('/'), id = idOf(b);
+  const me = (await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon, CASE WHEN NOT h.pay_soon AND h.pay_opened_at > now() - interval '14 days' THEN h.pay_opened_at END AS opened FROM people h WHERE h.id = $1`, [person])) as Me | undefined;
+  if (!me || more !== undefined) return missing();
+  me.email ??= ''; // Somebody who only wrote on WhatsApp or Instagram can't sign in, but Alex can still see what their page would show.
+  if (a === 'home' && !b) return json(await withAgreement(await withCards(await home(me, true), true)), 200, { 'cache-control': 'no-store' });
+  if (a === 'files' && id) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
+  if (a === 'agreement' && id) return json((await agreement(id)) ?? missing());
+  if (a === 'access' && !b) return json(await accessPortal(me, false, null, undefined, undefined));
+  if (a === 'receipt' && id) return (await portalCards(req, me, path, {})) ?? missing(); // Stripe's receipt of their own payment, only looked up.
+  return missing(); // A card page, or how one stands: those belong to the client's own visit.
 }
 
 /** Every route under portal/. */

@@ -10,5 +10,6 @@
 .rv-field{display:flex;gap:8px}.rv-field input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:16px}
 .rv-field input[aria-invalid=true]{border-color:var(--bad)}
 .rv-no{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.rv-warn{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:10px;background:#fff3d9;color:#6e4300;font-size:15px;font-weight:600;overflow-wrap:anywhere}.rv-warn .i{flex:none;margin-top:1px}
 .rv-acts{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:800px),(max-height:500px){.rv{padding:16px 16px 18px}.rv-acts>*{flex:1 1 auto}.rvpage .head{flex-direction:column}.rvpage .seg{width:100%}.rvpage .seg button{flex:1;padding:0 8px}}

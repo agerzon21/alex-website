@@ -1,5 +1,6 @@
-import type { Package } from '../site/pricing.js';
-import { charges, paysIn, spoken, told, type Thing } from './after.js';
+import { NO_CREDIT, type Package } from '../site/pricing.js';
+import { careFor, charges, makesApp, paysIn, runs, spoken, told, type Thing } from './after.js';
+import { monthly } from './parts.js';
 import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';
 import { listed } from './talk.js';
@@ -55,14 +56,19 @@ export function likely(d: Known, kind: Kind | null): { name: string; price: numb
 export const EVERYTHING = 'Is that everything I pay?';
 export const everything = (thing: Thing | null) => `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it and leaving out the gerz.dev line cost extra, and only if you want them.`;
 
+const ONCE = { say: ['This is one price, paid once. Nothing monthly comes after it.'], answer: 'Yes. One price, paid once.', write: 'This is one price, paid once. Nothing monthly comes after it.' };
 /**
  * What Alex says about the time after launch, right after the price, and what the email repeats. `answer`: to EVERYTHING.
  * No amount where nobody can know it yet: something custom, or a call in which no price is named. Help with Google is paid once, and nothing comes after it.
  */
 export function afterLaunch(d: PersonPage, kind: Kind, offer = likely(d, kind)): { say: string[]; answer: string; write: string } {
-  if (!offer.pack) return { say: ['This is one price, paid once. Nothing monthly comes after it.'], answer: 'Yes. One price, paid once.', write: 'This is one price, paid once. Nothing monthly comes after it.' };
-  const thing = kind === 'other' || offer.warn.length ? null : { app: kind === 'app', pays: paysIn([...offer.first, ...offer.paid.map((x) => x.name), offer.free?.name ?? ''].join('\n')) }, taxed = rateFor(d.tax, d.person, 'care') > 0;
-  return { say: spoken(thing, offer.pack.care, taxed), write: told(thing, offer.pack.care, taxed), answer: everything(thing) };
+  // A proposal begun already says it for this client: the same care and the same fees as its page will, so the two never disagree (the rehearsal of December 18, 2026).
+  const draft = d.proposals.find((o) => o.status === 'draft' && o.items.some((x) => x.text.trim())), taxed = rateFor(d.tax, d.person, 'care') > 0;
+  // Its care is named without the gerz.dev line, which the recap names on its own. Nothing to run after it (help with Google, a logo): paid once, as its page says.
+  if (draft) { const m = monthly(draft, NO_CREDIT), care = m.care ? m.care - m.line : 0, thing = { app: makesApp(draft), pays: paysIn(draft.items.map((x) => `${x.text} ${x.detail}`).join('\n')) }; if (!runs(draft)) return ONCE; return { say: spoken(thing, care, taxed), write: told(thing, care, taxed), answer: everything(thing) }; }
+  if (!offer.pack) return ONCE;
+  const app = kind === 'app', thing = kind === 'other' || offer.warn.length ? null : { app, pays: paysIn([...offer.first, ...offer.paid.map((x) => x.name), offer.free?.name ?? ''].join('\n')) }, care = careFor([offer.pack], app);
+  return { say: spoken(thing, care, taxed), write: told(thing, care, taxed), answer: everything(thing) };
 }
 
 /** From gerz.dev/yours, /prices and /leave-wix, nearly word for word. Change them there first. */

@@ -1,6 +1,7 @@
-import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_NAME } from '../site/pricing.js';
+import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_NAME, type Package } from '../site/pricing.js';
+import { groupsOf } from './groups.js';
 import type { Project, Proposal } from './platform.js';
-import { kindOf } from './tax.js';
+import { kindOf, kindOfGroup } from './tax.js';
 
 /**
  * What it costs once it is live. The public pages name only the price of a project (Alex, December 17, 2026), so this is where a client learns the rest, always before they pay anything:
@@ -35,7 +36,24 @@ export const spoken = (thing: Thing | null, care: number, taxed = false): string
 type Offer = Pick<Proposal, 'title' | 'items' | 'intro' | 'needs' | 'steps' | 'without' | 'after' | 'monthly' | 'credit_line'> & { sent_at?: string | null };
 /** Help with getting found changes a site that runs already. */
 export const isSeo = (o: Pick<Proposal, 'items'>) => o.items.some((x) => x.text.trim() === SEO_NAME);
-const PACKS = [...PACKAGES, RUNS].map((p) => p.name), NY = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const PACKS = [...PACKAGES, RUNS].map((p) => p.name), BY_NAME = new Map<string, Package>([...PACKAGES, RUNS].map((p) => [p.name, p])), APP_PACK = PACKAGES[2];
+/** An app in the stores, by its words. A web app is none, and neither is an admin that opens "like an app". */
+const STORES = /\b(apps?|iphone|ipad|android|ios|app store|google play|play store|in the stores?)\b/i, plain = (s: string) => s.replace(/\b(web[- ]?apps?|like an app)\b/gi, '');
+/**
+ * Whether a proposal makes an app, so Apple's and Google's fees and the care of an app apply: the app package, or, in a proposal for several projects (groups.ts), one project that is an app,
+ * or else parts whose names say so. A package other than the app is what it is, and its own words don't make it one. The call, the proposal, its page and the emails all ask here (the rehearsal of December 18, 2026).
+ */
+export function makesApp(o: Pick<Proposal, 'title' | 'items'>): boolean {
+  const gs = groupsOf(o), said = (l: { text: string }[]) => STORES.test(plain(l.map((x) => x.text).join('\n')));
+  if (gs.length > 1) return gs.some((g) => kindOfGroup(g) === 'app' || (!g.items.some((x) => BY_NAME.has(x.text.trim())) && said([{ text: g.own ? '' : g.name }, ...g.items])) || g.items.some((x) => x.text.trim() === APP_PACK.name));
+  const pack = o.items.map((x) => x.text.trim()).find((x) => PACKS.includes(x));
+  return pack ? pack === APP_PACK.name || said(o.items.filter((x) => x.text.trim() !== pack)) : said([{ text: o.title }, ...o.items]);
+}
+/** What looking after it costs a month: the highest care of the packages named, and an app's as soon as there is an app. The numbers are in pricing.ts. 0: none of the packages. */
+export const careFor = (packs: (Package | undefined | null)[], app: boolean) => Math.max(0, ...packs.map((p) => p?.care ?? 0), app ? APP_PACK.care : 0);
+/** The care a proposal should name by the price list, from its parts: the same number the call names. */
+export const careOf = (o: Pick<Proposal, 'title' | 'items'>) => careFor(o.items.map((x) => BY_NAME.get(x.text.trim())), makesApp(o));
+const NY = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 /**
  * What other companies charge after launch, for the page of a proposal. `self`: hosting, which care includes. `either`: the rest. `all`: both.
  * Null when nothing new has to run: help with Google, something added to a project that was live before, or something custom that has neither care nor a place for the gerz.dev line, such as a logo. `liveOn`: when the project it belongs to went live.
@@ -43,7 +61,7 @@ const PACKS = [...PACKAGES, RUNS].map((p) => p.name), NY = (t: string) => new Da
 export function runs(o: Offer, liveOn?: string | null): { self: string; either: string; all: string } | null {
   if (isSeo(o) || (liveOn && (!o.sent_at || NY(o.sent_at) > liveOn))) return null;
   if (!o.credit_line && o.monthly < NO_CREDIT && kindOf(o) === 'other') return null;
-  const pack = o.items.map((x) => x.text.trim()).find((x) => PACKS.includes(x)), names = [o.title, ...o.items.map((x) => x.text)].join('\n').replace(/\bweb[- ]?apps?\b/gi, '');
-  const t = { app: pack ? pack === PACKAGES[2].name : /\b(apps?|iphone|android)\b/i.test(names), pays: paysIn([names, ...o.items.map((x) => x.detail)].join('\n')) };
+  const names = plain([o.title, ...o.items.map((x) => x.text)].join('\n'));
+  const t = { app: makesApp(o), pays: paysIn([names, ...o.items.map((x) => x.detail)].join('\n')) };
   return { self: /\bhosting\b/i.test(o.after) ? '' : `about ${dollars(HOSTING)} a month`, either: charges(t, false, o.after), all: charges(t, true, o.after) };
 }

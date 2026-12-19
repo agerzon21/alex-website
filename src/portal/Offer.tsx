@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { runs } from '../shared/after';
-import { halves, letterOf, monthly } from '../shared/parts';
+import { halves, letterOf, monthly, showPartPrices } from '../shared/parts';
 import type { Proposal } from '../shared/platform';
 import { cardsOf, SOON } from '../shared/pay';
-import { groupsOf } from '../shared/groups';
+import { groupsOf, whenLive } from '../shared/groups';
 import { partPrice } from '../shared/discount';
 import { careTax, plusTax, sums, untaxed } from '../shared/tax';
 import { NO_CREDIT } from '../site/pricing';
@@ -17,7 +17,7 @@ const andList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).
 
 /** The proposal, made to be read like a letter and understood without asking. */
 export default function Offer({ o }: { o: Proposal }) {
-  const { home, reload, say } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState<boolean | null>(null);
+  const { home, reload, say, pick } = usePortal(), [name, setName] = useDraft(`name${o.id}`), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [no, setNo] = useState<boolean | null>(null);
   // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
@@ -27,19 +27,19 @@ export default function Offer({ o }: { o: Proposal }) {
   // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
   const told = useRef(false);
   useEffect(() => { if (told.current) { told.current = false; setRead(o.sent_at); setKnown(deal?.id); } }, [o.sent_at, deal?.id]);
-  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = o.items.filter((x) => x.price !== 0).length > 1, pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted', sum = o.items.reduce((n, x) => n + x.price, 0);
+  const others = home.others ?? '', t = sums(o), two = (card: number | undefined, keep: number) => (c && card ? (others ? `${money(card)} by card or ${money(keep)} paid another way (${others})` : `${money(card)} by card`) : money(keep)), rest = o.one_time - o.deposit, old = late(o) && o.status === 'sent', open = o.status === 'sent' && !old, priced = showPartPrices(o), pay = halves(o), part = pay.first.toLowerCase(), yes = o.status === 'accepted';
   const answer = async (a: 'accepted' | 'declined') => {
     if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
     if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('I changed this proposal while you had it open. Please read it once more, then accept.'); }
     if (a === 'accepted' && deal?.id !== known) { setKnown(deal?.id); return setErr('I changed the agreement while you had this open. Please read it once more, then accept.'); }
     setBusy(true); setErr('');
-    try { await call(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); setTimeout(() => scrollTo({ top: 0, behavior: 'instant' }), 60); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /has changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
+    try { const r = await call<Proposal>(`proposals/${o.id}`, { answer: a, name: name.trim(), sent_at: read, agreement: known }); if (a === 'accepted') setName(''); await reload(); if (a === 'accepted' && r?.project_id) pick(r.project_id); /* The project with the payments, also when one yes made several. */ setTimeout(() => scrollTo({ top: 0, behavior: 'instant' }), 60); if (a === 'declined') say('Thank you for telling me.'); } catch (e) { const { status, message } = e as ApiError, changed = status === 409 && /has changed/.test(message); setErr(changed ? `I changed ${/^The agreement/.test(message) ? 'the agreement' : 'this proposal'} while you had it open. Please read it once more, then accept.` : message); told.current = changed; if (status === 409) await reload(); } finally { setBusy(false); }
   };
   // One proposal for several projects (src/shared/groups.ts): each with its parts. The price and the payments stay one set.
   const gs = groupsOf(o), split = gs.length > 1, gotLine = (x: Proposal['items'][number], i: number) => <li key={i}><Icon n="check" /><div><h3>{x.text}</h3>{x.detail && <p>{x.detail}</p>}</div>{priced && x.price !== 0 && <b>{partPrice(x.price, money)}</b>}</li>;
   const ask = () => setDraft('message', 'About the proposal: ');
   const start = home.soon ? `${SOON} I'll write to you when it opens.` : o.deposit > 0 && cards ? (c ? `You pay the ${part} here on your page: ${two(c.first, t.first)}.` : `You pay the ${part}, ${money(t.first)}, by card, here on your page.`) : o.deposit > 0 ? `I write to you about how to pay the ${part}, ${money(t.first)}.` : 'I write to you with the first questions.';
-  const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${two(c?.rest, t.rest)} is due.` : 'It goes live when you say so.'];
+  const usual = [start, 'I start, and you see every step here.', "You try everything. I change what isn't right.", rest > 0 && o.deposit > 0 ? `It goes live when you say so, and the other ${two(c?.rest, t.rest)} is due${split ? ` ${whenLive(o)}` : ''}.` : 'It goes live when you say so.'];
   // Once it's agreed, the steps stay below where they were read. Up here is only what happens right now.
   const now = l.steps.length ? [start, 'Every step is on your page, and I email you when it is your turn.'] : usual;
   const foot = <div><p className="soft meta">Proposal {o.number} from Gerz.dev LLC{o.sent_at && `, sent ${day(o.sent_at)}`}{yes && o.accepted_name && `, accepted by ${o.accepted_name}`}{yes && o.agreement ? <>, together with <a href={`#agreement/${o.agreement}`}>version {o.agreement} of our agreement</a></> : null}.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></div>;
@@ -53,15 +53,15 @@ export default function Offer({ o }: { o: Proposal }) {
       {o.status === 'declined' && <section className="sheet"><h2>You said no to this one.</h2><p>That's fine. If you change your mind, or want something smaller, write to me.</p><div className="acts"><Go href="#messages">Write to me</Go></div></section>}</div>}
       <div className="first">{l.intro.trim() && <section className="letter"><Words text={l.intro} /><div className="by"><Face /><div><b>Alex Gerzon</b><span>I build your project, and I answer your messages</span></div></div></section>}
       {o.items.length > 0 && (split ? <section className="group"><h2>What you get</h2><p className="soft">{gs.length === 2 ? 'Two projects' : `${gs.length} projects`}, with one price. {yes ? 'Each has its own steps on your page.' : 'Once you accept, each has its own steps on your page.'}</p>
-        {gs.map((g, gi) => <div key={gi} className="project-part"><h3 className="ptitle">{g.name}</h3><ul className="items">{g.items.map((x, i) => gotLine(x, i))}</ul></div>)}{priced && sum === o.one_time && <ul className="items"><li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li></ul>}</section>
-        : <section className="group"><h2>What you get</h2><ul className="items">{o.items.map((x, i) => gotLine(x, i))}{priced && sum === o.one_time && <li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li>}</ul></section>)}
+        {gs.map((g, gi) => <div key={gi} className="project-part"><h3 className="ptitle">{g.name}</h3><ul className="items">{g.items.map((x, i) => gotLine(x, i))}</ul></div>)}{priced && <ul className="items"><li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li></ul>}</section>
+        : <section className="group"><h2>What you get</h2><ul className="items">{o.items.map((x, i) => gotLine(x, i))}{priced && <li className="sum"><span /><div><h3>Together</h3></div><b>{money(o.one_time)}</b></li>}</ul></section>)}
       <section className="group"><h2>What it costs</h2><dl className="costs">
         {c ? <div><dt>The whole project, by card<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(c.price.total)}</dd></div>
           : <div><dt>The whole project<span>A fixed price. It only changes if you change the plan.</span></dt><dd>{money(o.one_time)}</dd></div>}
         {t.tax > 0 && <><div><dt>Sales tax{c && ', by card'}<span>{t.rate}%{o.tax?.on?.length ? ` on ${andList(o.tax.on)}${c ? ', at the card price' : ''}` : c && ' of the card price'}, which goes to the state</span></dt><dd>{money(c ? c.tax.total : t.tax)}</dd></div>{c ? <div><dt>Together, by card</dt><dd>{money(c.total)}</dd></div> : <div><dt>Together</dt><dd>{money(t.total)}</dd></div>}</>}
         {c && others && <div><dt>Paid another way ({others})<span>{t.tax > 0 && `${money(o.one_time)} and ${money(t.tax)} sales tax. `}A lower price.</span></dt><dd>{money(t.total)}</dd></div>}
         {o.deposit > 0 && <div className="part"><dt>{rest > 0 ? pay.first : 'All of it'}<span>So that I can start{c && (others ? `. By card, or ${money(t.first)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.first : t.first)}</dd></div>}
-        {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only when it goes live{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
+        {o.deposit > 0 && rest > 0 && <div className="part"><dt>{pay.second}<span>Only {whenLive(o)}{c && (others ? `. By card, or ${money(t.rest)} paid another way` : '. By card')}</span></dt><dd>{money(c ? c.rest : t.rest)}</dd></div>}
       </dl>
         {home.soon && <p className="soft">{SOON} Nothing is due before then.</p>}
         {o.credit_line && <div className="credit"><div className="mock" aria-hidden><i /><i /><span>Made by gerz.dev<b /></span></div><p><b>One small line at the bottom.</b> The price includes a little "gerz.dev" line at the very end of your site. If you'd rather leave it out, that's {money(NO_CREDIT)}{plusTax(careTax(NO_CREDIT, o.tax))} a month. {open ? "Tell me before you accept, and I'll change the proposal." : 'Just tell me.'}</p></div>}

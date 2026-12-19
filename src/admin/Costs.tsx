@@ -2,14 +2,16 @@ import { useState, type CSSProperties, type FormEvent } from 'react';
 import './costs.css';
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
-import { monthName } from './time';
+import { monthName, shortDay, today } from './time';
 import { go } from './where';
-import { Block, Bones, Field, Loading, Seg, Select, Trouble } from './ui';
+import { Block, Bones, DateField, Field, Loading, Seg, Select, Trouble } from './ui';
 
 type Cell = { key: string; name: string; cents: number; about: boolean; basis: string };
 type Month = { month: string; rows: Cell[]; cents: number; about: boolean };
 type Price = { id: number; cents: number; repeats: 'month' | 'year' | 'once'; from: string; until: string | null };
-type Data = { month: string; months: Month[]; next: Month; missing: { key: string; name: string; per: 'month' | 'year' }[]; mail: { month: number; plan: number | null }; services: { key: string; name: string; cost: string; per: 'month' | 'year'; prices: Price[] }[] };
+/** A cost no service owns (server/costs.ts saveOther): Fax.Plus until the EIN arrives. `ends`: its last day; `ended`: that day has passed, so it counts no more. Older servers send none. */
+type Other = { id: number; label: string; cents: number; repeats: 'month' | 'year'; from: string; ends: string | null; ended: boolean; mine: boolean };
+type Data = { month: string; months: Month[]; next: Month; missing: { key: string; name: string; per: 'month' | 'year' }[]; mail: { month: number; plan: number | null }; services: { key: string; name: string; cost: string; per: 'month' | 'year'; prices: Price[] }[]; others?: Other[] };
 
 const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 /** "about" goes in front of every number the site worked out by itself. */
@@ -41,8 +43,9 @@ export default function Costs() {
         <ul className="rowlist">{plans.map((s) => { const p = s.prices.filter((x) => x.repeats !== 'once' && x.from <= d.month && (!x.until || x.until >= d.month)).at(-1) ?? s.prices.filter((x) => x.repeats !== 'once' && x.from > d.month)[0], open = edit === s.key;
           return <li key={s.key}><div><span><b>{s.name}</b><small>{p ? `${usd(p.cents)} ${p.repeats === 'year' ? 'a year' : p.repeats === 'once' ? 'once' : 'a month'}${p.cents === 0 ? ', free plan' : ''}, since ${name(p.from)}` : 'No price entered, so it is not counted'}</small></span><button className="btn small" aria-expanded={open} onClick={() => setEdit(open ? '' : s.key)}>{open ? 'Close' : p ? 'New price' : 'Enter its price'}</button></div>
             {open && <PriceForm s={s} now={d.month} done={() => setEdit('')} />}</li>; })}</ul>
-        <p className="soft cs-foot">Google Ads comes from its own report, and card fees from Stripe where it said them. The assistant, and card fees Stripe didn't say, are worked out by the site, so they say "about". Other things you pay for are written down on the <a href="#money">Money</a> page.</p>
+        <p className="soft cs-foot">Google Ads comes from its own report, and card fees from Stripe where it said them. The assistant, and card fees Stripe didn't say, are worked out by the site, so they say "about". Anything else is below, or on the <a href="#money">Money</a> page.</p>
       </Block>
+      {d.others && <Others list={d.others} />}
     </main>
   );
 }
@@ -71,6 +74,45 @@ function PriceForm({ s, now, done }: { s: Data['services'][number]; now: string;
     <Field label="How often?" group><Seg className="full" label="How often?" value={f.repeats} items={[['month', 'Monthly'], ['year', 'Yearly']]} set={(repeats) => setF({ ...f, repeats })} /></Field>
     <Field label="From"><Select label="From" value={f.from} items={months} set={(from) => setF({ ...f, from })} /></Field>
     <button className="go" disabled={busy}>Save</button>
+  </form>;
+}
+
+/**
+ * Other and temporary costs: a name, a price a month, and the day it ends if that is known (Fax.Plus until the EIN arrives).
+ * After that day it counts no more and shows as ended. Lines from the Money page that belong to no service are here too, so nothing is counted out of sight.
+ */
+function Others({ list }: { list: Other[] }) {
+  const [open, setOpen] = useState<number | 'new' | null>(null), on = list.filter((l) => !l.ended), ended = list.filter((l) => l.ended);
+  const row = (l: Other) => <li key={l.id} className={l.ended ? 'cs-ended' : ''}><div><span><b>{l.label}</b><small>{usd(l.cents)} {l.repeats === 'year' ? 'a year' : 'a month'}, {l.ended ? <>ended {shortDay(l.ends!)}</> : l.ends ? <>until {shortDay(l.ends)}</> : 'no end set'}</small></span>
+    <button className="btn small" aria-expanded={open === l.id} aria-label={`${open === l.id ? 'Close' : l.ended ? 'Change' : 'End'}: ${l.label}`} onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Close' : l.ended ? 'Change' : 'End'}</button></div>
+    {open === l.id && <EndForm l={l} done={() => setOpen(null)} />}</li>;
+  return <Block title="Other and temporary" className="cs-prices cs-others" act={<button className="txt" aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? null : 'new')}>{open === 'new' ? 'Close' : 'Add one'}</button>}>
+    <p className="soft">What else you pay for each month, also for a while only. Give it the day it ends, and after that day it counts no more.</p>
+    {open === 'new' && <OtherForm done={() => setOpen(null)} />}
+    {on.length > 0 && <ul className="rowlist">{on.map(row)}</ul>}
+    {!list.length && open !== 'new' && <p className="quiet-line">Nothing yet.</p>}
+    {ended.length > 0 && <><h3 className="cs-sub">Ended</h3><ul className="rowlist">{ended.map(row)}</ul></>}
+  </Block>;
+}
+
+function OtherForm({ done }: { done: () => void }) {
+  const [f, setF] = useState<{ label: string; amount: string; ends: string | null }>({ label: '', amount: '', ends: null }), [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); try { await api('admin/costs/other', f); note(`${f.label.trim()} is added${f.ends ? `, until ${shortDay(f.ends)}` : ''}`); refresh(); done(); } catch (x) { oops(x); } setBusy(false); };
+  return <form className="form line cs-form cs-other" onSubmit={save}>
+    <Field label="Name"><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} maxLength={120} placeholder="Fax.Plus" autoComplete="off" required autoFocus /></Field>
+    <Field label="A month"><span className="dollars"><i aria-hidden>$</i><input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="0" required /></span></Field>
+    <Field label="Ends" group><DateField label="Ends" none="No end" value={f.ends} set={(ends) => setF({ ...f, ends: ends && ends < today() ? today() : ends })} /></Field>
+    <button className="go" disabled={busy}>Add</button>
+  </form>;
+}
+
+function EndForm({ l, done }: { l: Other; done: () => void }) {
+  const [ends, setEnds] = useState<string | null>(l.ends ?? (l.ended ? null : today())), [busy, setBusy] = useState(false);
+  const post = async (body: object, said: string) => { setBusy(true); try { await api(`admin/costs/other/${l.id}`, body); note(said); refresh(); done(); } catch (x) { oops(x); } setBusy(false); };
+  return <form className="form line cs-form cs-end" onSubmit={(e) => { e.preventDefault(); post({ ends }, ends ? `${l.label} ${ends < today() ? 'ended' : 'ends'} ${shortDay(ends)}` : `${l.label} runs on, with no end`); }}>
+    <Field label="Last day" group><DateField label="Last day" none="No end" value={ends} set={(v) => setEnds(v && v < l.from ? l.from : v)} /></Field>
+    <button className="go" disabled={busy}>Save</button>
+    {l.mine && <button type="button" className="btn" disabled={busy} onClick={() => post({ remove: true }, `${l.label} is removed, from past months too`)}>Remove</button>}
   </form>;
 }
 

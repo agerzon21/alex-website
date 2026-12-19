@@ -30,10 +30,14 @@ export const boxKey = (thread: number) => `gerz.reply.${thread}`, undoKey = (thr
 const waiting = new Map<number, string>();
 export const offer = (thread: number, text: string) => { waiting.set(thread, text); };
 export const offered = (thread: number) => waiting.get(thread) ?? '';
+/** Whether the reply of a conversation stands open (Thread.tsx): until the tab closes, and from the moment a text was put into it elsewhere. */
+export const composeKey = (thread: number) => `gerz.compose.${thread}`;
+export const composing = (thread: number, on?: boolean) => { try { if (on === undefined) return sessionStorage.getItem(composeKey(thread)) === '1'; if (on) sessionStorage.setItem(composeKey(thread), '1'); else sessionStorage.removeItem(composeKey(thread)); } catch { /* private mode: it opens folded */ } return !!on; };
 /** Puts a text into the reply of a conversation. What was there before comes back with Undo. */
 export function putReply(thread: number, text: string) {
   if (desk.reply?.thread === thread) { desk.reply.put(text); return; }
   if (closed()) return;
+  composing(thread, true);
   try {
     const old = localStorage.getItem(boxKey(thread)) ?? '';
     if (old.trim() && old !== text) { const u = JSON.parse(sessionStorage.getItem(undoKey(thread)) ?? '{}'); sessionStorage.setItem(undoKey(thread), JSON.stringify({ back: [...(u.back ?? []), { text: old, used: null }].slice(-12), fwd: [] })); }

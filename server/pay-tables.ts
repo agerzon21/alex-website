@@ -2,7 +2,9 @@
 /**
  * Two prices (src/shared/pay.ts): proposals.card_pricing defaults to one price, so nothing that exists changes; only the code that shows the card price writes 'dual'.
  * payments.dual is copied from the proposal at acceptance; payments.card_cents is what a card really paid, beside the price we keep (amount and tax_cents), and card_tax_cents the sales tax in it.
- * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them.
+ * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them. pay_opened_at: when Alex last opened them (a due date starts counting then, platform.ts `opened`).
+ *   pay_open_told_at: when the client got the email "You can pay now", which the proposal promised. Only one ever goes out.
+ * payments.open_days: a payment that would have got a due date while payments were closed is due this many days after they open, and gets its date then (platform.ts `opened`). Nobody is late for what they couldn't pay.
  * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
  * dispute_fees: what Stripe charged for a dispute (positive) or gave back after one was won (negative), one row per balance transaction of the dispute, on the day Stripe made it (stripe.ts).
  */
@@ -49,6 +51,9 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS dual boolean NOT NULL DEFAULT fals
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_cents int;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_tax_cents int;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_soon boolean NOT NULL DEFAULT false;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_opened_at timestamptz;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS pay_open_told_at timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS open_days int CHECK (open_days BETWEEN 0 AND 365);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_fee_cents int CHECK (card_fee_cents >= 0);
 CREATE TABLE IF NOT EXISTS dispute_fees (id text PRIMARY KEY, payment_id bigint REFERENCES payments ON DELETE SET NULL, dispute text NOT NULL, cents int NOT NULL, day date NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS dispute_fees_day ON dispute_fees (day);

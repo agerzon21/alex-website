@@ -3,7 +3,7 @@ import { howTo, secretIn, SECRET_REFUSED, SERVICES, serviceOf, settled, TEMPLATE
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { shortDay, today } from './time';
-import { Area, Block, DateField, Field, Icon, Menu, Seg, Select, Sheet } from './ui';
+import { Area, Block, Bones, DateField, Field, Icon, Loading, Menu, Seg, Select, Sheet, Trouble } from './ui';
 import './access.css';
 
 const STATE: Record<AccessState, string> = { asked: 'Asked', sent: 'Invite sent', got: 'Got it', removed: 'Removed' };
@@ -35,7 +35,7 @@ export function Access({ id, name }: { id: number; name: string }) {
         <div className="acc-act"><span className={`acc-state ${l.state !== 'removed' && l.why.trim() ? 'stays' : l.state}`}>{stateName(l)}</span>
           {l.state === 'sent' ? <button className="go small" disabled={busy} onClick={() => move(l, 'got', `Got it: ${l.name}`)}>Got it</button>
             : l.state === 'asked' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'got', `Got it: ${l.name}`)}>Got it</button>
-              : l.state === 'got' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'removed', `Removed: ${l.name}`)}>Removed</button> : null}</div>
+              : l.state === 'got' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'removed', `Removed: ${l.name}`)}>Mark removed</button> : null}</div>
       </li>)}</ul>}
     {noGithub && <p className="acc-warn"><Icon n="alert" s={18} />Our GitHub name isn't set, so {name} is told to wait for it in Messages. <button className="txt" onClick={() => setNames(true)}>Add it</button></p>}
     {d.phase === 'ended' && d.open > 0 && !d.handoff && <p className="acc-warn"><Icon n="alert" s={18} />The project is over, and {d.open === 1 ? 'one access is' : `${d.open} accesses are`} not given back yet.</p>}
@@ -97,7 +97,7 @@ function HandBack({ d, path, name, close }: { d: AccessPage; path: string; name:
   return <Sheet title="Hand back" close={close}><div className="form">
     <p className="wide">Ask {name} to remove us from each service, then mark it here. Anything that stays needs a reason.</p>
     <ul className="acc-hand wide">{lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{l.removed_on ? `Removed ${shortDay(l.removed_on)}` : l.got_on ? `Got it ${shortDay(l.got_on)}` : l.sent_on ? `Invite sent ${shortDay(l.sent_on)}, never confirmed` : 'Asked, never arrived'}</small></div>
-      {l.removed_on ? <Icon n="check" /> : <><button type="button" className="btn small" disabled={busy} onClick={() => removed(l)}>Removed</button><input aria-label={`Why ${l.name} stays`} placeholder="Or: why it stays" value={l.why} maxLength={300} onChange={(e) => setWhy({ ...why, [l.id]: e.target.value })} /></>}</li>)}</ul>
+      {l.removed_on ? <Icon n="check" /> : <><button type="button" className="btn small" disabled={busy} onClick={() => removed(l)}>Mark removed</button><input aria-label={`Why ${l.name} stays`} placeholder="Or: why it stays" value={l.why} maxLength={300} onChange={(e) => setWhy({ ...why, [l.id]: e.target.value })} /></>}</li>)}</ul>
     {bad && <p className="acc-warn wide" role="alert"><Icon n="alert" s={18} />{SECRET_REFUSED(bad)}</p>}
     <footer><span className="soft">{left.length ? `${left.length} still open` : 'All set'}</span><i /><button type="button" className="btn" onClick={close}>Cancel</button><button type="button" className="go" disabled={busy || left.length > 0 || !!bad} onClick={go}>Hand back</button></footer>
   </div></Sheet>;
@@ -105,13 +105,24 @@ function HandBack({ d, path, name, close }: { d: AccessPage; path: string; name:
 
 /** Our account names, as clients type them into their invites. One that isn't known stays empty, and the steps say to ask. */
 function Names({ now, close }: { now: Accounts; close: () => void }) {
-  const [f, setF] = useState(now), [busy, setBusy] = useState(false);
-  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); try { await api('admin/access/accounts', f); refresh(); note('Saved'); close(); } catch (x) { oops(x); setBusy(false); } };
-  return <Sheet title="Our names for invites" close={close}><form className="form" onSubmit={save}>
+  return <Sheet title="Our names for invites" close={close}><NamesForm now={now} done={close} cancel={close} /></Sheet>;
+}
+/** The same names, in the sheet of a project and on their own page in Settings (#names). */
+function NamesForm({ now, done, cancel }: { now: Accounts; done?: () => void; cancel?: () => void }) {
+  const [f, setF] = useState(now), [busy, setBusy] = useState(false), dirty = (Object.keys(now) as (keyof Accounts)[]).some((k) => f[k] !== now[k]);
+  const save = async (e: FormEvent) => { e.preventDefault(); setBusy(true); try { await api('admin/access/accounts', f); refresh(); note('Saved'); done?.(); } catch (x) { oops(x); } setBusy(false); };
+  return <form className="form" onSubmit={save}>
     <Field label="Email for invites" hint="Netlify, Vercel, the web address, other services" wide><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="off" required /></Field>
     <Field label="GitHub name" hint="A person's account, not the organization: only people can be collaborators" wide><input value={f.github} placeholder="Not set: clients wait for it in Messages" onChange={(e) => setF({ ...f, github: e.target.value })} autoComplete="off" /></Field>
     <Field label="Apple account" hint={`Empty: ${f.email || 'the email above'}`} wide><input type="email" value={f.apple} placeholder={f.email} onChange={(e) => setF({ ...f, apple: e.target.value })} autoComplete="off" /></Field>
     <Field label="Google account" hint={`Empty: ${f.email || 'the email above'}`} wide><input type="email" value={f.google} placeholder={f.email} onChange={(e) => setF({ ...f, google: e.target.value })} autoComplete="off" /></Field>
-    <footer><i /><button type="button" className="btn" onClick={close}>Cancel</button><button className="go" disabled={busy}>Save</button></footer>
-  </form></Sheet>;
+    <footer><i />{cancel && <button type="button" className="btn" onClick={cancel}>Cancel</button>}<button className="go" disabled={busy || (!cancel && !dirty)}>Save</button></footer>
+  </form>;
+}
+/** Settings, Our names (#names): reachable from More and the Assistant page, not only from inside a project. */
+export function NamesPage() {
+  const { data: d, fail, again } = useData<{ accounts: Accounts }>('admin/access/accounts');
+  const head = <header className="head"><div><h1>Our names</h1><p className="lead">The names and handles clients type into their invites, so we get access to their services. Every project's access list uses them.</p></div></header>;
+  if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head}<Bones n={4} h={64} /></Loading>;
+  return <main className="pg names">{head}<Block title="Our names for invites"><NamesForm key={JSON.stringify(d.accounts)} now={d.accounts} /></Block></main>;
 }

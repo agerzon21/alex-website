@@ -1,0 +1,5 @@
+/* Owed.tsx: the line on Today reads like the lines about visitors and ads above it, with the sum in ink. */
+.tdy-owed{margin-top:4px;color:var(--soft);text-wrap:pretty}.tdy-owed a{color:inherit;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}.tdy-owed a:hover{color:var(--text);text-decoration-color:currentColor}.tdy-owed b{color:var(--text);font-weight:700}
+.owed>.soft{margin:-2px 0 6px;color:var(--soft)}.owed small.late{color:var(--bad)}
+.owesbtn{flex:none;min-height:44px;padding:0 15px;border-radius:99px;background:#e2e6ed;font-weight:600;white-space:nowrap}.owesbtn span{color:var(--soft)}.owesbtn[aria-pressed=true]{background:var(--ink);color:#fff}.owesbtn[aria-pressed=true] span{color:#b3bbcc}
+.pworth .owes,.pcard footer .owes{color:var(--bad);font-weight:650}

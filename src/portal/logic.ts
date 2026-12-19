@@ -1,12 +1,22 @@
 import { JUDGE } from '../shared/parts';
 import { PHASES, type PortalHome, type PortalMessage, type PortalRequest, type Proposal } from '../shared/platform';
-import { day, daysTo, recall } from './api';
+import { byCard } from '../shared/pay';
+import { whole } from '../shared/tax';
+import { day, daysTo, money, recall } from './api';
 
 export type Proj = PortalHome['projects'][number];
 export type StepT = Proj['steps'][number];
 export type Deliv = Proj['deliverables'][number];
 export type Pay = Proj['payments'][number];
 
+/**
+ * What some payments cost, said as their payment page says it: by card first, and the lower price beside it only when another way is set up
+ * ("$1,055.93 by card, or $1,025 paid another way (Venmo)"). One sum when both are the same or cards aren't open. Never the lower price alone while a card is the only way (the rehearsal of December 18, 2026).
+ */
+export const priceOf = (home: PortalHome, l: Pay[]) => {
+  const keep = l.reduce((n, x) => n + whole(x), 0), card = home.cards && !home.soon ? l.reduce((n, x) => n + byCard(x), 0) : keep, others = home.others ?? '';
+  return Math.abs(card - keep) < 0.005 ? money(keep) : others ? `${money(card)} by card, or ${money(keep)} paid another way (${others})` : `${money(card)} by card`;
+};
 /** For a greeting. Something too long to be a first name is left out. */
 export const first = (name: string | null) => { const n = name?.trim().split(/\s+/)[0] ?? ''; return n.length > 24 ? '' : n; };
 /** What the thing is called in a sentence: "Your website is live." */
@@ -42,7 +52,7 @@ export function turns(home: PortalHome, p: Proj | null): Turn[] {
     for (const [i, s] of p.steps.entries()) if (on && s.who === 'client' && !s.done_at && !(shown && JUDGE.test(s.title)) && (mine < 0 || i < mine || (s.due_on && daysTo(s.due_on) <= 7))) t.push({ key: `s${s.id}`, kind: 'step', step: s, project: p, due: s.due_on, rank: s.due_on ? daysTo(s.due_on) : 60 });
     for (const d of p.deliverables) if (on && d.status === 'ready') t.push({ key: `d${d.id}`, kind: 'deliverable', item: d, project: p, due: null, rank: 3 });
     // While payments open soon there is nothing to do about them.
-    if (!home.soon) for (const x of p.payments) if (!x.paid_on && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
+    if (!home.soon) for (const x of p.payments) if (!x.paid_on && !x.confirming && x.due_on && daysTo(x.due_on) <= 7) t.push({ key: `p${x.id}`, kind: 'payment', pay: x, project: p, due: x.due_on, rank: (home.cards ? 0 : 1000) + daysTo(x.due_on) });
   }
   return t.sort((a, b) => a.rank - b.rank);
 }
@@ -58,6 +68,10 @@ export const STATUS: Record<PortalRequest['status'], { name: string; step: numbe
   declined: { name: 'Not possible', step: -1, text: "I can't do this one. The reason is below." },
 };
 export const TRACK = (['new', 'working', 'ready', 'live'] as const).map((k) => STATUS[k].name);
+/** A project nobody can see yet: not live, and never was. A change in it can be done, but not live (the rehearsal of December 18, 2026). */
+export const unseen = (p: Proj | null) => !!p && p.phase !== 'live' && !p.live_on;
+/** What a change's state says, in its project: before launch, "live" is "Done", and it shows when the site does. */
+export const statusOf = (status: PortalRequest['status'], p: Proj | null) => (status === 'live' && unseen(p) ? { name: 'Done', step: 3, text: `It's done. You'll see it when the ${p!.kind === 'app' ? 'app' : p!.kind === 'other' ? 'project' : 'site'} goes live.` } : STATUS[status]);
 export const isOpen = (r: PortalRequest) => ['new', 'working', 'ready'].includes(r.status);
 
 export { splitPictures, titleOf, withPictures } from '../shared/change';

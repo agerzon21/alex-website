@@ -18,3 +18,8 @@
 .cs-form .select{width:100%}
 @media (max-width:700px){.cs-form.form.line{grid-template-columns:1fr}}
 @media (max-width:520px){.costs table :is(th,td):nth-child(3){display:none}}
+.cs-others .cs-ended b{font-weight:550;color:var(--soft)}
+.cs-sub{margin:16px 0 4px;font-size:15px;font-weight:650;color:var(--soft)}
+.cs-form.cs-other.form.line{grid-template-columns:minmax(140px,1.2fr) minmax(110px,.7fr) minmax(170px,1fr) auto}
+.cs-form.cs-end.form.line{grid-template-columns:minmax(170px,300px) auto auto;justify-content:start}
+@media (max-width:700px){.cs-form.cs-other.form.line,.cs-form.cs-end.form.line{grid-template-columns:1fr}}

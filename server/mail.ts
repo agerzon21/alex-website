@@ -4,7 +4,7 @@ import { keepClick, type Click } from './clicks.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
-import { mailKind, type Kind } from './sort.js';
+import { CAME, mailKind, type Kind } from './sort.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
@@ -295,7 +295,9 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
   const friend = !!known || !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from]));
-  const bulk = !robot && (mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere)))) && !friend, auto = robot || bulk;
+  const listy = mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere))), bulk = !robot && listy && !friend, auto = robot || bulk;
+  // Only a person's own words bring back what the assistant moved to Spam. An answer to the spam itself counts as known above, so a follow-up from a mailing tool (List-Unsubscribe, Precedence: bulk, a no-reply sender) would pass for a friend's: it stays where it is.
+  const wrote = !robot && !listy;
   // Where a new conversation goes (sort.ts): Unrelated and its kind, or the inbox. Somebody known stays in the inbox, unless it is Alex himself. An answer to one of ours always continues where it is.
   const kind = known ? null : (await mailKind({ channel: 'email', from: m.from, name: m.fromName, subject: m.subject, mass, robot, elsewhere }, friend)) ?? (auto ? (robot ? 'other' : 'spam') : null);
   const nameless = !isEmail(m.from), warning = nameless ? "The sender's address can't be used, so you can't answer from here. Look at this email in your Gmail." : m.sure ? null : "This sender couldn't be verified. Be careful with links and payment requests.", whole = await fits(m), most = await longest(m, text), cut = text.length > most;
@@ -309,7 +311,7 @@ export async function receive(m: Incoming): Promise<number | undefined> {
     if (!row) throw new Twice();
     if (m.sure) await q(`UPDATE people SET mail_bad = NULL, mail_bad_at = NULL WHERE email = $1 AND mail_bad = 'bounced'`, [m.from]); // They write from it, so it works.
     await attach(row.id, m, whole);
-    await q(`UPDATE threads SET last_at = now(), unread = true, folder = CASE WHEN folder = 'done' THEN 'inbox' ELSE folder END, kind = CASE WHEN folder = 'done' THEN 'inbox' ELSE kind END, moved_by = CASE WHEN folder = 'done' THEN COALESCE(moved_by, 'alex') ELSE moved_by END WHERE id = $1` /* What Alex put in Done he has looked at: back in the inbox, nothing sorts it away (sort.ts). */, [t.id]);
+    await q(`UPDATE threads SET ${CAME(wrote)} WHERE id = $1` /* Done, and the assistant's own Spam, come back to the inbox (sort.ts). */, [t.id]);
     return { thread: Number(t.id), message: Number(row.id) };
   }).catch((e) => { if (e instanceof Twice) return undefined; throw e; });
   if (!at) return receive(m); // Another one under this ID was written down at the same moment. Now it is there, and it shows whether it is the same email.

@@ -106,6 +106,7 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS after text NOT NULL DEFAULT '';
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS line_at timestamptz;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS paid_with bigint REFERENCES proposals ON DELETE SET NULL /* one proposal for several projects (src/shared/groups.ts): the proposal that pays for this one; its payments are on the first project */;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS offer_group text /* the group of that proposal this project was made from */;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS app_name text NOT NULL DEFAULT '' /* the app's own name in the stores, for the invite steps (access.ts); empty: from the project's name */;
 CREATE INDEX IF NOT EXISTS projects_paid_with ON projects (paid_with) WHERE paid_with IS NOT NULL;
 CREATE TABLE IF NOT EXISTS acceptances (proposal_id bigint PRIMARY KEY, person_id bigint NOT NULL, email text NOT NULL, name text NOT NULL, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
 DO $$ BEGIN
@@ -155,4 +156,5 @@ CREATE TABLE IF NOT EXISTS portal_sessions (token_hash text PRIMARY KEY, person_
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS kind text CHECK (kind IN ('inbox','spam','personal','accounts','other')) /* server/sort.ts: in Unrelated (folder 'junk') which kind, NULL there is spam; in the inbox 'inbox' means looked at, it stays */;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_by text DEFAULT 'before' CHECK (moved_by IN ('alex','assistant','before')) /* server/sort.ts: who last moved it between the folders. Every thread that was there before is 'before', because Alex may have moved it by hand; new ones start empty */;
 ALTER TABLE threads ALTER COLUMN moved_by DROP DEFAULT;
+ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_at timestamptz /* server/sort.ts: when the assistant moved it, for Today's line "The assistant moved N to Spam" */;
 ${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}${CLIENT_REVIEWS}`;

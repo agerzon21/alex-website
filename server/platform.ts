@@ -1,6 +1,6 @@
 import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
-import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, type Letter } from '../src/shared/parts.js';
+import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, partsClash, partsSum, type Letter } from '../src/shared/parts.js';
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE } from '../src/shared/platform.js';
@@ -12,20 +12,22 @@ import { asShown, keepBoth } from './clash.js';
 import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
 import { later } from './later.js';
-import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, proposalLetter } from './letters.js';
+import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, openedLetter, proposalLetter } from './letters.js';
 import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, update, web, WHOLE, type Parse } from './shapes.js';
+import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, TODAY, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { ways } from './ways.js';
+import { owed } from './owed.js';
 import { apart, CHANNEL, likely, loose, merge, sameCounts, unmerge } from './same.js';
 import { unname } from './samples.js';
 import { Fail, isEmail, json, NO_EMAIL, str } from './util.js';
 import { autoStart, publishing } from './worker.js';
 import { googleReview } from './reviews.js';
+import { MOVED_TO_SPAM } from './sort.js';
 
 const DAY = 86_400_000, STAGES = ['new', 'talking', 'quoted', 'won', 'lost'], STATUSES = ['new', 'working', 'ready', 'live', 'answered', 'declined'];
 const gone = (what: string): never => { throw new Fail(404, `That ${what} is gone.`); };
@@ -100,14 +102,16 @@ export const open = async (now = new Date()) => things(await matters(null), now)
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.pay_open_told_at, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, ARRAY(SELECT x.c FROM (SELECT ${CHANNEL('t')} AS c, max(t.last_at) AS at FROM threads t WHERE t.person_id = h.id GROUP BY 1 ORDER BY 2 DESC) x) AS channels, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
       COALESCE((SELECT status = 'declined' FROM proposals WHERE person_id = h.id AND status <> 'draft' ORDER BY id DESC LIMIT 1), false) AS said_no
     FROM people h LEFT JOIN visits v ON v.id = h.visit_id WHERE ${where} ORDER BY COALESCE(GREATEST(h.created_at, (SELECT max(last_at) FROM threads WHERE person_id = h.id)), h.created_at) DESC LIMIT 300`, params);
   const next = rows.length ? nextPer(await matters(rows.map((r) => r.id))) : new Map(), twins = rows.length ? await sameCounts(rows.map((r) => r.id)) : new Map<number, { n: number; strong: boolean }>();
-  return rows.map((r) => ({ ...r, same: twins.get(r.id)?.n ?? 0, same_maybe: twins.has(r.id) && !twins.get(r.id)!.strong, next: next.has(r.id) ? bare(next.get(r.id)) : null }));
+  // What they owe now (owed.ts), for the filter "Owes money" on Clients.
+  const debts = new Map(rows.length ? (await owed(rows.map((r) => r.id))).people.map((o) => [o.id, { sum: o.sum, keep: o.keep, late: o.late }]) : []);
+  return rows.map((r) => ({ ...r, same: twins.get(r.id)?.n ?? 0, same_maybe: twins.has(r.id) && !twins.get(r.id)!.strong, next: next.has(r.id) ? bare(next.get(r.id)) : null, owes: debts.get(r.id) ?? null }));
 }
 export const person = async (id: number) => (await people('h.id = $1', [id]))[0] ?? gone('person');
 export const facts = (id: number) => q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1 ORDER BY key`, [id]);
@@ -142,7 +146,7 @@ export async function today() {
   const [open, names, events, counts, news] = await Promise.all([
     matters(null), q(`SELECT id::int, COALESCE(name, email) AS name FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
-      (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons FROM people h`),
+      (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
     q(`SELECT x."when", COALESCE(h.name, h.email) || ' ' || x.text AS text, x."where", x.id FROM (
         SELECT m.created_at AS "when", CASE WHEN m.body = '' AND t.channel = 'whatsapp' THEN 'wrote on WhatsApp' WHEN m.body = '' AND t.channel = 'instagram' THEN 'wrote on Instagram' WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(m.body, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
         UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client' AND r.message_id IS NULL -- Their message is there already.
@@ -158,7 +162,7 @@ export async function today() {
   ]);
   const name = new Map(names.map((p) => [p.id, p.name as string])), all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news, owed: await owed() };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {
@@ -197,7 +201,32 @@ async function savePerson(id: number, b: Row) {
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;
   if (STAGES.includes(b.stage)) await q(`UPDATE people SET stage = $2::text, won_at = CASE WHEN $2::text = 'won' THEN COALESCE(won_at, now()) WHEN ${slip} THEN NULL ELSE won_at END, ended_at = CASE WHEN $2::text = 'won' OR (${slip}) THEN NULL WHEN won_at IS NOT NULL THEN COALESCE(ended_at, now()) END WHERE id = $1`, [id, b.stage]);
-  return person(id);
+  const told = set.pay_soon === false && old.pay_soon ? await opened(id) : {};
+  return { ...(await person(id)), ...told };
+}
+/**
+ * Alex opened their payments. The proposal, "What we agreed" and their page all said "I'll write to you when it opens": this is that email, with what is open.
+ * One ever: the moment it went out is claimed in the database first, so a second press, a second tab or opening again later sends nothing. If it doesn't go out, the claim is given back.
+ * `told`: 'nothing' when nothing of theirs is open (their yes brings the email about paying), 'before' when they had it already. `emailed`: whether it went out now.
+ */
+async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emailed?: boolean }> {
+  await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
+  // A due date counts from now: what got no date while payments were closed gets it today (payments.open_days). A date Alex typed himself stays.
+  await q(`UPDATE payments y SET due_on = COALESCE(y.due_on, ${TODAY} + y.open_days), open_days = NULL FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon AND y.open_days IS NOT NULL AND y.paid_on IS NULL`, [id]);
+  const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
+    WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.id`, [id]);
+  if (!open.length) return { told: 'nothing' };
+  const h = await one(`UPDATE people SET pay_open_told_at = now() WHERE id = $1 AND NOT pay_soon AND pay_open_told_at IS NULL RETURNING email, name`, [id]);
+  if (!h) return { told: 'before' };
+  const back = () => q(`UPDATE people SET pay_open_told_at = NULL WHERE id = $1`, [id]);
+  // Whatever fails between the claim and the email gives the claim back, or the promised email could never go out.
+  const emailed = await (async () => {
+    const w = await ways(), others = waysNamed(w), dated = open.filter((y) => y.due), sum = (y: Row) => whole(y as { amount: number; tax: number });
+    const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null }));
+    return tellClient(h.email, openedLetter(h.name ?? '', rows, { cards: cards(), others, ways: !!others, several: new Set(open.map((y) => y.project_id)).size > 1, ...(cards() && dated.length === 1 && open.length === 1 ? { pay: dated[0].link } : {}) }));
+  })().catch(async (e) => { await back(); throw e; });
+  if (!emailed) await back();
+  return { emailed };
 }
 async function newPerson(b: Row) {
   const email = str(b.email, 254).toLowerCase(), name = str(b.name, 100);
@@ -208,7 +237,7 @@ async function newPerson(b: Row) {
   return { id: r.id };
 }
 
-const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000) };
+const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000), app_name: (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, 80)) };
 async function saveProject(id: number, b: Row) {
   const old = id ? await project(id) : null, set = pick(old ? b : { name: '', ...b }, PROJECT_RULES);
   if (set.phase === 'live' && !set.live_on && !old?.live_on) set.live_on = dayOf();
@@ -239,9 +268,11 @@ export async function onlyOpen(id: number): Promise<string | undefined> {
 async function launched(id: number): Promise<{ label: string; amount: number; card?: number; others?: string; due: string; link?: string; soon?: boolean } | null> {
   const open = await q(`SELECT id, title, who, visible FROM steps WHERE project_id = $1 AND done_at IS NULL ORDER BY sort, id`, [id]), last = open.findLastIndex((s) => s.who === 'me' && LAUNCH.test(s.title));
   for (const s of open.slice(0, last + 1)) if (s.who === 'me' ? s.visible || LAUNCH.test(s.title) : JUDGE.test(s.title)) await q(`UPDATE steps SET done_at = now() WHERE id = $1`, [s.id]);
-  const dated = await q(`UPDATE payments SET due_on = $2::date WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7)]);
-  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]), soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
-  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }), others: waysNamed(await ways()) } : {}), due: named(y.due), link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
+  // While their payments are closed, what is due a week after launch is due a week after they open instead (`opened`).
+  const soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
+  const dated = await q(`UPDATE payments SET due_on = CASE WHEN $3 THEN NULL ELSE $2::date END, open_days = CASE WHEN $3 THEN 7 END WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND open_days IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7), soon]);
+  const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
+  return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }), others: waysNamed(await ways()) } : {}), due: y.due ? named(y.due) : '', link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
 }
 /**
  * Keeps the plan in step with what is shown, so nobody reads "Planning" beside a finished design. Only forwards, and only where it is plain:
@@ -307,6 +338,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   // Two prices only for a single payment. A new one has them when the project's proposal had them, unless the form says otherwise.
   if (kind === 'payments') {
     const all = { ...old, ...set };
+    if (set.due_on || set.paid_on) set.open_days = null; // A date Alex gives it is the date.
     if (all.monthly) set.dual = false;
     else if (!old && !('dual' in b)) set.dual = !!(await one(`SELECT 1 FROM proposals WHERE (project_id = $1 OR id = (SELECT paid_with FROM projects WHERE id = $1 AND person_id = proposals.person_id)) AND status = 'accepted' AND card_pricing = 'dual' ORDER BY answered_at DESC LIMIT 1`, [all.project_id]));
     if (old && set.dual === old.dual) delete set.dual;
@@ -381,6 +413,8 @@ async function sendProposal(id: number, shown: unknown) {
   if (!h.email) no(NO_EMAIL);
   if (!o.items.length) no('Add at least one line that says what the client gets.');
   if (!o.one_time) no('Add a price first.'); // A monthly price alone is nothing to say yes to: care is chosen after launch.
+  const priced = o as { items: { price: number }[]; one_time: number }, parts = partsSum(priced); // Never a client reading part prices that don't add up to what they agree to.
+  if (partsClash(priced)) no(`The parts add up to $${parts.toLocaleString('en-US')}, but the total says $${Number(o.one_time).toLocaleString('en-US')}. Make them agree, then send it.`);
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
   const tax = offerTax(await taxOn(), h as { tax_rate: number | null }, o as any);
   // Milliseconds only: the client sends this moment back when accepting, as proof of which version they read.
@@ -401,6 +435,8 @@ const request = async (id: number) => (await one(`SELECT ${REQUEST} FROM request
  * Once a change is published. Tells the client, and only once. With a preview, only the version Alex approved may count as live;
  * without one, it is a change made by hand, and the request says so.
  */
+/** 'site', 'app' or 'project' while a project was never live, so a change in it is done but nobody sees it yet. Empty once it is live. */
+export const notLive = async (project: number): Promise<string> => { const p = await one(`SELECT kind FROM projects WHERE id = $1 AND phase <> 'live' AND live_on IS NULL`, [project]); return !p ? '' : p.kind === 'app' ? 'app' : p.kind === 'other' ? 'project' : 'site'; };
 export async function goLive(id: number): Promise<boolean> {
   const r = await one(`UPDATE requests SET status = 'live', done_at = now(), updated_at = now() WHERE id = $1 AND status <> 'live'
     AND ((commit IS NULL AND preview_url IS NULL) OR (approved_at IS NOT NULL AND approved_commit IS NOT DISTINCT FROM commit)) RETURNING title, project_id, "by", commit IS NULL AND preview_url IS NULL AS hand`, [id]);
@@ -408,7 +444,7 @@ export async function goLive(id: number): Promise<boolean> {
   if (r.hand) await insert('request_notes', { request_id: id, who: 'system', text: 'Done by hand, without a preview.', visible: false });
   if (r.by !== 'client') return false;
   const h = (await personOf(Number(r.project_id)))!;
-  return tellClient(h.email, liveLetter(h.name, r.title, id));
+  return tellClient(h.email, liveLetter(h.name, r.title, id, await notLive(Number(r.project_id))));
 }
 /**
  * A change that came in an email, or on the phone, written down by Alex. It belongs to the client like one from their page (`ask` in portal.ts), so it is judged, shown and answered the same way.

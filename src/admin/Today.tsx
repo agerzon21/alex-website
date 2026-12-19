@@ -12,6 +12,7 @@ import { Alarm, Checked } from './Watch';
 import { offer } from './desk';
 import { linkTo, step, VERB } from './where';
 import { Badge, NotifyNudge } from './NotifyBits';
+import { OwedLine } from './Owed';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
@@ -36,7 +37,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
   return (
     <main className="pg">
       <Alarm />
-      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {waiting.length === 0 ? (after.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : waiting.length === 1 ? 'One thing needs you.' : `${waiting.length} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}</div>
+      <header className="head"><div><h1>{hello()}, Alex</h1><p className="lead">{longDay(now)}. {waiting.length === 0 ? (after.length ? 'Nothing is urgent.' : 'Nothing needs you today.') : waiting.length === 1 ? 'One thing needs you.' : `${waiting.length} things need you.`}</p>{sources && sources.total.visitors + sources.total.ideas > 0 && <p className="tdy-from"><a href="#channels">{brief(sources)}</a></p>}{ads?.seen && ads.cents + ads.clicks + ads.ideas > 0 && <p className="tdy-ads"><a href="#channels/ads">{yesterdayLine(ads)}</a></p>}<OwedLine o={d.owed} /></div>
         <ul className="numbers">{numbers.map(([n, l, to]) => <li key={l}><a href={to}><b>{n}</b> {l}</a></li>)}{c.monthly > 0 && <li><a href="#money"><b>{money(c.monthly)}</b> a month</a></li>}</ul></header>
       <div className="day3">
         <div className="col">
@@ -44,6 +45,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
             {waiting.length === 0 && <p className="quiet-line">{after.length ? 'All answered. What comes next is below.' : <>New ideas from the site and emails show up here. Somebody called? <button className="txt" onClick={() => openAdd({ what: 'client' })}>Add them</button></>}</p>}
           </Block>
           {after.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!waiting.length && i === 0} />)}</ul></Block>}
+          {!!c.spam && <p className="quiet-line"><a className="txt" href="#inbox/spam">The assistant moved {c.spam} to Spam</a></p>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
           <NotifyNudge />
           <Setup ready={ready} />

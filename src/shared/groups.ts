@@ -34,6 +34,11 @@ export function groupsOf(o: Pick<Proposal, 'title' | 'items'>): Group[] {
   // Every part names a project: the first of those takes the proposal's place, and a proposal whose parts all name one project is one project.
   return first.items.length || all.length === 1 ? all : all.slice(1);
 }
+/**
+ * When the second payment is due, in words: "when it goes live", or, with several projects, which one does: the first, which holds the payments and whose launch dates them
+ * (platform.ts `launched`). An app's review can come weeks after the site (the rehearsal of December 18, 2026).
+ */
+export const whenLive = (o: Pick<Proposal, 'title' | 'items'>) => { const gs = groupsOf(o); return gs.length > 1 ? `when ${gs[0].name} goes live` : 'when it goes live'; };
 /** More than one project. Only then do the groups change anything. */
 export const isSplit = (o: Pick<Proposal, 'title' | 'items'>) => groupsOf(o).length > 1;
 

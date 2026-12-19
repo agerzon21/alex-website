@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Review } from '../shared/platform';
-import { nameProblem } from '../shared/reviews';
+import { nameProblem, namesPrice } from '../shared/reviews';
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { Bones, Icon, Loading, Nothing, Seg, Trouble } from './ui';
@@ -45,6 +45,7 @@ function One({ r }: { r: Review }) {
       <span className="rv-field"><input id={`rv${r.id}`} value={name} maxLength={80} autoComplete="off" aria-invalid={!!local} aria-describedby={`rv${r.id}h`} onChange={(e) => setName(e.target.value)} />{dirty && <button className="btn small" disabled={busy || !!local}>Save</button>}</span>
       <small id={`rv${r.id}h`} className={local ? 'bad' : 'soft'}>{local || `${first} said yes to showing it with their first name and business. The words stay exactly as written.`}</small>
     </form> : <p className="rv-no"><Icon n="hidden" s={18} />{first} wants it kept between you. It can't go on the site.</p>}
+    {r.status !== 'approved' && r.may_show && namesPrice(r.text) && <p className="rv-warn" role="note"><Icon n="alert" s={18} />This review names a price. The public site shows only project prices.</p>}
     <div className="rv-acts">
       {r.status !== 'approved' && r.may_show && <button className="go" disabled={busy || !!local || !name.trim()} onClick={approve}><Icon n="check" s={18} />Approve</button>}
       {r.status !== 'hidden' && <button className="btn" disabled={busy} onClick={() => save({ status: 'hidden' }, r.status === 'approved' ? 'Hidden. It leaves the site {when}.' : 'Hidden.')}><Icon n="hidden" s={18} />Hide</button>}

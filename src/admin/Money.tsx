@@ -2,7 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import Papers from './Agreement';
 import { api } from './api';
 import { later, note, oops, refresh, useData } from './store';
-import { addMonths, monthName, today } from './time';
+import { OwedBlock } from './Owed';
+import { addMonths, monthName, shortDay, today } from './time';
 import { Block, Bones, Field, Icon, Loading, Seg, Trouble } from './ui';
 
 type Any = any;
@@ -19,14 +20,15 @@ export default function Money() {
   const add = async (e: FormEvent) => { e.preventDefault(); try { await api('admin/money', { ...f, amount: f.amount.replace(/[$,\s]/g, '') }); note(`${f.label} is added`); setF({ ...f, label: '', amount: '' }); refresh(); } catch (x) { oops(x); } };
   // A stopped line still counts in the month it was paid for. Then it can be removed, for example after a typing mistake.
   const end = (r: Any) => { const stop = r.repeats !== 'once' && !over(r), set = stop ? setEnded : setGone, back = () => set((g) => g.filter((x) => x !== r.id)); set((g) => [...g, r.id]); later(stop ? `${r.label} stops. What you paid stays written down.` : `${r.label} is removed${r.repeats === 'once' ? '' : ', from past months too'}`, () => api(`admin/money/${r.id}`, stop ? { stop: true } : { remove: true }).then(refresh, (x) => { back(); oops(x); }), back); };
-  const sum = (l: Any[]) => l.reduce((t, r) => t + Number(r.cents), 0), income = v.income.filter((r: Any) => !gone.includes(r.id)), costs = v.costs.filter((r: Any) => !gone.includes(r.id)), over = (r: Any) => r.ends || ended.includes(r.id), came = sum(income), spent = sum(costs), made = came - spent, fees = costs.find((r: Any) => r.auto && r.label === CARD_FEES);
+  const sum = (l: Any[]) => l.reduce((t, r) => t + Number(r.cents), 0), income = v.income.filter((r: Any) => !gone.includes(r.id)), costs = v.costs.filter((r: Any) => !gone.includes(r.id)), over = (r: Any) => (r.ends && !(r.until > today())) || ended.includes(r.id), came = sum(income), spent = sum(costs), made = came - spent, fees = costs.find((r: Any) => r.auto && r.label === CARD_FEES);
   // They count themselves. Shown without any cost too, so it is clear that nothing is forgotten. Card fees only once cards are set up.
   const counted = ['Google Ads', ...(v.cards ? [CARD_FEES] : []), 'The assistant'].filter((l) => !costs.some((r: Any) => r.auto && r.label === l)).map((label) => ({ label, cents: 0, note: 'Nothing yet, counted automatically' })), usual = USUAL.filter(([l]) => !v.tools.includes(l));
-  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : OFTEN[r.repeats])}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
+  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : r.ends ? `${OFTEN[r.repeats]}, until ${shortDay(r.until)}` : OFTEN[r.repeats])}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
   return (
     <main className="pg">
       <header className="head"><div><h1>Money</h1><p className="lead">{came || spent ? <><b>{usd(came)}</b> came in and <b>{usd(spent)}</b> went out{fees ? ', card fees included' : ''}. {made >= 0 ? <>You made <b>{usd(made)}</b>.</> : <>You are <b className="late">{usd(-made)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}{v.tax > 0 && <> On top, you collected <b>{usd(v.tax)}</b> sales tax, which goes to the state.</>}</> : v.tools.length ? 'Nothing for this month.' : `Nothing written down for this month yet. Clients, Google Ads${v.cards ? ', card fees' : ''} and the assistant count themselves. Add your tools once, below.`}</p></div>
         <div className="stepper"><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, -1).slice(0, 7))} aria-label="Month before"><Icon n="left" /></button><b aria-live="polite">{monthName(`${v.month}-01`)}</b><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, 1).slice(0, 7))} aria-label="Month after"><Icon n="right" /></button></div></header>
+      <OwedBlock o={v.owed} />
       <div className="two"><Block title="In" act={<em className="sum">{usd(came)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>
         <Field label="Which way?" group><Seg className="full" label="Which way?" value={f.kind} items={[['out', 'I paid'], ['in', 'I received']]} set={(kind) => setF({ ...f, kind })} /></Field>

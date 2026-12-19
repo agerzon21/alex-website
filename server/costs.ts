@@ -17,7 +17,10 @@ export const BY_CARD = `(y.paid_on IS NOT NULL AND (y.stripe_pi IS NOT NULL OR y
  * A month of a plan adds Billing's share, which Stripe takes apart from the charge, so that part is always worked out. A refund or a lost dispute changes nothing: Stripe keeps its fee.
  */
 export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NOT NULL THEN round(${GOT} * ${FEE.percent} / 100 + ${FEE.cents})::int ELSE 0 END) + CASE WHEN y.stripe_invoice IS NOT NULL THEN round(${TOTAL} * ${FEE.monthly} / 100)::int ELSE 0 END)`;
-const thisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }), thisMonth = () => today().slice(0, 7);
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+/** money.service of a line written down under Costs, Other and temporary: no service owns it, whatever its name begins with. */
+const OTHER = 'other';
 const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
@@ -94,7 +97,7 @@ export async function costs() {
     const mail = s.key === 'resend' && M.get(m) ? `. ${plain(M.get(m)!.n)} emails to people this month, sign-in codes not counted` : '';
     return { ...base, cents: l.reduce((t, x) => t + Number(x.cents), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${mail}` };
   };
-  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: Number(l.cents), about: false, basis: l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page' }));
+  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: Number(l.cents), about: false, basis: l.service === OTHER ? (l.ends ? `Monthly, ${l.ends < today() ? 'ended' : 'until'} ${dayName(l.ends)}` : 'Monthly, until you end it') : l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page' }));
 
   // From the first month with any cost, at most twelve.
   const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards, ...disputes].map((r) => r.m)].filter((m) => m <= now).sort();
@@ -116,6 +119,8 @@ export async function costs() {
     /** How much of the email plan is used. Resend's free plan: 3,000 a month and 100 a day. MAIL_A_DAY is set once the plan is bigger. */
     mail: { month: mailNow, plan: process.env.MAIL_A_DAY ? null : 3000 },
     services: used.map((s) => ({ key: s.key, name: s.name, cost: s.cost, per: s.per ?? 'month', prices: (own.get(s.key) ?? []).map((l) => ({ id: l.id, cents: Number(l.cents), repeats: l.repeats, from: l.starts.slice(0, 7), until: l.ends?.slice(0, 7) ?? null })) })),
+    /** Other and temporary costs: every line that repeats and belongs to no service, as Fax.Plus until the EIN arrives. One that ended shows as ended for a year, then only in the months it ran. */
+    others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: Number(l.cents), repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER })),
   };
 }
 
@@ -136,4 +141,27 @@ export async function setPrice(b: Record<string, any>) {
     const row = (await q(`INSERT INTO money (kind, label, cents, repeats, starts, ends, service) VALUES ('out', $1, $2, $3, $4::date, $5::date - 1, $6) RETURNING id::int`, [s.name, cents, repeats, day, next ? `${next.starts.slice(0, 7)}-01` : null, s.key]))[0];
     return { ok: true, id: row.id, replaced: same.length };
   });
+}
+
+/**
+ * Costs, Other and temporary: a line with a name, a monthly price and, if it is known, the day it ends (Fax.Plus until the EIN arrives).
+ * It counts every month from this one until the month of its last day, on the Money page too, and after that day it shows as ended. Nothing is deleted when it ends.
+ * `id`: change when it ends (`ends`, a day or null for no end), or `remove` it after a typing mistake. Only lines that no service owns.
+ */
+export async function saveOther(id: number | null, b: Record<string, any>) {
+  const ends = b.ends == null || b.ends === '' ? null : str(b.ends, 10), real = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && new Date(`${d}T12:00:00Z`).toISOString().startsWith(d);
+  if (ends !== null && (!real(ends) || ends < shift(thisMonth(), -36) || ends > shift(thisMonth(), 120))) throw new Fail(400, 'Choose the day it ends, or no end.');
+  if (id) {
+    const l = (await q(`SELECT id::int, label, service, starts::text FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
+    if (!l || ownerOf(l, inUse())) throw new Fail(404, 'That cost is gone.');
+    if (b.remove === true) { await q(`DELETE FROM money WHERE id = $1`, [id]); return { ok: true }; }
+    if (ends !== null && ends < l.starts) throw new Fail(400, 'It can\'t end before it started.');
+    await q(`UPDATE money SET ends = $2::date WHERE id = $1`, [id, ends]);
+    return { ok: true };
+  }
+  const label = str(b.label, 120).replace(/\s+/g, ' ').trim(), dollars = Number(String(b.amount ?? '').replace(/[$,\s]/g, '')), cents = Math.round(dollars * 100);
+  if (!label) throw new Fail(400, 'Name what it is.');
+  if (!Number.isFinite(dollars) || cents <= 0 || cents > 1e8) throw new Fail(400, 'Type what it costs a month.');
+  if (ends !== null && ends < today()) throw new Fail(400, 'Choose a day from today on, or no end.');
+  return (await q(`INSERT INTO money (kind, label, cents, repeats, starts, ends, service) VALUES ('out', $1, $2, 'month', $3::date, $4::date, $5) RETURNING id::int`, [label, cents, today(), ends, OTHER]))[0];
 }

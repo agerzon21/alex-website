@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { shownPhone } from '../shared/typed';
 import { PACKAGES, RUNS } from '../site/pricing';
 import type { Line, Memory } from '../shared/helper';
@@ -8,7 +8,7 @@ import type { CalEvent, PersonPage } from '../shared/platform';
 import { foreign, tongue, type Tongue } from '../shared/tongue';
 import { callAt, called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
-import { askHelper, BESIDE, boxKey, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
+import { askHelper, BESIDE, boxKey, composing, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useDesk } from './desk';
 import { addTalk, HelperToggle, Remember, writeProposal } from './Helper';
 import { Chan, CHAN } from './chan';
 import { pickedKind } from './Proposal';
@@ -16,9 +16,9 @@ import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
 import RichBox, { type BoxEl } from './RichBox';
 import { create, note, oops, refresh, remove, useData } from './store';
-import { answered } from './talk';
+import { answered, offeredIn } from './talk';
 import { clock, dayOf, local, nameDay } from './time';
-import { Icon, Mail, Menu, PHONE, Select, STAGE_DOT, useMedia } from './ui';
+import { Icon, type Item, Mail, Menu, PHONE, Select, STAGE_DOT, useMedia } from './ui';
 import { KIND_HINTS, KIND_NAMES, KINDS, type Kind } from '../shared/inbox';
 import { Shut } from './Unreached';
 import { campaign } from './journey';
@@ -27,9 +27,11 @@ import { SampleSheet } from './Samples';
 import { go } from './where';
 import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
+import { flat } from '../shared/markup';
 import { closed as signedOut } from './wipe';
 import Aside, { useAsideOpen } from './Aside';
 import { Mic } from './Mic';
+import './thread.css';
 
 type Any = any;
 /** The last thing from them on this screen. The server compares, so that nothing that came meanwhile is put away unread. */
@@ -38,20 +40,29 @@ const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.ma
 const atInsta = (name: string) => `https://www.instagram.com/${encodeURIComponent(name)}/`;
 const age = (iso: string) => (Date.now() - +new Date(iso)) / 60_000;
 
-/** The email exactly as it was sent, in a locked frame that can show it but can't run anything. */
-function Rich({ id, sized }: { id: number; sized: () => void }) {
+/** The email exactly as it was sent, in a locked frame that can show it but can't run anything. An email laid out wider than the screen is made smaller until it fits, and its links open in a new tab, without telling the other site where they came from. */
+function Rich({ id, sized, whole }: { id: number; sized: () => void; /** In the reader: the quoted part behind "Show quoted text". */ whole?: boolean }) {
   const [v, setV] = useState<Any>(null), [pictures, setPictures] = useState(false), [older, setOlder] = useState(false), [hasOlder, setHasOlder] = useState(false), [fail, setFail] = useState('');
-  const frame = useRef<HTMLIFrameElement>(null), watch = useRef<ResizeObserver>();
+  const frame = useRef<HTMLIFrameElement>(null), watch = useRef<ResizeObserver>(), wide = useRef(0);
   useEffect(() => { api(`admin/messages/${id}/view${pictures ? '?pictures=1' : ''}`).then(setV, (e) => setFail(e.message)); }, [id, pictures]);
   const fit = useCallback(() => {
     const d = frame.current?.contentDocument; if (!d?.body) return;
+    d.querySelectorAll('a[href]').forEach((a) => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); });
     // Gmail puts answers between the old lines, and everything somebody passes on, into the same box as the old email. Those words are new, so that box stays.
     const spoken = (e: HTMLElement) => { if (!e.matches('div.gmail_quote')) return false; const own = e.cloneNode(true) as HTMLElement; own.querySelectorAll('blockquote, .gmail_attr').forEach((x) => x.remove()); return !!own.textContent?.trim(); };
     const old = [...d.querySelectorAll<HTMLElement>('.gmail_quote, blockquote[type=cite], #divRplyFwdMsg, #appendonsend, .yahoo_quoted, .moz-cite-prefix')].filter((e) => !spoken(e));
     setHasOlder(old.length > 0 && (d.body.innerText.trim().length > 0));
     old.forEach((e) => { e.style.display = older ? '' : 'none'; });
-    const size = () => { if (frame.current) frame.current.style.height = `${Math.max(40, d.body.scrollHeight + 6)}px`; sized(); };
-    size(); watch.current?.disconnect(); watch.current = new ResizeObserver(size); watch.current.observe(d.body);
+    wide.current = 0;
+    const size = () => {
+      const f = frame.current, r = d.documentElement; if (!f) return;
+      // Measured once for each width of the frame: zoom changes the size, which would measure again.
+      if (f.clientWidth !== wide.current) { wide.current = f.clientWidth; r.style.zoom = ''; const w = r.scrollWidth; if (w > f.clientWidth + 4 && f.clientWidth > 0) r.style.zoom = String(Math.max(0.45, f.clientWidth / w)); }
+      // Engines differ: some give the box zoomed, some not. A box wider than the frame was not zoomed yet.
+      const box = r.getBoundingClientRect(), z = box.width > f.clientWidth + 4 ? Number(r.style.zoom) || 1 : 1;
+      f.style.height = `${Math.max(40, Math.ceil(box.height * z) + 6)}px`; sized();
+    };
+    size(); watch.current?.disconnect(); watch.current = new ResizeObserver(size); watch.current.observe(d.body); watch.current.observe(frame.current!);
   }, [older, sized]);
   useEffect(() => { fit(); return () => watch.current?.disconnect(); }, [fit]);
   if (fail) return <p className="ib-warn">{fail}</p>;
@@ -59,7 +70,7 @@ function Rich({ id, sized }: { id: number; sized: () => void }) {
   return <>
     {v.remote && !pictures && !v.doc.includes('data: https:') && <button className="ib-link" onClick={() => setPictures(true)}>Show pictures</button>}
     <iframe ref={frame} title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={v.doc} onLoad={fit} />
-    {hasOlder && <button className="ib-link" onClick={() => setOlder(!older)}>{older ? 'Hide earlier emails' : 'Show earlier emails'}</button>}
+    {hasOlder && <button className="ib-link" aria-expanded={older} onClick={() => setOlder(!older)}>{whole ? (older ? 'Hide quoted text' : 'Show quoted text') : older ? 'Hide earlier emails' : 'Show earlier emails'}</button>}
   </>;
 }
 
@@ -168,7 +179,7 @@ function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the
   const dial = String(t.person.phone ?? '').replace(/(?!^)\+|[^\d+]/g, ''), wa = dial.startsWith('+') ? dial.slice(1) : dial.length === 10 ? `1${dial}` : dial; // WhatsApp wants the country, and most numbers here are American.
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
   return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
-    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`}>WhatsApp</a></>}</div>;
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times, offeredIn(t.messages)) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`}>WhatsApp</a></>}</div>;
 }
 
 /** They answered "Suggest a call": one tap puts the time they chose into the calendar. After that "Confirm the call" is the first ready text. */
@@ -228,9 +239,52 @@ function useLeft(chat: Any): { open: boolean; text: string; soon: boolean } {
 
 /** An email of Alex's that can become an example for the assistant. Chats are too short and loose for that. */
 const canShow = (t: Any, m: Any) => m.direction === 'out' && !t.chat && !/failed|bounced/.test(m.status) && m.body.split(/\s+/).length >= 8;
+/** Copies a text, and says so. */
+const copy = (text: string, what: string) => navigator.clipboard.writeText(text).then(() => note(`${what} copied`), () => note(`${what} couldn't be copied. Select it and copy it by hand.`, { bad: true }));
+const still = () => {};
+/** A file that came with a message: a sound plays here, a kept file opens, one that wasn't kept says why. */
+const File = ({ f, chat }: { f: Any; chat: boolean }) => (f.saved && f.sound ? <audio className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} />
+  : f.saved ? <a className="ib-file" href={`/api/admin/files/${f.id}`}><Icon n="file" s={18} />{f.name} <span>{size(f.size)}</span></a>
+  : <span className="ib-file"><Icon n="file" s={18} />{f.name} <span>{!chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>);
+
+/** One message on the whole screen: all of it with the quoted part folded, its pictures and files, and what can be done with it. Escape, Back or the cross closes it; the arrows go to the message before or after. */
+function Reader({ t, id, go, close, reply, make, example }: { t: Any; id: number; go: (id: number) => void; close: () => void; reply?: () => void; make: (m: Any) => void; example: (id: number) => void }) {
+  const ref = useRef<HTMLDialogElement>(null), body = useRef<HTMLDivElement>(null), list = t.messages.filter((m: Any) => !m.robot), i = list.findIndex((m: Any) => Number(m.id) === id), m = list[i], chat = !!t.chat;
+  useLayoutEffect(() => { const d = ref.current!; d.showModal(); return () => { if (d.open) d.close(); }; }, []);
+  useEffect(() => { body.current?.scrollTo(0, 0); ref.current?.querySelector<HTMLElement>('.ib-reader-page h2')?.focus({ preventScroll: true }); }, [id]);
+  if (!m) return null;
+  const files = t.files.filter((f: Any) => f.message_id === m.id), pics = files.filter((f: Any) => isPicture(f, m)), rest = files.filter((f: Any) => !isPicture(f, m));
+  const mine = m.direction === 'out', who = mine ? 'You' : m.from_name || m.from_email || called(t.person), address = mine ? t.person.email : m.from_email || t.person.email;
+  return (
+    <dialog ref={ref} className="ib-reader" aria-label={mine ? 'Your message' : `Message from ${who}`} onCancel={(e) => { e.preventDefault(); close(); }}>
+      <header>
+        <button className="ib-icon" onClick={close} aria-label="Close" title="Close (Esc)"><Icon n="x" s={22} /></button>
+        <span className="ib-count" aria-live="polite">{i + 1} of {list.length}</span>
+        <button className="ib-icon" disabled={i <= 0} onClick={() => go(Number(list[i - 1].id))} aria-label="Older message" title="Older message"><Icon n="left" s={22} /></button>
+        <button className="ib-icon" disabled={i >= list.length - 1} onClick={() => go(Number(list[i + 1].id))} aria-label="Newer message" title="Newer message"><Icon n="right" s={22} /></button>
+      </header>
+      <div ref={body} className="ib-reader-body">
+        <article className={`ib-reader-page ib-${m.direction}`}>
+          <h2 tabIndex={-1}>{chat ? `${chatName(t.channel)} message` : t.channel === 'site' && !mine ? 'From the form on your site' : subjectOf(m.subject || t.subject)}</h2>
+          <div className="ib-reader-who"><b>{who}</b>{address && !chat && <span className="ib-addr">{mine && 'to '}<Mail to={address} /><button className="ib-icon ib-copy" onClick={() => copy(address, 'The address')} aria-label={`Copy ${address}`} title="Copy the address"><Icon n="copy" s={17} /></button></span>}<time dateTime={m.created_at}>{when(m.created_at)}</time>{mine && <State m={m} channel={t.channel} chat={chat} />}</div>
+          {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
+          {pics.length > 0 && <div className="ib-reader-pics">{pics.map((f: Any) => <a key={f.id} href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} /></a>)}</div>}
+          <div className="ib-reader-text">{m.rich && !mine ? <Rich id={m.id} sized={still} whole /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} full marked={mine} />}</div>
+          {rest.length > 0 && <div className="ib-reader-files" aria-label="Files">{rest.map((f: Any) => <File key={f.id} f={f} chat={chat} />)}</div>}
+        </article>
+      </div>
+      <footer>
+        {reply && <button className="ib-go" onClick={reply}><Icon n="reply" s={20} />Reply</button>}
+        <button onClick={() => copy(m.whole || m.body, 'The text')}><Icon n="copy" s={18} />Copy text</button>
+        {m.request ? <a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a> : canAsk(t, m) && <button onClick={() => make(m)}>Make it a request</button>}
+        {m.sample ? <a href="#assistant">An example for the assistant</a> : canShow(t, m) && <button onClick={() => example(Number(m.id))}>Use as an example</button>}
+      </footer>
+    </dialog>
+  );
+}
 /** What a line of the assistant would like to remember. */
 const offers = (l: Line) => l.offers.flatMap((o, n) => (o.type === 'memory' && o.memory ? [{ ...o.memory, line: l.id, n }] : []));
-function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t: Any; ready: Any; /** Opens an email as an example. */ show: (message: number) => void; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void> }) {
+function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpen }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void>; /** Folded to one slim bar, or open: a sheet over the conversation on a phone, the lower part of it on a computer. Folding keeps every word. */ open: boolean; setOpen: (on: boolean) => void }) {
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
@@ -243,7 +297,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const [back, setBack] = useState<Version[]>(kept.back ?? []), [fwd, setFwd] = useState<Version[]>(kept.fwd ?? []);
   const [ask, setAsk] = useState(''), [learned, setLearned] = useState<(Memory & { line: number; n: number })[]>([]);
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
-  const [suggest, setSuggest] = useState(0), box = useRef<BoxEl>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
+  const box = useRef<BoxEl>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
   const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && !!p.email && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
@@ -270,8 +324,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
     setBusy('');
   };
   // This client's assistant sees and changes the reply from its panel. While that is open beside the page, it is the only place to talk to it.
-  const { open } = useDesk(), beside = useMedia(BESIDE) && open, live = useRef({ write, put: (_: string) => {} });
-  live.current = { write, put: (x) => put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []) };
+  const { open: panel } = useDesk(), beside = useMedia(BESIDE) && panel, live = useRef({ write, put: (_: string) => {} });
+  live.current = { write, put: (x) => { setOpen(true); put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []); } };
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
   // On a phone the question what to remember stands below the email that was just sent. It comes into view, unless Alex is typing or looking at something else by then.
@@ -284,7 +338,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
     setBusy('send'); setFail('');
     try {
       const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
-      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); refresh();
+      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); setOpen(false); refresh();
       clearNews(); stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
       // It takes the assistant a moment to see what Alex changed. Nobody waits for that. Asked once the sent email stands there, because the page moves to that one first.
@@ -304,11 +358,21 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   const lang = useMemo(() => foreign(t.messages), [t.messages]), english = !!lang && busy !== 'write' && tongue(text) === 'English', into = (how = '') => write(`${how}Write it in ${lang}, the language they wrote in.`);
   const aside = useAsideOpen() && !!ready.agent; // The assistant under the box (Aside.tsx): while it is open, its box takes the place of the one-line question.
   const pickPhoto = async (f?: File) => { if (f) try { setFail(''); setPhoto(await photoOf(f)); } catch (e) { setFail((e as Error).message); } };
-  if (!left.open && !busy) return <div className="ib-reply"><Closed t={t} text={text} ready={ready} reload={reload} clear={() => { stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
+  // Folded: one slim bar that says what waits in it. Open on a phone: a sheet over the whole conversation, with its own way back down.
+  const first = nameless(p) ? 'them' : name.split(' ')[0], shut = !left.open && !busy;
+  const fold = () => { setOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ib-compose-bar')?.focus({ preventScroll: true })); };
+  const slim = !open && <button type="button" className="ib-compose-bar" aria-expanded="false" onClick={() => { setOpen(true); if (!phone) requestAnimationFrame(() => box.current?.focus()); }}>
+    <Icon n="reply" s={20} /><b>Reply</b>{busy === 'write' ? <span className="ib-soft">Writing…</span> : shut ? <span className="ib-soft">The {chatName(t.channel)} chat is closed for now</span> : drafty ? <em className="ib-drafty">Draft ready</em> : text.trim() ? <em className="ib-drafty ib-mine">Your answer</em> : null}
+    <span className="ib-peek">{shut ? '' : flat(text).replace(/\s+/g, ' ')}</span><Icon n="lift" s={20} /></button>;
+  // With nothing in it yet, the assistant can start from the bar: the sheet opens and the draft comes into it.
+  const bar = !open && <div className="ib-compose-row">{slim}{!text.trim() && !busy && !shut && ready.agent && t.folder !== 'junk' && <button type="button" className="ib-compose-draft" onClick={() => { setOpen(true); write(''); }}><Icon n="assistant" s={18} />{waiting ? 'Write a follow-up' : 'Write a draft'}</button>}</div>;
+  const top = open && <div className="ib-compose-top"><button type="button" className="ib-compose-shut" onClick={fold} aria-label="Hide the reply" title="Hide the reply, keep the words"><Icon n="down" s={24} /></button><b>{shut ? `Write to ${first}` : `Reply to ${first}`}</b></div>;
+  if (shut) return <div className={`ib-reply${open ? ' ib-open' : ' ib-folded'}`}>{top}{bar}<Closed t={t} text={text} ready={ready} reload={reload} clear={() => { stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk); setNow({ text: '', used: null }); setBack([]); setFwd([]); }} /></div>;
   return (
-    <div className="ib-reply">
+    <div className={`ib-reply${open ? ' ib-open' : ' ib-folded'}`}>
+      {top}
       {learned.length > 0 && !beside && <div className="ib-learned" ref={asked} style={{ scrollMargin: 90 }}>{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
-      {t.suggest && suggest !== t.suggest && <div className="ib-learned"><div className="hp-card"><small>Use this as an example?</small><p>You wrote your last answer yourself, and they liked it. The assistant can learn from it how you answer.</p><div className="hp-two"><span className="soft">You see it first, without names</span><span className="hp-yes"><button className="btn small" onClick={() => { setSuggest(t.suggest); api('admin/samples/no', { message: t.suggest }).catch(() => {}); }}>No</button><button className="btn small solid" onClick={() => show(t.suggest)}>Yes, show me</button></span></div></div></div>}
+      {bar}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
@@ -340,7 +404,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar">{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
+        <div className="ib-bar"><button type="button" className="ib-hide" onClick={fold} aria-label="Hide the reply" title="Hide the reply, keep the words"><Icon n="down" s={20} /></button>{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
           {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>
@@ -351,14 +415,67 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, show }: { t:
   );
 }
 
+/** While the reader lies over the conversation, Back (the browser's, Android's, Safari's swipe) closes it first. */
+function useBack(on: boolean, close: () => void) {
+  const shut = useRef(close); shut.current = close;
+  useEffect(() => {
+    if (!on) return;
+    const key = `r${Date.now()}`; let gone = false;
+    history.pushState({ ...(history.state ?? {}), ibOver: key }, '');
+    const pop = () => { if (history.state?.ibOver !== key) { gone = true; shut.current(); } };
+    addEventListener('popstate', pop);
+    return () => { removeEventListener('popstate', pop); if (!gone && history.state?.ibOver === key) history.back(); };
+  }, [on]);
+}
+/** The app from the Home Screen has no Back of its own: a finger from the left edge pulls the conversation aside, and past a third of the way it goes back to the list. Safari and Android do this themselves. */
+const APP = (navigator as Any).standalone === true;
+const SIZE = 'gerz.reply.size';
+function useSwipe(el: React.RefObject<HTMLElement>, back: () => void, on: boolean) {
+  const leave = useRef(back); leave.current = back;
+  useEffect(() => {
+    const e = el.current; if (!e || !on || !APP) return;
+    let x0 = 0, y0 = 0, dx = 0, track = false, going = false; const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const start = (v: TouchEvent) => { const f = v.touches[0]; track = v.touches.length === 1 && f.clientX < 24; going = false; dx = 0; x0 = f.clientX; y0 = f.clientY; };
+    const move = (v: TouchEvent) => {
+      if (!track) return; const f = v.touches[0], dy = f.clientY - y0; dx = f.clientX - x0;
+      if (!going) { if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { track = false; return; } if (dx < 10) return; going = true; e.closest('.ib')?.classList.add('ib-peek'); }
+      v.preventDefault(); e.style.transition = 'none'; e.style.transform = `translateX(${Math.max(0, dx)}px)`;
+    };
+    const end = () => {
+      if (!going) { track = false; return; } track = going = false; const far = dx > Math.min(130, innerWidth / 3), ms = calm.matches ? 0 : 180;
+      e.style.transition = ms ? `transform ${ms}ms ease-out` : ''; e.style.transform = far ? 'translateX(100%)' : '';
+      setTimeout(() => { e.style.transition = ''; if (far) leave.current(); else e.closest('.ib')?.classList.remove('ib-peek'); }, ms);
+    };
+    e.addEventListener('touchstart', start, { passive: true }); e.addEventListener('touchmove', move, { passive: false }); e.addEventListener('touchend', end); e.addEventListener('touchcancel', end);
+    return () => { e.removeEventListener('touchstart', start); e.removeEventListener('touchmove', move); e.removeEventListener('touchend', end); e.removeEventListener('touchcancel', end); e.closest('.ib')?.classList.remove('ib-peek'); };
+  }, [el, on]);
+}
+
 export default function Thread({ id, back, changed, sent, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
   const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState(''), [example, setExample] = useState(0);
-  const phone = useMedia(PHONE), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
+  // The reply starts folded, so the messages have the screen. It opens by itself only for a text that was chosen elsewhere for it, and stays open until the tab closes.
+  const [writing, setWriting] = useState(() => !!offered(id) || composing(id)), write = useCallback((on: boolean) => { setWriting(on); composing(id, on); }, [id]);
+  const [reading, setReading] = useState(0), [nope, setNope] = useState(0), [far, setFar] = useState(false), [tuck, setTuck] = useState(false);
+  // On a computer the open reply can be pulled higher or lower at its top edge; the height is kept on this device. A double click gives back the usual one.
+  const [size, setSize] = useState(() => { try { return Number(localStorage.getItem(SIZE)) || 0; } catch { return 0; } }), talk = useRef<HTMLDivElement>(null);
+  const keep = (n: number) => { setSize(n); try { if (n) localStorage.setItem(SIZE, String(n)); else localStorage.removeItem(SIZE); } catch { /* private mode */ } };
+  const grip = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = talk.current, r = box?.querySelector<HTMLElement>('.ib-reply'); if (!box || !r || e.button) return; e.preventDefault();
+    const y0 = e.clientY, h0 = r.offsetHeight, most = box.clientHeight * 0.88, g = e.currentTarget; g.setPointerCapture(e.pointerId); let h = h0;
+    const move = (v: PointerEvent) => { h = Math.round(Math.min(most, Math.max(150, h0 - (v.clientY - y0)))); box.style.setProperty('--ib-reply-h', `${h}px`); box.classList.add('ib-sized'); };
+    const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); if (h !== h0) keep(h); };
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  };
+  const nudge = (e: React.KeyboardEvent) => { const r = talk.current?.querySelector<HTMLElement>('.ib-reply'), most = (talk.current?.clientHeight ?? 0) * 0.88; if (!r || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); keep(Math.round(Math.min(most, Math.max(150, r.offsetHeight + (e.key === 'ArrowUp' ? 40 : -40))))); };
+  const phone = useMedia(PHONE), narrow = useMedia('(max-width:429px)'), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
+  const room = useRef<HTMLElement>(null), mails = useRef<HTMLDivElement>(null), unseen = useRef<number | null>(null);
   // Opens at the end, as a chat does. A newest email that is taller than the window is read from its start, with the summary above it.
   const show = useCallback(() => { const l = last.current, box = l?.closest<HTMLElement>('.ib-mails'); if (!pinned.current || !l || !box) return; const tall = !box.closest('.ib-is-chat') && l.offsetHeight + (top.current?.offsetHeight ?? 0) > box.clientHeight * 0.8; if (!tall) box.scrollTop = box.scrollHeight; else if (l.matches('.ib-mail ~ .ib-mail')) (top.current ?? l).scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
     const n = String(x.messages.filter((m: Any) => m.direction === 'in').at(-1)?.id ?? '');
     if (newest.current !== null && n !== newest.current) setNews(true);
+    // What was new when it opened: from the first message of theirs after Alex's last one. It stays marked while the conversation is open.
+    if (unseen.current === null) { const real = x.messages.filter((m: Any) => !m.robot); let i = real.length; while (i > 0 && real[i - 1].direction !== 'out') i--; const f = x.unread ? real.slice(i).find((m: Any) => m.direction === 'in') : null; unseen.current = f && real.indexOf(f) > 0 ? Number(f.id) : 0; }
     newest.current = n; setT(x); setFail(''); changed();
   }, (e) => setFail(e.message)), [id]); // eslint-disable-line
   useEffect(() => { load(); }, [load]);
@@ -367,6 +484,20 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   useEffect(() => { if (!here) return; show(); const stop = () => { pinned.current = false; }, w = setTimeout(stop, 3000), on = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const; on.forEach((e) => addEventListener(e, stop, { passive: true })); return () => { clearTimeout(w); on.forEach((e) => removeEventListener(e, stop)); }; }, [here, count, show]);
   // The summary, pictures and the answer box take their size a moment later: until Alex scrolls, the end stays in view.
   useEffect(() => { const box = here ? document.querySelector<HTMLElement>('.ib-mails') : null; if (!box) return; const w = new ResizeObserver(() => show()); w.observe(box); [...box.children].forEach((c) => w.observe(c)); return () => w.disconnect(); }, [here, count, show]);
+  // Far from the end, a button goes back to the newest message. On a phone, reading on hides the strip under the header, and going back up brings it back.
+  useEffect(() => {
+    const b = mails.current; if (!b) return; let y = b.scrollTop, way = 0, calm = 0, tucked = false;
+    const on = () => {
+      const at = b.scrollTop; setFar(b.scrollHeight - at - b.clientHeight > Math.max(320, b.clientHeight * 0.7));
+      const d = at - y; y = at; if (!phone || pinned.current || Date.now() < calm) { way = 0; return; }
+      way = d * way > 0 || !way ? way + d : d;
+      const now = at < 8 ? false : way > 40 ? true : way < -40 ? false : tucked;
+      if (now !== tucked) { tucked = now; way = 0; calm = Date.now() + 350; setTuck(now); }
+    };
+    on(); b.addEventListener('scroll', on, { passive: true }); return () => b.removeEventListener('scroll', on);
+  }, [here, phone]);
+  const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  const jump = () => { const b = mails.current, l = last.current; setNews(false); if (!b) return; if (l && l.offsetHeight > b.clientHeight * 0.8) l.scrollIntoView({ block: 'start', behavior: smooth() }); else b.scrollTo({ top: b.scrollHeight, behavior: smooth() }); };
   // Opened from another page, the focus stands on "Inbox" until the conversation is there.
   useEffect(() => { const h = document.querySelector<HTMLElement>('.ib-thread h2'); if (here && h && document.activeElement?.matches('h1')) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [here]);
   // Something new came in, according to the list.
@@ -380,6 +511,8 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   // A photo or a voice note comes a moment after its message.
   const coming = t?.files.some((f: Any) => f.coming && age(t.messages.find((m: Any) => m.id === f.message_id)?.created_at) < 15);
   useEffect(() => { if (!coming) return; const w = setTimeout(load, 4000); return () => clearTimeout(w); }, [coming, t, load]);
+  useBack(reading > 0, () => setReading(0));
+  useSwipe(room, back, phone && !reading && !writing);
   // Unrelated is the folder 'junk', with a kind (server/sort.ts). Undo puts it back as it was, kind and all.
   const move = (folder: string, kind?: Kind) => { const was = t!.folder, wasKind = t!.kind && t!.kind !== 'inbox' ? t!.kind : 'spam'; return api(`admin/threads/${id}`, { folder, ...(kind ? { kind } : {}), seen: seen(t) }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? `Moved to Unrelated: ${KIND_NAMES[kind ?? 'spam']}` : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was, ...(was === 'junk' ? { kind: wasKind } : {}) }).then(changed, oops) }); }, async (e) => { if (e.status === 409) await load(); setFail(e.message); }); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
@@ -387,43 +520,67 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
   const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Times t={t} /><Moves t={t} agent={ready.agent} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
   const chat = !!t.chat, others = ((t.channels ?? []) as { channel: string; thread: number }[]).filter((c, i, all) => c.channel !== t.channel && all.findIndex((x) => x.channel === c.channel) === i); // The newest conversation of each other channel.
+  const p = t.person, number = p.phone || (t.chat?.phone ? `+${String(t.chat.phone).replace(/^\++/, '')}` : ''), dial = String(number).replace(/(?!^)\+|[^\d+]/g, ''), them = nameless(p) ? 'them' : first(p);
+  const more: Item[] = [
+    ...(phone ? [{ v: 'assistant', label: 'Assistant', hint: 'Ask it anything about your clients', icon: 'assistant' }] : []),
+    ...(dial.length > 6 && narrow ? [{ v: 'call', label: `Call ${shownPhone(number)}`, icon: 'phone' }] : []),
+    ...(p.email ? [{ v: 'email', label: 'Copy their email', hint: p.email, icon: 'copy' }] : []),
+    ...(dial.length > 6 ? [{ v: 'phone', label: 'Copy their number', hint: shownPhone(number), icon: 'copy' }] : []),
+    { v: 'unread', label: 'Mark as unread', hint: 'Back to the list, with the dot', icon: 'mail' },
+    { v: 'client', label: `Everything about ${them}`, icon: 'clients' },
+    ...others.map((c) => ({ v: `#${c.thread}`, label: `Their ${CHAN[c.channel] ?? 'email'} conversation`, icon: 'chat' })),
+  ];
+  const pick = (v: string) => {
+    if (v === 'assistant') setDesk({ open: true }); else if (v === 'call') location.href = `tel:${dial}`; else if (v === 'email') copy(p.email, 'Their email'); else if (v === 'phone') copy(shownPhone(number), 'Their number');
+    else if (v === 'unread') api(`admin/threads/${id}`, { unread: true }).then(() => { changed(); back(); note('Marked as unread'); }, oops); else if (v === 'client') go(`client/${p.id}`); else if (v.startsWith('#')) location.hash = v;
+  };
   return (
-    <section className={`ib-thread${chat ? ' ib-is-chat' : ''}`}>
+    <section ref={room} className={`ib-thread${chat ? ' ib-is-chat' : ''}${tuck ? ' ib-tucked' : ''}${writing ? ' ib-writes' : ''}`}>
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>
         <div className="ib-head"><h2><span>{called(t.person)}</span></h2>
           <p><Chan of={t.channel} size="s" /><span>{chat ? `${chatName(t.channel)}${t.chat.username ? ` · @${t.chat.username}` : t.person.phone || t.chat.phone ? ` · ${t.person.phone || `+${String(t.chat.phone).replace(/^\++/, '')}`}` : ''}` : t.channel === 'site' ? 'The form on your site' : subject}</span>{others.map((c) => <a key={c.thread} href={`#${c.thread}`} className="ib-also" aria-label={`Their ${CHAN[c.channel] ?? 'email'} conversation`} title={`Open their ${CHAN[c.channel] ?? 'email'} conversation`}><Chan of={c.channel} size="s" label={false} /></a>)}</p></div>
-        <div className="ib-tools"><HelperToggle />{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
-          <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu></div></header>
+        <div className="ib-tools"><HelperToggle />{dial.length > 6 && <a className="ib-call" href={`tel:${dial}`} aria-label={`Call ${shownPhone(number)}`} title={`Call ${shownPhone(number)}`}><Icon n="phone" s={20} /></a>}{t.folder === 'inbox' ? <button onClick={() => move('done')}>Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
+          <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu>
+          <Menu className="ib-more-menu" label="More" items={more} choose={pick}><Icon n="more" s={20} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
       {t.folder === 'junk' && t.moved_by === 'assistant' && <p className="ib-soft ib-slip ib-moved">Moved to {KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]} by the assistant. <button className="ib-link" onClick={() => move('inbox')}>Move back</button></p>}
       <div className="ib-work">
-        <div className="ib-talk">
+        <div ref={talk} className={`ib-talk${size && !phone ? ' ib-sized' : ''}`} style={size && !phone ? { ['--ib-reply-h' as string]: `${size}px` } : undefined}>
           {!wide && person}
-          <div className="ib-mails" tabIndex={phone ? undefined : 0} role="region" aria-label={`Messages with ${called(t.person)}`}>
+          <div className="ib-read">
+          <div ref={mails} className="ib-mails" tabIndex={phone ? undefined : 0} role="region" aria-label={`Messages with ${called(t.person)}`}>
             {t.channel !== 'site' && !chat && <p className="ib-title">{subject}</p>}
             {t.messages.length === 0 && <p className="ib-day ib-nothing"><span>No messages yet</span></p>}
             {t.messages.map((m: Any, i: number) => {
               const day = dayOf(m.created_at), before = t.messages[i - 1], fresh = !before || dayOf(before.created_at) !== day, files = t.files.filter((f: Any) => f.message_id === m.id), pics = files.filter((f: Any) => isPicture(f, m)), rest = files.filter((f: Any) => !isPicture(f, m));
               const joined = !fresh && !before.robot && before.direction === m.direction && +new Date(m.created_at) - +new Date(before.created_at) < 5 * 60_000, letter = !chat && (m.direction === 'in' || m.body.length > 600);
               const at = <time dateTime={m.created_at} title={when(m.created_at)}>{clock(local(m.created_at).min)}</time>, foot = <p className="ib-foot"><Chan of={t.channel} size="s" />{at}{m.direction === 'out' && <State m={m} channel={t.channel} chat={chat} />}</p>;
-              return <Fragment key={m.id}>{fresh && <p className="ib-day"><span>{nameDay(day)}</span></p>}{m.robot
+              const who = m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person), asked = Number(t.suggest) === Number(m.id) && nope !== Number(m.id);
+              return <Fragment key={m.id}>{fresh && <p className="ib-day"><span>{nameDay(day)}</span></p>}{Number(m.id) === unseen.current && <p className="ib-unseen" role="separator" aria-label="New since you last looked"><span>New</span></p>}{m.robot
               ? <details className="ib-robot" open={/^Your free website review/.test(m.subject ?? '') || undefined}><summary><span>{/^Your free website review/.test(m.subject ?? '') ? 'The free review, sent automatically' : 'Confirmation, sent automatically'}</span><State m={m} channel={t.channel} chat={false} /></summary><p className="ib-plain">{m.body}</p></details>
               : <>{!wide && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}${letter ? ' ib-card' : ''}${joined ? ' ib-joined' : ''}${pics.length && !m.body.trim() ? ' ib-only' : ''}`}>
-                {letter && <p className="ib-who"><b>{m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person)}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>}
+                {letter && <div className="ib-who"><p><b>{who}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>
+                  <button className="ib-expand" onClick={() => setReading(Number(m.id))} aria-label={`Open ${m.direction === 'out' ? 'your email' : `the ${t.channel === 'site' ? 'message' : 'email'} from ${who}`} on the whole screen`} title="Read it on the whole screen"><Icon n="expand" s={16} /><span>Open</span></button></div>}
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
                 {pics.length > 0 && <div className={`ib-pics ib-n${Math.min(pics.length, 3)}`}>{pics.map((f: Any) => <a key={f.id} className="ib-pic" href={`/api/admin/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/admin/files/${f.id}`} alt={f.name} loading="lazy" onLoad={show} /></a>)}</div>}
                 {m.rich && m.direction === 'in' ? <Rich id={m.id} sized={show} /> : (m.body || m.whole) && <Plain text={m.body} whole={m.whole} full={t.channel === 'site' && m.direction === 'in' && !m.whole} marked={m.direction === 'out'} />}{m.note && !(chat && files.length) && <p className="ib-soft">{m.note}</p>}
-                {rest.map((f: Any) => f.saved && f.sound ? <audio key={f.id} className="ib-sound" controls preload="metadata" src={`/api/admin/files/${f.id}`} aria-label={f.name} /> : f.saved ? <a key={f.id} className="ib-file" href={`/api/admin/files/${f.id}`}>{f.name} <span>{size(f.size)}</span></a> : <span key={f.id} className="ib-file">{f.name} <span>{!chat ? 'not kept here, see Gmail' : f.coming ? 'on its way' : f.size ? `${size(f.size)}, too large to keep. Ask for it by email` : 'could not be fetched. Ask them to send it again'}</span></span>)}
+                {rest.map((f: Any) => <File key={f.id} f={f} chat={chat} />)}
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {foot}
                 {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}
-                {m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
+                {/* The assistant would like to learn from this answer: a quiet line under it, never over the messages. */}
+                {asked ? <div className="ib-suggest" role="group" aria-label="Use this as an example?"><p><Icon n="assistant" s={18} /><span><b>Use this as an example?</b> They liked your answer. The assistant can learn from it how you answer; you see it first, without names.</span></p><span className="ib-two"><button className="ib-link" onClick={() => { setNope(Number(m.id)); api('admin/samples/no', { message: Number(m.id) }).catch(() => {}); }}>No</button><button className="ib-chip" onClick={() => setExample(Number(m.id))}>Yes, show me</button></span></div>
+                  : m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
               </article></>}</Fragment>; })}
           </div>
-          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { setNews(false); last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} reload={async () => { pinned.current = true; await load(); }} show={setExample} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} />
+          {(far || news) && <button type="button" className={`ib-jump${news ? ' ib-jump-new' : ''}`} onClick={jump} aria-label={news ? 'They wrote again. Go to the newest message' : 'Go to the newest message'} title="Newest message"><Icon n="down" s={20} />{news && <span>New message</span>}</button>}
+          </div>
+          {writing && !phone && <div className="ib-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the reply. Arrow keys change it, a double click gives back the usual one" title="Drag to give the reply more or less room" tabIndex={0} onPointerDown={grip} onKeyDown={nudge} onDoubleClick={() => { keep(0); talk.current?.classList.remove('ib-sized'); talk.current?.style.removeProperty('--ib-reply-h'); }} />}
+          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { if (phone) write(false); jump(); }} reload={async () => { pinned.current = true; await load(); }} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} open={writing} setOpen={write} />
         </div>
         {wide && <aside className="ib-side" aria-label="About this client"><div className="ib-top">{brief}</div>{person}</aside>}
       </div>
+      {reading > 0 && <Reader t={t} id={reading} go={setReading} close={() => setReading(0)} reply={t.folder !== 'junk' ? () => { setReading(0); write(true); } : undefined} make={make} example={setExample} />}
       {example > 0 && <SampleSheet message={example} close={() => setExample(0)} done={load} />}
     </section>
   );

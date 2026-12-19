@@ -28,19 +28,24 @@ const FOLDERS = [['inbox', 'Inbox'], ['done', 'Done'], ['junk', 'Unrelated']] as
 const FROM = 'gerz-inbox-from', kept = () => { try { const v = localStorage.getItem(FROM) ?? ''; return ORIGINS.includes(v) ? v : ''; } catch { return ''; } };
 const keep = (v: string) => { try { if (v) localStorage.setItem(FROM, v); else localStorage.removeItem(FROM); } catch { /* A private window keeps nothing. */ } };
 /** A small red number at the top right of a tab, as on an app's icon. Nothing at 0. */
-const Badge = ({ n, what }: { n: number; what: string }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
+const Badge = ({ n, what, quiet }: { n: number; what: string; /** Gray: nothing there asks for Alex first (Unrelated). */ quiet?: boolean }) => (n > 0 ? <b className={`ib-badge ib-b${n > 99 ? 3 : String(n).length}${quiet ? ' ib-gray' : ''}`} aria-label={`, ${n} ${what}`}>{n > 99 ? '99+' : n}</b> : null);
 const kindOf = (t: Any): Kind => (t.kind && t.kind !== 'inbox' ? t.kind : 'spam');
 
+/** #inbox/spam opens Unrelated, Spam: Today links there when the assistant moved something (Today.tsx). */
+const SPAM = '#inbox/spam', toSpam = () => location.hash === SPAM;
+
 export default function Inbox({ ready, unread }: { ready: Any; unread: (n: number) => void; say?: (t: Any) => void }) {
-  const [from, setFrom] = useState(kept), [kind, setKind] = useState(''), [counts, setCounts] = useState<Record<string, number>>({});
-  const [folder, setFolder] = useState('inbox'), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => (kept() ? null : peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null)), [fail, setFail] = useState(''), [most, setMost] = useState(100), [more, setMore] = useState(false);
+  const [from, setFrom] = useState(() => (toSpam() ? '' : kept())), [kind, setKind] = useState(() => (toSpam() ? 'spam' : '')), [counts, setCounts] = useState<Record<string, number>>({});
+  const [folder, setFolder] = useState(() => (toSpam() ? 'junk' : 'inbox')), [find, setFind] = useState(''), [list, setList] = useState<Any[] | null>(() => (kept() || toSpam() ? null : peek<{ threads: Any[] }>('admin/threads?folder=inbox&find=')?.threads ?? null)), [fail, setFail] = useState(''), [most, setMost] = useState(100), [more, setMore] = useState(false);
   const [open, setOpen] = useState<number | null>(() => Number(location.hash.slice(1)) || null);
   const load = useCallback(() => api(`admin/threads?folder=${folder}&find=${encodeURIComponent(find)}${from ? `&from=${from}` : ''}${folder === 'junk' && kind ? `&kind=${kind}` : ''}${most > 100 ? `&most=${most}` : ''}`).then((r) => { setList(r.threads); setMore(r.more); setCounts(r.counts ?? { inbox: r.unread, junk: r.junk }); unread(r.unread); setFail(''); }, (e) => setFail(e.message)), [folder, find, from, kind, most, unread]);
   useEffect(() => { const t = setTimeout(load, find ? 250 : 0), look = () => { if (!document.hidden) load(); }, every = setInterval(look, 30_000); document.addEventListener('visibilitychange', look); /* Read on the phone meanwhile. */ return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', look); }; }, [load, find]);
-  useEffect(() => { const on = () => { if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { if (toSpam()) { setFolder('junk'); setKind('spam'); setFind(''); setFrom(''); setMost(100); } if (!location.hash.startsWith('#prices')) setOpen(Number(location.hash.slice(1)) || null); }; /* The price list lies over the conversation. */ addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   // Back in the list, the focus is on the conversation they come from.
   const read = useRef(open); useEffect(() => { if (!open) document.getElementById(`talk${read.current}`)?.focus({ preventScroll: true }); read.current = open; }, [open]);
-  const go = (id: number | null) => { if (id) location.hash = String(id); else location.hash = 'inbox'; };
+  // Back in the list on a phone, it stands where it stood: the list only hides behind the conversation, and the place is kept in case the page lost it.
+  const spot = useRef(0), go = (id: number | null) => { if (id) { if (!open) spot.current = scrollY; location.hash = String(id); } else location.hash = 'inbox'; };
+  useLayoutEffect(() => { if (!open && spot.current && Math.abs(scrollY - spot.current) > 2) scrollTo(0, spot.current); }, [open]);
   /** After an answer: who has waited longest, one tap away. */
   const told = useRef(0); useEffect(() => { drop(told.current); }, [open]); // It would cover Send in the next one.
   const sent = (who: string) => { const w = folder === 'inbox' && !find ? list?.filter((t) => t.direction === 'in' && Number(t.id) !== open).sort((a, b) => +new Date(a.last_at) - +new Date(b.last_at))[0] : undefined; told.current = note(`Sent to ${who}`, w ? { go: { text: `Next: ${first(w)}`, to: `#${w.id}` } } : {}); };
@@ -52,15 +57,15 @@ export default function Inbox({ ready, unread }: { ready: Any; unread: (n: numbe
     const px = { top: e.getBoundingClientRect().top + scrollY, bar: bar('.phonetop'), foot: Math.max(0, bar('.tabs') - kept) };
     for (const [k, v] of Object.entries(px)) e.style.setProperty(`--ib-${k}`, `${Math.round(v)}px`);
     setWide(e.clientWidth >= 1180 && innerHeight > 500);
-  }; // On a phone a conversation fills the screen above the tabs, and while typing what the keyboard leaves free, so the answer stays in view.
-  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; const tabs = document.querySelector<HTMLElement>('nav.tabs'), foot = tabs && getComputedStyle(tabs).position === 'fixed' && innerHeight - vv.height < 120 ? tabs.offsetHeight : 0; e.style.setProperty('--ib-vh', `${Math.round(vv.height - foot)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); };
+  }; // On a phone a conversation fills the whole screen, over the tabs, and while typing what the keyboard leaves free, so the answer stays in view. With the keyboard open the bottom needs no room for the home bar.
+  const vv = visualViewport, keys = () => { const e = root.current; if (!e || !vv) return; e.style.setProperty('--ib-vh', `${Math.round(vv.height)}px`); e.style.setProperty('--ib-vt', `${Math.round(vv.offsetTop)}px`); e.classList.toggle('ib-keys', innerHeight - vv.height >= 120); };
   fit(); keys(); const w = new ResizeObserver(fit); w.observe(root.current!); addEventListener('resize', fit); vv?.addEventListener('resize', keys); vv?.addEventListener('scroll', keys); return () => { w.disconnect(); removeEventListener('resize', fit); vv?.removeEventListener('resize', keys); vv?.removeEventListener('scroll', keys); }; }, []);
   const said = Object.entries(CHATS).filter(([k]) => ready[k]).map(([, l]) => `, ${l} messages`).join('');
   return (
     <div ref={root} className="ib-room"><div className={`ib${open ? ' ib-reading' : ''}`}>
       <section className="ib-list" aria-label="Conversations">
         <div className="ib-find"><input type="search" value={find} onChange={(e) => { setFind(e.target.value); setMost(100); }} placeholder="Search names, emails, words" aria-label="Search" />
-          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); setMost(100); }}><span>{l}<Badge n={counts[k] ?? 0} what={k === 'junk' ? 'new' : 'unread'} /></span></button>)}</div>
+          <div className="ib-folders">{FOLDERS.map(([k, l]) => <button key={k} aria-pressed={folder === k && !find} onClick={() => { setFolder(k); setFind(''); setMost(100); }}><span>{l}<Badge n={counts[k] ?? 0} what={k === 'junk' ? 'new' : 'unread'} quiet={k === 'junk'} /></span></button>)}</div>
           <div className="ib-sort"><span className="ib-sort-from"><span aria-hidden>From</span><Select className="select inline" label="Where it came from" value={from} set={(v) => { setFrom(v); keep(v); setMost(100); }} items={[{ v: '', label: 'All' }, ...ORIGINS.map((o) => ({ v: o, label: ORIGIN_NAMES[o as keyof typeof ORIGIN_NAMES] }))]} /></span>
             {folder === 'junk' && !find && <span><span aria-hidden>Kind</span><Select className="select inline" label="Which kind of unrelated" value={kind} set={(v) => { setKind(v); setMost(100); }} items={[{ v: '', label: `All${counts.junk ? ` (${counts.junk})` : ''}` }, ...KINDS.map((k) => ({ v: k, label: `${KIND_NAMES[k]}${counts[k] ? ` (${counts[k]})` : ''}` }))]} /></span>}</div></div>
         {fail && <p className="ib-warn" role="alert">{fail}</p>}

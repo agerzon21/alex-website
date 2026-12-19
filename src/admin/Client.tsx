@@ -7,13 +7,14 @@ import { byCard, SOON } from '../shared/pay';
 import { whole } from '../shared/tax';
 import { api, money, STAGES, subjectOf, type Clash } from './api';
 import { AfterSheet, CallSheet } from './Call';
+import AsClient from './AsClient';
 import { callAt, called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
 import { ClientMemory, writeProposal } from './Helper';
 import { Choose, fromHere, typed } from './Newer';
-import Editor, { pickedKind, state } from './Proposal';
+import Editor, { openPay, pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
 import { Same } from './Same';
 import { chatName } from '../shared/chats';
@@ -55,7 +56,7 @@ function useKind(d: PersonPage): [Kind, (k: Kind) => void, Kind | null] {
 }
 
 function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolean }) {
-  const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), box = useRef<HTMLDivElement>(null);
+  const p = d.person, [kind, setKind, picked] = useKind(d), [busy, setBusy] = useState<'' | 'read' | 'ask' | 'draft' | 'invite'>(''), [letter, setLetter] = useState<string | null>(null), [bye, setBye] = useState(false), [shut, setShut] = useState(false), [looking, setLooking] = useState(false), box = useRef<HTMLDivElement>(null);
   const has = (k: string) => d.facts.some((f) => f.key === k && f.value.trim()), asks = QUOTE.filter((q) => q.for.includes(kind)), need = asks.filter((q) => !has(q.key)), must = missing(d, kind); // The same rule as in the call sheet.
   const run = async (what: typeof busy, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { oops(e); } setBusy(''); };
   const readIt = () => run('read', async () => { const before = d.facts.length, r = await api<{ facts: Fact[] }>(`admin/people/${p.id}/read`, {}), n = r.facts.length - before; note(n > 0 ? `Found ${n} new ${n === 1 ? 'answer' : 'answers'}` : 'Nothing new in the conversation'); refresh(); });
@@ -109,12 +110,12 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
-          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} /></Block>}
+          {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} open={d.payments.filter((x) => !x.paid_on && !x.monthly).length} /></Block>}
         </div>
         <div className="col last">
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
-          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
+          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}<p className="asopen"><button className="btn" onClick={() => setLooking(true)}><Icon n="shown" s={18} />See their portal</button></p>{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
           <Block title="Where they came from">{d.visit?.landing === GOOGLE_FORM ? <p>{fromGoogleForm(d.visit.campaign && campaign(d.visit.campaign))}</p> : d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${campaign(d.visit.campaign)}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : chatName(d.threads.at(-1)?.channel) ? `They wrote on ${chatName(d.threads.at(-1)?.channel)}.` : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
@@ -123,6 +124,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
       {call[0] === 'call' && <CallSheet key="call" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} />}
       {call[0] === 'after' && <AfterSheet key="after" d={d} id={Number(call[1]) || null} kind={picked} setKind={setKind} agent={agent} />}
       {shut && <Shut d={d} close={() => setShut(false)} />}
+      {looking && <AsClient id={p.id} name={called(p)} close={() => setLooking(false)} />}
       {bye && <Remove d={d} close={() => setBye(false)} />}
     </main>
   );
@@ -198,16 +200,16 @@ function Facts({ id, facts, asks, must, total, settled, reading }: { id: number;
 }
 
 /** Whether a client can pay yet. "Opens soon" is for the time before the money has a place to go, such as a new business account: no card payment at all until Alex opens it. */
-export function Soon({ person }: { person: Person }) {
+export function Soon({ person, open }: { person: Person; /** Their payments that aren't paid yet, monthly ones left out. */ open: number }) {
   const name = first(person);
-  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link.</p><div className="actions"><button className="btn solid" onClick={() => change('people', person, { pay_soon: false }, `${name} can pay now`)}>Open payments</button></div></div>
+  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link. Opening them emails {name} what is open, once.</p><div className="actions"><button className="btn solid" onClick={() => openPay(person, open)}>Open payments</button></div></div>
     : <p className="quiet-line" style={{ marginTop: 10 }}><button className="txt" onClick={() => change('people', person, { pay_soon: true }, `${name}'s payments open soon`)}>Not ready to take money yet? Let payments open soon</button></p>;
 }
 /** What became of a payment, in a few words. */
 const story = (x: Payment) => {
   const d = x.due_on ? due(x.due_on) : null, every = x.monthly ? ', every month' : '', tax = x.tax ? `, with ${money(x.tax)} sales tax` : '';
   const card = x.dual && byCard(x) !== whole(x) ? `, ${money(byCard(x))} by card` : '';
-  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : 'No date yet'}${every}${tax}${card}` };
+  if (!x.paid_on) return { bad: x.state === 'failed' || !!d?.late, text: `${x.state === 'failed' ? `Their card was declined${x.failed_on ? ` ${shortDay(x.failed_on)}` : ''}. ` : ''}${d ? (d.late ? d.text : `Due ${d.text}`) : x.open_days != null ? `Due ${x.open_days === 7 ? 'a week' : `${x.open_days} days`} after payments open` : 'No date yet'}${every}${tax}${card}` };
   const then = { part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'their bank asks about it, answer in Stripe', lost: 'their bank took it back' }[x.state as 'part'];
   return { bad: x.state === 'disputed' || x.state === 'lost', text: `Paid ${shortDay(x.paid_on)}${x.method ? `, ${how(x.method)}` : ''}${x.charged && Math.abs(x.charged - whole(x)) >= 0.005 ? `, ${money(x.charged)} with the card price` : ''}${every}${tax}${then ? `, ${then}` : ''}` };
 };

@@ -32,6 +32,7 @@ export function Assistant({ signOut, signOutAll, ready }: { signOut: () => void;
       <Landing />
       <Everything />
       <NotifyLink />
+      <Block title="Our names"><p className="quiet-line">The email, GitHub, Apple and Google names clients invite us with. <a href="#names">See and change them</a></p></Block>
       <SignOut here={signOut} everywhere={signOutAll} />
     </main>
   );
