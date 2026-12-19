@@ -43,9 +43,11 @@ const bareOf = (d: ProjectPage) => { const o = d.proposals.filter((x) => x.statu
  */
 export function CarePlanBox({ d, name }: { d: ProjectPage; name: string }) {
   const p = d.project, bare = bareOf(d), line = bare ? NO_CREDIT : 0, running = !!d.plan && ['active', 'late', 'ending', 'hand'].includes(d.plan.state), items = d.care_items ?? [];
+  // A price the client accepted with a proposal is theirs too, like a running plan's: a size only notes it. Alex changes "Your price" on purpose.
+  const agreed = p.monthly > 0 && d.proposals.some((x) => x.status === 'accepted' && x.project_id === p.id && x.monthly > 0), keep = running || agreed;
   const [price, setPrice] = useState(p.monthly), [edit, setEdit] = useState<CareItem | Omit<CareItem, 'id' | 'project_id' | 'sort'> | null>(null);
   useEffect(() => setPrice(p.monthly), [p.monthly]);
-  const pick = (s: CareSize) => change('projects', p, running ? { care_size: s } : { care_size: s, monthly: chartMonthly(s, bare) }, running ? `Size ${s} noted. Their running plan keeps its price` : `Size ${s}: ${money(chartMonthly(s, bare))} a month`);
+  const pick = (s: CareSize) => change('projects', p, keep ? { care_size: s } : { care_size: s, monthly: chartMonthly(s, bare) }, keep ? `Size ${s} noted. ${running ? 'Their running plan' : 'The price they accepted'} stays ${money(running ? d.plan!.amount : p.monthly)} a month` : `Size ${s}: ${money(chartMonthly(s, bare))} a month`);
   const save = () => { if (price !== p.monthly) change('projects', p, { monthly: price }, price ? `Their price is ${money(price)} a month` : 'No care price now'); };
   const chart = sizeOf(p.care_size), base = baseOf(price, line), them = items.reduce((t, x) => t + perMonth(x), 0);
   return <Block title="Care plan" className="careplan" act={<Menu label="Add a service they pay" className="txt" items={[...SERVICES.map((x, i) => ({ v: String(i), label: `${x.name} · ${x.vendor}`, hint: itemPrice(x) })), { v: 'own', label: 'Another service' }]} choose={(v) => setEdit(v === 'own' ? { name: '', vendor: '', price: 0, every: 'month', needed: true, about: false, note: '' } : SERVICES[Number(v)])}>Add a service</Menu>}>
