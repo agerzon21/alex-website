@@ -19,12 +19,12 @@ export const BY_HAND: Channel[] = ['instagram-ads', 'facebook-ads', 'microsoft-a
 export const onYouTube = (campaign: string, kind?: string | null) => /^(VIDEO|DEMAND_GEN)$/.test(kind ?? '') || /youtube/i.test(campaign) || campaignKey(campaign) === 'video-ads';
 /**
  * Campaigns known by two names: YouTube-ads is what Video-ads' links say until they say utm_campaign=Video-ads (Alex, December 18, 2026).
- * Costs, plans and visits are joined by campaignKey: without capitals and through these.
+ * Costs, plans and visits are joined by campaignKey: without capitals, spaces, dashes and underscores as one (Booking sites is Booking-sites), and through these.
  */
 export const ALIASES: Record<string, string> = { 'youtube-ads': 'Video-ads' };
-export const campaignKey = (name: unknown) => { const k = String(name ?? '').trim().toLowerCase(); return ALIASES[k]?.toLowerCase() ?? k; };
+export const campaignKey = (name: unknown) => { const k = String(name ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '-'); return ALIASES[k]?.toLowerCase() ?? k; };
 /** The same in SQL, for an expression that gives a campaign's name. NULL stays NULL. */
-export const campaignKeySql = (e: string) => `CASE lower(btrim(${e})) ${Object.entries(ALIASES).map(([a, b]) => `WHEN '${a}' THEN '${b.toLowerCase()}'`).join(' ')} ELSE lower(btrim(${e})) END`;
+export const campaignKeySql = (e: string) => { const k = `regexp_replace(lower(btrim(${e})), '[\\s_-]+', '-', 'g')`; return `CASE ${k} ${Object.entries(ALIASES).map(([a, b]) => `WHEN '${a}' THEN '${b.toLowerCase()}'`).join(' ')} ELSE ${k} END`; };
 /** Kinds of click numbers that only an ad adds. Meta's fbclid isn't one: Meta puts it on every link, also on posts that cost nothing. */
 export const AD_CLICKS = ['gclid', 'msclkid', 'rdt_cid'];
 
