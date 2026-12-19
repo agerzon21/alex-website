@@ -74,13 +74,13 @@ function Care({ p, above }: { p: Proj; /** The change that is already shown abov
   if (!p.care && !choice && !late && !done.length && !open.length) return null;
   const list = p.care || late || done.length + open.length > 0;
   return <>{list && <section className="group"><h2>{p.care ? 'Your care plan' : late ? 'Your monthly plan' : 'Your changes'}</h2><div className="sheet care">
-    {p.care && <p>I keep your {thing(p)} running, updated and backed up. Small changes are included.{!!p.plan?.amount && <> {money(p.plan.amount)}{plusTax(p.plan.tax)} a month{!p.plan.ends_on && ', and you can stop any month'}.</>}</p>}
+    {p.care && <p>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts.{!!p.plan?.amount && <> {money(p.plan.amount)}{plusTax(p.plan.tax)} a month{!p.plan.ends_on && ', and you can stop any month'}.</>}</p>}
     {done.length > 0 && <dl><div><dd>{done.length}</dd><dt>{done.length === 1 ? 'change made' : 'changes made'}</dt></div><div><dd>{open.length}</dd><dt>in progress</dt></div>{p.live_on && <div><dd>{Math.max(1, -daysTo(p.live_on))}</dd><dt>{daysTo(p.live_on) >= -1 ? 'day live' : 'days live'}</dt></div>}</dl>}
     {open[0] && <a className="link" href={`#changes/${open[0].id}`}>{open[0].title}: {said(open[0])?.asks ? 'waiting for your answer' : STATUS[open[0].status].name.toLowerCase()}</a>}
     {late && <p className="bad">Your card didn't go through. <a href="#payments">Change the card</a></p>}
     {plan?.ends_on && ['ending', 'late'].includes(plan.state) && <p>It stops on {near(plan.ends_on)}.</p>}
   </div></section>}
-  {choice && <section className="group"><h2>Who looks after it now?</h2><div className="sheet care"><p>You or me. If you run it yourself, you pay me nothing more. Both are fine, and there is no hurry.</p><a className="link" href="#payments">Choose what suits you</a></div></section>}</>;
+  {choice && <section className="group"><h2>Who looks after it now?</h2><div className="sheet care"><p>You or us. If you run it yourself, you pay us nothing more. Both are fine, and there is no hurry.</p><a className="link" href="#payments">Choose what suits you</a></div></section>}</>;
 }
 /** Every step, done and to come. Folded away once the project is live. */
 function Plan({ p }: { p: Proj }) {
