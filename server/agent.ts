@@ -293,12 +293,13 @@ export async function standing(personId: number, stage: string, threadId = 0): P
     q(`SELECT starts_at FROM events WHERE person_id = $1 AND kind = 'call' AND starts_at > now() UNION ALL SELECT starts_at FROM call_bookings WHERE person_id = $1 AND cancelled_at IS NULL AND starts_at > now() ORDER BY 1 LIMIT 1`, [personId]).catch(none),
     q(`SELECT m.direction, m.body, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.id <> $2 AND ${ON_PAGE()} ORDER BY m.created_at DESC, m.id DESC LIMIT 6`, [personId, threadId]),
   ]);
-  const going = projects.filter((p) => p.phase !== 'ended'), accepted = offers.some((o) => o.status === 'accepted');
+  const going = projects.filter((p) => p.phase !== 'ended'), building = going.some((p) => p.phase !== 'live'), accepted = offers.some((o) => o.status === 'accepted');
   const is: Standing = going.some((p) => p.care) ? 'care' : going.length || (!projects.length && (accepted || stage === 'won')) ? 'client' : projects.length ? 'ended'
     : offers.some((o) => o.status === 'sent') ? 'proposal' : calls.length ? 'booked' : 'lead';
   const say = {
     care: 'A client in care: a site of theirs is live and Alex looks after it. Answer as the one who looks after it, never as to somebody new.',
-    client: `A client: ${accepted ? 'they accepted a proposal' : 'they work with Alex'}${going.length ? ', and their projects are under way' : ''}. Answer as the one building it, never as to somebody new.`,
+    // Live without care (care ended, or they run it themselves: stripe.ts) is no project under way, and nobody looks after it.
+    client: `A client: ${accepted ? 'they accepted a proposal' : 'they work with Alex'}${building ? ', and their projects are under way' : going.length ? ', and what we built is live without care, so Alex does not look after it now' : ''}. Answer as the one ${building ? 'building it' : 'who built it'}, never as to somebody new.`,
     ended: 'A former client: all their projects have ended.',
     proposal: 'Somebody new who has a proposal and has not answered it yet.',
     booked: 'Somebody new whose call with Alex is booked.',
