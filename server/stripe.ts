@@ -205,13 +205,15 @@ async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promis
 }
 /** Open pages for months by hand that haven't begun yet. */
 const pagesAhead = (projectId: number) => q(`SELECT c.* FROM checkouts c JOIN payments y ON y.id = c.payment_id WHERE c.project_id = $1 AND c.status = 'open' AND y.monthly AND y.due_on > ${TODAY}`, [projectId]);
-async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 'line', seen: unknown, consent: number | null = null): Promise<string> {
+/** `agree`: keeps their yes to the Care terms (`careYes`), asked only once the plan can really start, and with the plan as it is charged. */
+async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 'line', seen: unknown, agree: (plan: Plan) => Promise<number | null> = async () => null): Promise<string> {
   const plan = (await plansOf([p.id])).get(p.id), hand = plan?.state === 'hand', first = what === 'care' ? plan?.first_on ?? null : null;
   if (!cards() || !plan) throw new Fail(409, 'The monthly plan starts once your project is live.');
   if (!['offer', 'self', 'ended'].includes(plan.state) && !(hand && what === 'care' && plan.first_on !== undefined)) throw new Fail(409, 'You already have a monthly plan. Reload the page to see it.');
   if ((first || hand) && seen !== first) throw new Fail(409, 'The day of the first payment has changed. Please look at it again.');
   const dollars = what === 'line' ? plan.line : plan.amount, cents = Math.round(((what === 'line' ? plan.line_tax : plan.tax) ?? 0) * 100);
   if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to us, and we will look at it.');
+  const consent = what === 'care' ? await agree(plan) : null;
   for (const c of await pagesAhead(p.id)) if ((await close(c)) === 'complete') throw new Fail(409, WAIT);
   const at = home(req), tax = cents ? { cents, rate: plan.by!.rate, hosting: what === 'line' || dollars <= NO_CREDIT ? 0 : plan.by!.hosting } : undefined;
   return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100 + cents, ...(tax ? { tax } : {}), name: `${p.name}: ${what === 'care' ? 'care plan' : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', first, hand, consent, ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
@@ -340,8 +342,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
   }
   if ((await one(`SELECT pay_soon FROM people WHERE id = $1`, [me.id]))?.pay_soon) throw new Fail(409, SOON);
   await limit(`pay:${me.id}`, 40, 3600);
-  const yes = await careYes(me, p, plan, b);
-  return json({ url: await calmly(planPage(req, me, p, b.choice, b.first_on ?? null, yes)) });
+  return json({ url: await calmly(planPage(req, me, p, b.choice, b.first_on ?? null, (now) => careYes(me, p, now, b))) });
 }
 /** Links to receipts run out after 30 days, so a fresh one is fetched each time. */
 async function receipt(req: Request, y: Row): Promise<Response> {
