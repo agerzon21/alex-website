@@ -170,7 +170,7 @@ function Intro({ d, who, start, all, busy }: { d: ClientDoc; who: string; start:
     <p className="ci-sub">{d.doc.title}</p>
     {d.doc.intro && <p className="ci-tldr">{d.doc.intro}</p>}
     <ul className="ci-stats"><li><b>{m}</b><span>{m === 1 ? 'minute' : 'minutes'}</span></li>{pick > 0 && <li><b>{pick}</b><span>{pick === 1 ? 'choice' : 'choices'}</span></li>}{need > 0 && <li><b>{need}</b><span>{need === 1 ? 'thing we need' : 'things we need'}</span></li>}</ul>
-    <ol className="ci-peek" aria-hidden>{d.doc.questions.slice(0, 12).map((q) => <li key={q.id} className={q.kind}><Ico n={iconOf(q)} /></li>)}</ol>
+    {d.doc.questions.length > 1 && <ol className="ci-peek" aria-hidden>{d.doc.questions.slice(0, 12).map((q) => <li key={q.id} className={q.kind}><Ico n={iconOf(q)} /></li>)}</ol>}
     <div className="acts"><Go onClick={start}>Start</Go>{all && <button type="button" className="calm" onClick={all} disabled={busy}><Ico n="spark" />{busy ? 'One moment…' : 'Use all recommended'}</button>}</div>
     <p className="ci-fine">Saved as you go. Stop any time.</p>
   </div>;
