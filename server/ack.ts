@@ -30,7 +30,7 @@ const VOICE = /@txt\.voice\.google\.com$/i;
 export const ackText = (name: string, back: string, email: boolean) => {
   const who = first(name), when = back ? `We're away for a few days and will write back on ${back}.` : "We'll get back to you within a day.";
   return email ? `${who ? `Hi ${who},` : 'Hi,'}\n\nGot it, thanks for writing to gerz.dev. ${when}\n\nThis is an automatic reply, so you know your message arrived. No need to answer it.`
-    : `Hi${who ? ` ${who}` : ''}, thanks for your message! This is gerz.dev. ${when}`;
+    : `Hi${who ? ` ${who}` : ''}, thanks for your message! This is gerz.dev. ${when} (This is an automatic reply.)`; // Meta asks that an automated message says so.
 };
 
 /** Called after each run of the drafts (mind.ts autoDrafts), so the sort and the spam verdict come first. Gives the conversations it answered. A fault answers nobody and stops nothing. */
