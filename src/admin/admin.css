@@ -192,3 +192,9 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 .lineseg{display:flex;flex-wrap:wrap;margin-top:6px}.lineseg button{flex:1 1 auto;white-space:normal;text-align:center;line-height:1.25;padding-block:6px}.linesay{display:block;margin-top:6px}
 .editor .btn.small{white-space:normal;text-align:left;height:auto;padding-block:6px}.pgroup>.btn{justify-self:start}
 
+/* A client's page (Alex, December 19, 2026): "Ask the assistant" in the main colour beside the stage, so the assistant about this client is one tap away; the button over the page that says the same steps aside here. */
+.person-head .where{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 14px}.askmate>.i{flex:none}
+.view:has(.person-head) .mate-top{display:none}
+@container view (max-width:1154px){.person-head .where{justify-content:flex-start}}
+/* On a phone the round button is the way to the assistant (helper.css .mate-fab), so the page doesn't say it twice. */
+@media(max-width:800px),(max-height:500px){.askmate{display:none}}

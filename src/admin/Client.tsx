@@ -12,7 +12,7 @@ import { callAt, called, first, KINDS, openAdd, writeTo } from './Add';
 import { moveTo, worth } from './Clients';
 import { Agenda } from './Dates';
 import { offer, putReply } from './desk';
-import { ClientMemory, writeProposal } from './Helper';
+import { AskButton, writeProposal } from './Helper';
 import { Choose, fromHere, typed } from './Newer';
 import Editor, { openPay, pickedKind, state } from './Proposal';
 import { PhaseLine } from './Project';
@@ -97,7 +97,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
     <main className="pg">
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
       <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}{p.email && <a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>}{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{shownPhone(p.phone)}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button>{!p.email && <button className="addmail" onClick={() => openAdd({ what: 'client', person: p })}><Icon n="mail" s={17} />Add their email</button>}</p></div>
-        <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}</div></header>
+        <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}<AskButton className="go askmate" /></div></header>
       <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id, ...callAt(d.times) })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && (callOf(d.events) || p.phone) && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}{p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/estimate`} title="The worksheet with packages, add-ons and prices, to share on screen. In it, D adds a discount on the whole project and N shows what only you see.">I'm on a call now</a>}</Lead>
       <Unreached d={d} />
       <div className="three">
@@ -113,13 +113,14 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
         </div>
         <div className="col">
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{t.last}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
+          {/* The note sits under the messages, where Alex reads and writes about them. */}
+          <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="txt" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}>Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
           {d.projects.length > 0 && <Block title="Payments" act={owed > 0 && <em className="sum">{money(owed)} open</em>}>{d.payments.length ? <Payments list={d.payments} cards={d.cards} soon={!!p.pay_soon} /> : <p className="quiet-line">None yet. Add them in <a href={`#project/${d.projects[0].id}`}>the project</a>.</p>}<Soon person={p} open={d.payments.filter((x) => !x.paid_on && !x.monthly).length} /></Block>}
         </div>
         <div className="col last">
-          <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
-          <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
+          {/* "What the assistant remembers" is no box here any more (Alex, December 19, 2026): the assistant reads everything about them by itself. What it kept stays in the database and is still used. */}
           <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}<p className="asopen"><button className="btn" onClick={() => setLooking(true)}><Icon n="shown" s={18} />See their portal</button></p>{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
           <CareConsents list={d.care_consents} />
