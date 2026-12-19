@@ -44,7 +44,11 @@ export function kindOf(o: Offer): Kind {
   const pack = o.items.map((x) => KINDS[x.text]).find(Boolean), s = `${o.title} ${letterOf(o).intro}`.toLowerCase();
   return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other');
 }
-export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'>): OfferTax | null {
+/**
+ * `care_size`: care by size (src/shared/careplan.ts) keeps the hosting in the client's name and on their card, so none of its price is hosting.
+ * Then all of care is taxed, and nothing tells them that part of it is untaxed hosting (CARE-PLAN.md: "The hosting exception goes away").
+ */
+export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'> & { care_size?: string | null }): OfferTax | null {
   const care = o.monthly ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // Leaving out the gerz.dev line costs something only with care (Alex, December 18, 2026), so without care there is no monthly tax to name.
   let rate = kindRate(s, who, kindOf(o)), part: Pick<OfferTax, 'part' | 'on'> = {};
   // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price. A discount on the whole proposal is shared the same way (discount.ts).
@@ -56,7 +60,7 @@ export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & 
       if (!dollars) rate = 0; else if (dollars < o.one_time) part = { part: dollars, on: taxed.map((g) => g.name) };
     }
   }
-  return rate || care ? { rate, care, hosting: s!.hosting, ...part } : null;
+  return rate || care ? { rate, care, hosting: o.care_size ? 0 : s!.hosting, ...part } : null;
 }
 /** The rate a payment of this proposal is taxed with, on its whole amount: the rate, or with only a part taxed, the rate of that share. Six places, like the database. */
 export const payRate = (o: Pick<Proposal, 'one_time'> & { tax?: OfferTax | null }) => { const t = o.tax; return !t?.rate ? 0 : t.part == null || !(o.one_time > 0) ? t.rate : Number(((t.rate * t.part) / o.one_time).toFixed(6)); };
