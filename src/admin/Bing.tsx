@@ -8,7 +8,8 @@ import { Block, Bones, Icon } from './ui';
 
 /** server/bing.ts */
 export interface Bing { seen: string | null; month: number; ever: number; first: string | null; camps: { campaign: string; status: string | null; state: string | null; budget: number | null; clicks: number; views: number; cents: number }[]; credit: Credit | null }
-interface Credit { cents: number; ends: string; used: number; over: number; left: number; done: boolean; days: number }
+/** wait: it hasn't arrived yet (the ad budget on Costs says so), so nothing of it is used. */
+interface Credit { cents: number; ends: string; used: number; over: number; left: number; done: boolean; days: number; wait?: boolean }
 export const BING = 'admin/bing';
 const num = (n: number) => n.toLocaleString('en-US'), many = (n: number, one: string, more = `${one}s`) => `${num(n)} ${n === 1 ? one : more}`;
 const DELIVERY: Record<string, string> = { ELIGIBLE: 'Running', LIMITED_BY_BUDGET: 'Limited by its budget', CAMPAIGN_OUT_OF_BUDGET: 'Out of budget', CAMPAIGN_SUSPENDED: 'Suspended by Microsoft', CAMPAIGN_PAUSED: 'Paused', HOLD: 'On hold' };
@@ -16,6 +17,7 @@ const DELIVERY: Record<string, string> = { ELIGIBLE: 'Running', LIMITED_BY_BUDGE
 /** "$420 of $1,500 free credit used, ends Jan 27". After that: used up, or ended. Also for the overview on Visitors and for Today. */
 export function creditLine(c: Credit) {
   if (c.done) return c.left > 0 && c.over === 0 ? `Microsoft's free credit ended on ${shortDay(c.ends)}, with ${usd(c.left)} of ${usd(c.cents)} unused` : `Microsoft's free credit of ${usd(c.cents)} is used up${c.over ? `, and ${usd(c.over)} more was spent` : ''}`;
+  if (c.wait) return `Microsoft's ${usd(c.cents)} free credit hasn't arrived yet, ends ${shortDay(c.ends)}`;
   return `${usd(c.used)} of ${usd(c.cents)} free credit used, ends ${shortDay(c.ends)}`;
 }
 
@@ -36,7 +38,7 @@ export default function MicrosoftAds() {
     {d.seen ? <p className="ch-say"><b>{usd(d.month)}</b> spent in the last 30 days{d.camps.length ? `, ${many(d.camps.length, 'campaign')}` : ''}. Microsoft sends its numbers once a day; they count toward the cost per idea, call and client.</p>
       : <p className="ch-say">Microsoft's script hasn't sent anything yet. Copy it, then in Microsoft Advertising open Tools, Bulk actions, Scripts, Create script. Paste it, put the value of <code>ADS_TOKEN</code> from Vercel in place of <code>PASTE_TOKEN</code>, Save, Preview once, then Create schedule: Daily. Until it sends, write the weeks down above.</p>}
     {d.camps.length > 0 && <ul className="ms-camps">{d.camps.map((x) => <li key={x.campaign}><span><b>{x.campaign}</b><small>{[x.status === 'PAUSED' ? 'Paused' : DELIVERY[x.state ?? ''] ?? 'On', x.budget != null && `${usd(x.budget)} a day`].filter(Boolean).join(', ')}</small></span><em>{usd(x.cents)}<small>shown {many(x.views, 'time')}, {many(x.clicks, 'click')}</small></em></li>)}</ul>}
-    {c && <div className={`ms-credit${c.done ? ' done' : ''}`}><p><b>{creditLine(c)}</b>{!c.done && c.days >= 0 && <>, {c.left ? `${usd(c.left)} left` : 'nothing left'} for {many(c.days, 'more day', 'more days')}</>}.{c.done && ' From here on its ads cost real money.'}</p>
+    {c && <div className={`ms-credit${c.done ? ' done' : ''}`}><p><b>{creditLine(c)}</b>{!c.done && !c.wait && c.days >= 0 && <>, {c.left ? `${usd(c.left)} left` : 'nothing left'} for {many(c.days, 'more day', 'more days')}</>}.{c.done && ' From here on its ads cost real money.'}{c.wait && ' It pays for clicks from the day it shows in Billing.'} <a href="#costs" className="ms-plan">The offer and the plan: Costs, Ad budget</a></p>
       <i className="ms-bar" role="img" aria-label={`${usd(c.used)} of ${usd(c.cents)} used`}><u style={{ width: `${Math.min(100, (c.used / c.cents) * 100)}%` }} /></i>
       {!edit && <button type="button" className="txt" onClick={() => setEdit(true)}>Change the credit</button>}</div>}
     {open && <form className="ms-form" onSubmit={save}><p className="soft">{c ? 'Change the credit, or empty the amount to take it away.' : 'Microsoft gives free credit at the start. Its scripts can\'t read it: write its amount and its last day once, as Microsoft shows them under Billing, and spending is counted against it.'}</p>

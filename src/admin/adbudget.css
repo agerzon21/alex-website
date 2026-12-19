@@ -1,0 +1,32 @@
+/* The ad budget on Costs: one line on top, then each campaign as a line with three numbers, the free credits as cards, cost per idea. */
+.costs .ab+*{margin-top:var(--gap)}
+.ab-sum{font-size:20px;line-height:1.4;text-wrap:pretty;max-width:60ch}.ab-sum b{font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ab-sub{margin-top:6px;color:var(--soft);font-size:15px;text-wrap:pretty;max-width:70ch}.ab-sub span{white-space:nowrap}
+.ab-warn{display:grid;gap:8px;margin-top:14px}.ab-warn li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:#fdf3dc;color:#5a3b00;font-size:15px;text-wrap:pretty}.ab-warn li.bad{background:#fbe9e7;color:var(--bad)}.ab-warn .i{flex:none;margin-top:2px}.ab-warn span{min-width:0;overflow-wrap:anywhere}
+.ab-h{margin:22px 0 4px;font-size:17px;font-weight:700}
+.ab-net{margin-top:10px}.ab-net h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:16px;font-weight:680}.ab-net h4 small{font-size:14px;font-weight:500;color:var(--soft)}
+.ab-list>li+li{border-top:1px solid var(--hair)}
+.ab-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 18px;align-items:center;padding:10px 0}.ab-line.off .ab-name b,.ab-line.off dd{color:var(--soft)}
+.ab-name{min-width:0}.ab-name b{display:block;font-weight:650;overflow-wrap:anywhere}.ab-name small{display:block;font-size:14px;color:var(--soft);text-wrap:pretty;overflow-wrap:anywhere}
+.ab-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}.ab-tag{display:inline-block;padding:2px 8px;border-radius:7px;background:#eef1f5;color:#434b59;font-size:13px;font-style:normal;font-weight:600}.ab-tag.sure{background:#fdf0d3;color:#6a4300}
+.ab-tag.st.in,.ab-tag.st.earned,.ab-tag.st.planned{background:#e6f4ec;color:var(--good)}.ab-tag.st.short,.ab-tag.st.lost{background:#fbe9e7;color:var(--bad)}
+.ab-nums{display:grid;grid-template-columns:repeat(3,minmax(5.2em,auto));gap:4px 16px;text-align:right}.ab-nums dt{font-size:13px;color:var(--soft)}.ab-nums dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}.ab-over{color:var(--bad)}
+.ab-offer .ab-nums{grid-template-columns:repeat(4,minmax(0,1fr));text-align:left;margin-top:12px}
+.ab-edit{min-height:40px}.ab-add{margin-top:12px}
+.ab-form{margin:4px 0 14px;padding:14px;border-radius:12px;background:var(--bg)}
+.ab-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ab-fields .wide{grid-column:1/-1}.ab-fields input[type=date]{width:100%}.ab-fields .select{width:100%}
+.ab-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}.ab-hint{margin-top:6px;font-size:14px;text-wrap:pretty}
+.ab-go{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}.ab-drop{margin-left:auto}.ab-sure{display:inline-flex;gap:6px;align-items:center;margin-left:auto}.txt.bad{color:var(--bad)}
+.ab-offers{display:grid;gap:12px;margin-top:8px}
+.ab-offer{padding:14px;border-radius:12px;border:1px solid var(--line)}.ab-offer.short,.ab-offer.lost{border-color:#e9b8b1}
+.ab-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px}.ab-top h4{font-size:17px;font-weight:700;overflow-wrap:anywhere}.ab-top h4 small{display:block;font-size:14px;font-weight:500;color:var(--soft)}.ab-top .ab-tags{margin-top:0}
+.ab-cond{margin-top:6px}.ab-bar{display:block;height:8px;margin:10px 0 4px;border-radius:99px;background:var(--bg);overflow:hidden}.ab-bar u{display:block;height:100%;min-width:4px;border-radius:99px;background:var(--ink)}
+.ab-prog,.ab-pay{font-size:15px;text-wrap:pretty}.ab-prog b,.ab-pay b{font-weight:700;font-variant-numeric:tabular-nums}.ab-pay{margin-top:10px}.ab-note{margin-top:6px;font-size:14px;text-wrap:pretty}.ab-offer>.txt{min-height:40px;margin-top:4px}
+.ab-foot{margin-top:12px;font-size:14px;max-width:80ch;text-wrap:pretty}
+/* A phone: the numbers go under the name, three across; the forms go one or two across. */
+@container view (max-width:640px){
+  .ab-line{grid-template-columns:minmax(0,1fr) auto}.ab-nums{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr));text-align:left}.ab-edit{grid-column:2;grid-row:1;align-self:start}
+  .ab-offer .ab-nums{grid-template-columns:repeat(2,minmax(0,1fr))}.ab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ab-sum{font-size:18px}
+}
+@container view (max-width:360px){.ab-fields{grid-template-columns:minmax(0,1fr)}.ab-nums dd{font-size:15px}.ab-state{width:100%}}
+@media (forced-colors:active){.ab-bar u{background:CanvasText}.ab-warn li,.ab-tag,.ab-offer{border:1px solid CanvasText}}

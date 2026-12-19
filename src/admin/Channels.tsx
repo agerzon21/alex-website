@@ -80,7 +80,7 @@ function Compare({ d, days, touch }: { d: Data; days: string; touch: string }) {
       <tfoot>{line(sum(rows, 'All ads together'), true)}</tfoot>
     </table>
     <Beside days={days} touch={touch} />
-    <p className="soft ch-rule">Each test stops at half its money if no idea came and fewer than 1 in 100 visitors started the form. At its end it stays only with 2 ideas at $150 or less each, or a paying client. Google: a campaign stops at $400 without an idea. These checks count since each place began, by the last ad clicked.</p>
+    <p className="soft ch-rule">Each test stops at half its money if no idea came and fewer than 1 in 100 visitors started the form. At its end it stays only with 2 ideas at $150 or less each, or a paying client. Google: a campaign stops at $400 without an idea. These checks count since each place began, by the last ad clicked. What each campaign is planned to cost, and the free credits beside it: <a href="#costs">Costs, Ad budget</a>.</p>
   </Block>;
 }
 

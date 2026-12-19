@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import './costs.css';
+import AdBudget from './AdBudget';
 import { api } from './api';
 import { note, oops, refresh, useData } from './store';
 import { monthName, shortDay, today } from './time';
@@ -27,6 +28,8 @@ export default function Costs() {
   return (
     <main className="pg costs">
       {head(<>This month so far: <b>{sum(now.cents, now.about)}</b>. Next month likely <b>{sum(d.next.cents, d.next.about)}</b>. You pay all of it directly; no care plan is in between.{d.missing.length > 0 && <> Not counted yet, because no price is entered: {d.missing.map((x) => x.name).join(', ')}.</>}</>)}
+      {/* Ads are by far the largest cost, and their free credits decide what they really cost, so their plan comes first (Alex, #193). */}
+      <AdBudget />
       <Chart months={d.months} pick={m.month} set={setPick} />
       <div className="two">
         <Block title={m.month === now.month ? `${name(m.month)}, so far` : name(m.month)} act={<em className="sum">{sum(m.cents, m.about)}</em>}>
