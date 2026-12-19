@@ -55,7 +55,6 @@ const packIn = (l: Proposal['items']) => l.map((i) => packOf(i.text.trim())).fin
 
 /** Writing on the left, what the client will see on the right. Every change saves itself. A part shows its details once they are filled in or the part is being changed. */
 export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
-  const others = useOthers();
   const key = `proposal.${p.id}`, [left] = useState(() => typed.get<{ form: Partial<Form>; was: Partial<Proposal> }>(key)); // Typed before, and not saved: somebody changed the same meanwhile, or there was no connection.
   const who = page.person, name = first(who), locked = p.status !== 'draft', [f, setF] = useState(() => ({ ...pick(p), items: p.items.length || locked ? p.items : [{ text: '', detail: '', price: 0 }], ...left?.form })), [doubts, setDoubts] = useState(unsure.get(p.id) ?? []), [st, setSt] = useState(''), [check, setCheck] = useState(false), [busy, setBusy] = useState(false), [side, setSide] = useState<'write' | 'look'>('write'), narrow = useMedia('(max-width:1050px)');
   const [grow, k] = useGrow();
@@ -85,6 +84,9 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   useEffect(() => { const leave = () => { if (flying.current) run(true); else save(); }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); save(); }; }, [run, save]);
   useEffect(() => { if (left) save(); }, [left, save]);
   useEffect(() => { if (!flying.current) took(p); }, [p, took]);
+  // Two prices are always on for a proposal being written (Alex, December 19, 2026): the card price covers Stripe's fee, and the lower one shows whenever a way is set up under Money. A draft opened with one price is saved with two.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (locked || f.card_pricing === 'dual') return; setF((o) => ({ ...o, card_pricing: 'dual' })); waiting.current = { ...waiting.current, card_pricing: 'dual' }; save(); }, []);
   const settle = (mine: boolean) => {
     const c = clash!, own = { wait: waiting.current, f, parts }; base.current = { ...base.current, ...c.now }; stuck.current = null; setClash(null);
     if (mine) { save(); return; }
@@ -220,7 +222,6 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
             <div className="f wide"><span>After the yes</span><div className="opts">
               <div className={careOn ? 'opt whole' : 'opt'}><Switch on={careOn} set={care}><span className="two-line"><b>Care after launch</b><small>{careOn ? `On: after launch ${name} can choose care for ${money(careAt)} a month: we look after their hosting, updates, backups and small changes, in their own accounts. Accepting agrees to nothing monthly.` : `Off: no care offered. ${name} runs it, $0 a month to us.`}</small></span></Switch>{careOn && <Dollars label="Care, a month" value={careAt} set={(c) => put({ monthly: c > 0 ? c + (charged ? NO_CREDIT : 0) : 0 })} />}{careOn && <CareSizeField f={f} line={m.line} put={put} size={size} />}</div>
               <div className="opt"><Switch on={!!who.pay_soon} set={(on) => (on ? change('people', who, { pay_soon: true }, `${name}'s payments open soon`) : openPay(who, page.payments.filter((x) => !x.paid_on && !x.monthly).length))}><span className="two-line"><b>Hold payment until I open it</b><small>{who.pay_soon ? `On: ${name} can sign now, but can't pay until you open payment on their page.` : `Off: ${name} can pay by card right after accepting.`}</small></span></Switch></div>
-              <div className="opt"><Switch on={f.card_pricing === 'dual'} set={(on) => put({ card_pricing: on ? 'dual' : 'single' })}><span className="two-line"><b>Lower price for {others || 'Zelle, Venmo or Cash App'}</b><small>{f.card_pricing === 'dual' ? <>On: {name} sees two prices. {cardsOf({ ...f, tax }) ? <>{money(cardsOf({ ...f, tax })!.total)} by card{others ? <>, and {money(t.total)} paid another way ({others}).</> : '. No other way to pay is set up under Money, so they see only the card price.'}</> : 'The card price, and a lower one for paying another way.'}</> : `Off: one price, whatever way ${name} pays.`}</small></span></Switch></div>
             </div></div>
             <div className="f wide"><span id="lineq">gerz.dev line in their footer</span><div className="seg lineseg" role="group" aria-labelledby="lineq">{lineChoices.map(([v, l]) => <button type="button" key={v} aria-pressed={v === lineAt} onClick={() => v !== lineAt && lineTo(v)}>{l}</button>)}</div>
               <small className="soft linesay">{lineAt === 'shown' ? 'A small “gerz.dev” line stays in their footer.' : !careOn ? "No line. Without care the site is theirs, so leaving it out costs nothing." : lineAt === 'paid' ? `No line. Care is ${money(careAt)} + ${money(NO_CREDIT)} for leaving it out: ${money(careAt + NO_CREDIT)} a month in all.` : `No line, at no charge. Care stays ${money(careAt)} a month.`}</small></div>
