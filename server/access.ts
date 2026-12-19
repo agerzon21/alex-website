@@ -76,6 +76,35 @@ async function add(p: Row, b: Row) {
   });
 }
 
+/** Which services a line of "What we need from you" asks an invite for. Only a line that asks for one ("add us", "invite us", a role) counts, so "Pay Google Play's $25" adds nothing. */
+const ASKED: [Service, RegExp][] = [['github', /\bgithub\b/i], ['netlify', /\bnetlify\b/i], ['vercel', /\bvercel\b/i], ['apple', /\bapp store connect\b/i], ['google', /\b(google )?play console\b|\bgoogle play\b/i], ['expo', /\bexpo\b/i]];
+const INVITE = /\b(invite|invites|add us|collaborator|member|members|access|app manager|developer|admin)\b/i, LOGIN = /\btest (login|log-in|account|sign-in)\b|\b(login|account|sign-in) for the (store )?reviewers\b/i;
+/**
+ * After a yes: the access list begins with the invites the proposal asked for under "What we need from you", so the client gets the steps for each at once
+ * and Alex doesn't have to fill the list by hand (the walk after G-101, December 18, 2026). A service already on the list isn't added again. The line it came from is Alex's note.
+ */
+export async function fromNeeds(project: number, needs: string[]): Promise<number> {
+  const want: { service: Service; note: string }[] = [];
+  for (const n of needs) {
+    const note = secretIn(n) ? '' : str(n, 1000), add = (service: Service) => { if (!want.some((w) => w.service === service)) want.push({ service, note }); };
+    if (LOGIN.test(n)) add('login');
+    else if (INVITE.test(n)) for (const [service, re] of ASKED) if (re.test(n)) add(service);
+  }
+  if (!want.length) return 0;
+  let made = 0;
+  await locked(project, async () => {
+    const had = new Set((await q(`SELECT service FROM access_lines WHERE project_id = $1`, [project])).map((r) => r.service));
+    for (const w of want) {
+      if (had.has(w.service)) continue;
+      const d = serviceOf(w.service);
+      await q(`INSERT INTO access_lines (project_id, service, name, role, note, asked_on, sort) VALUES ($1,$2,$3,$4,$5,$6,(SELECT COALESCE(max(sort), 0)::int + 1 FROM access_lines WHERE project_id = $1))`, [project, w.service, d.name, d.role, w.note, dayOf()]);
+      made++;
+    }
+    await recheck(project);
+  });
+  return made;
+}
+
 /** Alex moves a line on (Got it, Removed) or back, fixes a date, or changes its words. The dates that come after the new state go. */
 async function edit(p: Row, id: number, b: Row) { await locked(p.id, () => change(p, id, b)); }
 async function change(p: Row, id: number, b: Row) {
