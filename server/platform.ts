@@ -286,6 +286,9 @@ async function launched(id: number): Promise<{ label: string; amount: number; ca
   const soon = !!(await one(`SELECT h.pay_soon FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id]))?.pay_soon;
   const dated = await q(`UPDATE payments SET due_on = CASE WHEN $3 THEN NULL ELSE $2::date END, open_days = CASE WHEN $3 THEN 7 END WHERE project_id = $1 AND paid_on IS NULL AND due_on IS NULL AND open_days IS NULL AND NOT monthly RETURNING label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due`, [id, inDays(7), soon]);
   const y = dated[0] ?? await one(`SELECT label, amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual, due_on::text AS due FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly ORDER BY due_on DESC, id DESC LIMIT 1`, [id]);
+  // Work can start before anything is paid while payments are closed (G-101, December 19, 2026): then the launch email names everything still open, not only the second half.
+  const all = soon ? await q(`SELECT amount, tax_cents / 100.0::float8 AS tax, tax_rate::float8, dual FROM payments WHERE project_id = $1 AND paid_on IS NULL AND NOT monthly`, [id]) : [];
+  if (y && all.length > 1) { const sum = (f: (x: Row) => number) => all.reduce((n, x) => n + f(x), 0), dual = all.some((x) => x.dual); return { label: 'Whole price', amount: sum((x) => whole(x as { amount: number; tax: number })), ...(dual ? { card: sum((x) => byCard(x as { amount: number; tax: number; tax_rate: number; dual: boolean })), others: waysNamed(await ways()) } : {}), due: '', link: await onlyOpen(id), soon }; }
   return y ? { label: y.label, amount: whole(y as { amount: number; tax: number }), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }), others: waysNamed(await ways()) } : {}), due: y.due ? named(y.due) : '', link: await onlyOpen(id), ...(soon ? { soon } : {}) } : null;
 }
 /**
