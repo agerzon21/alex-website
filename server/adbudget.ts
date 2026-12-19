@@ -20,14 +20,14 @@ export const NETS: Record<string, { name: string; ch: string[] }> = {
 const HAND: Record<string, string> = { Bing: 'microsoft-ads', Instagram: 'instagram-ads', Reddit: 'reddit-ads', Facebook: 'facebook-ads', Other: 'other-ads' };
 const STATES = ['on', 'wait', 'hold', 'later'];
 
-/** What Alex decided by December 18, 2026 (docs/redesign: index.html "instagramads" and "channels", QUEUE.md, CHROME-NEXT.md, ads/PLAN.md), written in once. */
+/** What Alex decided by December 18, 2026, and what runs that night (docs/redesign: index.html "instagramads" and "channels", QUEUE.md, CHROME-NEXT.md, ads/PLAN.md), written in once. */
 const SEED_PLANS: [string, string, number, string | null, string | null, string, boolean, string][] = [
   ['Google', 'Booking-sites', 1000, '2026-12-17', '2027-02-14', 'on', true, ''],
   ['Google', 'App-ideas', 800, '2026-12-17', '2027-02-14', 'on', true, ''],
   ['Google', 'New-website', 400, '2026-12-17', '2027-02-14', 'on', true, ''],
   ['Google', 'Picture-ads', 800, '2026-12-17', '2027-02-14', 'wait', true, 'Waiting for the first lead: Performance Max barely spends until a lead is imported, so its $8 a day isn’t counted on'],
-  ['Google', 'Local-visits', 500, '2026-12-19', '2027-02-14', 'on', false, 'Search within 50 miles, new: starts the day it is switched on'],
-  ['Google', 'Video-ads', 800, '2027-01-01', '2027-02-14', 'on', false, 'Demand Gen, set up paused, starts in January. Until its links say Video-ads, visits from YouTube-ads count as it'],
+  ['Google', 'Local-visits', 500, '2026-12-18', '2027-02-14', 'on', true, 'Search within 50 miles, running since December 18'],
+  ['Google', 'Video-ads', 800, '2026-12-19', '2027-02-16', 'on', false, 'Demand Gen, Maximize clicks. To confirm until Alex presses Publish. Until its links say Video-ads, visits from YouTube-ads count as it'],
   ['Bing', 'Booking-sites', 1100, '2026-12-26', '2027-01-24', 'on', false, 'Sized so the $750 of the offer is spent inside its 30 days'],
   ['Bing', 'App-ideas', 800, '2026-12-26', '2027-01-24', 'on', false, ''],
   ['Bing', 'New-website', 600, '2026-12-26', '2027-01-24', 'on', false, ''],
