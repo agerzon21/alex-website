@@ -299,6 +299,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   const [busy, setBusy] = useState<'' | 'write' | 'send'>(''), [check, setCheck] = useState(false), [fail, setFail] = useState('');
   const box = useRef<BoxEl>(null), shown = useRef(0), { text, used } = now, p = t.person, name = called(p), chat = t.chat, left = useLeft(chat), sending = chat ? ready[t.channel] === 'on' : ready.sending, closed = !chat && !!p.mail_bad, [photo, setPhoto] = useState<Photo | null>(null), file = useRef<HTMLInputElement>(null), full = !!(text.trim() || photo);
   const own = t.messages.filter((m: Any) => !m.robot), waiting = own.at(-1)?.direction === 'out', lastIn = chat ? null : own.filter((m: Any) => m.direction === 'in').at(-1), lastFrom = (lastIn?.reply ?? lastIn?.from_email)?.toLowerCase(), other = !!lastFrom && !!p.email && lastFrom !== p.email?.toLowerCase(), lostNow = waiting && /failed|bounced/.test(own.at(-1).status);
+  // A text to Alex's Google Voice number, passed on by email (…@txt.voice.google.com): Voice takes email answers only from its own Gmail, so one from here very likely never reaches them.
+  const voice = !chat && /@txt\.voice\.google\.com$/i.test(p.email ?? '');
 
   useEffect(() => { const b = box.current; if (!b) return; const y = scrollY; b.style.height = 'auto'; b.style.height = `${b.scrollHeight + 2}px`; if (scrollY !== y) scrollTo(0, y); }, [text]);
   const put = (v: Version, b = back, f = fwd) => {
@@ -378,6 +380,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
       {lost && !chat && !closed && <p>Your last email didn't reach them. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Correct the address</button>{p.phone && <> or call <a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a></>}.{!text && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {notes.length > 0 && <ul className="ib-notes" aria-label="Check before sending">{notes.map((a) => <li key={a}>{a}</li>)}</ul>}
       {offerNew && <p className="ib-fresh" role="status">New draft for the latest message. <button className="ib-link" onClick={() => { came.current = newer.text; put({ text: newer.text, used: newer.used }, [...back, now].slice(-12), []); }}>Use it</button></p>}
+      {voice && <p className="ib-warn ib-voice" role="note">This came in as a text to your (570) number. Answer it in the Google Voice app; a reply from here won't reach them.</p>}
       <div className={`ib-letter${busy === 'write' ? ` ib-writing${text.trim() ? '' : ' ib-blank'}` : ''}`}>
         <div className="ib-to"><p>To <b>{name}</b>{chat ? <span className="ib-on">{onChat(p, t.channel)}</span> : p.email && <span><Mail to={p.email} /></span>}</p>{drafty && <em className="ib-drafty">Draft, not sent</em>}{chat && busy !== 'write' && <span className={left.soon ? 'ib-soon' : ''}>{left.text}</span>}<span role="status">{busy === 'write' ? 'Writing…' : ''}</span>
           {!busy && back.length > 0 && <button className="ib-link" onClick={() => put(back.at(-1)!, back.slice(0, -1), [...fwd, now])}>Undo</button>}{!busy && fwd.length > 0 && <button className="ib-link" onClick={() => put(fwd.at(-1)!, [...back, now], fwd.slice(0, -1))}>Redo</button>}</div>
@@ -399,9 +402,10 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
             {news && <p className="ib-warn">They wrote again while you were writing. Read that first.</p>}
             {other && <p className="ib-warn">{lastIn.reply ? `They ask for answers at ${lastFrom}` : `Their last email came from ${lastFrom}`}, but this goes to {p.email}. <button className="ib-link" onClick={() => openAdd({ what: 'client', person: { ...p, id: person } })}>Change the address</button></p>}
             {english && <p className="ib-warn">This is in English, and they wrote in {lang}.</p>}
+            {voice && <p className="ib-warn">This was a text to your Google Voice number. An email from here very likely won't reach them: answer in the Google Voice app.</p>}
             {gap && <p className="ib-warn">There is still a gap to fill in: {gap}</p>}
             {notes.length > 0 && <p className="ib-soft">The assistant left you {notes.length === 1 ? 'a note' : `${notes.length} notes`} above.</p>}</div>
-          <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className="ib-go" autoFocus disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
+          <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className={voice ? 'ib-quiet' : 'ib-go'} autoFocus={!voice} disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : voice ? 'Send the email anyway' : 'Send now'}</button>
         </div>
       ) : <>
         <div className="ib-bar"><button type="button" className="ib-hide" onClick={fold} aria-label="Hide the reply" title="Hide the reply, keep the words"><Icon n="down" s={20} /></button>{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
