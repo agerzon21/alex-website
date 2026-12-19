@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { byCard, cardFor, paidSum, SOON, WAY_NAMES } from '../shared/pay';
+import { byCard, cardFor, OTHER_WAYS, paidSum, SOON, WAY_NAMES } from '../shared/pay';
 import { whole } from '../shared/tax';
 import { day, daysTo, money, near, setDraft } from './api';
 import { SAFE } from './cards';
@@ -10,10 +10,10 @@ import { Empty, Go, Icon, Top, usePortal } from './ui';
 
 /** What happened to a paid one afterwards, in plain words. */
 const after = (x: Pay) => ({ part: `${money(x.refunded)} refunded`, refunded: 'refunded in full', disputed: 'your bank is looking into it', lost: 'your bank took it back' } as Record<string, string>)[x.state];
-/** "Open: $2,111.54 by card, or $2,050 paid another way (Zelle).", card first. With one price, or no other way set up, one sum: "$2,050 is open." */
-const said = (card: number, keep: number, state: string, open: string, others: string) => (Math.abs(card - keep) < 0.005 ? `${money(keep)} ${state}.` : others ? `${open}: ${money(card)} by card, or ${money(keep)} paid another way (${others}).` : `${money(card)} by card ${state}.`);
+/** "Open: $2,050 by Zelle, Venmo or Cash App, or $2,111.54 by card.", the agreed price first (src/shared/pay.ts). With one price, one sum: "$2,050 is open." */
+const said = (card: number, keep: number, state: string, open: string, others: string) => (Math.abs(card - keep) < 0.005 ? `${money(keep)} ${state}.` : `${open}: ${money(keep)} by ${others}, or ${money(card)} by card.`);
 export default function Payments() {
-  const { home, project, pick } = usePortal(), [all, setAll] = useState(false), p = project!, others = home.others ?? '', wait = !!home.soon, cards = !!home.cards && !wait, open = p.payments.filter((x) => !x.paid_on).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), paid = p.payments.filter((x) => x.paid_on).sort((a, b) => b.paid_on!.localeCompare(a.paid_on!) || b.id - a.id);
+  const { home, project, pick } = usePortal(), [all, setAll] = useState(false), p = project!, others = home.others || OTHER_WAYS, wait = !!home.soon, cards = !!home.cards && !wait, open = p.payments.filter((x) => !x.paid_on).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9')), paid = p.payments.filter((x) => x.paid_on).sort((a, b) => b.paid_on!.localeCompare(a.paid_on!) || b.id - a.id);
   // A card payment being confirmed is paid already, as far as anybody should act on it: out of the sums, and no button (Pay.tsx `Confirming`).
   const going = open.filter((x) => x.confirming), dated = open.filter((x) => x.due_on && !x.confirming), sum = (l: Pay[], f: (x: Pay) => number) => l.reduce((n, x) => n + f(x), 0), left = sum(open.filter((x) => !x.confirming), whole), soon = sum(dated, whole), soonCard = sum(dated, byCard), got = paid.reduce((n, x) => n + kept(x), 0), late = dated.filter((x) => daysTo(x.due_on!) < 0);
   // With more than one project, which one's launch it waits for: this one, which holds the payments.
@@ -26,7 +26,7 @@ export default function Payments() {
   // A project that another one's proposal pays for (src/shared/groups.ts) has no payments of its own. It says where they are.
   const payer = p.paid_with ? home.proposals.find((o) => o.id === p.paid_with) : undefined, with1 = payer && home.projects.find((x) => x.id === payer.project_id);
   if (payer && !p.payments.length && !p.plan) {
-    // What is open there, as that page says it: by card first, the lower price beside it only when another way is set up.
+    // What is open there, as that page says it: the agreed price first, the card price beside it.
     const there = with1?.payments.filter((x) => !x.paid_on) ?? [], due = there.filter((x) => !x.confirming), first = due.find((x) => x.due_on);
     const owed = !there.length ? (with1?.payments.length ? 'Everything there is paid.' : 'Nothing is open there yet.') : wait ? SOON : !due.length ? 'Confirming your payment there.' : `Open there: ${priceOf(home, due)}${first ? `, ${daysTo(first.due_on!) < 0 ? 'was due' : 'due'} ${near(first.due_on!)}` : ''}.`;
     return <>
@@ -38,7 +38,7 @@ export default function Payments() {
     <Top title="Payments" sub={top} />
     <div className="wide body two even"><div>
       {!p.payments.length && !p.plan && <Empty icon="card" title="Nothing to pay right now."><p>When something is due, you'll see it here first. Nothing is charged before you say so.</p></Empty>}
-      {open.length > 0 && <section className="group"><h2>Open</h2>{wait ? <p className="soft">We'll write to you when it opens.</p> : <>{home.opened && <p className="soft opened">Payment opened here {near(home.opened)}, as we wrote to you.</p>}{p.costs && <p className="soft">{p.costs}</p>}</>}<ul className="pays">{open.map((x) => { const card = byCard(x), dual = !!x.dual && card !== whole(x), two = dual && !!others; return <li className="sheet" key={x.id}><div><h3>{x.label}</h3><p className={!wait && x.due_on && daysTo(x.due_on) < 0 ? 'bad' : ''}>{wait ? 'Opens here soon' : x.due_on ? (daysTo(x.due_on) < 0 ? `Was due ${near(x.due_on)}` : `Due ${near(x.due_on)}`) : isLive(p) ? "We'll tell you when it's due" : `Only ${goes}`}{x.monthly && ', every month'}</p>{x.tax > 0 && (dual ? <p>{money(cardFor(x).item / 100)} and {money(cardFor(x).tax / 100)} sales tax, by card</p> : <p>{money(x.amount)} and {money(x.tax)} sales tax</p>)}{two && <p className="lower">or <b>{money(whole(x))}</b> paid another way ({others}), a lower price{x.tax > 0 && `: ${money(x.amount)} and ${money(x.tax)} sales tax`}</p>}</div><b className="sum">{money(dual ? card : whole(x))}{dual && <small>by card</small>}</b>
+      {open.length > 0 && <section className="group"><h2>Open</h2>{wait ? <p className="soft">We'll write to you when it opens.</p> : <>{home.opened && <p className="soft opened">Payment opened here {near(home.opened)}, as we wrote to you.</p>}{p.costs && <p className="soft">{p.costs}</p>}</>}<ul className="pays">{open.map((x) => { const card = byCard(x), dual = !!x.dual && card !== whole(x); return <li className="sheet" key={x.id}><div><h3>{x.label}</h3><p className={!wait && x.due_on && daysTo(x.due_on) < 0 ? 'bad' : ''}>{wait ? 'Opens here soon' : x.due_on ? (daysTo(x.due_on) < 0 ? `Was due ${near(x.due_on)}` : `Due ${near(x.due_on)}`) : isLive(p) ? "We'll tell you when it's due" : `Only ${goes}`}{x.monthly && ', every month'}</p>{x.tax > 0 && <p>{money(x.amount)} and {money(x.tax)} sales tax</p>}{dual && <p className="lower">or <b>{money(card)}</b> by card{x.tax > 0 && `: ${money(cardFor(x).item / 100)} and ${money(cardFor(x).tax / 100)} sales tax`}</p>}</div><b className="sum">{money(whole(x))}{dual && <small>by {others}</small>}</b>
         {cards && x.due_on ? <div className="how">{x.state === 'failed' && <p className="bad">The payment didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} />{x === now && <OverTime x={x} />}</div> : !cards && !wait && x.due_on && <p className="how"><Icon n="chat" />{home.ways ? 'Send it one of the ways below, or we write to you about it.' : 'We write to you about how to pay.'}</p>}</li>; })}</ul>{cards && soon > 0 && <p className="soft safe">{SAFE}</p>}</section>}
       {open.length > 0 && home.ways && others && <Ways p={p} wait={wait} />}
       <PlanPart p={p} />

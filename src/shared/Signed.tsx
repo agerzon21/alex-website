@@ -21,7 +21,7 @@ interface Rec {
 const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const date = (s: string | null) => (s ? new Date(s.length === 10 ? `${s}T12:00:00Z` : s).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: s.length === 10 ? 'UTC' : 'America/New_York' }) : '');
 /** What the notes kept with the yes are about (server/portal.ts writes them into acceptances). */
-const TERMS: Record<string, string> = { card_means: 'Paying by card', line_means: 'The small gerz.dev line at the bottom of the site', monthly_means: 'Care after launch', others: 'Running costs at other companies', projects_mean: 'Several projects' };
+const TERMS: Record<string, string> = { card_means: 'Two prices', line_means: 'The small gerz.dev line at the bottom of the site', monthly_means: 'Care after launch', others: 'Running costs at other companies', projects_mean: 'Several projects' };
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const bold = (s: string): ReactNode[] => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 /** The few marks the agreement is written with: headings, lists, bold words and paragraphs (as on the portal's agreement page). */

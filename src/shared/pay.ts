@@ -1,10 +1,11 @@
 import { payRate, whole, type OfferTax } from './tax.js';
 
 /**
- * Two prices, the way Vero Photography does it (her migration 054): the card price, and a lower price for paying another way. Clients read them as two prices,
- * card first, both before they accept: "By card: $X. Paid another way (Zelle): $Y, a lower price." Never a fee, a surcharge, or a card cost passed on
- * (federal surcharge rules, Visa's rules, and 61 Pa. Code § 33.2(a)(6)), so no page says how the card price is reached. The sums below make sure
- * that what stays after Stripe is the lower price. The other ways are only the ones Alex has set up (`waysNamed`); with none there is one price, the card's.
+ * Two prices, the way Vero Photography does it (her migration 054): the card price, and a lower price for paying another way. Since Alex's decision of December 19, 2026
+ * clients read the agreed price first, as the price, and the card price beside it: "$2,050 by Zelle, Venmo or Cash App. By card: $2,111.86." The lower price stays a discount
+ * for paying without a card, so no page says "fee" or "surcharge" or how the card price is reached: a surcharge would be over Visa's 3% cap, not allowed on debit cards,
+ * and banned or capped in several states (federal surcharge rules, Visa's rules, 61 Pa. Code § 33.2(a)(6)). The sums below make sure that what stays after Stripe is the
+ * lower price. The other ways are named as set up under Money (`waysNamed`), or as all three while none is (`clientWays`), so the two prices never depend on that.
  *
  * Each proposal says which it is (`card_pricing`), and so does each payment made from it (`dual`). Older proposals and payments have one price.
  * Monthly care by card stays one price: a subscription has one amount.
@@ -94,8 +95,11 @@ export const WAY_NAMES: [keyof Ways, string][] = [['zelle', 'Zelle'], ['venmo', 
 export const orList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`);
 /** The other ways that are set up, by name: "Zelle or Venmo", or '' when there is none. Only these are ever named, so a handle Alex removes is gone everywhere. */
 export const waysNamed = (w: Partial<Ways> | null | undefined) => orList(WAY_NAMES.filter(([k]) => String(w?.[k] ?? '').trim()).map(([, n]) => n));
-/** "By card: $2,111.54. Paid another way (Zelle or Venmo): $2,050, a lower price." Card first. With no other way set up, only the card price. */
-export const twoPrices = (card: string, keep: string, names: string) => (names ? `By card: ${card}. Paid another way (${names}): ${keep}, a lower price.` : `By card: ${card}.`);
+/** The other ways by name, for a client: the ones set up under Money, or all three while none is (Alex, December 19, 2026: they will always be set up). */
+export const OTHER_WAYS = 'Zelle, Venmo or Cash App';
+export const clientWays = (names: string | null | undefined) => names || OTHER_WAYS;
+/** "By Zelle or Venmo: $2,050. By card: $2,111.54." The agreed price first, as the price, and the card price beside it. Never a fee or a surcharge: the lower price is a discount for paying without a card. */
+export const twoPrices = (card: string, keep: string, names: string) => `By ${clientWays(names)}: ${keep}. By card: ${card}.`;
 /** What a client reads while payments aren't open yet. */
 export const SOON = 'Payment opens here soon. Nothing to pay yet.';
 

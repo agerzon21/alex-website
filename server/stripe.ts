@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { toldFor } from '../src/shared/after.js';
 import { monthly } from '../src/shared/parts.js';
 import type { Plan, Project } from '../src/shared/platform.js';
-import { laterFor, overTime, SOON, STRIPE_KINDS, taxLine, twoPrices, waysNamed } from '../src/shared/pay.js';
+import { clientWays, laterFor, overTime, SOON, STRIPE_KINDS, taxLine, twoPrices, waysNamed } from '../src/shared/pay.js';
 import { careBy, careCents, plusTax, rateFor } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, tx, type Row } from './db.js';
@@ -214,7 +214,7 @@ async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promis
   if (!(y.amount > 0)) throw new Fail(409, 'There is nothing to pay here.');
   if (y.monthly && !(y.due_on <= dayOf())) await beforePrice(y.project_id).catch((e) => { throw e.status === 409 ? new Fail(409, 'Your monthly plan by card started a moment ago. Reload the page to see it.') : new StripeFail(e.message, 0); }); // A month ahead and a plan that begins with it must not both be open.
   const at = home(req), back = via === 'link' ? `${at}/api/pay/${link}` : `${at}/portal#payments`;
-  const others = y.dual ? waysNamed(await ways()) : '', kinds = y.monthly || y.company ? [] : laterFor(await lenders(), y.cents, !!others && y.kept !== y.cents); // Both lenders are for consumers only: nobody who pays as a company is offered them.
+  const others = y.dual ? clientWays(waysNamed(await ways())) : '', kinds = y.monthly || y.company ? [] : laterFor(await lenders(), y.cents, !!y.dual && y.kept !== y.cents); // Two prices show whether or not a way is set up under Money (pay.ts `clientWays`), and the lenders don't allow a lower price elsewhere. // Both lenders are for consumers only: nobody who pays as a company is offered them.
   return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(kinds.length ? { later: kinds } : {}), ...(y.dual ? { kept: y.kept, keptTax: y.tax_cents, others } : {}), ...(y.card_tax ? { tax: { cents: y.card_tax, rate: y.tax_rate, line: taxLine(y.cents - y.card_tax, y.card_tax, y.tax_rate, await realRate(y)) } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
 }
 /** Open pages for months by hand that haven't begun yet. */
@@ -404,7 +404,7 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   const y = await one(`${BILL} WHERE y.link = $1::uuid`, [link]);
   if (!y) return goneLink();
   if (req.method === 'POST') { try { return away(await calmly(payPage(req, y, 'link', link))); } catch (e) { if (!(e instanceof Fail)) throw e; return paper(e.status === 409 ? e.message : 'One moment.', e.status === 409 ? (y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '') : `<p>${esc(e.message)}</p><p><a href="/api/pay/${link}">Try again</a></p>`, e.status); } }
-  const page = y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '', others = waysNamed(await ways()), dual = y.dual && y.cents !== y.kept, two = dual && !!others, card = dual && (!y.paid_on || y.got === y.cents), lower = y.tax_cents ? `${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax` : '', bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${!y.tax_cents ? '' : card ? `<p>${usd(y.cents - y.card_tax)} and ${usd(y.card_tax)} sales tax, by card</p>` : `<p>${lower}</p>`}`, sum = usd(y.paid_on ? y.got : y.cents);
+  const page = y.email ? '<p class="more"><a href="/login">Open your page</a></p>' : '', others = clientWays(waysNamed(await ways())), dual = y.dual && y.cents !== y.kept, two = dual, card = dual && (!y.paid_on || y.got === y.cents), lower = y.tax_cents ? `${usd(y.amount * 100)} and ${usd(y.tax_cents)} sales tax` : '', bill = `<p class="for">${esc(y.project)}</p><p>${esc(y.label)}</p>${!y.tax_cents ? '' : card ? `<p>${usd(y.cents - y.card_tax)} and ${usd(y.card_tax)} sales tax, by card</p>` : `<p>${lower}</p>`}`, sum = usd(y.paid_on ? y.got : y.cents);
   // Whoever comes back has most likely just paid. When Stripe doesn't answer, nobody may read that nothing was charged.
   const state = y.paid_on ? 'paid' : url.searchParams.get('back') || (cards() && (await one(`SELECT 1 FROM checkouts WHERE target = $1 AND status IN ('open','odd')`, [`pay:${y.id}`]))) ? await stand(`pay:${y.id}`, false).then((s) => s.state, (e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.message); return 'unknown'; }) : 'open';
   if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>${page}`);
@@ -415,7 +415,7 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we'll send you the details.</p>`);
   const costs = y.monthly ? undefined : await unsaid(y.project_id);
   const over = y.monthly || y.company ? '' : overTime(laterFor(await lenders(), y.cents, two)); // Pay over time, as on their own page: only when Stripe's page will offer it.
-  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${twoPrices(sum, `${usd(y.kept)}${lower && ` (${lower})`}`, others)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form>${over ? `<p class="soft">${esc(over)}</p>` : ''}<p class="soft">You type your card on Stripe's page. We never see it.</p>`);
+  return paper(`${two ? usd(y.kept) : sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${twoPrices(sum, `${usd(y.kept)}${lower && ` (${lower})`}`, others)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form>${over ? `<p class="soft">${esc(over)}</p>` : ''}<p class="soft">You type your card on Stripe's page. We never see it.</p>`);
 }
 const goneLink = () => paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we will send you a new one.</p>', 404);
 /** A small page of its own, because whoever opens a payment link isn't signed in. It looks like the emails, and its button has the finish of the site (gold.css, made by vite.config.ts); without that file it is plain amber. Sent in a message, the link shows og:title, without the sum. */
@@ -616,6 +616,19 @@ async function subscription(id: string): Promise<Row | undefined> {
     else if (runs && !r.ends_at && r.was_ending) await tell(p.id, `${p.who} keeps the ${name}`, 'They changed their mind.', 'The plan goes on as before.');
   }
   return r;
+}
+/**
+ * The launch day moved later after the card for care agreed with a proposal was in: the first charge follows it, as agreed (the later of day 30 or launch plus NOTICE_DAYS).
+ * Stripe's trial end moves later, never earlier, with no proration. If Stripe doesn't answer, Alex hears it, because then the card would be charged on the old day.
+ */
+export async function followLaunch(projectId: number) {
+  if (!cards()) return;
+  const p = await one(`SELECT care_plan, care_since::text, live_on::text FROM projects WHERE id = $1`, [projectId]);
+  if (!p || !charged(p.care_plan) || !p.care_since || !p.live_on) return;
+  const run = await one(`SELECT id, renews_at FROM plans WHERE project_id = $1 AND what = 'care' AND status = 'trialing' ORDER BY created_at DESC LIMIT 1`, [projectId]), want = firstCharge(p.care_since, p.live_on);
+  if (!run || !want || !run.renews_at || want <= dayOf(run.renews_at)) return;
+  try { await stripe(`subscriptions/${encodeURIComponent(run.id)}`, { trial_end: noon(want), proration_behavior: 'none' }); await subscription(run.id); }
+  catch (e) { console.error('trial end not moved:', (e as Error).message); await tell(projectId, 'The first care charge stays on the old day', 'Please move it in Stripe.', `The launch day moved to ${named(p.live_on)}, so the first charge of their care should move to ${named(want)}, but Stripe didn't answer. In Stripe, open the subscription and set the trial end to ${named(want)}.`); }
 }
 /** One month of a plan. A paid month becomes a paid payment, a declined one an open payment, so it shows up wherever payments do. */
 async function invoice(id: string) {

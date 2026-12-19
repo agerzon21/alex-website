@@ -30,7 +30,7 @@ export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
  * Never terms, months, interest or "0%": the lender sets them, not us.
  */
 export function OverTime({ x }: { x: Pay }) {
-  const { home } = usePortal(), t = home.cards && !home.soon && !home.me.company?.trim() && !x.monthly && !x.paid_on && !x.confirming && !x.check ? overTime(laterFor(home.later, Math.round(byCard(x) * 100), !!x.dual && !!home.others && Math.round(byCard(x) * 100) !== Math.round(whole(x) * 100))) : '';
+  const { home } = usePortal(), t = home.cards && !home.soon && !home.me.company?.trim() && !x.monthly && !x.paid_on && !x.confirming && !x.check ? overTime(laterFor(home.later, Math.round(byCard(x) * 100), !!x.dual && Math.round(byCard(x) * 100) !== Math.round(whole(x) * 100))) : '';
   return t ? <p className="soft later">{t}</p> : null;
 }
 /** In place of the Pay button while a card payment is being confirmed, wherever that button would be. */

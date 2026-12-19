@@ -22,7 +22,7 @@ import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
 import { CARE_ITEM, calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, TODAY, update, web, WHOLE, type Parse } from './shapes.js';
-import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
+import { beforePrice, beforeSoon, beforeTax, cards, followLaunch, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
 import { ways } from './ways.js';
@@ -268,6 +268,8 @@ async function saveProject(id: number, b: Row) {
   if (old && 'monthly' in set && set.monthly !== old.monthly) await beforePrice(id);
   if (old && set.care === true && !old.care) { set.self_at = null; set.line_at = null; } // Alex says so, whatever the client chose before.
   if (old) await update('projects', id, set);
+  // A later launch day moves the first charge of care agreed with a proposal later at Stripe too (stripe.ts `followLaunch`).
+  if (old && 'live_on' in set && set.live_on && set.live_on !== old.live_on) await followLaunch(id).catch((e) => console.error('care trial:', e.message));
   else {
     const p = await person(idOf(String(b.person_id ?? '')));
     // The first project takes over the amounts noted on the person, so nothing gets lost.

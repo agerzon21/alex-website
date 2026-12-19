@@ -1,4 +1,4 @@
-import { LATER_NAMES, WAYS, WAY_NAMES, waysNamed, type Later, type Ways } from '../src/shared/pay.js';
+import { clientWays, LATER_NAMES, WAYS, WAY_NAMES, waysNamed, type Later, type Ways } from '../src/shared/pay.js';
 import { one, q, type Row } from './db.js';
 import { Fail, str } from './util.js';
 
@@ -25,10 +25,8 @@ export async function payWays(b: Row | null): Promise<{ ways: Ways; later: Later
 /** For the assistant (agent.ts): the same facts as lines. Handles only for somebody who accepted a proposal; everybody else only hears that the ways exist. */
 export async function waysFor(signed: boolean | 'alex'): Promise<string> {
   const w = await ways(), set = WAY_NAMES.filter(([k]) => w[k].trim()), names = waysNamed(w), off = WAY_NAMES.filter(([k]) => !w[k].trim()).map(([, n]) => n);
-  // Only the ways that are set up are ever named. Two prices are two prices, never explained.
-  const two = names
-    ? `With two prices, their page shows the card price first and a lower price for paying another way (${names}), both before they accept. Say it just like that: "By card: $X. Paid another way (${names}): $Y, a lower price." Never call the difference a fee or a surcharge, and never explain why the card price is higher: they are simply two prices.`
-    : 'No other way to pay is set up, so there is one price: the card price on their page. Never offer a lower price, another way to pay or a payment account, and never call any of it a fee or a surcharge.';
+  // Two prices are two prices, never explained (src/shared/pay.ts): the agreed price first, the card price beside it. Handles only for the ways that are set up.
+  const two = `With two prices, their page shows the agreed price first, as the price, paid by ${clientWays(names)}, and the card price beside it, both before they accept. Say it just like that: "$Y by ${clientWays(names)}, or $X by card." Never call the difference a fee or a surcharge, and never explain why the card price is higher: they are simply two prices.${names ? '' : ' No handle is set up yet: if they ask how to send it without a card, say we write to them with the details.'}`;
   if (signed === 'alex') return `# How clients pay (Alex's own handles: answer Alex with them directly)\n${set.map(([k, n]) => `- ${n}: ${w[k]}`).join('\n')}${off.length ? `\n- Not set up, so never named to clients: ${off.join(', ')}` : ''}\n- Card: the client pays on their own page; card payments show by themselves. ${two} A client whose payments "open soon" can't pay by card until Alex opens them on the client's page. A handle goes only to a client who accepted a proposal. Change the handles under Money, Other ways to pay.`;
   if (!signed) return `# How clients pay\nOnce they accept a proposal, they can pay on their own page at gerz.dev, by card${names ? ` or another way (${names})` : ''}. ${two}${names ? " Never give a payment handle or account to somebody who hasn't accepted a proposal: say the details are on their page once they do." : ''}`;
   return `# How clients pay (they accepted a proposal, so you may name these)\n${set.map(([k, n]) => `- ${n}: ${w[k]}`).join('\n')}${set.length ? '\n' : ''}- Card: on their own page at gerz.dev/login, under Payments. There is no handle to give.\n${set.length ? 'Ask them to write their proposal number (G-...) or project name with the payment, so it can be matched. ' : ''}${two} If their page says payment opens soon, nothing can be paid yet, by any way: say so, and that Alex tells them when it opens.`;

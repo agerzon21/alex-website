@@ -29,7 +29,7 @@ import { autoStart } from './worker.js';
 import { googleReview, leaveReview, reviewsOf } from './reviews.js';
 import { signedAfterYes, signedCopy } from './signed.js';
 import { ways } from './ways.js';
-import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
+import { cardsOf, clientWays, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
 import { clientPush, forgetDevice } from './client-push.js';
 
 /**
@@ -348,7 +348,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   const careYes = shown ? proposalYes(shown, b, o.number, terms) : null;
   const careMeans = !o.care_plan ? 'Not part of this acceptance. The client chooses after launch.' : o.care_plan === 'none' ? "The first 30 days are included: building, delivering and fixes. Care isn't included after that; we hand everything over then, or at launch if that is later."
     : `The first 30 days are included: building, delivering and fixes. Then care is ${planPrice(o.care_plan, shown!.care)}${shown!.tax ? ' plus sales tax' : ''}, from the later of 30 days after this yes or launch, never before the site is live, until they cancel on their page. ${shown!.id ? `Agreed to with the Care terms, version ${shown!.id}, by ticking the box with this yes.` : 'Agreed to by ticking the box with this yes; no Care terms were published yet.'}`;
-  const others = waysNamed(await ways());
+  const others = clientWays(waysNamed(await ways())); // Two prices always name the other ways (src/shared/pay.ts).
   // A proposal for several projects (src/shared/groups.ts) makes one project per group. The first gets the money, the steps it is named in or no other is, and the yes.
   const groups = groupsOf(o as Proposal), split = groups.length > 1, kinds = groups.map(kindOfGroup), letter = letterOf(o as Proposal), kind = split ? kinds[0] : kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
   if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to us, and we will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
