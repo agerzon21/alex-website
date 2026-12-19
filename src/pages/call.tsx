@@ -55,9 +55,9 @@ export const CALL: Page = {
     <Part h="How the call goes" id="how">
       <ol className="how">
         <li><b>You pick a time.</b> The times are in your own time zone, with New York time beside them, because that is where Alex is.</li>
-        <li><b>You get one email.</b> With the time, a calendar file and the link to join. If you gave a phone number and prefer that, Alex calls you instead.</li>
+        <li><b>You get an email</b> with the time and a calendar file. The link to join follows before the call. If you gave a phone number and prefer that, Alex calls you instead.</li>
         <li><b>We talk for {LONG} minutes.</b> What you need, who it is for, what you have already. Bring a screenshot or a website you like, if you have one.</li>
-        <li><b>You get an estimate in writing.</b> What we would make, the price and the timeline, usually within two days. <Free /> and no strings.</li>
+        <li><b>You get an estimate in writing.</b> What we would make, the price and the timeline, usually within two days. <Free>Free</Free> and no strings.</li>
       </ol>
     </Part>
     <Part h="Good to know" id="know">
