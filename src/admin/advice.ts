@@ -54,7 +54,8 @@ const ENOUGH = 100, count = (n: number, one: string, more = `${one}s`) => `${n.t
 
 /** What to do about the numbers, the most important first. Only what they can carry; otherwise it says that it is too early. */
 export function advise(d: Stats, now = Date.now()): Tip[] {
-  const out: Tip[] = [], ads = campaigns(d), cents = ads.reduce((s, a) => s + a.cents, 0), google = ads.reduce((s, a) => s + a.google, 0), paid = scope(d, 'ads'), known = scope(d, 'google'), from = paid.people ? paid : scope(d, 'all'), who = paid.people ? 'people from your ads' : 'visitors', n = from.people;
+  const out: Tip[] = [], ads = campaigns(d), mine = ads.filter((a) => a.by === 'Google'), cents = mine.reduce((s, a) => s + a.cents, 0), google = mine.reduce((s, a) => s + a.google, 0), paid = scope(d, 'ads'), known = scope(d, 'google'), from = paid.people ? paid : scope(d, 'all'), who = paid.people ? 'people from your ads' : 'visitors', n = from.people;
+  // Google's clicks and costs only: Microsoft's are on the list too, and its clicks never reach Google's count of visits (scope 'google').
   const nameless = ads.find((a) => !a.key);
   // Things to repair come first. They need no numbers.
   if (google >= 10 && known.clicks === 0) out.push({ kind: 'check', title: `Google counts ${count(google, 'click')}, but none arrived here`, text: 'Open one of your ads\' links with the Test button in Campaign URL options. If the page opens, ask Claude to check the counting. If it doesn\'t, pause the ads.' });

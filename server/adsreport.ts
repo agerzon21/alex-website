@@ -39,7 +39,7 @@ export async function adsReport(days: Period, touch: Touch) {
   const list = [...names].map(([k, name]) => {
     // A campaign's cost under each of its names together (YouTube-ads and Video-ads).
     const gs = sums.filter((x) => low(x.campaign) === k), g = gs.length ? { clicks: gs.reduce((n, x) => n + x.clicks, 0), views: gs.reduce((n, x) => n + x.views, 0), cents: gs.reduce((n, x) => n + x.cents, 0), conv: gs.some((x) => x.conv != null) ? gs.reduce((n, x) => n + (x.conv ?? 0), 0) : null } : undefined;
-    const c = camps.find((x) => low(x.campaign) === k), p = parts.find((x) => low(x.name) === k), robots = checks.find((x) => low(x.campaign) === k)?.n ?? 0;
+    const c = camps.find((x) => low(x.campaign) === k), p = parts.find((x) => low(x.name) === k), robots = checks.filter((x) => low(x.campaign) === k).reduce((n, x) => n + x.n, 0);
     return { name: name || '', kind: c?.kind ?? null, status: c?.status ?? null, state: c?.state ?? null, reasons: c?.reasons ?? [], budget: c?.budget ?? null, share: c?.share ?? null, lostBudget: c?.lost_budget ?? null, lostRank: c?.lost_rank ?? null,
       ...nums(g), /** People seen here from it, and Google's own checks that were left out. */ visitors: p?.visitors ?? 0, checks: robots, ideas: p?.ideas ?? 0, calls: p?.calls ?? 0, won: p?.won ?? 0,
       nets: nets.filter((x) => low(x.campaign) === k).map((x) => ({ net: x.net, name: NETS[x.net] ?? 'Other', ...nums(x) })).sort((a, b) => b.cents - a.cents || b.views - a.views) };

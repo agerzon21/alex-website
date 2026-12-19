@@ -70,7 +70,7 @@ function Overview({ d, live, ch }: { d: Stats; live: Live | undefined; ch: Sourc
 const Chips = ({ value, items, set, label }: { value: string; items: [string, string, number?][]; set: (v: string) => void; label: string }) => <div className="vz-chips" role="group" aria-label={label}>{items.map(([v, l, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}{n !== undefined && <span>{num(n)}</span>}</button>)}</div>;
 
 function Path({ d, k }: { d: Stats; k: string }) {
-  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), ticked = d.ticked?.find((x) => x.scope === k), reach = contacts(d, k), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
+  const s = scope(d, k), ad = k === 'ads' || k.startsWith('c:'), all = campaigns(d), ticked = d.ticked?.find((x) => x.scope === k), reach = contacts(d, k), said = k === 'ads' ? scope(d, 'google') : (s.by ?? 'Google') === 'Google' ? s : null, google = k === 'ads' ? all.filter((a) => a.by === 'Google').reduce((n, a) => n + a.google, 0) : all.find((a) => `c:${a.key}` === k)?.google ?? 0;
   const steps: [string, number, string][] = [[ad ? 'Came from the ad' : 'Opened the site', s.people, ''], ['Stayed and looked around', s.stayed, 'left within ten seconds'], ['Started a form', s.started, 'looked, but didn\'t start the form'], ['Sent their idea', s.sent, 'started, but didn\'t send it']];
   const lost = steps.map(([, n], i) => (i ? steps[i - 1][1] - n : 0)), worst = s.people >= 30 ? lost.indexOf(Math.max(...lost)) : 0;
   return <>
