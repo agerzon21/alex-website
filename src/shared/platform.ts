@@ -1,8 +1,8 @@
 import type { CardPricing, Later, Ways } from './pay.js';
 import type { OfferTax, TaxSetting } from './tax.js';
 import type { Due } from './deadlines.js';
-import type { CareSize } from '../site/pricing.js';
-export type { CareSize } from '../site/pricing.js';
+import type { CareSize } from './careplan.js';
+export type { CareSize } from './careplan.js';
 
 /**
  * The contract between the server, Alex's admin (/admin) and the clients' portal (/portal, reached through /login).

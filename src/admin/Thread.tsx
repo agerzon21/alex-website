@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { shownPhone } from '../shared/typed';
 import { PACKAGES, RUNS } from '../site/pricing';
+import { careOfPack } from '../shared/careplan';
 import type { Line, Memory } from '../shared/helper';
 import { chatName } from '../shared/chats';
 import { letters } from '../shared/kit';
@@ -120,7 +121,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
   const save = (b: Any) => api(`admin/people/${p.id}`, b).then(() => { setFail(''); changed(); tip.again(); }, (e) => setFail(`Not saved. ${e.message}`));
   // The form on the site adds these two lines to the idea.
   const idea = t.channel === 'site' ? t.messages.find((m: Any) => m.direction === 'in')?.body ?? '' : '', pack = idea.match(/^Package: (.+)$/m)?.[1], soon = idea.match(/^When: (.+)$/m)?.[1], known = [...PACKAGES, RUNS].find((x) => x.name === pack);
-  const hint = tip.data ?? (known && !tip.data ? { stage: null, one_time: { value: known.from, why: `They chose ${known.name} on the form` }, monthly: { value: known.care, why: 'Care for that package' } } : null);
+  const hint = tip.data ?? (known && !tip.data ? { stage: null, one_time: { value: known.from, why: `They chose ${known.name} on the form` }, monthly: { value: careOfPack(known), why: 'Care for that package' } } : null);
   const stage = hint?.stage && hint.stage.value !== p.stage ? hint.stage : null, name = (k: string) => STAGES.find(([x]) => x === k)?.[1] ?? k;
   const chip = <span className={`ib-stage ib-${p.stage}`}>{name(p.stage)}</span>, match = t.loose && t.same?.[0];
   return (
@@ -140,7 +141,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           {p.phone && <div><dt>Phone</dt><dd><a href={`tel:${p.phone}`}>{shownPhone(p.phone)}</a></dd></div>}
           {t.chat?.username && <div><dt><Chan of={t.channel} size="s" label={false} />{chatName(t.channel)}</dt><dd>{t.channel === 'instagram' ? <a href={atInsta(t.chat.username)} target="_blank" rel="noreferrer">@{t.chat.username}</a> : t.chat.username}</dd></div>}
           {(match || p.same > 0) && <div><dt>Same person?</dt><dd><a href={`#client/${p.id}`}>{match ? `Could be ${called(match)}` : 'Maybe, see their page'}</a></dd></div>}
-          {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(known.care)} a month`}</dd></div>}
+          {pack && <div><dt>Asked for</dt><dd>{pack}{known && `, from ${money(known.from)} and ${money(careOfPack(known))} a month`}</dd></div>}
           {soon && <div><dt>When</dt><dd>{soon}</dd></div>}
           <div><dt>Came from</dt><dd>{visit?.landing === GOOGLE_FORM ? fromGoogleForm(visit.campaign && campaign(visit.campaign)) : visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
         </dl>

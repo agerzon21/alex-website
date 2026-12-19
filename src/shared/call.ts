@@ -65,7 +65,7 @@ export function afterLaunch(d: PersonPage, kind: Kind, offer = likely(d, kind)):
   // A proposal begun already says it for this client: the same care and the same fees as its page will, so the two never disagree (the rehearsal of December 18, 2026).
   const draft = d.proposals.find((o) => o.status === 'draft' && o.items.some((x) => x.text.trim())), taxed = rateFor(d.tax, d.person, 'care') > 0;
   // Its care is named without the gerz.dev line, which the recap names on its own. Nothing to run after it (help with Google, a logo): paid once, as its page says.
-  if (draft) { const m = monthly(draft, NO_CREDIT), care = m.care ? m.care - m.line : 0, thing = { app: makesApp(draft), pays: paysIn(draft.items.map((x) => `${x.text} ${x.detail}`).join('\n')) }; if (!runs(draft)) return ONCE; return { say: spoken(thing, care, taxed), write: told(thing, care, taxed), answer: everything(thing) }; }
+  if (draft) { const m = monthly(draft, NO_CREDIT), care = m.care ? m.care - m.line : 0, thing = { app: makesApp(draft), pays: paysIn(draft.items.map((x) => `${x.text} ${x.detail}`).join('\n')) }; if (!runs(draft)) return ONCE; return { say: spoken(thing, care, taxed, draft.care_size), write: told(thing, care, taxed, draft.care_size), answer: everything(thing) }; }
   if (!offer.pack) return ONCE;
   const app = kind === 'app', thing = kind === 'other' || offer.warn.length ? null : { app, pays: paysIn([...offer.first, ...offer.paid.map((x) => x.name), offer.free?.name ?? ''].join('\n')) }, care = careFor([offer.pack], app);
   return { say: spoken(thing, care, taxed), write: told(thing, care, taxed), answer: everything(thing) };

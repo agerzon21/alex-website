@@ -1,4 +1,5 @@
 import { dollars, NO_CREDIT, PACKAGES, RUNS, SEO_NAME, SEO_ONCE, type Package } from '../site/pricing.js';
+import { careOfPack } from './careplan.js';
 import { runs, toldFor } from './after.js';
 import { letterOf, type Letter as Parts } from './parts.js';
 import type { Want } from './rates.js';
@@ -108,7 +109,7 @@ export function begin(start: Start, d: Known, want?: Want): { form: Draft & Part
   const said = (key: string, what: string) => { const f = fact(d, key); return f ? [`${what}: ${f.value}`] : []; };
   const check = s.key === 'blank' ? [] : [...(s.is ? callFirst(s.is, words(d)) : []), noted ? `The price is the ${dollars(noted)} you noted for them.${s.lines!.sum ? ` From the list it would be ${dollars(s.price + s.lines!.sum)}.` : ` The package starts at ${dollars(s.price)}.`}` : s.pack ? `${dollars(s.price)} is where this package starts.${s.lines!.sum ? ' The extra parts come on top.' : ''} Remove what they don't need.` : 'Only for a website that exists already.', ...(less ? [`Without a charge: ${free.map((x) => x.text).join(', ')}. By the list it would be ${dollars(price + less)}. ${REVIEWS}`] : []), ...(s.is ? checks(s.is, s.lines!, keysIn(free)) : []),
     ...(p.one_time && !p.projects && s.pack && p.one_time < price && !noted ? [`You noted ${dollars(p.one_time)} for them, which is less.`] : []), ...said('budget', 'Their budget'), ...said('deadline', 'Their date'), ...(open.length ? [`Still unknown: ${open.join(', ')}.`] : []), ...leftOut(s.left)];
-  return { form: { title, items, one_time: price, monthly: s.pack?.care ?? 0, deposit: Math.round(price / 2), credit_line: s.key !== 'seo', weeks: s.is ? weeksFor(s.is, s.lines!.sum) : null,
+  return { form: { title, items, one_time: price, monthly: careOfPack(s.pack), deposit: Math.round(price / 2), credit_line: s.key !== 'seo', weeks: s.is ? weeksFor(s.is, s.lines!.sum) : null,
     intro: opening, without: [...s.without], needs: s.needs.filter((x) => !(x === DOMAIN && /^(no|none)\b/i.test(fact(d, 'domain')?.value ?? ''))), steps: [...s.steps], after: '' }, check };
 }
 
@@ -140,7 +141,7 @@ export function letters(d: PersonPage, mails: Mail[], picked?: Kind | null): Let
   // The server says whose turn it is (server/next.ts).
   const turn = building && p.next?.what.match(/^Remind them, it was their turn: (.+)$/)?.[1];
   // Who left out the gerz.dev line pays for that only with care (Alex, December 18, 2026): running it yourself costs nothing, and the line stays out. $10 or less a month without the line was only the line.
-  const bare = d.proposals.some((o) => o.status === 'accepted' && !o.credit_line && (!o.project_id || o.project_id === live?.id)), care = live ? (bare && live.monthly <= NO_CREDIT ? 0 : live.monthly) : (kind === 'app' ? PACKAGES[2] : kind === 'website' ? PACKAGES[0] : RUNS).care;
+  const bare = d.proposals.some((o) => o.status === 'accepted' && !o.credit_line && (!o.project_id || o.project_id === live?.id)), care = live ? (bare && live.monthly <= NO_CREDIT ? 0 : live.monthly) : careOfPack(kind === 'app' ? PACKAGES[2] : kind === 'website' ? PACKAGES[0] : RUNS);
   const yes = d.proposals.filter((o) => o.status === 'accepted' && o.monthly > 0 && o.project_id === live?.id).sort((a, b) => +new Date(b.answered_at!) - +new Date(a.answered_at!))[0], by = careBy(d.tax, p, yes), month = (n: number) => `${dollars(n)}${plusTax(careCents(n, by.rate, by.hosting) / 100)} a month`;
   // Without a proposal nobody has read what it costs after launch, so it comes with the first payment.
   const costs = building && !d.payments.some((x) => x.project_id === building.id && x.paid_on && !x.monthly) && !d.proposals.some((o) => o.status === 'accepted' && o.project_id === building.id) ? [toldFor(building, by.rate > 0)] : [];

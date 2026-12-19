@@ -5,6 +5,7 @@ import { groupsOf, LIST, MOST, quote, wanted, type Want } from '../shared/rates'
 import { DEMOS } from '../shared/demos';
 import { CALL, DECIDED, EXTRAS, FIRST_CLIENT, hasIn, NOT_MINE, offerSay, REVIEWS, ROUNDS, SCOPE, toOffer, type Extra } from '../shared/scope';
 import { NO_CREDIT, SEO_ONCE } from '../site/pricing';
+import { careOfPack } from '../shared/careplan';
 import { money } from './api';
 import { choose, forgetChoice } from './chosen';
 import './prices.css';
@@ -43,8 +44,8 @@ export default function Prices({ rest, person, close }: { rest: string[]; person
         <div className="rate-say"><h4>If you don't charge for something</h4>{q.waived.length > 0 && <p>“All of that is worth {money(q.worth)}. You are one of my first clients, so you pay {money(q.total)} for this project.”</p>}<p>{FIRST_CLIENT} {REVIEWS}</p></div></section>
       <section className="rate-after"><h3 id="rate-after" tabIndex={-1}>Every month or year, after launch</h3>
         <h4>They pay other companies</h4><dl className="rate-bills">{[...bills(q.thing).map((b) => [b.what, b.amount]), ...later].map(([what, amount]) => <div key={what}><dt>{what}</dt><dd>{amount}</dd></div>)}</dl>
-        <h4>They pay me, only if they want it</h4><dl className="rate-bills"><div><dt>We look after it<small>{CARE.map(([x], i) => (i ? x.toLowerCase() : x)).join(', ')}.</small></dt><dd>{money(q.of.care)} a month</dd></div><div><dt>Without the gerz.dev line<small>Only with care. Without care it costs nothing.</small></dt><dd>+{money(NO_CREDIT)} a month</dd></div></dl>
-        <div className="rate-say"><h4>Say it like this</h4>{spoken(q.thing, q.of.care).map((x) => <p key={x}>{x}</p>)}{later.length > 0 && <p>What you chose can also cost a little at other companies: {later.map(([what, how]) => `${what.replace(/^T/, 't')} (${how})`).join(', ')}.</p>}</div></section>
+        <h4>They pay me, only if they want it</h4><dl className="rate-bills"><div><dt>We look after it<small>{CARE.map(([x], i) => (i ? x.toLowerCase() : x)).join(', ')}.</small></dt><dd>{money(careOfPack(q.of))} a month</dd></div><div><dt>Without the gerz.dev line<small>Only with care. Without care it costs nothing.</small></dt><dd>+{money(NO_CREDIT)} a month</dd></div></dl>
+        <div className="rate-say"><h4>Say it like this</h4>{spoken(q.thing, careOfPack(q.of)).map((x) => <p key={x}>{x}</p>)}{later.length > 0 && <p>What you chose can also cost a little at other companies: {later.map(([what, how]) => `${what.replace(/^T/, 't')} (${how})`).join(', ')}.</p>}</div></section>
       <section className="rate-no"><h3 id="rate-no" tabIndex={-1}>Say no, or wait with a price</h3><dl>{[...CALL.filter((x) => x.in.includes(pack)).map((x) => [x.what, inCall(x.say), x.slug]), ...NOT_MINE].map(([what, say, slug]) => <div key={what}><dt>{what}{slug && <Show slug={slug} what={what} />}</dt><dd>{say}</dd></div>)}</dl></section>
       <section className="rate-ask"><h3 id="rate-ask" tabIndex={-1}>If they ask</h3><dl>{[[EVERYTHING, everything(q.thing)], ...AWKWARD].map(([ask, say]) => <div key={ask}><dt>{ask}</dt><dd>{say}</dd></div>)}</dl></section>
       <footer><div className="rate-sum"><p role="status"><b>{chosen.length ? '' : 'From '}{money(q.total)}</b> <span>{q.waived.length > 0 ? `worth ${money(q.worth)}` : `half to start: ${money(q.start)}`}</span></p>{chosen.length > 0 && <button type="button" className="txt" onClick={clear}>Clear</button>}<button type="button" className="ico" aria-label="Close the price list" onClick={close}><Icon n="x" /></button></div>

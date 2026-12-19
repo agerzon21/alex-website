@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { baseOf, included, includedShort, itemPrice, perMonth, sizeOf } from '../shared/careplan';
+import { baseOf, CARE_EXTRAS, CARE_SIZES, included, includedShort, itemPrice, perMonth, sizeOf } from '../shared/careplan';
 import { whole } from '../shared/tax';
-import { CARE_EXTRAS, CARE_SIZES } from '../site/pricing';
 import { money } from './api';
 import type { Proj } from './logic';
 import { Icon } from './ui';

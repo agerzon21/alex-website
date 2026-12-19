@@ -11,7 +11,7 @@ import { useOthers } from './Ways';
 import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
-import { baseOf, careWords, chartMonthly, sizeLine } from '../shared/careplan';
+import { baseOf, careOfPack, careWords, chartMonthly, sizeLine } from '../shared/careplan';
 import { SizePicker } from './CareSize';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
@@ -96,10 +96,16 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   // Care after launch, on or off. Off is $0 and the gerz.dev line as delivered; on again brings back what it was, or the care of the package (pricing.ts). Alex, December 18, 2026.
   const [careOn, setCareOn] = useState(f.monthly > 0), lastCare = useRef<Partial<Form> | null>(null);
   useEffect(() => { if (f.monthly > 0) setCareOn(true); }, [f.monthly]);
-  const care = (on: boolean) => { setCareOn(on); if (!on) { lastCare.current = { monthly: f.monthly, credit_line: f.credit_line, line_free: f.line_free }; put({ monthly: 0, credit_line: true, line_free: false }); } else put(lastCare.current?.monthly ? lastCare.current : { monthly: f.care_size ? chartMonthly(f.care_size, !f.credit_line && !f.line_free) : (careOf(f) || PACKAGES[0].care) + (f.credit_line ? 0 : NO_CREDIT) }); };
+  const care = (on: boolean) => { setCareOn(on); if (!on) { lastCare.current = { monthly: f.monthly, credit_line: f.credit_line, line_free: f.line_free }; put({ monthly: 0, credit_line: true, line_free: false }); } else put(lastCare.current?.monthly ? lastCare.current : { monthly: f.care_size ? chartMonthly(f.care_size, !f.credit_line && !f.line_free) : (careOf(f) || careOfPack(PACKAGES[0])) + (f.credit_line ? 0 : NO_CREDIT) }); };
   // Leaving out the line adds to care, and only to care: with care at $0 it changes nothing. Unless Alex lets them leave it out at no charge (`line_free`): then care stays what it is.
   const line = (on: boolean) => put(on ? { credit_line: true, line_free: false, monthly: f.line_free ? f.monthly : f.monthly > NO_CREDIT ? f.monthly - NO_CREDIT : 0 } : { credit_line: false, monthly: f.monthly > 0 ? f.monthly + NO_CREDIT : 0 });
   const free = (on: boolean) => put({ line_free: on, monthly: on ? Math.max(0, f.monthly - NO_CREDIT) : f.monthly + NO_CREDIT });
+  // With a size the hosting stays in the client's name (src/shared/careplan.ts), so the usual "Not included" line that says care includes it changes with the size, and back.
+  const size = (s: Form['care_size']) => {
+    const was = points(parts.without), w = was.map((x) => (s ? x.replace(HOSTING_IN, HOSTING_OWN) : x.replace(HOSTING_OWN, HOSTING_IN))), b: Partial<Form> = s ? { care_size: s, monthly: chartMonthly(s, !f.credit_line && !f.line_free) } : { care_size: null, care_words: '' };
+    if (w.join('\n') !== was.join('\n')) { setParts({ ...parts, without: w.join('\n') }); Object.assign(b, { intro: f.intro, needs: points(parts.needs), steps: points(parts.steps), without: w, after: parts.after }); }
+    put(b);
+  };
   // A discount in percent is counted again from the other parts first (src/shared/discount.ts), so it stays applied and the total keeps it.
   const items = (given: Proposal['items']) => {
     const l = withDiscount(given), { f, parts } = now.current, add = (x: Proposal['items']) => x.reduce((t, i) => t + i.price, 0), sum = add(l), half = f.deposit === Math.round(f.one_time / 2), b: Partial<Form> = { items: l };
@@ -208,7 +214,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
             <div className="f wide">{careOn || !f.credit_line ? <><Switch on={f.credit_line} set={line}><span className="two-line"><b>Keep the small gerz.dev line in their footer</b><small>{f.credit_line ? `On: it stays. Turn it off only if they ask: +${money(NO_CREDIT)} a month on care.` : f.monthly > 0 ? (f.line_free ? 'Off: no line, at no charge.' : `Off: no line, +${money(NO_CREDIT)} a month on care.`) : "Off: no gerz.dev line in their footer. Without care it's theirs anyway."}</small></span></Switch>
               {careOn && !f.credit_line && <Switch on={!!f.line_free} set={free}><span className="two-line"><b>No charge for leaving it out</b><small>{f.line_free ? `On: care is ${money(f.monthly)} a month, and the line is out at no charge.` : `Off: ${money(NO_CREDIT)} of the ${money(f.monthly)} a month is for leaving it out.`}</small></span></Switch>}</>
               : <p className="two-line"><b>The small gerz.dev line in their footer</b><small>Only with care. Without care the site is theirs, line and all, and leaving it out costs nothing.</small></p>}</div>
-            {careOn && <CareSizeField f={f} line={m.line} put={put} />}
+            {careOn && <CareSizeField f={f} line={m.line} put={put} size={size} />}
             <div className="f wide"><Switch on={f.card_pricing === 'dual'} set={(on) => put({ card_pricing: on ? 'dual' : 'single' })}><span className="two-line"><b>Lower price for {others || 'Zelle, Venmo or Cash App'}</b><small>{f.card_pricing === 'dual' ? <>On: two prices. {cardsOf({ ...f, tax }) ? <>{money(cardsOf({ ...f, tax })!.total)} by card{others ? <>, {money(t.total)} paid another way ({others}), a lower price.</> : '. No other way to pay is set up under Money, so they see only the card price.'}</> : 'The card price, and a lower one for paying another way.'}</> : 'Off: one price, whatever way they pay.'}</small></span></Switch>
               <Switch on={!!who.pay_soon} set={(on) => (on ? change('people', who, { pay_soon: true }, `${name}'s payments open soon`) : openPay(who, page.payments.filter((x) => !x.paid_on && !x.monthly).length))}><span className="two-line"><b>Hold payment until I open it</b><small>{who.pay_soon ? `On: ${name} can't pay by card until you open payment on their page.` : `Off: ${name} can pay right after accepting.`}</small></span></Switch></div>
             <div className="f wide"><button type="button" className="txt" onClick={() => { setChoosing(true); scrollTo(0, 0); }}>Start over</button></div>
@@ -260,11 +266,13 @@ function GroupName({ value, placeholder, label, first, set }: { value: string; p
   useEffect(() => { if (value !== was.current) { was.current = value; setT(value); } }, [value]);
   return <input className="pgroupname" value={t} placeholder={placeholder} aria-label={label} maxLength={120} onChange={(e) => { setT(e.target.value); const n = groupName(e.target.value); if (n) { was.current = n; set(n); } }} onBlur={() => { if (!groupName(t)) { if (first && value) { was.current = ''; set(undefined); } else setT(value); } }} />;
 }
+/** The usual line under "Not included" (src/shared/kit.ts), and what it says once care has a size. */
+const HOSTING_IN = 'Those companies bill you directly. If we look after the site, hosting is included.', HOSTING_OWN = 'Those companies bill you directly, also while we look after the site.';
 /** The care size of a proposal: picking one fills the chart price (the price stays Alex's to change) and writes the care words under "After launch". Alex's own words can stand in their place. */
-function CareSizeField({ f, line, put }: { f: Form; line: number; put: (b: Partial<Form>) => void }) {
+function CareSizeField({ f, line, put, size }: { f: Form; line: number; put: (b: Partial<Form>) => void; size: (s: Form['care_size']) => void }) {
   const words = careWords({ ...f, care_words: '' }, line), own = !!f.care_words?.trim();
   return <div className="f wide"><span>Care size<small>{f.care_size ? `${sizeLine(f.care_size, baseOf(f.monthly, line))}${line ? `, plus ${money(line)} without the gerz.dev line` : ''}` : 'Pick one: it fills the chart price above and writes the care words. The price stays yours to change.'}</small></span>
-    <SizePicker value={f.care_size} set={(s) => put({ care_size: s, monthly: chartMonthly(s, !f.credit_line) })} clear={() => put({ care_size: null, care_words: '' })} />
+    <SizePicker value={f.care_size} set={size} clear={() => size(null)} />
     {words && (own ? <><Area value={f.care_words ?? ''} min={3} aria-label="Your care words" onChange={(e) => put({ care_words: e.target.value })} /><div className="carewordsrow"><button type="button" className="txt" onClick={() => put({ care_words: '' })}>Use the words from the size</button></div></>
       : <><p className="carewords">{words}</p><div className="carewordsrow"><button type="button" className="txt" onClick={() => put({ care_words: words })}>Write my own words</button></div></>)}
   </div>;

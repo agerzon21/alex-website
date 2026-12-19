@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { baseOf, BY_POINTS, chartMonthly, itemPrice, perMonth, RUBRIC, SERVICES, sizeLine, sizeOf, SIZES } from '../shared/careplan';
+import { baseOf, BY_POINTS, CARE_SIZES, chartMonthly, itemPrice, perMonth, RUBRIC, SERVICES, sizeLine, sizeOf, SIZES } from '../shared/careplan';
 import type { CareItem, CareSize, ProjectPage } from '../shared/platform';
-import { CARE_SIZES, NO_CREDIT } from '../site/pricing';
+import { NO_CREDIT } from '../site/pricing';
 import { money } from './api';
 import { change, create, note, remove } from './store';
 import { Block, Dollars, Field, Icon, Menu, Pop, Seg, Sheet, Switch, usePop } from './ui';

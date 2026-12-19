@@ -1,9 +1,39 @@
-import { CARE_REPLY, CARE_SIZES, dollars, NO_CREDIT, type CareSize, type CareSizeRow } from '../site/pricing.js';
+import { dollars, NO_CREDIT } from '../site/pricing.js';
 import type { CareItem, Proposal } from './platform.js';
 
 /**
+ * Care after launch, by the size of the project (docs/redesign/CARE-PLAN.md; the sizes and prices are Alex's, December 18, 2026). The rubric that sets the size is below.
+ * Only the admin, proposals and the client's page name these, so they live here and not in src/site/pricing.ts: the public site's code carries the three project prices and nothing else.
+ * `month`: the chart price in dollars. A client's own price ("your price") is the project's or proposal's `monthly`. `minutes`: small changes included a month; unused minutes aren't saved up (Alex, December 18, 2026).
+ */
+export type CareSize = 'XS' | 'S' | 'M' | 'L' | 'XL';
+export interface CareSizeRow { size: CareSize; month: number; minutes: number; /** What such a project usually is, for the chart. */ typical: string }
+export const CARE_SIZES: CareSizeRow[] = [
+  { size: 'XS', month: 19, minutes: 15, typical: 'A few pages and a contact form' },
+  { size: 'S', month: 39, minutes: 30, typical: 'More pages, galleries, forms, one outside service' },
+  { size: 'M', month: 69, minutes: 45, typical: 'A database with logins, bookings, payments or AI' },
+  { size: 'L', month: 129, minutes: 45, typical: 'An app in the stores, or many kinds of users' },
+  { size: 'XL', month: 249, minutes: 60, typical: 'Apps and a web app together, many integrations' },
+];
+/**
+ * What looking after each package costs a month, as the call, the price list and the proposals have said it since before the sizes (pricing.ts `PACKAGES`, by name).
+ * Kept here, not on the packages, because the public site's code may carry only the project prices. `careOfPack`: 0 for none of them.
+ */
+export const PACK_CARE: Record<string, number> = { 'A website': 49, 'A website with a brain': 99, 'An app and everything around it': 149, 'A website that runs your business': 99 };
+export const careOfPack = (p: { name: string } | null | undefined) => (p ? PACK_CARE[p.name] ?? 0 : 0);
+/** The reply every size includes: within 24 hours, every day, with an away notice for planned days off (Alex, December 18, 2026). */
+export const CARE_REPLY = { hours: 24, when: 'every day' };
+/** Optional monthly services on top of care, each off until a client asks for it. These three come first (Alex, December 18, 2026); the prices are the suggested ones of CARE-PLAN.md. `per`: the price is for one of these a month. */
+export interface CareExtra { key: string; name: string; month: number; per?: string; what: string; more: string }
+export const CARE_EXTRAS: CareExtra[] = [
+  { key: 'posts', name: 'Google Business Profile posts', month: 69, what: 'One post a week from the photos and notes you send.', more: 'You send 2 to 5 photos and a line or two about your week by Thursday. We write one post in your voice, publish it on your Google profile, and keep your hours and holidays right. Not included: ads, or a promise of rankings.' },
+  { key: 'report', name: 'Monthly report', month: 19, what: 'One page: visits, leads, speed, uptime and what changed.', more: 'Early each month: how many people came and from where, how many wrote to you or booked, how fast the site was, whether it was ever down, and what we changed.' },
+  { key: 'hour', name: 'Extra change time', month: 60, per: 'hour', what: "More small changes each month. Unused time isn't saved up.", more: "One more hour of small changes each month, on top of what your care includes. Unused time isn't saved up. Bigger work still gets its own price first." },
+];
+
+/**
  * Care by size (docs/redesign/CARE-PLAN.md, steps 1 and 2): the rubric that sets a size, what every size includes, the line "Size M · chart $69 · your price $19",
- * the care words of a proposal, and the services a client pays directly. The numbers are in pricing.ts; this file only says them.
+ * the care words of a proposal, and the services a client pays directly. The project prices stay in pricing.ts; everything about care is here.
  * "Your price" is the `monthly` of a project or proposal, which includes the $10 for leaving out the gerz.dev line (parts.ts `monthly`); the size compares the price without it.
  */
 export const SIZES = CARE_SIZES.map((x) => x.size);
@@ -77,4 +107,13 @@ export const SERVICES: Omit<CareItem, 'id' | 'project_id' | 'sort'>[] = [
   { name: 'App Store', vendor: 'Apple', price: 99, every: 'year', needed: true, about: false, note: 'The developer account your iPhone app is published with.' },
   { name: 'Google Play', vendor: 'Google', price: 25, every: 'once', needed: true, about: false, note: 'The developer account your Android app is published with.' },
   { name: 'App builds', vendor: 'Expo', price: 0, every: 'month', needed: true, about: false, note: 'Builds and updates the app. The free plan usually fits.' },
+];
+
+/**
+ * What care is, for a client whose project has a size: after.ts `CARE`, which says the hosting runs in their own accounts and they pay the services directly, with the reply and the minutes of their size.
+ * Help's list uses it; without a size Help shows `CARE` as it is.
+ */
+export const careSized = (minutes: number): [string, string][] => [
+  ['A reply within 24 hours', `From us, ${CARE_REPLY.when}.`], ['Hosting', 'We keep it running in your own accounts and check it every day. You pay the services directly, at their price.'],
+  ['Updates', 'Everything behind it stays current and safe.'], ['Backups', 'Once a month we make a copy of it.'], ['Small changes', `Up to ${minutes} minutes a month: new texts, pictures, prices or opening hours.`],
 ];

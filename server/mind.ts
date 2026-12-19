@@ -1,3 +1,4 @@
+import { careOfPack } from '../src/shared/careplan.js';
 import * as call from '../src/shared/call.js';
 import { kindOf } from '../src/shared/kit.js';
 import { QUOTE, type PersonPage } from '../src/shared/platform.js';
@@ -107,7 +108,7 @@ export async function suggest(personId: number) {
       const kind = kindOf(d), o = call.likely(d, kind);
       if (o.pack) {
         one_time = { value: o.sum, why: short(`"${o.name}" from ${usd(o.price)}${o.paid.length ? `, with ${o.paid.length === 1 ? 'one extra' : `${o.paid.length} extras`}` : ''}`), from: 'package' };
-        if (o.pack.care) monthly = { value: o.pack.care, why: 'Care, if they choose it', from: 'package' };
+        if (careOfPack(o.pack)) monthly = { value: careOfPack(o.pack), why: 'Care, if they choose it', from: 'package' };
       }
       if (said >= 100 && (!one_time || one_time.value < said)) one_time = { value: said, why: `You named ${usd(said)} in a message`, from: 'conversation' };
       // Nothing lower than what Alex noted already.

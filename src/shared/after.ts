@@ -2,6 +2,7 @@ import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES
 import { groupsOf } from './groups.js';
 import type { Project, Proposal } from './platform.js';
 import { kindOf, kindOfGroup } from './tax.js';
+import { careOfPack, sizeOf } from './careplan.js';
 
 /**
  * What it costs once it is live. The public pages name only the price of a project (Alex, December 17, 2026), so this is where a client learns the rest, always before they pay anything:
@@ -24,15 +25,19 @@ export const CARE: [string, string][] = [['Hosting', 'We keep it running in your
 const month = (n: number, taxed: boolean) => `${dollars(n)} a month${taxed ? ' plus sales tax' : ''}`;
 /** The gerz.dev line costs something only while Alex looks after the site (Alex, December 18, 2026). `care`: care is offered, or nobody knows yet. Without care it is theirs to keep or take off. */
 const lineSaid = (care: boolean | number, taxed: boolean) => (care ? `With care, leaving it out adds ${month(NO_CREDIT, taxed)}.` : 'The site is yours, so you can take it off whenever you like.');
-/** In writing, as one paragraph. `care`: 0 when there is no price for it. Without a `thing` nobody knows yet what it will be, so only the line has an amount. */
-export const told = (thing: Thing | null, care: number, taxed = false) => [
-  thing ? `After launch you can run it yourself. Other companies then charge you ${charges(thing)}.${care ? ` Or we look after it for ${month(care, taxed)}: your hosting, updates and backups, in your own accounts. It is your choice, and you can stop any month.` : ''}` : 'After launch you can run it yourself. Other companies charge you for things such as hosting. How much depends on what we build, and I tell you before you pay anything.',
+/**
+ * Care with a size (src/shared/careplan.ts) names the size; the services it runs on, hosting too, stay in the client's name and on their card, as for everyone (Alex, December 18, 2026).
+ */
+const sizedCare = (care: number, taxed: boolean, size: string | null | undefined, spoken = false) => { const r = sizeOf(size); return r && ` Or we look after it for ${month(care, taxed)}, size ${r.size} on our care chart: ${spoken ? 'hosting, updates and backups, in your accounts' : 'your hosting, updates and backups, in your own accounts'}. ${spoken ? 'You choose' : 'It is your choice'}, and you can stop any month.`; };
+/** In writing, as one paragraph. `care`: 0 when there is no price for it. Without a `thing` nobody knows yet what it will be, so only the line has an amount. `size`: the care size, when one is set. */
+export const told = (thing: Thing | null, care: number, taxed = false, size?: string | null) => [
+  thing ? `After launch you can run it yourself. Other companies then charge you ${charges(thing)}.${care ? sizedCare(care, taxed, size) || ` Or we look after it for ${month(care, taxed)}: your hosting, updates and backups, in your own accounts. It is your choice, and you can stop any month.` : ''}` : 'After launch you can run it yourself. Other companies charge you for things such as hosting. How much depends on what we build, and I tell you before you pay anything.',
   `A tiny gerz.dev line at the bottom is part of the price, and it helps us. ${lineSaid(care || !thing, taxed)}${care || !thing ? " Without care it's yours to keep or remove." : ''}`].join(' ');
 /** For a project Alex set up without a proposal. It goes beside the first payment, because nobody has read it yet. */
-export const toldFor = (p: Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, taxed: boolean) => told(p.kind === 'other' ? null : { app: p.kind === 'app', pays: paysIn(`${p.name} ${p.summary}`) }, p.kind === 'other' ? 0 : p.monthly, taxed);
+export const toldFor = (p: Pick<Project, 'name' | 'kind' | 'summary' | 'monthly' | 'care_size'>, taxed: boolean) => told(p.kind === 'other' ? null : { app: p.kind === 'app', pays: paysIn(`${p.name} ${p.summary}`) }, p.kind === 'other' ? 0 : p.monthly, taxed, p.care_size);
 /** The same, the way Alex says it on the phone. */
-export const spoken = (thing: Thing | null, care: number, taxed = false): string[] => [
-  thing ? `Once it's live, it's yours, and you can run it without me. Then other companies charge you ${charges(thing)}.${care ? ` Or we look after it for ${month(care, taxed)}: hosting, updates and backups, in your accounts. You choose, and you can stop any month.` : ''}` : "Once it's live, it's yours, and you can run it without me. Other companies charge for things like hosting. How much depends on what we build, so I work that out first.",
+export const spoken = (thing: Thing | null, care: number, taxed = false, size?: string | null): string[] => [
+  thing ? `Once it's live, it's yours, and you can run it without me. Then other companies charge you ${charges(thing)}.${care ? sizedCare(care, taxed, size, true) || ` Or we look after it for ${month(care, taxed)}: hosting, updates and backups, in your accounts. You choose, and you can stop any month.` : ''}` : "Once it's live, it's yours, and you can run it without me. Other companies charge for things like hosting. How much depends on what we build, so I work that out first.",
   `There's a tiny gerz.dev line at the bottom, and it helps us. ${lineSaid(care || !thing, taxed)}`, "You'll have all of this in writing before you pay anything."];
 
 type Offer = Pick<Proposal, 'title' | 'items' | 'intro' | 'needs' | 'steps' | 'without' | 'after' | 'monthly' | 'credit_line'> & { sent_at?: string | null };
@@ -52,7 +57,7 @@ export function makesApp(o: Pick<Proposal, 'title' | 'items'>): boolean {
   return pack ? pack === APP_PACK.name || said(o.items.filter((x) => x.text.trim() !== pack)) : said([{ text: o.title }, ...o.items]);
 }
 /** What looking after it costs a month: the highest care of the packages named, and an app's as soon as there is an app. The numbers are in pricing.ts. 0: none of the packages. */
-export const careFor = (packs: (Package | undefined | null)[], app: boolean) => Math.max(0, ...packs.map((p) => p?.care ?? 0), app ? APP_PACK.care : 0);
+export const careFor = (packs: (Package | undefined | null)[], app: boolean) => Math.max(0, ...packs.map((p) => careOfPack(p)), app ? careOfPack(APP_PACK) : 0);
 /** The care a proposal should name by the price list, from its parts: the same number the call names. */
 export const careOf = (o: Pick<Proposal, 'title' | 'items'>) => careFor(o.items.map((x) => BY_NAME.get(x.text.trim())), makesApp(o));
 const NY = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });

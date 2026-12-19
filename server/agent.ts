@@ -12,6 +12,7 @@ import { listed } from '../src/shared/talk.js';
 import { byCard, cardsOf, waysNamed } from '../src/shared/pay.js';
 import { careTax, plusTax, sums, whole } from '../src/shared/tax.js';
 import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../src/site/pricing.js';
+import { careOfPack } from '../src/shared/careplan.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
 import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
@@ -128,12 +129,12 @@ You are changing a text that Alex already has in front of them. Do what Alex ask
 - Under "ask_alex", repeat the earlier notes that still apply and add only what is new.`;
 
 export const priceFacts = () => [
-  ...[...PACKAGES, RUNS].map((p) => `"${p.name}" starts at ${dollars(p.from)}, paid once. It includes: ${p.features.filter((x) => !x.extra).map((x) => x.text).join('; ')}.${p.features.some((x) => x.extra) ? ` Possible, but never in that price, always extra: ${p.features.filter((x) => x.extra).map((x) => x.text).join('; ')}. How much extra is a question for Alex.` : ''} Looking after it later is optional: ${dollars(p.care)} a month.`),
+  ...[...PACKAGES, RUNS].map((p) => `"${p.name}" starts at ${dollars(p.from)}, paid once. It includes: ${p.features.filter((x) => !x.extra).map((x) => x.text).join('; ')}.${p.features.some((x) => x.extra) ? ` Possible, but never in that price, always extra: ${p.features.filter((x) => x.extra).map((x) => x.text).join('; ')}. How much extra is a question for Alex.` : ''} Looking after it later is optional: ${dollars(careOfPack(p))} a month.`),
   `Every price includes a small gerz.dev line at the bottom of the site. It's tiny, and it helps us. While Alex looks after a site, leaving it out adds ${dollars(NO_CREDIT)} a month to care. Without care the site is theirs, line and all: they may keep it or take it off, and nothing is charged for it.`,
 ];
 /** What Alex decided and no public page says. */
 export const decided = () => [
-  'After launch a client can run everything without Alex. If they would rather not, Alex looks after it every month. That is optional, and they can stop any month. Hosting is part of it and runs in an account of Alex\'s; when they stop, Alex moves the site to an account in their name, and they pay that company directly.',
+  'After launch a client can run everything without Alex. If they would rather not, Alex looks after it every month. That is optional, and they can stop any month. The services a site runs on, hosting too, stay in the client\'s name and on their card from the start, also while Alex looks after it, so care never includes paying for hosting; when they stop, Alex hands over the code and removes his access. A care size (XS to XL) is only how Alex sets his price: never tell a client about sizes or the chart.',
   `What clients pay other companies, directly: the web address, about ${dollars(ADDRESS)} a year. Hosting, about ${dollars(HOSTING)} a month as a guide, depending on the site. If people pay on the site, ${CARD_FEE} per payment at Stripe. Only for apps: Apple ${dollars(APPLE)} a year, Google ${dollars(GOOGLE)} once. Every proposal lists them for that project.`,
   `Help with Google costs ${dollars(SEO_ONCE)}, once. The site names no price for it, so name it only to somebody who asks what exactly this costs.`,
   'After "Get found" Alex can go on with the help with Google: $150 a month for about two hours of work, optional, and they can stop any month.',
@@ -169,7 +170,7 @@ const PAGES = {
 };
 // </facts>
 /** The prices that the sentences above were written with. If pricing.ts has changed since, those with an amount could be wrong, so they are left out until the facts are read again. */
-export const pricesNow = () => [...PACKAGES, RUNS].flatMap((p) => [p.from, p.care]).concat(SEO_ONCE, NO_CREDIT).join(' ');
+export const pricesNow = () => [...PACKAGES, RUNS].flatMap((p) => [p.from, careOfPack(p)]).concat(SEO_ONCE, NO_CREDIT).join(' ');
 const pageFacts = () => (PAGES.prices === pricesNow() ? PAGES.say : PAGES.say.filter((x) => !x.includes('$')));
 export const siteFacts = () => [...priceFacts(), ...decided(), ...pageFacts()];
 
@@ -246,7 +247,7 @@ Alex hasn't read their message yet. Write the reply Alex would most likely send.
 async function agreed(personId: number): Promise<{ text: string; mine: string; theirs: string }> {
   const others = waysNamed(await ways());
   const [projects, offers, payments, facts] = await Promise.all([
-    q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
+    q(`SELECT name, phase, due_on::text, live_on::text, care, care_size FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
     q(`SELECT title, status, one_time, monthly, credit_line, line_free, deposit, tax, card_pricing, weeks, valid_until::text, items, without, after FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
     q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.due_on::text, y.paid_on::text, y.dual, y.card_cents / 100.0::float8 AS charged, h.pay_soon FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
   ]);
@@ -255,7 +256,7 @@ async function agreed(personId: number): Promise<{ text: string; mine: string; t
   const after = (o: Row) => { const { care, line } = monthly(o as Proposal, NO_CREDIT), other = runs(o as Proposal)?.all, a = (n: number) => `${dollars(n)}${plusTax(careTax(n, o.tax))} a month`; return ` After launch, for them instead of the price list: looking after it ${care ? `is ${a(care)}, only if they choose it` : 'has no price yet, so ask Alex'}${line ? `; ${a(line)} of that is for leaving out the gerz.dev line, which costs nothing without care` : o.line_free && !o.credit_line ? '; the gerz.dev line is left out at no charge' : ''}${other ? `; other companies charge ${other}` : ''}.${o.after?.trim() ? ` Alex wrote about it: ${quoted(o.after, 600)}` : ''}`; };
   const told = (known: Fact[]) => [
     ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax${o.tax.part != null ? ` on ${dollars(o.tax.part)} of it` : ''}` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${cardsOf(o as Proposal) ? (others ? `; that is a lower price for paying another way (${others}), and by card it is ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start by card)` : ''}` : `; their page shows only the card price, ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start)` : ''}, because no other way to pay is set up`) : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
-    ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
+    ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}${p.care_size ? `, care size ${p.care_size}: they pay hosting and the other services directly` : ''}`)),
     ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${y.dual ? `${dollars(byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }))} by card${y.tax ? ', sales tax included' : ''}${others ? `, or ${dollars(y.amount)}${plusTax(y.tax)} paid another way (${others}), a lower price` : ''}` : `${dollars(y.amount)}${plusTax(y.tax)}`}: ${y.paid_on ? `paid ${y.paid_on}${y.charged && y.charged !== whole(y as { amount: number; tax: number }) ? `, ${dollars(y.charged)} by card` : ''}` : y.pay_soon ? 'payment opens soon, nothing can be paid yet' : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
     ...list('Already known, so never ask for it again:', known.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
   ].join('\n') || 'Nothing is agreed yet.';
@@ -536,7 +537,7 @@ ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for
   const items = out.items.map((x) => ({ text: unmarked(str(x.text, 120)), detail: unmarked(str(x.detail, 400)), price: 0 })).filter((x) => x.text).slice(0, 6), title = unmarked(str(out.title, 120)), intro = tidy(str(out.intro, 1500));
   if (pack) {
     if (fit?.is) unsure.unshift(...checks(fit.is, lines!));
-    unsure.unshift(`"${pack.name}" starts at ${dollars(pack.from)}.${lines?.sum ? ' The extra parts come on top.' : ''} Raise it if this is more work.${pack.care ? ` Care for ${dollars(pack.care)} a month is only offered: they choose it after launch, or run it themselves for nothing.` : ''}`);
+    unsure.unshift(`"${pack.name}" starts at ${dollars(pack.from)}.${lines?.sum ? ' The extra parts come on top.' : ''} Raise it if this is more work.${careOfPack(pack) ? ` Care for ${dollars(careOfPack(pack))} a month is only offered: they choose it after launch, or run it themselves for nothing.` : ''}`);
     if (s.p.one_time && s.p.one_time !== price) unsure.unshift(`You noted ${dollars(s.p.one_time)} for them, but this draft uses the price list.`);
   } else unsure.unshift('No package fits, so the price is empty. Set it yourself.');
   if (fit) unsure.push(...leftOut(fit.left));
@@ -544,7 +545,7 @@ ${QUOTE.filter((x) => !s.facts.some((f) => f.key === x.key) && (!s.kind || x.for
   if (fit?.is) unsure.unshift(...callFirst(fit.is, [s.said, ...s.facts.map((f) => f.value)].join('\n')));
   if (/[$€£]\s?\d|\d\s?(dollars|usd|euros?)\b/i.test([title, intro, ...items.flatMap((x) => [x.text, x.detail])].join(' '))) unsure.unshift('The text mentions an amount of money. Check it against the price.');
   return {
-    title, intro, needs: fit?.needs ?? [], steps: fit?.steps ?? [], without: fit?.without ?? [], after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : fit!.line, price: pack.from }, ...items, ...(lines?.items ?? [])] : items, one_time: price, monthly: pack?.care ?? 0, deposit: Math.round(price / 2), credit_line: pack !== SEO, weeks: fit?.is ? weeksFor(fit.is, lines!.sum) : null,
+    title, intro, needs: fit?.needs ?? [], steps: fit?.steps ?? [], without: fit?.without ?? [], after: '', items: pack ? [{ text: pack.name, detail: items.length ? '' : fit!.line, price: pack.from }, ...items, ...(lines?.items ?? [])] : items, one_time: price, monthly: careOfPack(pack), deposit: Math.round(price / 2), credit_line: pack !== SEO, weeks: fit?.is ? weeksFor(fit.is, lines!.sum) : null,
     valid_until: null, status: 'draft', sent_at: null, seen_at: null, answered_at: null, accepted_name: null, unsure,
   };
 }
