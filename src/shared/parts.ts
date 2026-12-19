@@ -68,7 +68,7 @@ export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][
   const cut = (s: string, max: number) => [...s].slice(0, max).join('');
   const list: Omit<FirstStep, 'sort'>[] = l.steps.map((s, i) => {
     const m = s.match(/^(.*?[.!?])\s+(\S.*)$/), yes = /^you (say yes|accept|agree)\b/i.test(s);
-    const who = /^(you(?!('ll| will| can| then| also)* (get|receive|see|hear|have(?! to))\b)|please|send me)\b/i.test(s) ? 'client' : 'me', title = (m?.[1] ?? s).replace(/([^.])\.$/, '$1');
+    const who = /^(you(?!('ll| will| can| then| also)* (get|receive|see|hear|have(?! to))\b)|please|send (me|us))\b/i.test(s) ? 'client' : 'me', title = (m?.[1] ?? s).replace(/([^.])\.$/, '$1');
     return { who, title: cut(who === 'client' && !yes ? bid(title) : title, 200), detail: cut(m?.[2] ?? '', 2000), done: yes && !i };
   });
   const needs = l.needs.map((x) => (l.needs.length > 1 ? `- ${x}` : x)).join('\n');
@@ -76,7 +76,7 @@ export function firstSteps(l: Letter, usual: [FirstStep['who'], string, string][
   else if (needs) {
     const at = list[0].done ? 1 : 0, next = list[at];
     if (next?.who === 'client' && /\b(send|share|give|upload)\b/i.test(next.title)) next.detail = cut([next.detail, needs].filter(Boolean).join('\n\n'), 2000);
-    else list.splice(at, 0, { who: 'client', title: 'Send me what I need to start', detail: cut(needs, 2000), done: false });
+    else list.splice(at, 0, { who: 'client', title: 'Send us what we need to start', detail: cut(needs, 2000), done: false });
   }
   return list.map((s, i) => ({ ...s, sort: i + 1 }));
 }

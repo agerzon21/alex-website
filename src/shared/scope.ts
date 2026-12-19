@@ -132,7 +132,7 @@ export function linesOf(pack: Pack, keys: string[], pages = 0): { items: { text:
   return { free, paid, more, sum: paid.reduce((t, x) => t + x.price, 0), items: [...(free ? [free] : []), ...paid].map((x) => ({ text: x.name, detail: x.detail, price: x === free ? 0 : x.price })) };
 }
 /** What the proposal says isn't in it, without the parts that are. */
-export const notIn = (pack: Pack, keys: string[]) => { const l = SCOPE[pack].not.filter((k) => !keys.includes(k) && !hasIn(pack).includes(k)).map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return x.short ?? x.name[0].toLowerCase() + x.name.slice(1); }); return l.length ? [`Not in this version: ${l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0]}. I can add any of it, and you see the price first.`] : []; };
+export const notIn = (pack: Pack, keys: string[]) => { const l = SCOPE[pack].not.filter((k) => !keys.includes(k) && !hasIn(pack).includes(k)).map((k) => { const x = EXTRAS.find((y) => y.key === k)!; return x.short ?? x.name[0].toLowerCase() + x.name.slice(1); }); return l.length ? [`Not in this version: ${l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0]}. We can add any of it, and you see the price first.`] : []; };
 /** Which extra parts stand in a proposal, by their names. */
 const PAGE = /^(\d+) more pages?$/;
 export const keysIn = (items: { text: string }[]) => EXTRAS.filter((x) => items.some((i) => i.text.trim() === x.name || (x.key === 'pages' && PAGE.test(i.text.trim())))).map((x) => x.key);
