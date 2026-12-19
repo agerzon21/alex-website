@@ -7,7 +7,7 @@ import { groupsOf, whenLive } from '../shared/groups';
 import { partPrice } from '../shared/discount';
 import { careTax, plusTax, sums, untaxed } from '../shared/tax';
 import { NO_CREDIT } from '../site/pricing';
-import { careWords } from '../shared/careplan';
+import { careWords } from '../shared/carewords';
 import { ApiError, call, day, money, setDraft, up, useDraft } from './api';
 import { first, isLive, late } from './logic';
 import { PayButton } from './Pay';

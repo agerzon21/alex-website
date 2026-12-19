@@ -105,9 +105,9 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
 }
 /** What a project costs after launch, as long as its first payment is open and no proposal has said it. */
 async function unsaid(project: number): Promise<string | undefined> {
-  const p = await one(`SELECT p.name, p.kind, p.summary, p.monthly, p.care_size, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1 AND p.phase IN ('planning','design','building','review') AND p.live_on IS NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND status = 'accepted')
+  const p = await one(`SELECT p.name, p.kind, p.summary, p.monthly, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1 AND p.phase IN ('planning','design','building','review') AND p.live_on IS NULL AND NOT EXISTS (SELECT 1 FROM proposals WHERE project_id = p.id AND status = 'accepted')
     AND EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly) AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND NOT monthly AND paid_on IS NOT NULL)`, [project]);
-  return p && toldFor(p as Pick<Project, 'name' | 'kind' | 'summary' | 'monthly' | 'care_size'>, rateFor(await taxOn(), p as { tax_rate: number | null }, 'care') > 0);
+  return p && toldFor(p as Pick<Project, 'name' | 'kind' | 'summary' | 'monthly'>, rateFor(await taxOn(), p as { tax_rate: number | null }, 'care') > 0);
 }
 /** Adds the monthly choice to a client's page, and whether they can pay by card. `look`: Alex only looks at it from the admin (portal.ts asClient), so nothing is asked, saved or sent (`confirming`). */
 export async function withCards<T extends Row>(h: T, look = false): Promise<T> {
