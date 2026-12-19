@@ -33,7 +33,10 @@ export async function signIn(req: Request, code: string) {
   const t = token();
   await q(`DELETE FROM sessions WHERE expires_at < now()`);
   await q(`INSERT INTO sessions (token_hash, expires_at) VALUES ($1, now() + $2 * interval '1 day')`, [sha(t), DAYS]);
-  return json({ ok: true }, 200, { 'set-cookie': cookie(t, DAYS * 86400) });
+  // When Sign out everywhere was pressed last, and the server's clock now, so a browser with another clock can compare. A browser that kept unsent words after its sign-in ended by itself
+  // takes them away when the button was pressed after they were kept (src/admin/wipe.ts). Only a browser that just signed in with a code hears it.
+  const e = await one(`SELECT (SELECT (value #>> '{}')::timestamptz FROM settings WHERE key = 'everywhere_at') AS at, now() AS now`);
+  return json({ ok: true, everywhere_at: e?.at ? new Date(e.at).toISOString() : null, now: new Date(e?.now ?? Date.now()).toISOString() }, 200, { 'set-cookie': cookie(t, DAYS * 86400) });
 }
 /**
  * Opened at least once a month, the admin stays signed in, also as an app on a phone's Home Screen, which keeps its own cookies apart from the browser's.
@@ -65,6 +68,8 @@ export async function signOut(req: Request) {
  * Reached only through requireOwner, like every admin route: a valid session and our own origin.
  */
 export async function signOutEverywhere() {
+  // The moment it was pressed, for the next sign-in on a browser that kept unsent words (signIn).
+  await q(`INSERT INTO settings VALUES ('everywhere_at', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   await q(`DELETE FROM sessions`);
   // A lost phone stops getting notifications too (push.ts). Each device shows them as off until Alex turns them on there again.
   await q(`DELETE FROM push_devices`);

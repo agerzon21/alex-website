@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { PersonPage } from '../shared/platform';
 import { api, ApiError } from './api';
 import { oops, patch } from './store';
+import './wipe'; // Its first look (expire) takes kept words older than 7 days away before they are read here.
 
 /**
  * What Alex types during a call. It is kept on this device with every letter, and leaves it once the server has it. So a dead spot or a closed page loses nothing: it goes out on the next try, when the connection is back, or when the admin opens again.

@@ -52,9 +52,9 @@ const WHO = 'gerz.who', signedAs = (to?: string) => { try { if (to === undefined
 const askedFor = (to: string, long = false) => { try { if (to) localStorage.setItem(ASKED, `${to}|${Date.now()}${long ? '|long' : ''}`); else localStorage.removeItem(ASKED); } catch { /* private mode */ } };
 function SignIn({ done }: { done: () => void }) {
   const [was] = useState(waitsFor), [email, setEmail] = useState(was?.to ?? ''), [code, setCode] = useState(''), [asked, setAsked] = useState(!!was), [long, setLong] = useState(!!was?.long), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
-  // Signed out by itself before: the same address gets its unsent words back (wipe.ts), and what waited to be saved goes now.
+  // Signed out by itself before: the same address gets its unsent words back (wipe.ts), and what waited to be saved goes now. Not after 7 days, or when Sign out everywhere was pressed since they were kept.
   const [gone] = useState(() => (ended() ? (unsent().drafts || unsent().changes ? 'You were signed out; your text is kept.' : 'You were signed out. Sign in again to go on.') : ''));
-  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); if (signedIn(email)) dropJots(); signedAs(email.trim()); done(); sendJots(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
+  const enter = async (c: string) => { setBusy(true); setFail(''); try { const r = await api('sign-in', { code: c }); askedFor(''); if (signedIn(email, r)) dropJots(); signedAs(email.trim()); done(); sendJots(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
   const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setLong(!!r.long); setAsked(true); askedFor(email, !!r.long); } catch (x) { setFail((x as Error).message); } setBusy(false); };
   const swap = (on: boolean) => { setLong(on); setCode(''); setFail(''); };
   return (
