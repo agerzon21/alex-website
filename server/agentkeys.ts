@@ -23,14 +23,14 @@ const digest = (key: string) => createHash('sha256').update(key).digest();
 export const READS: [RegExp, string][] = [
   [/^today$/, 'Today: what waits, the next eight days, news, what is owed and the filing dates. The worker sweep that opening Today starts is left out.'],
   [/^people$/, 'Clients and leads, with ?stage= and ?find=. Only SELECTs.'],
-  [/^people\/\d+$/, "One person's page: facts, projects, proposals, requests, events, payments, conversations, visit. Only SELECTs."],
-  [/^people\/\d+\/timeline$/, 'Everything with one person in time order. Only SELECTs.'],
+  [/^people\/[1-9]\d{0,8}$/, "One person's page: facts, projects, proposals, requests, events, payments, conversations, visit. Only SELECTs."],
+  [/^people\/[1-9]\d{0,8}\/timeline$/, 'Everything with one person in time order. Only SELECTs.'],
   [/^projects$/, 'All projects. Only SELECTs.'],
-  [/^projects\/\d+$/, "One project's page: steps, deliverables, file names, requests, payments, proposals, events. Only SELECTs."],
+  [/^projects\/[1-9]\d{0,8}$/, "One project's page: steps, deliverables, file names, requests, payments, proposals, events. Only SELECTs."],
   [/^proposals$/, 'All proposals. Only SELECTs.'],
-  [/^proposals\/\d+$/, 'One proposal. Only SELECTs.'],
+  [/^proposals\/[1-9]\d{0,8}$/, 'One proposal. Only SELECTs.'],
   [/^requests$/, "Clients' change requests, with ?status=. The worker sweep that opening Requests starts is left out."],
-  [/^requests\/\d+$/, 'One request with its notes. Only SELECTs.'],
+  [/^requests\/[1-9]\d{0,8}$/, 'One request with its notes. Only SELECTs.'],
   [/^events$/, 'The calendar, with ?from= and ?to=. Only SELECTs.'],
   [/^money$/, 'Money for a month (?month=) and what is owed now. Only SELECTs.'],
   [/^money\/year$/, 'Money for a year (?year=). Only SELECTs.'],
@@ -39,7 +39,7 @@ export const READS: [RegExp, string][] = [
   [/^stats\/now$/, 'Who is on the site now. Only SELECTs.'],
   [/^stats\/visits$/, 'Recent visits. Marking test visits is left out.'],
   [/^threads$/, 'The inbox list, with ?folder=, ?find=, ?from=. Never Unrelated (folder=junk), also not in ?find=: sign-in codes and password resets of other services land there. Asking Resend about deliveries, fetching WhatsApp and Instagram, sorting with OpenAI and resetting the Spam count are left out.'],
-  [/^threads\/\d+$/, 'One conversation, not one in Unrelated. It is not marked read, Resend is not asked, no sample is offered and WhatsApp and Instagram are not asked.'],
+  [/^threads\/[1-9]\d{0,8}$/, 'One conversation, not one in Unrelated. It is not marked read, Resend is not asked, no sample is offered and WhatsApp and Instagram are not asked.'],
 ];
 
 /** The key in an `Authorization: Bearer` header, or null when there is none. */

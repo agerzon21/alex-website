@@ -132,7 +132,7 @@ const JOURNEY = `v.id, v.started_at, v.last_at, v.came_back, v.landing, v.source
 export async function recent(days: number, kind: string, n: number) {
   await markChecks();
   // checks: only Google's own checks of the ads, with what made them one. Alex's own visits show nowhere.
-  const many = Math.min(300, Math.max(1, Math.round(n) || 20)), only = ({ ads: `AND (v.ad OR v.ad_from IS NOT NULL)`, started: `AND v.form_started AND NOT v.lead`, sent: `AND v.lead` } as Record<string, string>)[kind] ?? '', who = kind === 'checks' ? `v.robot IN ${CHECKS}` : PERSON('v');
+  const many = Math.min(300, Math.max(1, Math.round(n) || 20)), kinds: Record<string, string> = { ads: `AND (v.ad OR v.ad_from IS NOT NULL)`, started: `AND v.form_started AND NOT v.lead`, sent: `AND v.lead` }, only = Object.hasOwn(kinds, kind) ? kinds[kind] : '' /* ?who=constructor would put a function into the SQL */, who = kind === 'checks' ? `v.robot IN ${CHECKS}` : PERSON('v');
   const rows = await q(`SELECT ${JOURNEY}, v.robot FROM visits v WHERE v.started_at >= ${start(span(days) - 1)} AND ${who} ${only} ORDER BY v.started_at DESC, v.id LIMIT ${many + 1}`);
   return { visits: rows.slice(0, many), more: rows.length > many };
 }
