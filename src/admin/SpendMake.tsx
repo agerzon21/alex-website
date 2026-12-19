@@ -46,7 +46,7 @@ export default function SpendMake() {
 
 /** The three times side by side: made, spent and what is left. Every number lines up on the right. */
 function Totals({ periods }: { periods: Period[] }) {
-  const cell = (c: number, net = false, about = false) => <td className={net ? (c < 0 ? 'sm-neg' : 'sm-pos') : ''} title={usd(c)}><span className="sm-full">{about ? '~' : ''}{usd(c)}</span><span className="sm-whole" aria-hidden>{about ? '~' : ''}{usd(c, true)}</span></td>;
+  const cell = (c: number, net = false, about = false) => <td className={net ? (c < 0 ? 'sm-neg' : 'sm-pos') : ''} title={usd(c)}><span className="sm-full">{about ? '~' : ''}{usd(c)}</span><span className="sm-whole">{about ? '~' : ''}{usd(c, true)}</span></td>;
   return <table className="sm-sums">
     <thead><tr><td /><th scope="col">{periods[0].title}<small>so far</small></th>{periods.slice(1).map((p) => <th key={p.id} scope="col">{p.title.replace(' so far', '')}<small>{p.id === 'year' ? 'so far' : 'whole month'}</small></th>)}</tr></thead>
     <tbody>
