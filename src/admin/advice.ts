@@ -1,17 +1,20 @@
 import { campaign, PARTS, place, SOMEWHERE, up } from './journey';
+import { ALIASES, campaignKey } from '../shared/channels';
 
 /** What server/stats.ts and server/money.ts send for one period. */
 export interface Scope { scope: string; name: string | null; /** Where a campaign ran. */ by?: string | null; clicks: number; people: number; stayed: number; started: number; sent: number }
 export interface Stats {
   days: number; step: number; now: Totals; was: Totals; scopes: Scope[]; saw: Spot[]; left: Spot[]; sources: { source: string; people: number; came_back: number; ideas: number }[]; daily: { day: string; people: number; ideas: number }[];
   pages: { path: string; people: number; seconds: number; left: number }[]; projects: { id: string; people: number }[]; devices: { device: string; people: number; stayed: number; ideas: number }[]; /** Who ticked parts on the phone beside the form. */ ticked: { scope: string; people: number; sent: number }[]; /** Who tapped or copied a way to reach Alex besides the form. No `way`: all of them together. */ reached: { scope: string; way: string | null; people: number }[];
-  ads: { rows: { campaign: string; clicks: number; views: number; cents: number }[]; words: { words: string; clicks: number; cents: number }[]; seen: string | null };
+  ads: { rows: { campaign: string; clicks: number; views: number; cents: number }[]; words: { words: string; clicks: number; cents: number }[]; seen: string | null;
+    /** Costs other networks' scripts sent, by campaign (Microsoft's: net 'Bing'), and each campaign's plan for a day from the ad budget. Older servers send neither. */
+    other?: { net: string; campaign: string; clicks: number; views: number; cents: number }[]; plans?: { net: string; campaign: string; daily: number; state: string }[] };
   /** Where they were, as two-letter codes. Older servers send none. */ countries?: { country: string; people: number; ideas: number }[];
   /** Google's own checks of the ads, left out of every number, for each campaign (server/checks.ts). Older servers send none. */ checks?: { camp: string; by: string | null; n: number }[];
 }
 interface Totals { people: number; visits: number; came_back: number; ideas: number; seconds: number }
 interface Spot { scope: string; place: string; n: number }
-export interface Ad { key: string; name: string; /** Where it runs. Only Google sends what its ads cost. */ by: string; cents: number; google: number; /** How often Google showed it. */ views: number; /** Google's own checks of it, left out. */ checks: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
+export interface Ad { key: string; name: string; /** Where it runs. Google and Microsoft send what their ads cost. */ by: string; /** Its budget for a day in the ad budget's plan, and whether it waits (for its first lead). */ daily?: number; waits?: boolean; cents: number; google: number; /** How often Google showed it. */ views: number; /** Google's own checks of it, left out. */ checks: number; clicks: number; people: number; started: number; sent: number; /** Tapped the number, a text, an email address. */ reached: number }
 export interface Tip { kind: 'check' | 'act' | 'good' | 'wait'; title: string; text: string; meter?: [have: number, need: number] }
 
 /** What was left out as Google's own checks of the ads, and in one line who did them. */
@@ -30,7 +33,11 @@ const titled = (name: string, by: string) => (by === 'Google' ? (name ? campaign
 /** Every campaign once: what Google says about it beside what this site counted. The key is empty for Google's ads without a name. */
 export function campaigns(d: Stats): Ad[] {
   const all = new Map<string, Ad>(), at = (key: string, name: string, by = 'Google') => all.get(key) ?? all.set(key, { key, name, by, cents: 0, google: 0, views: 0, checks: 0, clicks: 0, people: 0, started: 0, sent: 0, reached: 0 }).get(key)!;
-  for (const r of d.ads.rows) { const a = at(r.campaign.toLowerCase(), campaign(r.campaign)); a.cents += r.cents; a.google += r.clicks; a.views += r.views ?? 0; }
+  // Every campaign once, by its name without capitals and through its other names (YouTube-ads is Video-ads): what it cost, its plan, who came.
+  const own = (n: string) => campaign(ALIASES[n.trim().toLowerCase()] ?? n), key = (n: string, by: string) => `${campaignKey(n)}${by === 'Google' ? '' : `|${by}`}`;
+  for (const r of d.ads.rows) { const a = at(key(r.campaign, 'Google'), own(r.campaign)); a.cents += r.cents; a.google += r.clicks; a.views += r.views ?? 0; }
+  for (const r of d.ads.other ?? []) { const a = at(key(r.campaign, r.net), titled(own(r.campaign), r.net), r.net); a.cents += r.cents; a.google += r.clicks; a.views += r.views ?? 0; }
+  for (const p of d.ads.plans ?? []) { const a = at(key(p.campaign, p.net), p.net === 'Google' ? own(p.campaign) : titled(own(p.campaign), p.net), p.net); a.daily = (a.daily ?? 0) + (p.state === 'on' ? p.daily : 0); a.waits = p.state === 'wait' && !a.daily; }
   // A campaign that only Google's own checks came from still shows, so the page can say why Google counted nothing.
   for (const c of d.checks ?? []) { const by = c.by ?? 'Google', a = at(by === 'Google' ? c.camp : `${c.camp}|${by}`, titled(c.camp, by), by); a.checks += c.n; }
   for (const s of d.scopes) if (s.scope.startsWith('c:')) { const k = s.scope.slice(2), by = s.by ?? 'Google', a = at(k, titled(s.name ?? (by === 'Google' ? k : ''), by), by); a.clicks = s.clicks; a.people = s.people; a.started = s.started; a.sent = s.sent; a.reached = contacts(d, s.scope).people; }

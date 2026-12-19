@@ -97,10 +97,13 @@ function Campaigns({ list, words, seen }: { list: Ad[]; words: Stats['ads']['wor
   if (!list.length) return <p className="quiet-line">{seen ? 'No ads ran in this period.' : 'Once the ads run, each campaign is listed here with what it cost and what one idea cost.'}</p>;
   // Google's count beside the people seen here, for Google's campaigns once Google sends numbers; and why they differ.
   return <><ul className="vz-ads">{list.map((a) => { const g = a.by === 'Google' && !!seen, why = g ? differ({ clicks: a.google, visitors: a.people, checks: a.checks }) : '';
-    return <li key={a.key}><div><b>{a.name}</b>{g && <p className="vz-g">Google: shown {many(a.views, 'time')}, {many(a.google, 'click')}{a.google > 0 && ` at ${usd(Math.round(a.cents / a.google))}`}. Here: {people(a.people)}.</p>}<p>{[!g && a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, !g && people(a.people), a.started > 0 && `${num(a.started)} started the form`, a.reached > 0 && `${num(a.reached)} tapped call, text or email`].filter(Boolean).join(', ')}</p>{why && <p className="vz-why">{why}</p>}</div>
-    <div><b>{a.cents ? usd(a.cents) : '–'}</b><p>{a.sent ? `${many(a.sent, 'idea')}${a.cents ? `, ${usd(Math.round(a.cents / a.sent))} each` : ''}` : 'no idea yet'}</p></div></li>; })}</ul>
+    // Four numbers for each campaign, the same everywhere, so the one that costs without bringing anything stands out (Alex, December 18, 2026).
+    const lose = a.cents > 0 && !a.sent, plan = a.daily ? `${usd(a.daily)} a day planned` : a.waits ? 'Waiting for its first lead' : '';
+    return <li key={a.key} className={lose ? 'lose' : undefined}><div><b>{a.name}</b>{plan && <p className="vz-plan">{plan}</p>}{g && <p className="vz-g">Google: shown {many(a.views, 'time')}, {many(a.google, 'click')}{a.google > 0 && ` at ${usd(Math.round(a.cents / a.google))}`}. Here: {people(a.people)}.</p>}<p>{[!g && a.google > 0 && `${many(a.google, 'click')} at ${usd(Math.round(a.cents / a.google))}`, a.started > 0 && `${num(a.started)} started the form`, a.reached > 0 && `${num(a.reached)} tapped call, text or email`].filter(Boolean).join(', ')}</p>{why && <p className="vz-why">{why}</p>}</div>
+    <dl className="vz-nums"><div><dt>Visitors</dt><dd>{num(a.people)}</dd></div><div><dt>Ideas</dt><dd>{num(a.sent)}</dd></div><div><dt>Spent</dt><dd>{a.cents ? usd(a.cents) : '–'}</dd></div>
+      <div><dt>Per idea</dt><dd className={lose ? 'bad' : undefined}>{a.sent && a.cents ? usd(Math.round(a.cents / a.sent)) : lose ? 'no idea yet' : '–'}</dd></div></dl></li>; })}</ul>
     {words.length > 0 && <details><summary>What they typed into Google</summary><ul className="plainlist words">{words.map((w) => <li key={w.words}><span>{w.words}</span><b>{many(w.clicks, 'click')}, {usd(w.cents)}</b></li>)}</ul></details>}
-    <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.${list.some((a) => a.by !== 'Google') ? ' What ads elsewhere cost is not counted.' : ''}` : 'Costs appear once Google Ads sends its numbers.'}</p></>;
+    <p className="vz-note">{seen ? `Costs come from Google, last ${since(seen)}. They can lag a few hours behind.` : 'Costs appear once Google Ads sends its numbers.'}{list.some((a) => a.by === 'Bing') && ' Microsoft\'s come from its script once a day.'}{list.some((a) => a.by !== 'Google' && a.by !== 'Bing') && ' What ads elsewhere cost is on Where clients come from, not here.'} Planned budgets are the ad budget on Costs.</p></>;
 }
 
 /** Why a visit was Google's own check and no person (server/checks.ts). */
@@ -177,11 +180,11 @@ export default function Visitors() {
   if (data && data !== kept) setKept(data); const d = data ?? kept;
   const head = (say: ReactNode) => <header className="head"><div><h1>Visitors</h1><p className="lead">{say}</p></div><div className="ch-pick"><Switch on="visitors" /><Seg label="Period" value={String(days)} items={RANGE.map(([n, l]) => [String(n), l] as const)} set={(n) => setDays(Number(n))} /></div></header>;
   if (!d) return fail ? <Trouble text={fail} again={again} /> : <Loading>{head('')}<Bones n={1} h={112} /><div className="two"><Bones n={1} h={420} /><Bones n={1} h={420} /></div></Loading>;
-  const list = campaigns(d), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
-  const views: [string, string, number][] = [...(ads.people || list.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.filter((a) => a.people).length > 1 ? list.filter((a) => a.people).map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
+  const list = campaigns(d), ran = list.filter((a) => a.cents || a.people || a.checks || a.sent), ads = scope(d, 'ads'), rest = scope(d, 'rest'), when = d.days === 1 ? 'today' : `in the last ${d.days} days`;
+  const views: [string, string, number][] = [...(ads.people || ran.length ? [['ads', 'All ads', ads.people] as [string, string, number], ...(list.filter((a) => a.people).length > 1 ? list.filter((a) => a.people).map((a) => [`c:${a.key}`, a.name, a.people] as [string, string, number]) : [])] : []), ...(rest.people && ads.people ? [['rest', 'Without an ad', rest.people] as [string, string, number]] : []), ['all', 'Everybody', d.now.people]];
   const k = views.some(([v]) => v === pick) ? pick : views[0][0];
   const checks = <Checks d={d} show={() => { setWho('checks'); requestAnimationFrame(() => document.getElementById('visits')?.scrollIntoView({ block: 'start' })); }} />;
-  if (!d.now.visits && !list.length && who !== 'checks') return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}{checks}<Now d={live} /><Ready live={live} days={days} set={setDays} /><Told /></main>;
+  if (!d.now.visits && !ran.length && who !== 'checks') return <main className="pg vz" aria-busy={!data}>{head(<Say d={d} when={when} />)}{checks}<Now d={live} /><Ready live={live} days={days} set={setDays} /><Told /></main>;
   return (
     <main className="pg vz" aria-busy={!data}>
       {head(<Say d={d} when={when} />)}
