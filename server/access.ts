@@ -144,15 +144,16 @@ async function mine(person: number): Promise<ClientAccess> {
 /** "I sent the invite", or taken back. Only for a line of their own that Alex hasn't confirmed yet. Alex hears about it once. */
 async function sent(me: Me, id: number, b: Row) {
   if (typeof b.sent !== 'boolean') no('Say whether you sent it.');
-  try { await limit(`portal:access:${me.id}`, 60, 3600); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
-  const l = (await one(`SELECT l.id::int, l.name, l.role, l.sent_on::text, l.got_on::text, l.removed_on::text, p.id::int AS project, p.name AS project_name, EXISTS (SELECT 1 FROM access_handoffs h WHERE h.project_id = p.id) AS done FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE l.id = $1 AND p.person_id = $2`, [id, me.id])) ?? (() => { throw new Fail(404, LOST); })();
-  if (l.got_on || l.removed_on || l.done) throw new Fail(409, l.removed_on || l.done ? 'That access was already given back.' : 'Alex already has this one. Nothing more to do.');
+  try { await limit(`portal:access:${me.id}`, 60, 3600); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to us at alex@gerz.dev.') : e; }
+  const l = (await one(`SELECT l.id::int, l.service, l.name, l.role, l.sent_on::text, l.got_on::text, l.removed_on::text, p.id::int AS project, p.name AS project_name, EXISTS (SELECT 1 FROM access_handoffs h WHERE h.project_id = p.id) AS done FROM access_lines l JOIN projects p ON p.id = l.project_id WHERE l.id = $1 AND p.person_id = $2`, [id, me.id])) ?? (() => { throw new Fail(404, LOST); })();
+  if (l.got_on || l.removed_on || l.done) throw new Fail(409, l.removed_on || l.done ? 'That access was already given back.' : 'We already have this one. Nothing more to do.');
   // Only the tap that really marks it sent tells Alex, also when two arrive at once.
   const fresh = b.sent ? !!(await one(`UPDATE access_lines SET sent_on = $2::date WHERE id = $1 AND sent_on IS NULL AND got_on IS NULL AND removed_on IS NULL RETURNING 1`, [id, dayOf()])) : (await q(`UPDATE access_lines SET sent_on = NULL WHERE id = $1 AND got_on IS NULL AND removed_on IS NULL`, [id]), false);
   // Sent, not sent, sent again: Alex hears about a line once a day, however often it is tapped.
   if (fresh && (await tally(`access:told:${id}`, 86_400)) === 1) {
     const who = me.name || me.company || me.email;
-    await later(tellAlex(alert({ subject: `Invite sent: ${l.name}, from ${who}`, title: 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
+    const link = l.service === 'login';
+    await later(tellAlex(alert({ subject: `${link ? 'Link sent' : 'Invite sent'}: ${l.name}, from ${who}`, title: link ? 'A client sent a Bitwarden link.' : 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: link ? `${who} says the Bitwarden link for ${l.name} is in Messages. Open it before it is deleted, keep the login in your own Bitwarden, then press Got it on the access list.` : `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
   }
   return mine(me.id);
 }

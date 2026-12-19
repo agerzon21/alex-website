@@ -4,7 +4,7 @@
  * Never a password or a key: an invite is always enough, and `secretIn` refuses anything that looks like one.
  */
 
-export type Service = 'github' | 'netlify' | 'vercel' | 'host' | 'domain' | 'apple' | 'google' | 'other';
+export type Service = 'github' | 'netlify' | 'vercel' | 'host' | 'domain' | 'apple' | 'google' | 'expo' | 'login' | 'other';
 export type AccessState = 'asked' | 'sent' | 'got' | 'removed';
 /** Our own account names, as Alex keeps them under Access settings. Empty: not known yet. */
 export interface Accounts { email: string; github: string; apple: string; google: string }
@@ -30,6 +30,9 @@ export const SERVICES: { key: Service; name: string; role: string; label: string
   { key: 'domain', name: 'Web address (DNS)', role: 'DNS only', label: 'Domain or DNS' },
   { key: 'apple', name: 'App Store Connect', role: 'App Manager, this app only', label: 'Apple' },
   { key: 'google', name: 'Google Play Console', role: 'This app only: release and store page', label: 'Google Play' },
+  { key: 'expo', name: 'Expo', role: 'Developer in the organization that builds the app', label: 'Expo' },
+  // A login for the store reviewers is no invite: it travels as a Bitwarden link that deletes itself, and the password itself is never typed into gerz.dev.
+  { key: 'login', name: 'Test login for the reviewers', role: 'A Bitwarden link that deletes itself', label: 'Test login (Bitwarden)' },
   { key: 'other', name: 'Other services', role: 'An invite, or keys put in by the client', label: 'Other' },
 ];
 export const serviceOf = (k: string) => SERVICES.find((s) => s.key === k) ?? SERVICES[SERVICES.length - 1];
@@ -59,6 +62,8 @@ export function howTo(service: Service, a: Accounts, app: string): string[] {
     case 'domain': return ['Sign in where you bought your web address (for example GoDaddy, Namecheap, Squarespace or Cloudflare).', 'Look for Delegate access, Share access or Members.', `Invite ${email}, for DNS only where it asks.`, 'Nothing is moved or bought. Only the records that point your address to the site change.'];
     case 'apple': return ['Sign in at appstoreconnect.apple.com.', 'Open Users and Access, then press +.', `Type ${apple} and choose the role App Manager.`, 'Tick Access to Certificates, Identifiers & Profiles.', `Under Apps, choose ${it} only. Then press Invite.`];
     case 'google': return ['Sign in at play.google.com/console.', 'Open Users and permissions, then Invite new users.', `Type ${google}.`, `Under App permissions, add ${it} only, and tick Release to production, Release apps to testing tracks, Manage store presence and View app information.`, 'Press Invite user.'];
+    case 'expo': return ['Sign in at expo.dev and open the organization that builds ' + it + '.', 'Go to Members, then Invite.', `Type ${email} and choose the role Developer.`, 'Send the invite.'];
+    case 'login': return [`Make a test account in ${it} for the reviewers at Apple and Google. Not your own account.`, 'In Bitwarden, make a new Send of the kind Text, with its email and password, and let it be deleted after 7 days.', 'Copy the link of the Send and paste only that link in Messages. Never type the password itself into this site.'];
     default: return ['Make the account in your own name, so it stays yours.', `Then invite ${email} as a member, if the service has members.`, "If it only has keys, put them into your host's settings yourself. Never send a key by message."];
   }
 }
