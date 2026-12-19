@@ -31,18 +31,18 @@ const Line = ({ name, amt, what, info, cls = '' }: { name: string; amt: ReactNod
 export function CarePlan({ p }: { p: Proj }) {
   const plan = p.plan, items = p.care_items ?? [], minutes = minutesOf(p.care_size);
   if (!plan || plan.what !== 'care' || !plan.amount || ['self', 'ended'].includes(plan.state) || (!minutes && !items.length)) return null;
-  const offer = plan.state === 'offer', line = plan.line ?? 0, base = baseOf(plan.amount, line), tax = plan.tax ?? 0, total = whole(plan), them = items.reduce((t, x) => t + perMonth(x), 0);
+  const offer = plan.state === 'offer' && !plan.agreed, agreed = plan.state === 'offer' && !!plan.agreed, line = plan.line ?? 0, base = baseOf(plan.amount, line), tax = plan.tax ?? 0, total = whole(plan), them = items.reduce((t, x) => t + perMonth(x), 0);
   const what = minutes && <>
     <ul className="cp-dots">{included(minutes).map((x) => <li key={x}>{x}</li>)}</ul>
     <p className="soft">A small change takes 30 minutes or less and adds no new feature. Anything bigger gets its own price first.</p>
   </>;
   return <>
-    <section className="group cp" aria-labelledby="cp-us"><h2 id="cp-us">{offer ? 'If we look after it' : 'Paid to gerz.dev'}</h2>
+    <section className="group cp" aria-labelledby="cp-us"><h2 id="cp-us">{offer ? 'If we look after it' : agreed ? 'Your care, as agreed' : 'Paid to gerz.dev'}</h2>
       <div className="sheet"><ul className="cp-lines">
         <Line name="Care" amt={cents(base)} info={what && <Info name="care" title="What care includes">{what}</Info>} what={minutes ? includedShort(minutes) : 'Hosting looked after in your accounts, updates, backups and small changes'} />
         {line > 0 && <Line name="Without the gerz.dev line" amt={cents(line)} what="As you asked. Only while we look after it." />}
         {tax > 0 && <Line name="Sales tax" amt={cents(tax)} info={<Info name="sales tax" title="Sales tax"><p>Pennsylvania sales tax on our services, at the rate where you are. The services you pay directly charge their own.</p></Info>} />}
-        <Line cls="cp-total" name={offer ? 'A month, once you choose it' : 'A month'} amt={cents(total)} />
+        <Line cls="cp-total" name={offer ? 'A month, once you choose it' : agreed ? 'A month, from the day care starts' : 'A month'} amt={cents(total)} />
       </ul></div>
     </section>
     <section className="group cp" aria-labelledby="cp-more"><h2 id="cp-more">More we can do each month</h2>
