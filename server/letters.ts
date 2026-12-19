@@ -206,18 +206,19 @@ const ADMIN = 'Answer in the admin, not from your mailbox: it keeps the conversa
  * Tells Alex about a new idea. `said`: their own words, whose beginning goes into the subject, so a glance at the locked phone says who and what.
  * Robots fill in the form too, and a notice full of their links teaches Gmail that gerz.dev sends spam. Since December 18 its safe web addresses are links all the same (safeLinks), because Alex wants to open them; the rest stays plain.
  */
-export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string; /** Their page in the admin, where a click on the address leads. */ profile?: string }): Letter {
+export function notice(o: { name: string; email: string; phone: string; idea: string; said?: string; /** The ad that brought them, and the keyword it ran for. */ ad?: { campaign: string; term: string }; url: string; /** Their page in the admin, where a click on the address leads. */ profile?: string; /** It came as a booked call (booking.ts) or a website review (review.ts): they got that email, not the confirmation that promises an answer. */ got?: 'booked' | 'review' }): Letter {
   const name = tame(o.name, 100), said = tame(o.said ?? ''), idea = safeLinks(o.idea, 6000), tel = phoneOf(o.phone).dial, shown = shownPhone(o.phone);
   const from = o.ad ? `From your ad ${line(tame(o.ad.campaign, 60))}${o.ad.term ? `, keyword "${line(tame(o.ad.term, 100))}"` : ''}.` : '';
   // The address goes to their page in the admin, the number to the phone. The address itself was checked on the way in (typed.ts), and is escaped here all the same.
   const email = o.email && (o.profile ? `<a class="k" href="${esc(o.profile)}" style="color:#2b4fd8;text-decoration:underline">${esc(o.email)}</a>` : esc(o.email));
   const phone = o.phone && (tel ? `<a class="k" href="tel:${tel}" style="color:#2b4fd8;text-decoration:underline;white-space:nowrap">${esc(shown)}</a>` : esc(shown));
   // The link to their page comes after the one to answer in the plain text, and without a colon before it: programs that take the first link after a colon find the conversation.
+  const after = o.got === 'booked' ? 'They booked a call and already got an email with the time. The call is on your calendar.' : o.got === 'review' ? 'They already got their website review by email.' : 'They already got a confirmation and expect an answer within 24 hours.';
   const contact = `${name ? `${name}\n` : ''}${o.email ? `Email: ${o.email}\n` : ''}${o.phone ? `Phone: ${shown}` : ''}`.trim(), page2 = o.profile ? `\n\nTheir page in the admin is ${o.profile}` : '';
   return {
     subject: `New idea from ${line(name || nameOf(o.email)[0] || o.email, 60)}${said.trim() ? `: ${line(said)}` : ''}`, // The name the admin shows for dana.whitfield@… (Dana Whitfield), not the address.
-    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `They already got a confirmation and expect an answer within 24 hours. ${ADMIN}` }),
-    text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}${page2}\n\nThey already got a confirmation and expect an answer within 24 hours. ${ADMIN}`,
+    html: page({ label: 'New idea', body: h1('Somebody has an idea.') + (name ? p(`<b>${esc(name)}</b>`, 'margin-bottom:8px') : '') + (email ? reach('mail', 'Email', email) : '') + (phone ? reach('phone', 'Phone', phone) : '') + `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>` + box(idea.html) + (from && p(esc(from))) + button('Answer in the admin', o.url), foot: `${after} ${ADMIN}` }),
+    text: `${contact}\n\n${idea.text}\n\n${from && `${from}\n\n`}Answer in the admin: ${o.url}${page2}\n\n${after} ${ADMIN}`,
   };
 }
 /** Reminds Alex of everybody who still waits, the one who waits longest first. `what` is the line from Today. */

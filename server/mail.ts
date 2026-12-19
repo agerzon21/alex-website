@@ -419,7 +419,7 @@ export async function lead(o: { name: string; email: string; said: string; note:
   }
   if (o.google?.test) return { mail: null, refused: false }; // Google's "Send test data": it waits in Junk, and nobody gets an email.
   const from = o.visit ? await one(`SELECT campaign, COALESCE(term, '') AS term FROM visits WHERE id = $1 AND ad AND campaign IS NOT NULL`, [o.visit]).catch(() => undefined) : undefined, by = String(from?.campaign ?? o.campaign), ad = by ? { campaign: by.replace(/-/g, ' '), term: String(from?.term ?? '') } : undefined;
-  const mail = notice({ name: o.name || (o.email ? '' : o.phone), email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}`, profile: person ? `https://www.gerz.dev/admin#client/${person}` : '' });
+  const mail = notice({ name: o.name || (o.email ? '' : o.phone), email: o.email, phone: o.phone, said: o.said, ad, idea: [o.said, o.note && `(${o.note})`, warning && `(${warning})`, fixed && '(They corrected their address. This is the right one.)'].filter(Boolean).join('\n\n'), url: `https://www.gerz.dev/admin#${t.id}`, profile: person ? `https://www.gerz.dev/admin#client/${person}` : '', got: o.booked ? 'booked' : o.review ? 'review' : undefined });
   if (o.review || o.booked) { await tellAlex(mail, o.email || undefined, 'form'); return { mail: null, refused: false, ...away, thread: Number(t.id), person }; }
   const [, sent] = await Promise.all([
     tellAlex(mail, o.email || undefined, 'form'),
