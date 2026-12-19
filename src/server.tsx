@@ -56,9 +56,10 @@ export function headOf(p: Page) {
     p.css ? `<style>${p.css.trim()}</style>` : '',
   ].filter(Boolean).join('\n    ');
 }
-export const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>
+/** `fine`: the pages with the fine print (/support, /terms, /privacy), plain files in public/ that prerender.ts dresses; each with the day its "Updated …" line names. */
+export const sitemap = (fine: { path: string; changed: string }[] = []) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[{ path: '/', changed: HOME_CHANGED }, ...PAGES].map((p) => `  <url><loc>${ORIGIN}${p.path}</loc><lastmod>${p.changed}</lastmod></url>`).join('\n')}
+${[{ path: '/', changed: HOME_CHANGED }, ...PAGES, ...fine].map((p) => `  <url><loc>${ORIGIN}${p.path}</loc><lastmod>${p.changed}</lastmod></url>`).join('\n')}
 </urlset>
 `;
 /** Our projects' footers link here with ?from=<project>. This puts the greeting in place before anything is painted; Stage.tsx says the same words. */

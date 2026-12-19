@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** What src/server.tsx offers. */
 interface Page { path: string }
-interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; DEMO_PATHS: string[]; drawDemo(path: string): string; demoHead(path: string): { title: string; text: string }; demoGaps(): string[]; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(): string }
+interface Server { PAGES: Page[]; NOT_FOUND: Page; drawApp(): string; drawSalon(): string; DEMO_PATHS: string[]; drawDemo(path: string): string; demoHead(path: string): { title: string; text: string }; demoGaps(): string[]; drawPage(p: Page): string; drawReach(): string; drawReviews(): string; callsNote(): string; headOf(p: Page): string; homeData(): string; greet(): string; sitemap(fine?: { path: string; changed: string }[]): string }
 
 /**
  * Tells the browser to run nothing but our own files and exactly the scripts that stand in the page now. The admin and the client pages have the same in vercel.json.
@@ -186,7 +186,9 @@ export const prerender = (): Plugin => {
       // The pages with the fine print are plain files in public/. They get the letters, the header and the footer of the reading pages, without the name Google doesn't let ads lead to.
       const dress = fonts + [...page.matchAll(/<style>[\s\S]*?<\/style>/g)].join('').replace(/well-inhaled/g, 'left-out') + `<style>${fs.readFileSync(path.join(root, 'src/site/glow.css'), 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '')}</style>`
       for (const n of ['support', 'terms', 'privacy']) fs.writeFileSync(path.join(out, n, 'index.html'), slim(must(read(`${n}/index.html`), '<!--site-->', dress).replace('<!--reach-->', s.drawReach).replace('<!--reviews-->', s.drawReviews).replace('<!--calls-->', s.callsNote)))
-      write('sitemap.xml', s.sitemap())
+      // They can be found too (QA sweep 2), each with the day of its "Updated December 18, 2026." line. A page without that line stays out rather than get a made-up day.
+      const fine = ['support', 'terms', 'privacy'].flatMap((n) => { const d = read(`${n}/index.html`).match(/Updated ([A-Z][a-z]+ \d{1,2}, \d{4})\./)?.[1], t = d ? new Date(`${d} 12:00 UTC`) : null; return t && !isNaN(+t) ? [{ path: `/${n}`, changed: t.toISOString().slice(0, 10) }] : []; })
+      write('sitemap.xml', s.sitemap(fine))
       fs.rmSync(path.join(out, 'pages/page.html'))
       fs.rmSync(tmp, { recursive: true, force: true })
       console.log(`prerendered: home, build, 404, ${s.PAGES.length} pages and ${s.DEMO_PATHS.length} demo pages`)
