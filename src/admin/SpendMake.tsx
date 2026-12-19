@@ -67,7 +67,7 @@ function Coming({ e, today }: { e: Data['expected']; today: string }) {
   if (!more && !rest) return null;
   return <div className="sm-coming">
     <p><b>By {day(e.end)}, likely:</b> made <b>{usd(e.made.total)}</b>, spent about <b>{usd(e.spent.total)}</b>, net <b className={e.made.total - e.spent.total < 0 ? 'sm-neg' : ''}>{usd(e.made.total - e.spent.total)}</b>.</p>
-    <p className="soft">{more > 0 && <>Still to come in: {[...e.made.due.map((x) => `${x.name} ${usd(x.cents)} (${x.day < today ? `late since ${day(x.day)}` : day(x.day)})`), ...(e.made.agreed ? [`${usd(e.made.agreed)} agreed, not marked paid`] : [])].join('; ')}. </>}
+    <p className="soft">{more > 0 && <>Still to come in: {[...e.made.due.map((x) => `${x.name} ${usd(x.cents)} (${x.day < today ? `late since ${day(x.day)}` : day(x.day)})`), ...(e.made.agreed ? [`${usd(e.made.agreed)} agreed, not paid yet`] : [])].join('; ')}. </>}
       {rest > 0 && <>Still to go out: {e.spent.rest.map((x) => `${x.name} about ${usd(x.cents)}`).join(', ')}.</>}</p>
   </div>;
 }
@@ -86,10 +86,10 @@ function Lines({ p }: { p: Period }) {
     <section className="sm-group" aria-label="Made">
       <h3><span>Made</span><em>{usd(p.made)}</em></h3>
       {p.income.length ? <>
-        <p className="sm-sub">By card {usd(p.card)} · Other ways {usd(p.made - p.card)}</p>
+        <p className="sm-sub">By card through Stripe {usd(p.card)} · Marked paid by you {usd(p.made - p.card)}</p>
         <ul className="sm-list">{p.income.map((r) => <li key={r.key}><span className="sm-name"><b>{r.name}</b><small>{r.card ? 'Card, from Stripe' : r.flag === 'typed' && r.note ? r.note : 'Typed in'} · {r.when}</small></span><em>{usd(r.cents)}</em></li>)}</ul>
       </> : <p className="quiet-line">Nothing received{p.id === 'month' ? ' yet this month' : ''}.</p>}
-      {p.agreed > 0 && <p className="sm-sub">Agreed with clients and not marked paid: {usd(p.agreed)}, in no sum here.</p>}
+      {p.agreed > 0 && <p className="sm-sub">Agreed with clients, not paid yet: {usd(p.agreed)}, in no sum here.</p>}
       {p.tax > 0 && <p className="sm-sub">Sales tax collected for the state: {usd(p.tax)}, in no sum here.</p>}
     </section>
     {p.groups.map((g) => <section key={g.cat} className="sm-group" aria-label={g.name}>

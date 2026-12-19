@@ -121,8 +121,8 @@ ${list(steps.map((s) => `- ${s.due_on}, ${sure(s.project, 80)} (client ${s.perso
 ${list(events.filter((e) => !e.from).map((e) => `- ${new Date(e.starts_at).toLocaleString('en-US', { dateStyle: 'medium', ...(e.all_day ? {} : { timeStyle: 'short' }), timeZone: TZ })}: ${sure(e.title, 160)}${e.person ? `, with ${sure(e.person, 60)}` : ''}`))}
 
 # Money in ${money.month}
-In ${usd(Math.round(money.in / 100))}, out ${usd(Math.round(money.out / 100))}. Every month from clients: ${usd(Math.round(money.every / 100))}.
-${list([...money.income, ...money.costs.map((c: Row) => ({ ...c, label: `cost: ${c.label}` }))].slice(0, 40).map((x: Row) => `- ${sure(x.label, 120)}: ${usd(Math.round(x.cents / 100))}`))}
+Paid in ${usd(Math.round(money.in / 100))}, out ${usd(Math.round(money.out / 100))}.${money.agreed ? ` Agreed with clients and not marked paid: ${usd(Math.round(money.agreed / 100))}, in no sum.` : ''} Every month from clients: ${usd(Math.round(money.every / 100))}.
+${list([...money.income.map((x: Row) => (x.agreed ? { ...x, label: `${x.label} (agreed, not marked paid)` } : x)), ...money.costs.map((c: Row) => ({ ...c, label: `cost: ${c.label}` }))].slice(0, 40).map((x: Row) => `- ${sure(x.label, 120)}: ${usd(Math.round(x.cents / 100))}`))}
 
 # Visitors to gerz.dev, the last 7 days
 ${seen.now!.people} people, ${seen.now!.ideas} sent an idea.`;
