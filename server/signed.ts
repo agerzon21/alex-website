@@ -34,7 +34,7 @@ const list = (v: unknown) => (Array.isArray(v) ? v : []);
 async function record(id: number, later: boolean) {
   const o = await one(`SELECT o.id::int, o.person_id::int, o.project_id::int, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.tax, o.card_pricing, o.credit_line, o.weeks, o.valid_until::text, o.sent_at, o.answered_at, o.accepted_name,
       h.email AS account_email, h.name AS account_name, h.company, k.email, k.name, k.at, k.copy,
-      (SELECT y.open_days FROM payments y WHERE y.project_id = o.project_id AND NOT y.monthly AND y.due_on IS NULL ORDER BY y.id LIMIT 1) AS opens_later
+      (SELECT max(y.open_days) FROM payments y WHERE y.project_id = o.project_id AND NOT y.monthly AND y.due_on IS NULL) AS opens_later
     FROM proposals o JOIN people h ON h.id = o.person_id LEFT JOIN acceptances k ON k.proposal_id = o.id WHERE o.id = $1 AND o.status = 'accepted'`, [id]);
   if (!o) return null;
   // The copy kept with the yes counts first: it is what was on the client's screen. The proposal itself can't change once accepted either.
