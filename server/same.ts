@@ -54,9 +54,9 @@ export async function merge(id: number, b: Row) {
     if (!from || !to || id === into) throw new Fail(404, 'That person is gone.');
     if (!(await joinable(id, emails))) throw new Fail(409, 'They already have a project, a proposal or an email address of their own, so this stays apart.', from.email && (await joinable(id, true)) ? { emails: true } : {});
     const ids = async (t: string) => (await q(`SELECT id::int FROM ${t} WHERE person_id = $1`, [id])).map((r) => r.id);
-    const moved: Row = { threads: await ids('threads'), events: await ids('events'), client_memory: await ids('client_memory'), talks: await ids('talks'), letters: (await q(`SELECT delivery_id FROM letters_sent WHERE person_id = $1`, [id])).map((r) => r.delivery_id),
+    const moved: Row = { threads: await ids('threads'), events: await ids('events'), client_memory: await ids('client_memory'), talks: await ids('talks'), taught: await ids('taught'), letters: (await q(`SELECT delivery_id FROM letters_sent WHERE person_id = $1`, [id])).map((r) => r.delivery_id),
       facts: await q(`SELECT key, value, "by", updated_at FROM facts WHERE person_id = $1`, [id]) };
-    for (const t of ['threads', 'events', 'client_memory', 'talks', 'letters_sent']) await q(`UPDATE ${t} SET person_id = $2 WHERE person_id = $1`, [id, into]);
+    for (const t of ['threads', 'events', 'client_memory', 'talks', 'taught', 'letters_sent']) await q(`UPDATE ${t} SET person_id = $2 WHERE person_id = $1`, [id, into]); // taught: what Alex's edits taught (taught.ts) would go with the deleted row.
     moved.added = (await q(`INSERT INTO facts (person_id, key, value, "by", updated_at) SELECT $2, key, value, "by", updated_at FROM facts WHERE person_id = $1 ON CONFLICT (person_id, key) DO NOTHING RETURNING key`, [id, into])).map((r) => r.key);
     await q(`UPDATE people h SET phone = COALESCE(NULLIF(h.phone, ''), f.phone), company = COALESCE(NULLIF(h.company, ''), f.company), name = COALESCE(NULLIF(h.name, ''), f.name), note = concat_ws(E'\\n', NULLIF(h.note, ''), NULLIF(f.note, '')), stage = CASE WHEN h.stage = 'new' THEN f.stage ELSE h.stage END,
       one_time = CASE WHEN h.one_time = 0 THEN f.one_time ELSE h.one_time END, monthly = CASE WHEN h.monthly = 0 THEN f.monthly ELSE h.monthly END, won_at = COALESCE(h.won_at, f.won_at), visit_id = COALESCE(h.visit_id, f.visit_id),
@@ -89,7 +89,7 @@ export async function unmerge(into: number, b: Row) {
     if (await one(`SELECT 1 FROM people WHERE id = $1`, [from])) throw new Fail(409, 'They are back already.');
     if (was.email && (await one(`SELECT 1 FROM people WHERE email = $1`, [was.email]))) throw new Fail(409, `Somebody uses ${was.email} as their address now, so they can't come back as they were.`);
     await q(`INSERT INTO people (${cols.map((c) => `"${c}"`).join(', ')}) SELECT ${cols.map((c) => `r."${c}"`).join(', ')} FROM jsonb_populate_record(NULL::people, $1) r`, [JSON.stringify(was)]);
-    for (const t of ['threads', 'events', 'client_memory', 'talks']) await q(`UPDATE ${t} SET person_id = $1 WHERE person_id = $2 AND id = ANY($3::bigint[])`, [from, into, moved[t] ?? []]);
+    for (const t of ['threads', 'events', 'client_memory', 'talks', 'taught']) await q(`UPDATE ${t} SET person_id = $1 WHERE person_id = $2 AND id = ANY($3::bigint[])`, [from, into, moved[t] ?? []]);
     await q(`UPDATE letters_sent SET person_id = $1 WHERE person_id = $2 AND delivery_id = ANY($3::text[])`, [from, into, moved.letters ?? []]);
     await q(`UPDATE merges SET into_id = $1 WHERE into_id = $2 AND id = ANY($3::bigint[])`, [from, into, moved.merges ?? []]);
     for (const f of moved.facts ?? []) {
