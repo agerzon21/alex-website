@@ -2,7 +2,7 @@ import { one, q, tx, type Row } from './db.js';
 import { MAY } from './door.js';
 import { deliverClient, keys, pushHost, type Keys, type Note } from './push.js';
 import { TODAY } from './shapes.js';
-import { Fail, str } from './util.js';
+import { Fail, limit, str } from './util.js';
 
 /**
  * Notifications on a client's own phone or computer, from their portal as a Home Screen app (public/portal-sw.js, src/portal/push.ts).
@@ -116,6 +116,8 @@ export async function clientPush(person: number, what: string, post: boolean, b:
   const k = keys(); if (!k) throw new Fail(404, "That isn't here.");
   const me = device(post ? b.device : url.searchParams.get('device'));
   if (!post && !what) return page(k, person, me);
+  // Far above any real use (turned on once, again when the browser changes its address), like portal.ts pace: turning it on and off in a loop can't keep the database busy.
+  if (post) await limit(`portal:push:${person}`, 60, 3600).catch((e) => { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to us at alex@gerz.dev.') : e; });
   if (post && what === 'subscribe') {
     const sub = b.subscription && typeof b.subscription === 'object' ? b.subscription : {}, endpoint = sub.endpoint, p256dh = sub.keys?.p256dh, auth = sub.keys?.auth;
     if (!me) throw new Fail(400, 'This device has no name yet. Load the page again.');
