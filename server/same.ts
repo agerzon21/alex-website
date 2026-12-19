@@ -234,12 +234,20 @@ export async function autoJoin(fresh: number): Promise<{ merge: number; into: nu
       // A number typed into the form meets a chat: only one that nobody has answered yet.
       const typedNew = rows.every((r) => r.kind !== 'p' || r.mine !== 'chat');
       if (typedNew && (await one(`SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND m.direction = 'out' AND NOT m.headers ? 'robot'`, [from]))) return null;
+      // A chat meets a number somebody typed into the form: anybody can type anybody's number there, a robot in the trap or a spammer too. So only somebody Alex added or wrote to,
+      // or whose own conversation came in the last 30 days and isn't in Junk (trusted). Else it stays a suggestion, and the chat never becomes part of a stranger's or a spammer's person.
+      const typedOld = !rows.some((r) => r.kind === 'p' && r.mine === 'chat' && r.theirs === 'chat');
+      if (typedOld && !typedNew && !(await trusted(other))) return null;
     }
     const r = await merge(from, { into });
     await q(`UPDATE merges SET moved = moved || jsonb_build_object('auto', $2::text) WHERE id = $1`, [r.merge, why]);
     return { merge: r.merge, into, why };
   } catch (e) { console.error('joining by itself:', (e as Error).message); return null; }
 }
+/** Whose typed number a chat may join by itself: Alex added them or wrote to them, or they wrote in the last 30 days and it isn't in Junk. */
+const trusted = async (id: number) => !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND (h.by_hand
+  OR EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'out' AND m.status <> 'failed' AND NOT m.headers ? 'robot')
+  OR EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND t.folder <> 'junk' AND m.direction = 'in' AND m.created_at > now() - interval '30 days'))`, [id]));
 /** For a conversation that was joined by itself: who it joined, why, and the merge for Undo (people/:id/unmerge). */
 export const joinedBy = (thread: number) => one(`SELECT m.id::int AS merge, m.into_id::int AS into, COALESCE(NULLIF(h.name, ''), h.email) AS name, m.moved->>'auto' AS why FROM merges m JOIN people h ON h.id = m.into_id
   WHERE m.undone_at IS NULL AND m.moved ? 'auto' AND m.moved->'threads' @> to_jsonb(ARRAY[$1::int]) ORDER BY m.id DESC LIMIT 1`, [thread]);
