@@ -66,6 +66,7 @@ import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
 import { where } from './where.js';
+import { secretAdmin } from './secretbox.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -144,6 +145,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
   if (a === 'agent-keys') return json(await agentKeysAdmin(idOf(id ?? ''), b, post, body)); // Read-only keys for agents (agentkeys.ts). Never open to a key itself.
+  if (a === 'secretbox') return json(await secretAdmin(path.slice(10), post, body, url)); // Logins clients sent, sealed for Alex's key (secretbox.ts). Never an agent key's page.
   if (a === 'reviews' && !b && (post ? !!id : !id)) return json(await reviewsAdmin(idOf(id ?? ''), post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());

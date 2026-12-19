@@ -9,6 +9,7 @@ import { report, stillWaiting } from './letters.js';
 import { MISSED, sendEmail, tellAlex } from './mail.js';
 import { backOn, open as openNow } from './platform.js';
 import { unfinished } from './portal.js';
+import { sweep as sweepLogins } from './secretbox.js';
 import { tidy } from './stats.js';
 import { pushes } from './push.js';
 import { backfillSigned } from './signed.js';
@@ -109,6 +110,7 @@ async function run(asked: boolean, only?: Name[]) {
   await q(`DELETE FROM watch_errors WHERE day < current_date - 30`);
   await tidy();
   await unfinished().catch((e) => console.error('watch, unfinished steps:', e.message));
+  await sweepLogins().catch((e) => console.error('watch, login box:', e.message)); // Unread logins delete themselves after 7 days (secretbox.ts).
   // A day without a check: the database was away at that hour, or Vercel skipped it. Either way Alex hears that it is over.
   if (before && real() && Date.now() - +new Date(before.whole ?? before.at) > 25.5 * 3_600_000) await tellAlex(report('The daily check runs again', [{ title: 'The daily check runs again.', lines: [['', `It last finished on ${clock(before.whole ?? before.at)}. If you got an email that the database doesn't answer: it does now.`]] }]), undefined, 'always');
   // Last, so a slow Google never keeps the steps above from their turn.

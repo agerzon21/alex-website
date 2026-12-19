@@ -245,6 +245,11 @@ async function happened(since: Date, now = new Date()): Promise<Thing[]> {
   // Sunday evening: fill in next week, so nobody books a time Alex is busy (#193). Once a week, and not after Alex looked.
   const wk = await (await import('./booking.js')).weekNote().catch(() => null);
   if (wk && +wk.at > +since) out.push({ key: wk.key, kind: 'calls', tag: 'week', go: '#calendar/week', at: wk.at, title: "Fill in next week's calendar", body: 'Add your work and personal times, so nobody books them.', bare: "Fill in next week's calendar", first: '' });
+  // A login a client sent (secretbox.ts): what it is for and who, never anything of the login itself, which this server can't read anyway.
+  for (const s of await q(`SELECT s.id::int, s.label, s.created_at AS at, h.id::int AS person, ${NAME} AS name, NULLIF(h.name, '') AS real FROM secret_box s JOIN projects p ON p.id = s.project_id JOIN people h ON h.id = p.person_id WHERE s.created_at > $1 AND s.secret IS NOT NULL ORDER BY s.id DESC LIMIT 50`, [at])) {
+    const first = firstOf(s);
+    out.push({ key: `sb:${s.id}`, kind: 'messages', tag: `login-${s.person}`, go: '#today', at: s.at, title: `A login arrived: ${short(s.label, 80)}`, body: `From ${s.name}. Open it in the admin with your passphrase.`, bare: first ? `A login arrived from ${first}` : 'A login arrived', first });
+  }
   // The site's own check (watch.ts): something is broken, here or on a client's site in care.
   for (const w of await q(`SELECT key, title, means, since AS at FROM watch_problems WHERE open AND bad AND since > $1 ORDER BY since DESC LIMIT 20`, [at])) {
     out.push({ key: `w:${w.key}:${+new Date(w.at)}`, kind: 'alarm', tag: `alarm-${sha(w.key).slice(0, 12)}`, go: '#today', at: w.at, title: `Site alarm: ${short(w.title, 90)}`, body: short(w.means ?? ''), bare: `Site alarm: ${short(w.title, 90)}`, first: '' });

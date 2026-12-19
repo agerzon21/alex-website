@@ -1,4 +1,5 @@
 import { accessPortal, fromNeeds } from './access.js';
+import { secretPortal } from './secretbox.js';
 import { agreedTo, agreement, withAgreement } from './agreement.js';
 import { agreedOf, newestCare, planFacts, proposalShown, proposalYes, shownFor, withCare } from './careterms.js';
 import { runs } from '../src/shared/after.js';
@@ -459,6 +460,7 @@ export async function asClient(req: Request, person: number, path: string): Prom
   if (a === 'files' && id) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
   if (a === 'agreement' && id) return json((await agreement(id)) ?? missing());
   if (a === 'access' && !b) return json(await accessPortal(me, false, null, undefined, undefined));
+  if (a === 'secretbox' && !b) return json(await secretPortal(me, false, null, undefined)); // What they sent and whether the box is ready; never anything sealed.
   if (a === 'receipt' && id) return (await portalCards(req, me, path, {})) ?? missing(); // Stripe's receipt of their own payment, only looked up.
   return missing(); // A card page, or how one stands: those belong to the client's own visit.
 }
@@ -474,6 +476,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (more !== undefined) return missing();
   if (a === 'access') return json(await accessPortal(me, post, post ? await readJson(req, 2000) : null, b, c));
   if (a === 'push' && !c) return json(await clientPush(me.id, b ?? '', post, post ? await readJson(req, 4000) : {}, new URL(req.url))); // Notifications on their own devices.
+  if (a === 'secretbox') return json(await secretPortal(me, post, post ? await readJson(req, 16_000) : null, b)); // "Send us a login", sealed in their browser (secretbox.ts).
   if (!post) {
     // One cookie per answer: a renewed session first, and a lasting token that is missing comes with the next one.
     if (path === 'home') { const kept = await keepClient(req); return json(await withCare(await withAgreement(await withCards(await home(me)))), 200, kept ? { 'set-cookie': kept } : await remember(req, 'gerz-portal', String(me.id))); }
