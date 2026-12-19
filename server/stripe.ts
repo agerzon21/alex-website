@@ -64,7 +64,7 @@ const calmly = async <T>(work: Promise<T>): Promise<T> => work.catch((e) => { if
 const ref = (v: any): string | null => (typeof v === 'string' ? v : typeof v?.id === 'string' ? v.id : null);
 const time = (s: unknown) => (typeof s === 'number' ? new Date(s * 1000).toISOString() : null);
 const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 ? 2 : 0 });
-const SITE = 'https://www.gerz.dev', WAIT = 'This one was just paid by card. It shows here as paid in a moment.', CHECK = "Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.", RUNNING = `('active','trialing','past_due','unpaid','paused')`;
+const SITE = 'https://www.gerz.dev', WAIT = 'This one was just paid by card. It shows here as paid in a moment.', CHECK = "Your payment went through, but something about it doesn't match. We know about it and will write to you. Please don't pay again.", RUNNING = `('active','trialing','past_due','unpaid','paused')`;
 const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).origin);
 
 /* ---------- What people see ---------- */
@@ -189,7 +189,7 @@ const realRate = async (y: Row): Promise<number | null> => (await one(`SELECT (o
   AND abs((o.tax->>'rate')::numeric * (o.tax->>'part')::numeric / o.one_time - $2::numeric) < 0.000001 ORDER BY o.answered_at DESC LIMIT 1`, [y.project_id, y.tax_rate]))?.rate ?? null;
 async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promise<string> {
   if (y.soon && !y.paid_on) throw new Fail(409, SOON); // Alex hasn't opened their payments yet: no card at all, whatever the page shows.
-  if (!cards()) throw new Fail(409, "Paying by card isn't possible right now. Write to me, and I'll send you the details.");
+  if (!cards()) throw new Fail(409, "Paying by card isn't possible right now. Write to us, and we'll send you the details.");
   if (y.paid_on) throw new Fail(409, 'This one is already paid. Thank you.');
   if (y.stripe_invoice) { const v = await stripe(`invoices/${y.stripe_invoice}`); if (v.status === 'paid') throw new Fail(409, WAIT); if (!v.hosted_invoice_url) throw new StripeFail('The invoice has no page', 0); return v.hosted_invoice_url as string; }
   if (!(y.amount > 0)) throw new Fail(409, 'There is nothing to pay here.');
@@ -205,7 +205,7 @@ async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 
   if (!['offer', 'self', 'ended'].includes(plan.state) && !(hand && what === 'care' && plan.first_on !== undefined)) throw new Fail(409, 'You already have a monthly plan. Reload the page to see it.');
   if ((first || hand) && seen !== first) throw new Fail(409, 'The day of the first payment has changed. Please look at it again.');
   const dollars = what === 'line' ? plan.line : plan.amount, cents = Math.round(((what === 'line' ? plan.line_tax : plan.tax) ?? 0) * 100);
-  if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to me, and I will look at it.');
+  if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to us, and we will look at it.');
   for (const c of await pagesAhead(p.id)) if ((await close(c)) === 'complete') throw new Fail(409, WAIT);
   const at = home(req), tax = cents ? { cents, rate: plan.by!.rate, hosting: what === 'line' || dollars <= NO_CREDIT ? 0 : plan.by!.hosting } : undefined;
   return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100 + cents, ...(tax ? { tax } : {}), name: `${p.name}: ${what === 'care' ? 'care plan' : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', first, hand, ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
@@ -304,13 +304,13 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
   }
   if (b.choice !== 'care' && b.choice !== 'line') throw new Fail(400, 'Choose one of the two.');
   // The line alone is no plan any more (Alex, December 18, 2026): it costs something only on top of care. Plans for it from before keep running.
-  if (b.choice === 'line') throw new Fail(409, "Without care, leaving out the gerz.dev line costs nothing. The site is yours: tell me, and I'll take it off, or take it off yourself.");
+  if (b.choice === 'line') throw new Fail(409, "Without care, leaving out the gerz.dev line costs nothing. The site is yours: tell us, and we'll take it off, or take it off yourself.");
   if (!cards()) {
     // Nothing is charged here. The client says what they want, and Alex arranges the rest.
     if (!plan) throw new Fail(409, 'You can choose this once your project is live.');
     if (!['offer', 'self', 'ended'].includes(plan.state)) throw new Fail(409, 'You already have a monthly plan. Reload the page to see it.');
     const dollars = b.choice === 'line' ? plan.line : plan.amount;
-    if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to me, and I will look at it.');
+    if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to us, and we will look at it.');
     await limit(`plan:${me.id}`, 10, 86_400);
     const fresh = await one(`UPDATE projects SET care = $3, line_at = CASE WHEN $3 THEN NULL ELSE now() END, self_at = NULL WHERE id = $1 AND person_id = $2 AND (self_at IS NOT NULL OR (NOT care AND line_at IS NULL)) RETURNING id`, [id, me.id, b.choice === 'care']);
     await syncMoney(me.id);
@@ -343,15 +343,15 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   // Whoever comes back has most likely just paid. When Stripe doesn't answer, nobody may read that nothing was charged.
   const state = y.paid_on ? 'paid' : url.searchParams.get('back') || (cards() && (await one(`SELECT 1 FROM checkouts WHERE target = $1 AND status IN ('open','odd')`, [`pay:${y.id}`]))) ? await stand(`pay:${y.id}`, false).then((s) => s.state, (e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.message); return 'unknown'; }) : 'open';
   if (state === 'paid') return paper('This is paid. Thank you.', `${bill}<p>${sum}${y.stripe_pi ? '. The receipt is in your email.' : ''}</p>${page}`);
-  if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. I'm waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
-  if (state === 'unknown') return paper('One moment.', `${bill}<p>I'm looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
-  if (state === 'check') return paper('Thank you. I have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. I know about it and will write to you. Please don't pay again.</p>`);
-  if (y.soon) return paper('Payment opens here soon.', `${bill}<p>Nothing to pay yet. I'll write to you when it opens.</p>${page}`);
-  if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I'll send you the details.</p>`);
+  if (state === 'waiting') return paper('Thank you. One moment.', `${bill}<p>Your ${sum} went through. We're waiting for the confirmation, and this page updates by itself. You don't need to pay again.</p>`, 200, 4);
+  if (state === 'unknown') return paper('One moment.', `${bill}<p>We're looking up your payment of ${sum}, and this page updates by itself. If you've just paid, you don't need to pay again.</p>`, 200, 10);
+  if (state === 'check') return paper('Thank you. We have to check something.', `${bill}<p>Your payment went through, but something about it doesn't match. We know about it and will write to you. Please don't pay again.</p>`);
+  if (y.soon) return paper('Payment opens here soon.', `${bill}<p>Nothing to pay yet. We'll write to you when it opens.</p>${page}`);
+  if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we'll send you the details.</p>`);
   const costs = y.monthly ? undefined : await unsaid(y.project_id);
-  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${twoPrices(sum, `${usd(y.kept)}${lower && ` (${lower})`}`, others)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form><p class="soft">You type your card on Stripe's page. I never see it.</p>`);
+  return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${twoPrices(sum, `${usd(y.kept)}${lower && ` (${lower})`}`, others)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form><p class="soft">You type your card on Stripe's page. We never see it.</p>`);
 }
-const goneLink = () => paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and I will send you a new one.</p>', 404);
+const goneLink = () => paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we will send you a new one.</p>', 404);
 /** A small page of its own, because whoever opens a payment link isn't signed in. It looks like the emails, and its button has the finish of the site (gold.css, made by vite.config.ts); without that file it is plain amber. Sent in a message, the link shows og:title, without the sum. */
 const paper = (title: string, body: string, status = 200, again = 0) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${again ? `<meta http-equiv="refresh" content="${again}">` : ''}<title>${esc(title)} gerz.dev</title><meta property="og:title" content="A payment to gerz.dev"><link rel="stylesheet" href="/gold.css"><style>
 *{box-sizing:border-box;margin:0}body{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:#eef0f4;color:#10131c;font:18px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}main{width:100%;max-width:480px;border-radius:20px;background:#fff;overflow:hidden;box-shadow:0 0 0 1px rgba(16,19,28,.05),0 30px 60px -36px rgba(16,19,28,.45)}header{padding:18px 28px 16px;background:#0b0e17;border-bottom:5px solid;border-image:linear-gradient(90deg,#f39a1d 0 23%,#6f9a3e 0 46%,#5a50d0 0 61%,#12909d 0 76%,#8a5cf6 0 84%,#58b82c 0 92%,#1b84dd 0) 1}img{display:block;width:117px;height:45px;color:#fff}section{padding:30px 28px 32px}h1{margin:0 0 16px;font-size:34px;line-height:1.08;font-weight:800;letter-spacing:-.025em;text-wrap:balance}p{text-wrap:pretty}p+p{margin-top:6px}.for{font-weight:700}form{margin:26px 0 0}button{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:60px;padding:10px 12px 10px 22px;border:0;border-radius:15px;background:#ffb938;color:#191204;font:inherit;line-height:1.2;font-weight:700;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}button .tip{width:40px;height:40px;border-radius:10px}button:active{transform:scale(.98)}:focus-visible{outline:3px solid #2b4fd8;outline-offset:3px}.soft{margin-top:14px;color:#5b6374;font-size:16px}.more{margin-top:18px!important}a{display:inline-block;padding:6px 0;color:#10131c;font-weight:650;text-underline-offset:.25em;text-decoration-thickness:1px}p:not(.more)>a{display:inline;padding:0}@media(max-width:359px){header,section{padding-left:20px;padding-right:20px}h1{font-size:30px}}@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}@media(forced-colors:active){button{outline:1px solid ButtonBorder}}</style></head><body><main><header><img src="/mail/logo-light.png" width="117" height="45" alt="gerz.dev"></header><section><h1>${esc(title)}</h1>${body}</section></main></body></html>`,

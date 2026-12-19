@@ -16,14 +16,14 @@ export default function Help() {
   const ask: [string, JSX.Element][] = [
     ...(p ? [['How do I send you photos or files?', <p>Go to <a href="#files">Files</a> and choose them, up to {IN_AN_HOUR} at once. If you have more, send the next ones an hour later, up to {IN_A_DAY} a day. That works better than email, which often refuses more than a few photos.</p>] as [string, JSX.Element],
       ['How do I change something?', <p>Go to <a href="#changes">Changes</a> and write what should be different, in your own words. You can add a picture.{admin && live && <> Texts, prices and pictures you can also change yourself in <a href={admin} target="_blank" rel="noreferrer">your admin</a>.</>}</p>] as [string, JSX.Element],
-      ['How long does a change take?', <p>I answer {soon(home)} and tell you then how long it takes. You can follow each change until it's done.</p>] as [string, JSX.Element],
-      ['Does a change cost something?', <p>{p.care ? 'Small ones are included: new texts, pictures, prices or opening hours. If something is bigger' : 'If it does'}, I tell you the price before I start, and you decide.</p>] as [string, JSX.Element],
-      [`My ${name} doesn't work. What now?`, <><p>Write to me right away and say what you see. A photo of the screen helps a lot.</p><p><a className="link" href="#changes" onClick={() => setDraft(`change${p.id}`, "This doesn't work: ")}>Tell me what's wrong</a></p></>] as [string, JSX.Element]] : []),
-    ...(p && !live ? [['Can I stop halfway?', <p>Yes. Write to me, and we settle it together: what is done so far, and what you have paid.</p>] as [string, JSX.Element]] : []),
-    ...(p && live ? [['What if I want to stop?', <p>Then you stop, and it goes on without me. The site, the code and the accounts are yours, and I hand them over with a short guide.{p.plan && ['active', 'late', 'hand'].includes(p.plan.state) && <> You end the monthly plan yourself, any month, under <a href="#payments">Payments</a>.</>}</p>] as [string, JSX.Element]] : []),
+      ['How long does a change take?', <p>We answer {soon(home)} and tell you then how long it takes. You can follow each change until it's done.</p>] as [string, JSX.Element],
+      ['Does a change cost something?', <p>{p.care ? 'Small ones are included: new texts, pictures, prices or opening hours. If something is bigger' : 'If it does'}, we tell you the price before we start, and you decide.</p>] as [string, JSX.Element],
+      [`My ${name} doesn't work. What now?`, <><p>Write to us right away and say what you see. A photo of the screen helps a lot.</p><p><a className="link" href="#changes" onClick={() => setDraft(`change${p.id}`, "This doesn't work: ")}>Tell us what's wrong</a></p></>] as [string, JSX.Element]] : []),
+    ...(p && !live ? [['Can I stop halfway?', <p>Yes. Write to us, and we settle it together: what is done so far, and what you have paid.</p>] as [string, JSX.Element]] : []),
+    ...(p && live ? [['What if I want to stop?', <p>Then you stop, and it goes on without us. The site, the code and the accounts are yours. We hand over the code with a short guide and remove our access.{p.plan && ['active', 'late', 'hand'].includes(p.plan.state) && <> You end the monthly plan yourself, any month, under <a href="#payments">Payments</a>.</>}</p>] as [string, JSX.Element]] : []),
     ['Who looks after it once it is live?', <p>You decide. Everything is in your own accounts, and you pay the services directly, at their price. You can run it yourself, or we look after it for you. You can stop any month.</p>],
     ['What is the small gerz.dev line?', <p>{freeLine ? "It's a small line at the bottom of a site that says who made it. Yours leaves it out, as you asked, at no extra charge, also while we look after it." : <>It's a small line at the bottom of your site that says who made it, and it's part of every price. It's tiny, and it helps us. While we look after your site, leaving it out adds {money(NO_CREDIT)} a month to care. Without care the site is yours, line and all: keep it or take it off, at no cost.</>}</p>],
-    ['Why is there no password?', <p>So there is none to forget or to steal. Each time you sign in, I send a fresh code to your email.</p>],
+    ['Why is there no password?', <p>So there is none to forget or to steal. Each time you sign in, we send a fresh code to your email.</p>],
   ];
   return <>
     <Top title="Help" sub="Quick answers, and a person when you need one." />
@@ -33,7 +33,7 @@ export default function Help() {
       </div>
       <aside>
         <section className="sheet reach"><Face /><h2>Talk to me</h2><p>I'm Alex. I build your {name}, and I answer every message myself, {soon(home)}.</p><div className="acts"><Go href="#messages">Write a message</Go></div><p className="soft">Or email <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></section>
-        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><ul className="items small">{CARE.map(([t, d]) => <li key={t}><Icon n="check" /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul><p className="soft">{p?.care ? `${cost && `${cost}. `}Stop any month you like.` : cost ? `${cost}, only if you want it${live ? '' : ', and only once your project is live'}.` : 'Only if you want it. Ask me, and I tell you the price.'}</p></section>
+        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><ul className="items small">{CARE.map(([t, d]) => <li key={t}><Icon n="check" /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul><p className="soft">{p?.care ? `${cost && `${cost}. `}Stop any month you like.` : cost ? `${cost}, only if you want it${live ? '' : ', and only once your project is live'}.` : 'Only if you want it. Ask us, and we tell you the price.'}</p></section>
       </aside>
     </div>
   </>;

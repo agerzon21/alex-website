@@ -118,7 +118,7 @@ const tell = (me: Me, subject: string, title: string, text: string, url: string,
 /** What one client may do in an hour and in a day. Far above any real use. */
 async function pace(me: Me, what: string, hour: number, day: number) {
   try { await limit(`portal:${what}:${me.id}`, hour, 3600); await limit(`portal:${what}-day:${me.id}`, day, 86_400); }
-  catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
+  catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to us at alex@gerz.dev.') : e; }
 }
 /**
  * On a bad connection the answer can get lost although everything was saved. Sending the same again then gives back what is there, and Alex gets one email.
@@ -274,7 +274,7 @@ async function judge(me: Me, id: number, b: Row) {
   const now = await one(`SELECT ${DELIVERABLE} FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = $3 AND d.answer IS NOT DISTINCT FROM $4`, [id, me.id, answer, words || null]);
   if (now) { const { project_id: _, ...same } = now; return same; } // Pressed again, because the first answer got lost on its way. Alex knows already.
   const d = await one(`UPDATE deliverables d SET status = $3, answer = $4, answered_at = now() FROM projects p WHERE p.id = d.project_id AND d.id = $1 AND p.person_id = $2 AND d.status IN ('ready','changes') RETURNING ${DELIVERABLE}, p.name AS project`, [id, me.id, answer, words || null]);
-  if (!d) { if (await one(`SELECT 1 FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = 'accepted'`, [id, me.id])) throw new Fail(409, 'You already approved this. Send me a request if something should change.'); return missing(); }
+  if (!d) { if (await one(`SELECT 1 FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE d.id = $1 AND p.person_id = $2 AND d.status = 'accepted'`, [id, me.id])) throw new Fail(409, 'You already approved this. Send us a request if something should change.'); return missing(); }
   const { project, project_id, ...out } = d;
   if (answer === 'accepted') await follows(d, 'accepted');
   await tell(me, `${called(me)} ${answer === 'accepted' ? 'approved' : 'wants changes in'}: ${d.title}`, answer === 'accepted' ? 'A client approved something.' : 'A client wants changes.', `${project}\n\n${d.title}${words ? `:\n${words}` : ''}`, admin(`#project/${project_id}`));
@@ -295,7 +295,7 @@ async function answerProposal(me: Me, id: number, b: Row) {
   if (b.answer !== 'accepted' && b.answer !== 'declined') no('Choose yes or no.');
   const o = (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status <> 'draft'`, [id, me.id])) ?? missing();
   if (o.status === 'accepted') throw new Fail(409, 'You already accepted this proposal.');
-  if (o.status === 'declined') throw new Fail(409, 'You already said no to this proposal. Write to me if you changed your mind.');
+  if (o.status === 'declined') throw new Fail(409, 'You already said no to this proposal. Write to us if you changed your mind.');
   const changed = new Fail(409, 'This proposal has changed since you opened it. Reload the page and read it again.'), seen = str(b.sent_at, 40);
   if (b.answer === 'declined') {
     if (!(await one(`UPDATE proposals SET status = 'declined', answered_at = now() WHERE id = $1 AND person_id = $2 AND status = 'sent' RETURNING id`, [id, me.id]))) throw changed;
@@ -304,12 +304,12 @@ async function answerProposal(me: Me, id: number, b: Row) {
   }
   const name = str(b.name, 100).replace(/\s+/g, ' ');
   if ((name.match(/\p{L}/gu) ?? []).length < 2) no('Type your full name to accept.');
-  if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to me and I will renew it.');
+  if (o.valid_until && o.valid_until < dayOf()) throw new Fail(409, 'This proposal has run out. Write to us and we will renew it.');
   if (Number.isNaN(Date.parse(seen)) || +new Date(seen) !== +new Date(o.sent_at)) throw changed;
   const others = waysNamed(await ways());
   // A proposal for several projects (src/shared/groups.ts) makes one project per group. The first gets the money, the steps it is named in or no other is, and the yes.
   const groups = groupsOf(o as Proposal), split = groups.length > 1, kinds = groups.map(kindOfGroup), letter = letterOf(o as Proposal), kind = split ? kinds[0] : kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
-  if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to me, and I will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
+  if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to us, and we will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
   const all = firstSteps(letter, USUAL(kind === 'app')), to = split ? stepGroups(all.map((x) => x.title), groups) : all.map(() => 0), sorted = (l: FirstStep[]) => l.map((x, i) => ({ ...x, sort: i + 1 })), own = sorted(all.filter((_, i) => !to[i]));
   // A project that no step names gets its parts as its steps, so its page always says what comes next.
   const more = groups.slice(1).map((g, k) => ({ g, steps: ((l) => (l.length ? l : g.items.filter((x) => !isDiscount(x)).map((x): FirstStep => ({ who: 'me', title: x.text, detail: x.detail, done: false, sort: 0 }))))(all.filter((_, i) => to[i] === k + 1)) }));
@@ -359,13 +359,13 @@ async function upload(me: Me, id: number, b: Row) {
     await pace(me, 'file', IN_AN_HOUR, IN_A_DAY);
     if ((await full()).percent >= NO_ROOM) {
       if ((await tally('room:files', 86_400)) === 1) await tell(me, `${called(me)} couldn't send a file`, 'The database is nearly full.', `So the site takes no files any more, and it asked them to send it by email. Words still arrive.\n\nMove Neon to its paid plan, and it works again.`, admin(`#project/${id}`), true);
-      throw new Fail(507, "I can't take files here right now, and I know about it. Please send it to alex@gerz.dev.");
+      throw new Fail(507, "We can't take files here right now, and we know about it. Please send it to alex@gerz.dev.");
     }
   }
   const saved = await inTurn(me, async () => {
     const old = key ? await kept() : undefined; if (old) return { f: old, fresh: false };
     const used = (await one(`SELECT ((SELECT COALESCE(sum(size), 0) FROM project_files WHERE project_id = $1 AND "by" = 'client') + (SELECT COALESCE(sum(octet_length(data)), 0) FROM file_parts WHERE project_id = $1 AND NOT (key = COALESCE($2, '') AND n = $3)))::int AS n`, [id, key, n]))!.n;
-    if (used + big > PROJECT) throw new Fail(413, 'This project has all the files it can hold. Send me a link in a message instead.');
+    if (used + big > PROJECT) throw new Fail(413, 'This project has all the files it can hold. Send us a link in a message instead.');
     if (of === 1) return { f: await saveFile(id, f, 'client', key), fresh: true };
     const before = (await one(`SELECT count(*)::int AS n FROM file_parts WHERE project_id = $1 AND key = $2 AND n < $3`, [id, key, n]))!.n, large = n * PIECE + big > LARGEST;
     if (before < n || large) { if (before) await q(`DELETE FROM file_parts WHERE project_id = $1 AND key = $2`, [id, key]); return large ? { big: true as const } : { again: true as const }; }
@@ -377,7 +377,7 @@ async function upload(me: Me, id: number, b: Row) {
     return { f: made, fresh: true };
   });
   if ('again' in saved) throw new Fail(409, "A part of that file is missing. Try again, and it starts from the beginning.");
-  if ('big' in saved) throw new Fail(413, 'That file is larger than 25 MB. Send me a link in a message instead.');
+  if ('big' in saved) throw new Fail(413, 'That file is larger than 25 MB. Send us a link in a message instead.');
   if (!saved.f) return { next: n + 1 };
   if (!saved.fresh) return saved.f;
   const file = saved.f, step = await forStep(me, b.step);
