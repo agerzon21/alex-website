@@ -206,7 +206,7 @@ async function savePerson(id: number, b: Row) {
     if (email !== old.email) {
       if (await one(`SELECT 1 FROM people WHERE email = $1`, [email])) throw new Fail(409, `Somebody else already has this address.${old.email && !(await loose(id)) ? '' : ' If they are the same person, choose them under "Do you know them?".'}`);
       // Whoever reads the old mailbox must not stay signed in.
-      await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
+      await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id)); await q(`DELETE FROM client_push_devices WHERE person_id = $1`, [id]); // Their notifications stop too (client-push.ts).
       Object.assign(set, { email, mail_bad: null, mail_bad_at: null });
     }
   }
@@ -542,7 +542,7 @@ async function invite(id: number) {
 async function endAccess(id: number) {
   await person(id);
   await q(`UPDATE people SET access_ended_at = now() WHERE id = $1 AND access_ended_at IS NULL`, [id]);
-  await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id));
+  await q(`DELETE FROM portal_sessions WHERE person_id = $1`, [id]); await forget('gerz-portal', String(id)); await q(`DELETE FROM client_push_devices WHERE person_id = $1`, [id]); // Their notifications stop too (client-push.ts).
   return { ok: true };
 }
 async function saveFact(id: number, b: Row) {

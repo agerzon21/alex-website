@@ -56,6 +56,7 @@ import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
 import { answered } from './clocks.js';
+import { clientPushAfter } from './client-push.js';
 import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
@@ -290,6 +291,8 @@ export async function handle(req: Request): Promise<Response> {
   const r = await answer(req);
   // Alex's devices hear what just came in (push.ts), only after a call that was let in. Nobody waits for it, and without its keys it does nothing.
   await later(pushAfter(req, r.status));
+  // A client's devices hear what Alex just did for them (client-push.ts): the same keys, lists of their own.
+  await later(clientPushAfter(req, r.status));
   return r;
 }
 async function answer(req: Request): Promise<Response> {

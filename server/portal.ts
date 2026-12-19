@@ -29,13 +29,18 @@ import { googleReview, leaveReview, reviewsOf } from './reviews.js';
 import { signedAfterYes, signedCopy } from './signed.js';
 import { ways } from './ways.js';
 import { cardsOf, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
+import { clientPush, forgetDevice } from './client-push.js';
 
 /**
  * The clients' side. The rule here: every query names the signed-in person, in SQL, next to whatever id came from the browser.
  * Somebody else's project, file, request, step, proposal or payment is then simply not found, exactly like one that doesn't exist.
  * What never leaves the admin: private notes, repos, what the assistant thinks, invisible steps and notes, drafts, and files nobody shared yet.
  */
-const DAYS = 30, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
+/**
+ * A client stays signed in for DAYS after their code, also as an app on their Home Screen, which keeps its own cookies apart from the browser's. Opened again with fewer than RENEW days left, the same session gets DAYS again (`keepClient`),
+ * but never past MOST days after the code was typed: then a code again, so a copied cookie runs out for sure. Signing out, a new address and ending access delete it at once, as before.
+ */
+const DAYS = 90, RENEW = 60, MOST = 365, { set: cookie, read } = jar('gerz-portal'), LOST = "That isn't here. Reload the page to see what is new.";
 const missing = (): never => { throw new Fail(404, LOST); };
 interface Me { id: number; email: string; name: string | null; company: string | null; read: number; /** Their payments open soon: nothing can be paid by card yet. */ pay_soon?: boolean; /** Alex opened them lately (two weeks), so their page says since when. */ opened?: string | null }
 const called = (me: Me) => me.name || me.email;
@@ -60,10 +65,17 @@ async function signIn(req: Request, b: Row) {
   await q(`INSERT INTO portal_sessions (token_hash, person_id, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day')`, [sha(t), id, DAYS]);
   return json({ ok: true }, 200, { 'set-cookie': cookie(t, DAYS * 86400) });
 }
-async function signOut(req: Request) {
-  const t = read(req);
-  if (t) await q(`DELETE FROM portal_sessions WHERE token_hash = $1`, [sha(t)]);
+/** Signing out on a device also stops this person's notifications there (client-push.ts): the browser says which device it is. */
+async function signOut(req: Request, b: Row) {
+  const t = read(req), gone = t ? await one(`DELETE FROM portal_sessions WHERE token_hash = $1 RETURNING person_id::int AS person`, [sha(t)]) : undefined;
+  if (gone) await forgetDevice(gone.person, b.device);
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
+}
+/** The session of a client who opens their portal: as the owner's (auth.ts keepOwner). The cookie for the answer, if it was renewed. Only a session that is still good is renewed. */
+async function keepClient(req: Request): Promise<string | null> {
+  const t = read(req);
+  const r = t ? await one(`UPDATE portal_sessions SET expires_at = LEAST(now() + $2 * interval '1 day', created_at + $3 * interval '1 day') WHERE token_hash = $1 AND expires_at > now() AND expires_at < now() + $4 * interval '1 day' AND expires_at < created_at + $3 * interval '1 day' RETURNING floor(extract(epoch FROM expires_at - now()))::int AS age`, [sha(t), DAYS, MOST, RENEW]) : undefined;
+  return r && r.age > 0 ? cookie(t!, r.age) : null;
 }
 /** Every route below the sign-in passes through here. Checked anew each time, so taking somebody's access away works at once. */
 async function requireClient(req: Request): Promise<Me> {
@@ -430,12 +442,14 @@ export async function portal(req: Request, path: string): Promise<Response> {
   ownOrigin(req);
   if (post && path === 'code') return sendCode(req, await readJson(req, 2000));
   if (post && path === 'sign-in') return signIn(req, await readJson(req, 2000));
-  if (post && path === 'sign-out') return signOut(req);
+  if (post && path === 'sign-out') return signOut(req, await readJson(req, 2000).catch(() => ({})));
   const me = await requireClient(req);
   if (more !== undefined) return missing();
   if (a === 'access') return json(await accessPortal(me, post, post ? await readJson(req, 2000) : null, b, c));
+  if (a === 'push' && !c) return json(await clientPush(me.id, b ?? '', post, post ? await readJson(req, 4000) : {}, new URL(req.url))); // Notifications on their own devices.
   if (!post) {
-    if (path === 'home') return json(await withCare(await withAgreement(await withCards(await home(me)))), 200, await remember(req, 'gerz-portal', String(me.id)));
+    // One cookie per answer: a renewed session first, and a lasting token that is missing comes with the next one.
+    if (path === 'home') { const kept = await keepClient(req); return json(await withCare(await withAgreement(await withCards(await home(me)))), 200, kept ? { 'set-cookie': kept } : await remember(req, 'gerz-portal', String(me.id))); }
     if (a === 'care-terms' && idOf(c)) return json(await careShown(me, b, idOf(c)));
     if (a === 'files' && id && !c) return projectFile(req, (await one(`SELECT ${WHOLE} FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f.id = $1 AND p.person_id = $2 AND ${SHARED}`, [id, me.id])) ?? missing());
     if (a === 'agreement' && id && !c) return json((await agreement(id)) ?? missing());

@@ -27,7 +27,7 @@ export function keys() {
   // Apple refuses a subject that is no real address or web address.
   return { pub: b64(raw(pub)), p: raw(pub), d, subject: /^(mailto:[^\s@]+@[^\s@]+\.[a-z]{2,}|https:\/\/[^\s/]+\.[a-z]{2,}\S*)$/i.test(sub) ? sub : 'mailto:alex@gerz.dev' };
 }
-type Keys = NonNullable<ReturnType<typeof keys>>;
+export type Keys = NonNullable<ReturnType<typeof keys>>;
 
 /** RFC 8292: who sends, signed with ES256, for the push service's own origin only. Twelve hours, as the usual libraries do. */
 export function vapid(endpoint: string, k: Keys, now = Date.now()) {
@@ -257,10 +257,13 @@ async function needsYou(): Promise<number | undefined> {
 }
 
 /* ---------- Sending ---------- */
-interface Note { title: string; body: string; tag: string; go: string; renotify: boolean; urgent: boolean; ttl: number }
+export interface Note { title: string; body: string; tag: string; go: string; renotify: boolean; urgent: boolean; ttl: number }
 const MAX = 10, EACH = 6, LOUD = 30, GAP = 1000;
+/** Alex's devices, or a client's (client-push.ts): two tables, so neither ever gets what is meant for the other. */
+type Table = 'push_devices' | 'client_push_devices';
 /** One message to one device. Apple and Google take 4 KB; ours stays far below. Gone (404, 410): the device is forgotten. Never says more than that a push failed. */
-async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys): Promise<boolean> {
+async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys, table: Table = 'push_devices'): Promise<boolean> {
+  if (table !== 'push_devices' && table !== 'client_push_devices') return false;
   try {
     if (!pushHost(d.endpoint)) throw new Error('odd address');
     const text = Buffer.from(JSON.stringify({ title: n.title.slice(0, 120), body: n.body.slice(0, 240), tag: n.tag, go: n.go, renotify: n.renotify, ...(badge !== undefined && { badge }) }));
@@ -268,16 +271,18 @@ async function deliver(d: Row, n: Note, badge: number | undefined, k: Keys): Pro
     const r = await fetch(d.endpoint, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000), body: encrypt(text, raw(d.p256dh), raw(d.auth)),
       headers: { authorization: vapid(d.endpoint, k), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: String(n.ttl), urgency: n.urgent ? 'high' : 'normal', topic: sha(n.tag).slice(0, 32) } });
     await r.body?.cancel().catch(() => {});
-    if (r.status === 404 || r.status === 410) { await q(`DELETE FROM push_devices WHERE id = $1`, [d.id]); console.error('a push failed: the device is gone'); return false; }
+    if (r.status === 404 || r.status === 410) { await q(`DELETE FROM ${table} WHERE id = $1`, [d.id]); console.error('a push failed: the device is gone'); return false; }
     if (r.status < 200 || r.status > 299) throw new Error(String(r.status));
-    await q(`UPDATE push_devices SET used_at = now(), failed = 0 WHERE id = $1`, [d.id]);
+    await q(`UPDATE ${table} SET used_at = now(), failed = 0 WHERE id = $1`, [d.id]);
     return true;
   } catch (e) {
     console.error(`a push failed${/^\d{3}$/.test((e as Error).message) ? ` (${(e as Error).message})` : (e as Error).name === 'TimeoutError' ? ' (no answer)' : ''}`);
-    await q(`UPDATE push_devices SET failed = failed + 1 WHERE id = $1`, [d.id]).catch(() => {});
+    await q(`UPDATE ${table} SET failed = failed + 1 WHERE id = $1`, [d.id]).catch(() => {});
     return false;
   }
 }
+/** For a client's own device (client-push.ts): the same sender, its own table, and no number on the icon, which on Alex's devices counts what needs him. */
+export const deliverClient = (d: Row, n: Note, k: Keys) => deliver(d, n, undefined, k, 'client_push_devices');
 async function send(all: Row[], notes: Note[], k: Keys) {
   const devices = all.filter((d) => pushHost(d.endpoint)); // An address that got into the database some other way is never called (deliver checks again).
   if (!notes.length || !devices.length) return 0;
