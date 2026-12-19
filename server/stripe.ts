@@ -337,6 +337,10 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     if (!plan || !['offer', 'ended', 'self', 'hand'].includes(plan.state)) throw new Fail(409, plan ? 'You have a monthly plan. You can stop it under "Change the card or stop".' : 'You can choose this once your project is live.');
     const had = plan.state === 'hand';
     if (had) await closeAhead(id);
+    // A card page for the plan that is still open is closed first, so it can't start care after this. One just completed (Stripe's message is on its way) would start care
+    // right after this cancel, unseen: then they cancel once it shows. When Stripe can't be asked, cancelling still works.
+    const page = cards() ? await one(`SELECT id, waiting_since FROM checkouts WHERE target = $1 AND status = 'open'`, [`plan:${id}`]) : undefined;
+    if (page && (page.waiting_since || (await close(page).catch((e) => { console.error('plan page stays open:', e.message); return 'closed'; })) === 'complete')) throw new Fail(409, 'Your card was just added, and your care plan shows here in a moment. Then cancel it here: nothing is charged before its first day.');
     const { fresh, rest } = await tx(async () => {
       const fresh = await one(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NULL RETURNING id`, [id, me.id]);
       await syncMoney(me.id);
