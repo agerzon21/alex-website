@@ -27,6 +27,10 @@
 .ib .ib-tools .ib-call,.ib .ib-tools .ib-more-menu{display:grid;place-items:center;flex:none;width:40px;min-height:40px;padding:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
 .ib .ib-tools .ib-call:hover,.ib .ib-tools .ib-more-menu:hover{background:var(--bg)}
 .ib .ib-tools{align-items:center}
+/* Their client page, from the conversation (December 19, 2026): the name and "Open profile", a secondary button like Done. On a phone only its icon. */
+.ib-head .ib-name{text-decoration:none;border-radius:4px}.ib-head .ib-name:hover{text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
+.ib .ib-tools .ib-profile{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:40px;padding:0 16px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap}
+.ib .ib-tools .ib-profile:hover{background:var(--bg)}
 
 /* The reply, folded: one bar at the bottom, like the field of a chat. What waits in it shows in a word and a line. */
 .ib-reply.ib-folded{max-height:none;overflow:visible;padding:8px max(16px,calc((100% - 1000px)/2));background:#fff}
@@ -74,8 +78,11 @@
 @media(max-width:800px),(max-height:500px){
   .ib .ib-tools .ib-helper{display:none}
   .ib .ib-tools .ib-call,.ib .ib-tools .ib-more-menu{width:44px;min-height:44px}
+  .ib .ib-tools .ib-profile{width:44px;min-height:44px;padding:0;justify-content:center}.ib .ib-tools .ib-profile span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media(max-width:429px){.ib .ib-tools .ib-call{display:none}}
+/* Below 360 the name would shrink to one letter: there the name itself leads to their page, and ⋯ has "Everything about them". */
+@media(max-width:359px){.ib .ib-tools .ib-profile{display:none}}
 @media(max-width:800px),(max-height:500px){
   .ib-thread>header{position:relative;z-index:4}
   .ib .ib-hide{display:none}
