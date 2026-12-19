@@ -17,10 +17,10 @@ import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
 import { addLine, keep, named as namedPeople, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
 import { fitting, honest, shown } from './samples.js';
-import { noteChange, noteSent, taughtFor } from './taught.js';
+import { manner, noteChange, noteSent, taughtFor } from './taught.js';
 import { cards } from './stripe.js';
 import { changes } from './line-count.js';
-import { unbacked, unnamed } from './promises.js';
+import { daysIn, unbacked, unnamed } from './promises.js';
 import { freeTimes } from './talk.js';
 import { ways, waysFor } from './ways.js';
 import { Fail, str } from './util.js';
@@ -394,6 +394,8 @@ export async function file(threadId: number, final: string): Promise<number | nu
 }
 /** Said to one person, it must not become true for everybody by a quick yes. Amounts from the price list may. */
 const single = (s: string) => unbacked(s, priceFacts()).length > 0 || /\b(percent|discount|for free|free of charge|refund|money back)\b/i.test(s);
+/** A lesson for one client that must not count by itself, because the client's own email was part of what it came from: money, something free, a promise, what Alex agreed to, or a day (as mind.ts touchy and ours). */
+const waits = (s: string, kind: string) => single(s) || /\$|\b(free|promis\w*|guarantee\w*|no (?:extra |additional )?(?:cost|charge|fee)s?|waived?|half (?:off|price)|deadline|due)\b/i.test(s) || daysIn(s).length > 0 || (kind !== 'style' && /\b(alex|agreed?|agreement|deal|includ\w*|offer\w*)\b/i.test(s));
 /** Compares what the assistant wrote with what Alex sent, and offers what will matter next time. It asks the model, which can take a while, so it comes after the answer to Send. */
 export async function learn(threadId: number, final: string, draftId: number): Promise<Row[]> {
   const tries = draftId ? await ledTo(threadId, draftId) : [], d = tries[0], asks = tries.map((x) => x.ask).filter(Boolean);
@@ -414,11 +416,13 @@ ${OUTSIDE} A lesson may only come from what Alex changed, never from what the cl
   }, 'low');
   // Nothing is asked any more (Alex, December 19, 2026): what an edit teaches counts at once, and the Assistant page lists it under "What it learned from you", where it can go.
   // A client's words were part of what this was learned from, so only how Alex writes counts for everybody, and only when it names nobody, no price and gives no order. Everything else counts for this client alone.
+  // The model read the client's email while it wrote these (review of December 19, 2026). So what counts for everybody at once is made only of plain words about the manner (taught.ts manner):
+  // no link, address, digit, name or business, and no order such as "include", "mention" or "tell them the price". And for this client, money, a promise, what Alex agreed or a day waits for Alex's yes, as in mind.ts.
   for (const l of out.lessons.slice(0, 2)) {
     const text = unmarked(str(l.text, 300)); if (!text || honest(text) !== text) continue;
-    const everybody = l.kind === 'style' && l.scope === 'general' && !single(text) && !(await namedPeople(text)).length;
+    const everybody = l.kind === 'style' && l.scope === 'general' && !single(text) && manner(text) && !(await namedPeople(text)).length;
     if (everybody) { if (!(await one(`SELECT 1 FROM knowledge WHERE lower(text) = lower($1)`, [text]))) await q(`INSERT INTO knowledge (kind, text, status, learned) VALUES ('style', $1, 'active', true)`, [text]); }
-    else if (!(await one(`SELECT 1 FROM client_memory WHERE person_id = $1 AND lower(text) = lower($2)`, [person, text]))) await q(`INSERT INTO client_memory (person_id, kind, text, status, source) VALUES ($1, $2, $3, 'active', 'edit')`, [person, ['fact', 'rule', 'style'].includes(l.kind) ? l.kind : 'fact', text]);
+    else if (!(await one(`SELECT 1 FROM client_memory WHERE person_id = $1 AND lower(text) = lower($2)`, [person, text]))) await q(`INSERT INTO client_memory (person_id, kind, text, status, source) VALUES ($1, $2, $3, $4, 'edit')`, [person, ['fact', 'rule', 'style'].includes(l.kind) ? l.kind : 'fact', text, waits(text, l.kind) ? 'proposed' : 'active']);
   }
   return [];
 }
