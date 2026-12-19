@@ -31,7 +31,7 @@ export default function About({ id, setId }: { id: ProjectId; setId: (id: Projec
   const grip = useRef<{ id: number; x: number; y: number; from: number; v: number; start: number; t: number; began: number; speed: number; width: number; on: boolean } | null>(null);
   const pointer = useRef<Pointer>({ x: 0.5, y: 0.5, on: false });
   const Scene = SCENES[id], stopped = useStopped(seen, id);
-  const why = ['We agree on what it does and who it is for. Boxes and arrows, nothing pretty, easy to change.', 'It gets its colors, type and personality. You see it before I build it.', `Working software, tested and launched. This is ${SCREENS[id].what}.`][step];
+  const why = ['We agree on what it does and who it is for. Boxes and arrows, nothing pretty, easy to change.', 'It gets its colors, type and personality. You see it before it is built.', `Working software, tested and launched. This is ${SCREENS[id].what}.`][step];
   // On a phone all three take two lines, so the panel keeps its height.
   const short = ['We agree on what it does. Boxes and arrows, easy to change.', why, `Working software, tested and launched. This is ${PROJECTS.find((p) => p.id === id)!.name}${id === 'whathelped' ? ', with made-up data' : ''}.`][step];
 
