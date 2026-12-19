@@ -147,7 +147,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           <div><dt>Came from</dt><dd>{visit?.landing === GOOGLE_FORM ? fromGoogleForm(visit.campaign && campaign(visit.campaign)) : visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
         </dl>
         <label className="ib-note"><span>Notes, which the assistant reads too</span><textarea data-saves="" rows={2} defaultValue={kept ?? p.note} onChange={(e) => jot(Number(p.id), 'note', e.target.value)} onBlur={(e) => { if (e.target.value !== p.note) sendJots().then((ok) => { if (ok) changed(); }); }} /></label>
-        <p className="ib-all"><a href={`#client/${p.id}`}>Open the client page</a></p>
+        <p className="ib-all"><a href={`#client/${p.id}`}>Open profile</a></p>
       </div>}
     </div>
   );
@@ -384,11 +384,12 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
     if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
     setBusy('send'); setFail('');
     try {
-      await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
+      const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
       offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); setOpen(false); refresh();
       clearNews(); stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
-      // What Alex changed in the draft is kept by the server as it went out (server/taught.ts). Nothing is asked afterwards (Alex, December 19, 2026).
+      // What Alex changed is kept as it went out (server/taught.ts), and the assistant's own lessons from it are saved by themselves, without a question (agent.ts learn). Nobody waits for that.
+      if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).catch(() => {});
     } catch (e) { setFail((e as Error).message); await reload(); }
     setCheck(false); setBusy('');
   };
@@ -588,7 +589,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp }: { id: 
     ...(p.email ? [{ v: 'email', label: 'Copy their email', hint: p.email, icon: 'copy' }] : []),
     ...(dial.length > 6 ? [{ v: 'phone', label: 'Copy their number', hint: shownPhone(number), icon: 'copy' }] : []),
     { v: 'unread', label: 'Mark as unread', hint: 'Back to the list, with the dot', icon: 'mail' },
-    { v: 'client', label: `Everything about ${them}`, icon: 'clients' },
+    { v: 'client', label: 'Open profile', hint: `Everything about ${them}`, icon: 'clients' },
     ...others.map((c) => ({ v: `#${c.thread}`, label: `Their ${CHAN[c.channel] ?? 'email'} conversation`, icon: 'chat' })),
   ];
   const pick = (v: string) => {
@@ -600,7 +601,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp }: { id: 
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>
         <div className="ib-head"><h2><a className="ib-name" href={`#client/${p.id}`} title={`Everything about ${them}`}>{called(t.person)}</a></h2>
           <p><Chan of={t.channel} size="s" /><span>{chat ? `${chatName(t.channel)}${t.chat.username ? ` · @${t.chat.username}` : t.person.phone || t.chat.phone ? ` · ${t.person.phone || `+${String(t.chat.phone).replace(/^\++/, '')}`}` : ''}` : t.channel === 'site' ? 'The form on your site' : subject}</span>{others.map((c) => <a key={c.thread} href={`#${c.thread}`} className="ib-also" aria-label={`Their ${CHAN[c.channel] ?? 'email'} conversation`} title={`Open their ${CHAN[c.channel] ?? 'email'} conversation`}><Chan of={c.channel} size="s" label={false} /></a>)}</p></div>
-        <div className="ib-tools"><a className="ib-profile" href={`#client/${p.id}`} title={`Everything about ${them}`}><Icon n="clients" s={20} /><span>Open profile</span></a>{dial.length > 6 && <a className="ib-call" href={`tel:${dial}`} aria-label={`Call ${shownPhone(number)}`} title={`Call ${shownPhone(number)}`}><Icon n="phone" s={20} /></a>}{t.folder === 'inbox' ? <button onClick={() => move('done')} title="Move to Done: nothing more to answer here">Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
+        <div className="ib-tools"><a className="ib-profile" href={`#client/${p.id}`} title={`Everything about ${them}`}><Icon n="clients" s={20} /><span>Open profile</span></a>{dial.length > 6 && <a className="ib-call" href={`tel:${dial}`} aria-label={`Call ${shownPhone(number)}`} title={`Call ${shownPhone(number)}`}><Icon n="phone" s={20} /></a>}{t.folder === 'inbox' ? <button onClick={() => move('done')} title="Move to Done: nothing more to answer here">Mark done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
           <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu>
           <Menu className="ib-more-menu" label="More" items={more} choose={pick}><Icon n="more" s={20} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
@@ -642,7 +643,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp }: { id: 
         {/* Beside the conversation: what to do (who they are, the next step, the moves) over the answer, which takes the rest of the height. Their details open over it. */}
         {split && <div className="ib-desk">
           <div className="ib-card" aria-label={`About ${called(t.person)}`} role="group">
-            <div className="ib-card-top"><span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([x]) => x === p.stage)?.[1] ?? p.stage}</span>{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span className="ib-card-gap" /><a className="ib-link" href={`#client/${p.id}`}>Open client</a><button type="button" className="ib-link" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button></div>
+            <div className="ib-card-top"><span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([x]) => x === p.stage)?.[1] ?? p.stage}</span>{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span className="ib-card-gap" /><a className="ib-link" href={`#client/${p.id}`}>Open profile</a><button type="button" className="ib-link" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button></div>
             {card}
           </div>
           {reply}
