@@ -394,3 +394,22 @@ export function report(subject: string, parts: { title: string; lines: [string, 
     text: `${parts.map((x) => `${x.title}\n${x.lines.map(([k, v]) => `\n${k && `${k}: `}${v}`).join('\n')}`).join('\n\n---\n\n')}\n\nOpen the admin: ${url}`,
   };
 }
+
+/* ---------- Care (careterms.ts) ---------- */
+/**
+ * Right after care started by card: what the law asks them to be able to keep (CARE-TERMS.md part 6). The price and the next charge, that it renews every month
+ * until they cancel, how and where to cancel, the refund rule, the name on their card statement, and the Care terms they ticked, word for word.
+ */
+export const careStartedLetter = (name: string, o: { project: string; cents: number; tax: number; first: string | null; next: string | null; statement: string; version: number | null; terms: string }): Letter => {
+  const sum = usd(o.cents / 100), price = o.tax ? `${usd((o.cents - o.tax) / 100)} plus ${usd(o.tax / 100)} sales tax, ${sum} together` : sum;
+  const rows: [string, string][] = [['Care, every month', price], [o.first ? 'First charge' : 'Next charge', o.first ? named(o.first) : o.next ? named(o.next) : 'in a month'], ['On your card statement', o.statement]], end = 'It renews every month until you cancel.';
+  return toClient({ subject: `Your care for ${line(o.project, 60)} has started`, label: 'Your care', name, title: 'Your care has started.', say: [`We look after ${line(o.project, 80)} from now on: hosting, updates, backups, small changes and a reply when you write.`,
+    `Care renews every month until you cancel. Cancel any time on your page, under Payments, with "Cancel care". No call or reason needed. Care then runs to the end of the month you paid for, and nothing more is charged.`,
+    'Refunds: none for a month that has started. Our billing mistakes are always refunded in full.',
+    "Before anything about your care changes, we tell you: 30 days before a higher price, and 14 days before a promotion ends.",
+    ...(o.version && o.terms ? [`These are the Care terms you agreed to (version ${o.version}). Keep this email, or save it as PDF:\n\n${o.terms}`] : ['The Care terms are on your page, under Payments.'])],
+    quote: [`Care for ${line(o.project, 80)}`, ...rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(`Care for ${line(o.project, 80)}`, rows, end), button: 'Open your page', at: 'payments' });
+};
+/** Care will end: by "Cancel care" on their page, or in Stripe's page. The end date, and the handover. */
+export const careEndsLetter = (name: string, o: { project: string; ends: string }): Letter => toClient({ subject: `Your care for ${line(o.project, 60)} ends on ${o.ends}`, label: 'Your care', name, title: 'Care is cancelled.',
+  say: [`You cancelled care for ${line(o.project, 80)}. It runs until ${o.ends}, and nothing more is charged.`, 'Until then everything stays as it is. After that we hand everything over: we move your site to a hosting account in your name within 30 days, at no cost, and it stays online meanwhile.', 'Changed your mind? "Keep care" on your page, under Payments, takes it back before that day.'], button: 'Open your page', at: 'payments' });

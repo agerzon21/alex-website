@@ -189,3 +189,8 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .cp-db{padding:1rem 1.25rem 1.5rem}.cp-db>*+*{margin-top:.75rem}
 .cp-dots li{position:relative;padding-left:1rem}.cp-dots li::before{content:'';position:absolute;left:.125rem;top:.65em;width:.3125rem;height:.3125rem;border-radius:50%;background:var(--edge)}
 @media (max-width:559px){.cp-dlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:1.125rem 1.125rem 0 0;max-height:92dvh}}
+/* The Care terms (CareTerms.tsx): the whole text in a box that scrolls, and the box to tick under it. */
+.careterms{margin-top:1.25rem}.termsbox{max-height:18rem;overflow:auto;overscroll-behavior:contain;padding:1rem 1.125rem;border:1px solid var(--line);border-radius:.875rem;background:var(--page)}.termsbox h3{font-size:1.125rem}.termsbox .paper{font-size:.9375rem}.termsbox .paper h2{margin:1.125rem 0 .25rem;font-size:1.0625rem}
+.termsmore{margin-top:.5rem;font-size:.9375rem}.agreebox{display:flex;align-items:flex-start;gap:.75rem;margin-top:1rem;padding:.875rem 1rem;border-radius:.875rem;background:var(--tint);color:var(--text);font-weight:600;line-height:1.4;cursor:pointer}.agreebox input:not(#code){flex:none;width:1.375rem;height:1.375rem;margin:.0625rem 0 0;padding:0;accent-color:var(--ink)}.agreebox>span{flex:1;min-width:0}
+.carestart .careplain{margin-top:1rem}.carestart .acts{margin-top:1.25rem}.accept .termsbox{max-height:12rem}.cancelcare{margin-top:1rem}
+@media print{.termsbox{max-height:none;overflow:visible;padding:0;border:0;background:none}.agreebox,.termsmore{display:none}}

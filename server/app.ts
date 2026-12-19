@@ -1,6 +1,8 @@
 import { accessAdmin } from './access.js';
 import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
+import { newestCare, publishCare } from './careterms.js';
+import { careDraft } from '../src/shared/careterms.js';
 import { keepOwner, owners, rememberOwner, requireOwner, sendCode, signIn, signOut, signOutEverywhere } from './auth.js';
 import { backup, projectZip } from './backup.js';
 import { brief, news } from './build.js';
@@ -156,6 +158,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'talk') return json(await talk(post ? body : null));
   if (a === 'signed' && idOf(id) && !b && !post) return json(await signedCopy(idOf(id)), 200, { 'x-robots-tag': 'noindex, nofollow' });
   if (a === 'agreement') return json({ agreement: (post ? await publish(body) : await newest()) ?? null, cards: cardState() });
+  if (a === 'care-terms' && !id) return json({ terms: (post ? await publishCare(body) : await newestCare()) ?? null, ...(post ? {} : { draft: careDraft() }) }); // The Care terms (careterms.ts).
   if (a === 'ways' && !id) return json(await payWays(post ? body : null));
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));

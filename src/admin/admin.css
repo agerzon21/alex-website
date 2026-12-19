@@ -182,3 +182,7 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 .careline{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.careline .switch{flex:none}.careline .dollars{flex:1 1 150px;max-width:240px}.editor .f>.select.field{width:100%;flex:none}
 @media (max-width:360px){.editor .f:not(.wide){grid-column:1/-1}}
 .paper .fine>p{margin-top:6px}
+/* The Care terms (CareTerms.tsx): what still keeps them from being published, and every yes on a client's page with the words they saw. */
+.notready{margin-top:8px;color:var(--bad);font-weight:600}
+.yeses summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:9px 0;cursor:pointer;list-style:none}.yeses summary::-webkit-details-marker{display:none}.yeses summary>span{flex:1;min-width:0}
+.yeses details>p{margin:4px 0 8px}.yestext{max-height:320px;overflow:auto;margin-bottom:12px;padding:12px;border-radius:10px;background:#f6f7fa;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}

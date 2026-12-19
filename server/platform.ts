@@ -29,6 +29,7 @@ import { Fail, isEmail, json, NO_EMAIL, str, UNREF } from './util.js';
 import { nameOf } from '../src/shared/names.js';
 import { autoStart, publishing } from './worker.js';
 import { googleReview } from './reviews.js';
+import { consentsOf } from './careterms.js';
 import { MOVED_TO_SPAM } from './sort.js';
 import { soonDue } from './deadlines.js';
 
@@ -129,7 +130,7 @@ export async function personPage(id: number) {
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(${UNREF('m.body')}, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
-  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ways: await ways(), reviewed: (await q(`SELECT project_id::int AS id FROM reviews WHERE person_id = $1`, [id])).map((r) => r.id), google_review: googleReview(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
+  return { person: p, facts: f, projects, proposals, requests: asked, events, payments, threads, visit: visit ?? null, portal, lost, cards: cards(), tax: await taxOn(), times: await freeTimes(), ways: await ways(), reviewed: (await q(`SELECT project_id::int AS id FROM reviews WHERE person_id = $1`, [id])).map((r) => r.id), care_consents: await consentsOf(id), google_review: googleReview(), ...(p.email && p.mail_bad !== 'bounced' ? {} : { same: await likely(id), loose: await loose(id) }) };
 }
 async function projectPage(id: number) {
   const p = await project(id);

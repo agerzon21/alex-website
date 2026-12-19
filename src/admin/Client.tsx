@@ -33,6 +33,7 @@ import { WithMic } from './Mic';
 import type { Estimate } from '../shared/estimate';
 import Signed, { type SignedCopy } from '../shared/Signed';
 import { AfterLine } from './afterline';
+import { CareConsents } from './CareTerms';
 
 /** The worksheet of a call, fetched when it is first opened. */
 const Worksheet = split(() => import('./Worksheet').then((m) => m.default));
@@ -121,6 +122,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="What the assistant remembers"><ClientMemory id={p.id} name={first(p)} /></Block>
           <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && <button className="btn" disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>}<p className="asopen"><button className="btn" onClick={() => setLooking(true)}><Icon n="shown" s={18} />See their portal</button></p>{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
+          <CareConsents list={d.care_consents} />
           <Block title="Where they came from">{d.visit?.landing === GOOGLE_FORM ? <p>{fromGoogleForm(d.visit.campaign && campaign(d.visit.campaign))}</p> : d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${campaign(d.visit.campaign)}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : chatName(d.threads.at(-1)?.channel) ? `They wrote on ${chatName(d.threads.at(-1)?.channel)}.` : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>

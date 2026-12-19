@@ -72,4 +72,28 @@ DO $$ BEGIN
     CREATE TRIGGER agreements_fixed BEFORE UPDATE OR DELETE ON agreements FOR EACH ROW EXECUTE FUNCTION agreements_fixed();
   END IF;
 END $$;
-`;
+${CARE_TERMS_SCHEMA()}`;
+/**
+ * The Care terms (careterms.ts): care_terms are kept like agreements, one frozen text per version. care_consents is every yes to them, frozen like acceptances:
+ * who, when (the server's clock), which version, the words as they were filled in and shown, the checkbox, and the plan at that moment. No IP address and no browser,
+ * like an acceptance. `name`: the typed name, only for yearly (not sold yet). No foreign keys, so deleting a person or a project never touches a record that must stay.
+ * care_notices: what the client was sent about their care (started, ending), kept as evidence for a dispute.
+ */
+function CARE_TERMS_SCHEMA() { return `
+CREATE TABLE IF NOT EXISTS care_terms (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS care_consents (id bigserial PRIMARY KEY, person_id bigint NOT NULL, project_id bigint, proposal_id bigint, terms_id int NOT NULL, via text NOT NULL CHECK (via IN ('proposal','portal')), email text NOT NULL, name text, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
+CREATE INDEX IF NOT EXISTS care_consents_person ON care_consents (person_id, at DESC);
+CREATE INDEX IF NOT EXISTS care_consents_project ON care_consents (project_id, at DESC);
+CREATE TABLE IF NOT EXISTS care_notices (id bigserial PRIMARY KEY, project_id bigint, kind text NOT NULL, email text NOT NULL, subject text NOT NULL, text text NOT NULL, sent boolean NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS care_notices_project ON care_notices (project_id, at DESC);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_terms_fixed') THEN
+    CREATE OR REPLACE FUNCTION care_terms_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''Published Care terms can never be changed.''; END';
+    CREATE TRIGGER care_terms_fixed BEFORE UPDATE OR DELETE ON care_terms FOR EACH ROW EXECUTE FUNCTION care_terms_fixed();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_consents_fixed') THEN
+    CREATE OR REPLACE FUNCTION care_consents_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''A yes to the Care terms can never be changed.''; END';
+    CREATE TRIGGER care_consents_fixed BEFORE UPDATE OR DELETE ON care_consents FOR EACH ROW EXECUTE FUNCTION care_consents_fixed();
+  END IF;
+END $$;
+`; }

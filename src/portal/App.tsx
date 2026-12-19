@@ -9,6 +9,7 @@ import { compare, pickUp, unsent } from './outbox';
 import { Ctx, Go, Icon, uploading, type IconName, type Portal } from './ui';
 import Access from './Access';
 import Agreement from './Agreement';
+import CareTermsPage from './CareTerms';
 import Change from './Change';
 import Changes from './Changes';
 import Help from './Help';
@@ -123,15 +124,15 @@ export default function App() {
   const request = portal?.home.projects.flatMap((x) => x.requests.map((r) => ({ r, x }))).find((x) => x.r.id === id), offer = portal?.home.proposals.find((x) => x.id === id) ?? (page === 'proposal' && !id ? portal?.home.proposals[0] : undefined);
   const paying = portal?.home.projects.flatMap((x) => x.payments.map((y) => ({ x, y }))).find((z) => z.y.id === id), planned = portal?.home.projects.find((x) => x.id === id);
   const view = !portal ? null
-    : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} /> : page === 'signed' && id ? <Suspense fallback={null}><SignedHere key={id} id={id} /></Suspense>
+    : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} /> : (page === 'care-terms' || page === 'care-offer') && id ? <CareTermsPage key={page + id} kind={page === 'care-offer' ? 'proposal' : 'project'} id={id} /> : page === 'signed' && id ? <Suspense fallback={null}><SignedHere key={id} id={id} /></Suspense>
     : (page === 'yours' || page === 'files') && p ? <Yours key={p.id} at={id} files={page === 'files'} /> : page === 'changes' && request ? <Change key={`${id}${at.ask}`} r={request.r} p={request.x} ask={at.ask} /> : page === 'changes' && p ? <Changes key={p.id} />
     : page === 'access' ? <Access /> : page === 'messages' ? <Messages /> : page === 'payments' && p ? <Payments /> : page === 'help' ? <Help /> : page === 'more' ? <More /> : page === 'proposal' && offer ? <Offer key={offer.id} o={offer} /> : <Home key={p?.id ?? 0} />;
-  const title = page === 'yours' || page === 'files' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', signed: 'Your signed copy', access: 'Access', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
+  const title = page === 'yours' || page === 'files' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', signed: 'Your signed copy', 'care-terms': 'Care terms', 'care-offer': 'Care terms', access: 'Access', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
   const mine = portal ? turns(portal.home, p).length : 0;
   useEffect(() => { document.title = !signedIn ? 'Sign in · gerz.dev' : `${title ?? (mine ? `(${mine}) Your project` : 'Your project')} · gerz.dev`; }, [signedIn, title, mine]);
 
   if (out) return <SignIn key={out} expired={out === 'expired'} email={home?.me.email ?? ''} done={reload} />;
-  const here = page === 'files' && p ? 'yours' : page === 'paid' || page === 'plan' ? 'payments' : page === 'agreement' || page === 'signed' || page === 'access' || page === 'proposal' && !tabs.some((t) => t.page === page) ? 'more' : page === 'home' || tabs.some((t) => t.page === page) || page === 'more' ? page : 'home';
+  const here = page === 'files' && p ? 'yours' : page === 'paid' || page === 'plan' || page === 'care-terms' ? 'payments' : page === 'care-offer' ? 'more' : page === 'agreement' || page === 'signed' || page === 'access' || page === 'proposal' && !tabs.some((t) => t.page === page) ? 'more' : page === 'home' || tabs.some((t) => t.page === page) || page === 'more' ? page : 'home';
   const link = (t: (typeof tabs)[number], bar: boolean) => <a key={t.page} href={`#${t.page === 'home' ? '' : t.page}`} aria-current={(bar && t.page === 'more' ? ['more', 'payments', 'help'].includes(here) : here === t.page) ? 'page' : undefined}>{bar && <Icon n={t.icon} />}<span>{t.name}</span>{t.n > 0 && <i className="n">{t.n > 9 ? '9+' : t.n}<span className="sr"> new</span></i>}</a>;
   return (
     <div className="portal">
