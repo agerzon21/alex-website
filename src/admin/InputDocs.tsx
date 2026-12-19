@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CHECKIN, answerText, withProject, DocError, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer, type PersonDocs } from '../shared/inputdocs';
+import { CHECKIN, answerText, withProject, DocError, isAnswered, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer, type PersonDocs } from '../shared/inputdocs';
 import { api, when } from './api';
 import AsClient from './AsClient';
 import { note, oops, refresh, useData } from './store';
@@ -105,11 +105,11 @@ function Editor({ doc, project, close }: { doc: AdminDoc | null; project: number
 /** What they sent (or have answered so far), with who and when, and one tap to copy it all for Claude. */
 function Answers({ doc, name, close }: { doc: AdminDoc; name: string; close: () => void }) {
   const sent = doc.sends.at(-1), text = [`${CHECKIN}: ${doc.title} (v${doc.version}) for ${name}`, doc.status === 'done' ? `Sent ${when(doc.sent_at!)}${sent?.name ? ` by ${sent.name}` : ''}` : `Not sent yet: ${doc.done} of ${doc.total} answered`, '',
-    ...doc.doc.questions.map((x) => `${x.title}\n${answerText(x, (sent?.answers[x.id] ?? doc.answers[x.id]?.value) as Answer | undefined).split('\n').map((l) => `  ${l}`).join('\n')}`)].join('\n');
+    ...doc.doc.questions.map((x) => `${x.title}\n${answerText(x, (sent?.answers[x.id] ?? doc.answers[x.id]?.value) as Answer | undefined, !!doc.box_ready).split('\n').map((l) => `  ${l}`).join('\n')}`)].join('\n');
   return <Sheet title={doc.title} close={close} wide><div className="id-answers">
     <p className="said">{doc.status === 'done' ? <>Sent {when(doc.sent_at!)}{sent?.name && <> by <b>{sent.name}</b></>}{sent?.email && <> ({sent.email})</>}. It stays as it was sent.</> : <>Not sent yet. {doc.done} of {doc.total} answered{doc.opened_at ? `, opened ${when(doc.opened_at)}` : ''}.</>}</p>
     <ol>{doc.doc.questions.map((x, i) => { const a = (doc.status === 'done' ? sent?.answers[x.id] : doc.answers[x.id]?.value) as Answer | undefined, s = doc.answers[x.id], files = a && 'files' in a ? a.files ?? [] : [];
-      return <li key={x.id} className={a && answerText(x, a) !== 'Not answered' ? 'ok' : 'open'}><span className="id-n">{i + 1}</span><div><b>{x.title}</b><p className="id-said">{answerText(x, a)}</p>
+      return <li key={x.id} className={a && isAnswered(x, a, !!doc.box_ready) ? 'ok' : 'open'}><span className="id-n">{i + 1}</span><div><b>{x.title}</b><p className="id-said">{answerText(x, a, !!doc.box_ready)}</p>
         {files.length > 0 && <p className="id-files">{files.map((f) => <a key={f.id} className="txt" href={`/api/admin/project-files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a>)}</p>}
         {s && <small>{s.by}, {when(s.at)}</small>}</div></li>; })}</ol>
     <footer className="id-foot"><button className="btn" onClick={() => copy(text, 'Copied for Claude')}><Icon n="copy" s={16} />Copy for Claude</button><button className="go" onClick={close}>Done</button></footer>

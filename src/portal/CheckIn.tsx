@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CHECKIN, answerText, isAnswered, namedFirst, withProject, isOwnPath, minutesOf, recommendedOf, SECRET_ANSWER, type Answer, type Answers, type ChoiceA, type ChoiceQ, type ClientDoc, type ClientDocs, type NeedA, type NeedQ, type Question } from '../shared/inputdocs';
+import { CHECKIN, answerText, boxWaits, isAnswered, namedFirst, withProject, isOwnPath, minutesOf, recommendedOf, SECRET_ANSWER, type Answer, type Answers, type ChoiceA, type ChoiceQ, type ClientDoc, type ClientDocs, type NeedA, type NeedQ, type Question } from '../shared/inputdocs';
 import { typedSecret } from '../shared/access';
 import { READ_ONLY } from '../shared/platform';
 import type { ClientBox } from '../shared/secretbox';
@@ -78,13 +78,13 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
     let on = true;
     call<ClientDoc>(`checkins/${id}`).then((x) => {
       if (!on) return; setD(x); setA(x.answers);
-      const first = x.doc.questions.findIndex((q) => !isAnswered(q, x.answers[q.id]));
+      const first = x.doc.questions.findIndex((q) => !isAnswered(q, x.answers[q.id], x.box_ready));
       setAt(x.status === 'done' ? x.doc.questions.length : Object.keys(x.answers).length === 0 ? (straight ? 0 : -1) : first < 0 ? x.doc.questions.length : first);
     }, (e) => on && setFail((e as ApiError).status === 404 ? "This check-in isn't here. It may have been replaced by a newer one." : (e as ApiError).message));
     return () => { on = false; Object.values(timers.current).forEach(clearTimeout); };
   }, [id]);
   useEffect(() => { document.title = `${CHECKIN} · gerz.dev`; }, [at]);
-  const n = d?.doc.questions.length ?? 0, open = d?.status === 'open' || (AS !== 0 && d?.status === 'draft'), done = d ? d.doc.questions.filter((q) => isAnswered(q, a[q.id])).length : 0;
+  const n = d?.doc.questions.length ?? 0, open = d?.status === 'open' || (AS !== 0 && d?.status === 'draft'), done = d ? d.doc.questions.filter((q) => isAnswered(q, a[q.id], d.box_ready)).length : 0;
 
   /** Saves one answer: at once for a tap, a moment later while typing. */
   const put = useCallback((q: Question, v: Answer, wait = 0) => {
@@ -104,11 +104,11 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
     if (!d) return; setBusy('all');
     try {
       let next: Answers;
-      if (AS || d.status !== 'open') next = Object.fromEntries(d.doc.questions.map((q) => [q.id, q.kind === 'choice' && !isAnswered(q, a[q.id]) ? { pick: recommendedOf(q).id } : a[q.id]]).filter(([, v]) => v));
+      if (AS || d.status !== 'open') next = Object.fromEntries(d.doc.questions.map((q) => [q.id, q.kind === 'choice' && !isAnswered(q, a[q.id], d.box_ready) ? { pick: recommendedOf(q).id } : a[q.id]]).filter(([, v]) => v));
       else { await flush(); const r = await call<ClientDoc>(`checkins/${d.id}/recommended`, {}); next = { ...r.answers, ...Object.fromEntries(Object.entries(aRef.current).filter(([, v]) => v)) }; for (const q of d.doc.questions) if (q.kind === 'choice' && !isAnswered(q, aRef.current[q.id])) next[q.id] = r.answers[q.id]; }
-      setA(next); const picked = d.doc.questions.filter((q) => q.kind === 'choice' && !isAnswered(q, a[q.id])).length;
+      setA(next); const picked = d.doc.questions.filter((q) => q.kind === 'choice' && !isAnswered(q, a[q.id], d.box_ready)).length;
       say(picked ? `Done: ${picked === 1 ? 'one choice' : `${picked} choices`} set to what we recommend.` : 'Every choice has an answer already.');
-      const need = d.doc.questions.findIndex((q) => q.kind === 'need' && !isAnswered(q, next[q.id])); go(need < 0 ? n : need);
+      const need = d.doc.questions.findIndex((q) => q.kind === 'need' && !isAnswered(q, next[q.id], d.box_ready)); go(need < 0 ? n : need);
     } catch (e) { say((e as ApiError).message, true); } finally { setBusy(''); }
   };
   const send = async () => {
@@ -118,7 +118,7 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
     const unsaved = d.doc.questions.filter((q) => errs[q.id]);
     if (!unsaved.length && stateRef.current === 'failed') { for (const q of d.doc.questions) if (aRef.current[q.id]) put(q, aRef.current[q.id]); await Promise.all(Object.values(pending.current)); if (stateRef.current === 'failed') return say("An answer wasn't saved. Check your connection, then press Send again.", true); }
     if (unsaved.length) { setMissing(unsaved.map((q) => q.id)); return say(`${unsaved.length === 1 ? 'One answer was' : `${unsaved.length} answers were`} not saved. Open ${unsaved.length === 1 ? 'it' : 'them'} and change what it says.`, true); }
-    const left = d.doc.questions.filter((q) => !isAnswered(q, a[q.id]));
+    const left = d.doc.questions.filter((q) => !isAnswered(q, a[q.id], d.box_ready));
     if (left.length) { setMissing(left.map((q) => q.id)); return say(left.length === 1 ? 'One answer is still missing.' : `${left.length} answers are still missing.`, true); }
     setBusy('send');
     try {
@@ -140,7 +140,7 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
         <a className="back" href="#"><Icon n="back" />Home</a>
         <p className="ci-what"><b>{CHECKIN}</b><span>{d.project}</span></p>
         {at < n + 1 && <div className="ci-prog">
-          <ol aria-label={`${done} of ${n} answered`}>{d.doc.questions.map((x, i) => <li key={x.id} className={`${isAnswered(x, a[x.id]) ? 'ok' : ''}${i === at ? ' now' : ''}`} style={{ backgroundPosition: `${n > 1 ? (i / (n - 1)) * 100 : 0}% 0`, backgroundSize: `${n * 100}% 100%` }}>{open || d.status === 'done' ? <button onClick={() => go(i)} aria-label={`Question ${i + 1}: ${x.title}${isAnswered(x, a[x.id]) ? ', answered' : ''}`} aria-current={i === at ? 'step' : undefined} /> : null}</li>)}</ol>
+          <ol aria-label={`${done} of ${n} answered`}>{d.doc.questions.map((x, i) => <li key={x.id} className={`${isAnswered(x, a[x.id], d.box_ready) ? 'ok' : ''}${i === at ? ' now' : ''}`} style={{ backgroundPosition: `${n > 1 ? (i / (n - 1)) * 100 : 0}% 0`, backgroundSize: `${n * 100}% 100%` }}>{open || d.status === 'done' ? <button onClick={() => go(i)} aria-label={`Question ${i + 1}: ${x.title}${isAnswered(x, a[x.id], d.box_ready) ? ', answered' : ''}`} aria-current={i === at ? 'step' : undefined} /> : null}</li>)}</ol>
           <span className="ci-count" aria-live="polite">{done} of {n}{state === 'saving' ? <em> · Saving</em> : state === 'saved' ? <em> · Saved</em> : state === 'failed' ? <em className="bad"> · Not saved</em> : null}</span>
         </div>}
       </div></header>
@@ -156,7 +156,7 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
       {at >= 0 && at <= n && <nav className="ci-nav" aria-label="Questions"><div className="wide">
         <button type="button" className="calm" onClick={() => go(at - 1)} disabled={at === 0 && !open}><Ico n="left" /><span>Back</span></button>
         {openChoices > 0 && open && <button type="button" className="link ci-allnav" onClick={all} disabled={!!busy}><Ico n="spark" /><span>Use all recommended</span><small> ({openChoices === 1 ? '1 choice' : `${openChoices} choices`} open)</small></button>}
-        {at < n && <Go onClick={() => go(at + 1)}>{at === n - 1 ? 'Review' : q && isAnswered(q, a[q.id]) || !open ? 'Next' : 'Later'}</Go>}
+        {at < n && <Go onClick={() => go(at + 1)}>{at === n - 1 ? 'Review' : q && isAnswered(q, a[q.id], d.box_ready) || !open ? 'Next' : 'Later'}</Go>}
         {at === n && open && <Go icon="out" busy={busy === 'send'} onClick={send}>Send</Go>}
       </div></nav>}
       {zoom && <Zoom src={zoom} close={() => setZoom(null)} />}
@@ -233,7 +233,7 @@ function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: Nee
   // Something they type (a text, an address, a number, a date): "How to answer" and "Not sure yet". Something they do (an invite, files, a login): "How to get it" and "I can't".
   const f = q.field, cant = !!a?.cant, fid = `f-${q.id}`, typed = TYPED.has(f.type);
   // The steps are open when the question comes and stay as they are while they answer: closing them under the typing made the page jump.
-  const [guideOpen] = useState(() => !isAnswered(q, a) && !readOnly);
+  const [guideOpen] = useState(() => !isAnswered(q, a, d.box_ready) && !readOnly);
   return <>
     {q.why && <p className="ci-why">{q.why}</p>}
     {!cant && <div className="ci-field">
@@ -257,13 +257,14 @@ function Need({ d, q, a, put, zoom, readOnly }: { d: ClientDoc; q: NeedQ; a: Nee
 function Login({ d, q, a, put, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | undefined; put: (q: Question, v: Answer, wait?: number) => void; readOnly: boolean }) {
   const [box, setBox] = useState<boolean | null>(null), [open, setOpen] = useState(false), [label, setLabel] = useState('');
   useEffect(() => { let on = true; call<ClientBox>('secretbox').then((x) => on && setBox(!!x.box), () => on && setBox(false)); return () => { on = false; }; }, []);
-  const sent = a?.box === 'sent';
+  // They said they'd send it once the box was ready, and it is now (the server says so too: then it no longer counts, and Send waits for it).
+  const sent = a?.box === 'sent', waits = !sent && a?.box === 'later' && (box || !!d.box_ready);
   return <div className="ci-login"><span className="ci-lock" aria-hidden><Ico n="lock" /></span>
     {/* Open, the login box below says how it is locked: the line here would say it a second time. */}
-    <div><b>{sent ? 'Sent through the login box' : 'Send us a login'}</b>{!(open && !sent) && <span>{sent ? `${label ? `${label}. ` : ''}Only Alex can open it, and it deletes itself after reading.` : box === false ? "Our login box isn't set up yet. Never type a password here." : 'Locked on your device before it leaves. Only Alex can open it.'}</span>}</div>
+    <div><b>{sent ? 'Sent through the login box' : 'Send us a login'}</b>{!(open && !sent) && <span>{sent ? `${label ? `${label}. ` : ''}Only Alex can open it, and it deletes itself after reading.` : waits ? "You said you'd send it once our login box was ready. It is now. Locked on your device before it leaves. Only Alex can open it." : box === false ? "Our login box isn't set up yet. Never type a password here." : 'Locked on your device before it leaves. Only Alex can open it.'}</span>}</div>
     {open && !sent ? <div className="ci-sl"><SendLogin embed={{ project: d.project_id, label: q.field.service || q.title, sent: (id, l) => { setLabel(l); setOpen(false); put(q, { box: 'sent', login: id }); }, close: () => setOpen(false) }} /></div>
       : sent ? <button type="button" className="link" disabled={readOnly} onClick={() => { put(q, {}); setOpen(true); }}>Send it again</button>
-      : box ? <button type="button" className="calm" disabled={readOnly} onClick={() => setOpen(true)}><Ico n="lock" />Send us a login</button>
+      : box ? <button type="button" className="calm" disabled={readOnly} onClick={() => setOpen(true)}><Ico n="lock" />{waits ? 'Send it now' : 'Send us a login'}</button>
       : box === false && <button type="button" className={`calm${a?.box ? ' on' : ''}`} aria-pressed={!!a?.box} disabled={readOnly} onClick={() => put(q, a?.box ? {} : { box: 'later' })}><Ico n="check" />{a?.box ? "Got it. I'll send it there once it's ready" : "I'll send it there once it's ready"}</button>}
   </div>;
 }
@@ -297,14 +298,14 @@ function Files({ d, q, a, put, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | 
 }
 
 function Review({ d, a, go, missing, readOnly }: { d: ClientDoc; a: Answers; go: (i: number) => void; missing: string[]; readOnly: boolean }) {
-  const h = useFocus(), open = d.doc.questions.map((q, i) => ({ q, i })).filter(({ q }) => !isAnswered(q, a[q.id])), left = open.length, none = left === d.doc.questions.length;
+  const h = useFocus(), open = d.doc.questions.map((q, i) => ({ q, i })).filter(({ q }) => !isAnswered(q, a[q.id], d.box_ready)), left = open.length, none = left === d.doc.questions.length;
   return <div className="ci-review">
     <h1 ref={h} tabIndex={-1} className="ci-h">{readOnly && d.sent_at ? 'What you sent' : none ? 'Nothing answered yet' : left ? 'Almost there' : 'All set?'}</h1>
     <p className="ci-sub">{readOnly && d.sent_at ? `Sent ${day(d.sent_at)}. Thank you.` : left ? `${left} still ${left === 1 ? 'needs' : 'need'} an answer before you send.` : 'Check your answers, then send.'}</p>
     {!readOnly && left > 0 && <div className="ci-left"><button type="button" className="calm" onClick={() => go(open[0].i)}>{none ? 'Start with question 1' : `Go to question ${open[0].i + 1}`}<Icon n="arrow" /></button>
       {open.some(({ q }) => q.kind === 'need') && <p className="ci-fine">Don't have something? On its screen, "I can't" counts as an answer.</p>}</div>}
-    <ol className="ci-list">{d.doc.questions.map((q, i) => { const ok = isAnswered(q, a[q.id]); return <li key={q.id} className={`${ok ? 'ok' : 'open'}${missing.includes(q.id) ? ' miss' : ''}`}>
-      <button type="button" onClick={() => go(i)}><span className="ci-st" aria-hidden>{ok ? <Ico n="check" /> : i + 1}</span><span className="ci-rt"><b>{q.title}</b><span className="ci-pre">{ok ? answerText(q, a[q.id]) : 'Needs an answer'}</span></span><Icon n="arrow" /></button></li>; })}</ol>
+    <ol className="ci-list">{d.doc.questions.map((q, i) => { const ok = isAnswered(q, a[q.id], d.box_ready); return <li key={q.id} className={`${ok ? 'ok' : 'open'}${missing.includes(q.id) ? ' miss' : ''}`}>
+      <button type="button" onClick={() => go(i)}><span className="ci-st" aria-hidden>{ok ? <Ico n="check" /> : i + 1}</span><span className="ci-rt"><b>{q.title}</b><span className="ci-pre">{ok ? answerText(q, a[q.id]) : boxWaits(q, a[q.id], !!d.box_ready) ? 'Our login box is ready now. Send it there.' : 'Needs an answer'}</span></span><Icon n="arrow" /></button></li>; })}</ol>
   </div>;
 }
 

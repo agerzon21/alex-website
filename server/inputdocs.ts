@@ -1,4 +1,4 @@
-import { answerOf, AnswerError, answerText, withProject, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
+import { answerOf, AnswerError, answerText, boxWaits, withProject, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
 import { alert, checkInLetter, checkInsLetter } from './letters.js';
@@ -31,18 +31,24 @@ function picture(r: Row | undefined): Response {
   return new Response(Buffer.from(r.b64, 'base64'), { headers: { 'content-type': type, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'cache-control': 'private, no-cache' } });
 }
 const docOf = (v: unknown): InputDoc => { try { return parseDoc(v); } catch (e) { if (e instanceof DocError) throw new Fail(400, e.message); throw e; } };
+/**
+ * Our login box is set up (secretbox.ts). Then "I'll send it there once it's ready" on an open check-in is no answer any more: the login has to come through the box before Send.
+ * A check-in already sent keeps what it was sent with. `ready(d)` says it for one check-in.
+ */
+const boxReady = () => one(`SELECT 1 AS on FROM secret_box_keys WHERE replaced_at IS NULL LIMIT 1`).then((r) => !!r, () => false);
+const readyFor = (box: boolean) => (d: Row) => box && d.status !== 'done';
 /** One document's work at a time: answers, Send, edits and a new version wait for each other, so Send never misses an answer that arrives in the same moment. */
 const locked = <T>(doc: number, work: () => Promise<T>) => tx(async () => { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`inputdoc:${doc}`]); return work(); });
 
 /* ---------- Alex's side ---------- */
 async function adminDocs(project: number): Promise<AdminDoc[]> {
   const docs = await q(`SELECT ${COLS} FROM input_docs d WHERE d.project_id = $1 ORDER BY d.id DESC`, [project]), ids = docs.map((d) => d.id);
-  const [ans, imgs, sends] = await Promise.all([latest(ids), ids.length ? q(`SELECT doc_id::int, name, octet_length(data)::int AS size FROM input_doc_images WHERE doc_id = ANY($1::bigint[]) ORDER BY name`, [ids]) : [], ids.length ? q(`SELECT id::int, doc_id::int, created_at AS at, name, email, answers FROM input_sends WHERE doc_id = ANY($1::bigint[]) ORDER BY id`, [ids]) : []]);
+  const [ans, imgs, sends, box] = await Promise.all([latest(ids), ids.length ? q(`SELECT doc_id::int, name, octet_length(data)::int AS size FROM input_doc_images WHERE doc_id = ANY($1::bigint[]) ORDER BY name`, [ids]) : [], ids.length ? q(`SELECT id::int, doc_id::int, created_at AS at, name, email, answers FROM input_sends WHERE doc_id = ANY($1::bigint[]) ORDER BY id`, [ids]) : [], boxReady()]), ready = readyFor(box);
   return docs.map((d) => {
     const doc = d.body as InputDoc, answers = answersOf(ans, d.id), images = imgs.filter((i) => i.doc_id === d.id).map(({ name, size }) => ({ name, size })), have = new Set(images.map((i) => i.name));
     return { id: d.id, project_id: d.project_id, parent_id: d.parent_id, version: d.version, status: d.status, title: d.title, doc, created_at: d.created_at, updated_at: d.updated_at, emailed_at: d.emailed_at, reminded_at: d.reminded_at, opened_at: d.opened_at, sent_at: d.sent_at, seen_at: d.seen_at,
       answers: Object.fromEntries(ans.filter((r) => r.doc_id === d.id).map((r) => [r.question, { value: r.value, at: r.created_at, by: r.by === 'carried' ? 'From the version before' : r.who ?? 'The client' }])),
-      images, missing: imagesOf(doc).filter((n) => !have.has(n)), sends: sends.filter((s) => s.doc_id === d.id).map(({ doc_id: _, ...s }) => s), ...progressOf(doc, answers) } as AdminDoc;
+      images, missing: imagesOf(doc).filter((n) => !have.has(n)), sends: sends.filter((s) => s.doc_id === d.id).map(({ doc_id: _, ...s }) => s), ...progressOf(doc, answers, ready(d)), box_ready: ready(d) } as AdminDoc;
   });
 }
 const projectOf = async (id: number) => (await one(`SELECT p.id::int, p.name, p.url, p.person_id::int, h.email, h.name AS person FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id])) ?? (() => { throw new Fail(404, 'That project is gone.'); })();
@@ -190,16 +196,17 @@ interface Me { id: number; email: string; name: string | null; company: string |
 /** Theirs only, and never a draft. `look`: Alex in the admin (portal.ts asClient), who may also see a draft as a preview. */
 const MINE = (look: boolean) => `JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1${look ? '' : ` AND d.status <> 'draft'`}`;
 async function list(person: number) {
-  const docs = await q(`SELECT ${COLS}, p.name AS project, p.url FROM input_docs d ${MINE(false)} ORDER BY d.status = 'done', d.id DESC LIMIT 50`, [person]), ans = await latest(docs.map((d) => d.id));
+  const docs = await q(`SELECT ${COLS}, p.name AS project, p.url FROM input_docs d ${MINE(false)} ORDER BY d.status = 'done', d.id DESC LIMIT 50`, [person]), ans = await latest(docs.map((d) => d.id)), ready = readyFor(await boxReady());
   // on and minutes: for "Next: neptolab.com (1 question)" after a Send, and for Home, where every open one is their turn.
-  return { docs: docs.map((d) => ({ id: d.id, project_id: d.project_id, project: d.project, on: where({ name: d.project, url: d.url }), minutes: minutesOf(d.body), version: d.version, status: d.status, title: d.title, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(d.body, answersOf(ans, d.id)) })) };
+  return { docs: docs.map((d) => ({ id: d.id, project_id: d.project_id, project: d.project, on: where({ name: d.project, url: d.url }), minutes: minutesOf(d.body), version: d.version, status: d.status, title: d.title, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(d.body, answersOf(ans, d.id), ready(d)) })) };
 }
 async function mineOne(person: number, id: number, look: boolean): Promise<ClientDoc> {
   const d = (await one(`SELECT ${COLS}, p.name AS project FROM input_docs d ${MINE(look)} AND d.id = $2`, [person, id])) ?? gone();
   // What they sent, as they sent it: once done, the questions and answers of the send, never a later change.
   const sent = d.status === 'done' ? await one(`SELECT answers, body FROM input_sends WHERE doc_id = $1 ORDER BY id DESC LIMIT 1`, [id]) : undefined;
   const doc: InputDoc = sent?.body ?? d.body, answers: Answers = sent?.answers ?? answersOf(await latest([id]), id);
-  return { id: d.id, project_id: d.project_id, project: d.project, version: d.version, status: d.status, title: d.title, doc, answers, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(doc, answers) };
+  const ready = readyFor(await boxReady())(d);
+  return { id: d.id, project_id: d.project_id, project: d.project, version: d.version, status: d.status, title: d.title, doc, answers, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(doc, answers, ready), box_ready: ready };
 }
 async function pace(me: Me) {
   try { await limit(`portal:checkin:${me.id}`, 600, 3600); await limit(`portal:checkin-day:${me.id}`, 3000, 86_400); }
@@ -247,8 +254,10 @@ async function send(me: Me, id: number) {
   const out = await locked(id, async () => {
     const d = await openOne(me, id), doc = d.body as InputDoc, answers = answersOf(await latest([id]), id);
     // Each answer is checked again against the questions as they are now: Alex may have changed an open check-in since it was given.
-    const valid = (x: Question) => { try { return isAnswered(x, answerOf(x, answers[x.id])); } catch { return false; } }, open = doc.questions.filter((x) => !isAnswered(x, answers[x.id]) || !valid(x));
-    if (open.length) throw new Fail(409, open.length === 1 ? `One answer is still missing: ${open[0].title}` : `${open.length} answers are still missing.`, { missing: open.map((x) => x.id) });
+    // A login they said they'd send once our box was ready: now that it is, it has to come through the box first.
+    const box = await boxReady(), valid = (x: Question) => { try { return isAnswered(x, answerOf(x, answers[x.id]), box); } catch { return false; } }, open = doc.questions.filter((x) => !isAnswered(x, answers[x.id], box) || !valid(x));
+    const waits = open.filter((x) => boxWaits(x, answers[x.id], box));
+    if (open.length) throw new Fail(409, open.length === 1 ? (waits.length ? `Our login box is ready now. Send the login there first: ${open[0].title}` : `One answer is still missing: ${open[0].title}`) : `${open.length} answers are still missing.`, { missing: open.map((x) => x.id) });
     const kept = Object.fromEntries(doc.questions.map((x) => [x.id, answers[x.id]]));
     await q(`INSERT INTO input_sends (doc_id, person_id, name, email, answers, body) VALUES ($1, $2, $3, $4, $5, $6)`, [id, me.id, me.name, me.email, JSON.stringify(kept), JSON.stringify(doc)]);
     await q(`UPDATE input_docs SET status = 'done', sent_at = now() WHERE id = $1 AND status = 'open'`, [id]);

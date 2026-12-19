@@ -33,7 +33,7 @@ export type Answers = Record<string, Answer>;
 
 export type DocStatus = 'draft' | 'open' | 'done';
 /** One document as the client gets it. */
-export interface ClientDoc { id: number; project_id: number; project: string; version: number; status: DocStatus; title: string; doc: InputDoc; answers: Answers; sent_at: string | null; opened_at: string | null; /** Answered of all. */ done: number; total: number }
+export interface ClientDoc { id: number; project_id: number; project: string; version: number; status: DocStatus; title: string; doc: InputDoc; answers: Answers; sent_at: string | null; opened_at: string | null; /** Answered of all. */ done: number; total: number; /** Our login box is set up (secretbox): then "I'll send it there once it's ready" no longer counts as an answer. */ box_ready?: boolean }
 /** Their list. `on`: the site's address or the project's name; `minutes`: how long it takes (Alex #254, the next one after a Send). */
 export interface ClientDocs { docs: (Omit<ClientDoc, 'doc' | 'answers'> & { on?: string; minutes?: number })[] }
 /** One answer as Alex sees it: what, when, and by whom. */
@@ -192,18 +192,21 @@ export function answerOf(q: Question, raw: unknown): Answer {
   if (t === 'pick') { const listed = q.field.options!.includes(value); if (!listed && !q.field.own) throw new AnswerError('Choose one from the list.'); return { value, ...(listed ? {} : { own: true }) }; }
   return { value };
 }
-/** Whether a question counts as answered. */
-export function isAnswered(q: Question, a: Answer | undefined): boolean {
+/** Whether a question counts as answered. `boxReady`: our login box is set up, so a login must have come through it; "once it's ready" was only for while it wasn't. */
+export function isAnswered(q: Question, a: Answer | undefined, boxReady = false): boolean {
   if (!a) return false;
   // A pick counts only while its option is still there: Alex may edit an open check-in.
   if (q.kind === 'choice') { const c = a as ChoiceA; return c.pick === 'else' ? !!c.else?.trim() : q.options.some((o) => o.id === c.pick); }
   const n = a as NeedA;
-  return !!n.cant || (q.field.type === 'login' ? n.box === 'later' || n.box === 'sent' : q.field.type === 'file' ? !!n.files?.length : !!n.value?.trim());
+  return !!n.cant || (q.field.type === 'login' ? (n.box === 'later' && !boxReady) || n.box === 'sent' : q.field.type === 'file' ? !!n.files?.length : !!n.value?.trim());
 }
-export const progressOf = (d: InputDoc, a: Answers) => ({ done: d.questions.filter((q) => isAnswered(q, a[q.id])).length, total: d.questions.length });
+export const progressOf = (d: InputDoc, a: Answers, boxReady = false) => ({ done: d.questions.filter((q) => isAnswered(q, a[q.id], boxReady)).length, total: d.questions.length });
+/** They said they'd send a login once our box was ready, and it is now: open again until it comes through the box. */
+export const boxWaits = (q: Question, a: Answer | undefined, boxReady: boolean) => boxReady && q.kind === 'need' && q.field.type === 'login' && (a as NeedA | undefined)?.box === 'later' && !(a as NeedA).cant;
 
 /** An answer in words, for Alex's email, the admin and an agent. */
-export function answerText(q: Question, a: Answer | undefined): string {
+export function answerText(q: Question, a: Answer | undefined, boxReady = false): string {
+  if (boxWaits(q, a, boxReady)) return "Not sent yet: they said they'd send it once the login box was ready, and it is now";
   if (!a || !isAnswered(q, a)) return 'Not answered';
   if (q.kind === 'choice') {
     const c = a as ChoiceA, o = q.options.find((x) => x.id === c.pick);
