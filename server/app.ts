@@ -32,6 +32,7 @@ import { idOf, MAX_BODY, MAX_FILE, PICTURE, sendFile, SOUND } from './shapes.js'
 import { live, recent, report, track } from './stats.js';
 import { mine } from './checks.js';
 import { bing, takeBing } from './bing.js';
+import { adBudget } from './adbudget.js';
 import { readSearch, searches } from './search-console.js';
 import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
@@ -132,6 +133,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'google') return json(await google(post ? body : null));
   if (a === 'search') { if (post) { await limit('search:now', 6, 3600); await readSearch({ now: true }); } return json(await searches(Number(url.searchParams.get('days')))); } // Google Search Console (search-console.ts).
   if (a === 'bing') return json(await bing(post ? body : null)); // Microsoft Ads: its numbers and the free credit (bing.ts).
+  if (a === 'adbudget') return json(await adBudget(post ? body : null)); // The ad budget on Costs: plans and free credits, only in this admin (adbudget.ts).
   if (a === 'mine' && post) return json(await mine(body.visitor)); // This browser opened the admin: its visits are Alex's own (checks.ts).
   if (a === 'stats' && id === 'now') return json(await live());
   if (a === 'stats' && id === 'visits') return json(await recent(Number(url.searchParams.get('days')), url.searchParams.get('who') ?? '', Number(url.searchParams.get('n'))));

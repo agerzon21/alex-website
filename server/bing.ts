@@ -59,8 +59,11 @@ export async function bing(b: Record<string, any> | null) {
     const said = String(b.amount ?? '').replace(/[$,\s]/g, ''), cents = said === '' ? 0 : Math.round(Number(said) * 100);
     if (!Number.isFinite(cents) || cents < 0 || cents > 10_000_000) throw new Fail(400, 'Write the credit in dollars, such as 1500.');
     if (cents && !day(b.ends)) throw new Fail(400, 'Add the day the credit ends.');
-    if (cents) await q(`INSERT INTO settings VALUES ('bing_credit', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ cents, ends: b.ends })]);
+    // The Microsoft offer of the ad budget on Costs (adbudget.ts) keeps the same amount and last day, and says from which day the credit pays.
+    const offer = await one(`SELECT id, to_char(arrived, 'YYYY-MM-DD') AS arrived FROM ad_offers WHERE net = '${NET}' ORDER BY id LIMIT 1`).catch(() => undefined);
+    if (cents) await q(`INSERT INTO settings VALUES ('bing_credit', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ cents, ends: b.ends, ...(offer ? { from: offer.arrived } : {}) })]);
     else await q(`DELETE FROM settings WHERE key = 'bing_credit'`);
+    if (offer && cents) await q(`UPDATE ad_offers SET credit = $2, expires = $3, at = now() WHERE id = $1`, [offer.id, cents, b.ends]);
   }
   const [s, credit, camps, all] = await Promise.all([
     one(`SELECT value #>> '{}' AS at FROM settings WHERE key = 'bing_seen'`), one(`SELECT value FROM settings WHERE key = 'bing_credit'`),
@@ -68,7 +71,9 @@ export async function bing(b: Record<string, any> | null) {
       LEFT JOIN (SELECT lower(campaign) AS k, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_other_days WHERE net = '${NET}' AND day > (now() AT TIME ZONE ${TZ})::date - 30 GROUP BY 1) d ON d.k = lower(c.campaign) WHERE c.net = '${NET}' ORDER BY 7 DESC, 1`),
     one(`SELECT COALESCE(sum(cents) FILTER (WHERE day > (now() AT TIME ZONE ${TZ})::date - 30), 0)::int AS month, COALESCE(sum(cents), 0)::int AS ever, to_char(min(day), 'YYYY-MM-DD') AS first FROM ads_other_days WHERE net = '${NET}'`),
   ]);
-  const c = credit?.value as { cents: number; ends: string } | undefined, used = c ? (await one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_other_days WHERE net = '${NET}' AND day <= $1::date`, [c.ends]))!.cents : 0;
+  // from: the day the credit arrived (adbudget.ts); null while it hasn't, so nothing of it is used yet. Without it, everything up to its last day counts, as first typed.
+  const c = credit?.value as { cents: number; ends: string; from?: string | null } | undefined, wait = !!c && 'from' in c && !c.from;
+  const used = c && !wait ? (await one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_other_days WHERE net = '${NET}' AND day <= $1::date AND day >= COALESCE($2::date, '-infinity')`, [c.ends, c.from ?? null]))!.cents : 0;
   const today = (await one(`SELECT to_char((now() AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS d`))!.d as string;
-  return { seen: s?.at ?? null, month: all?.month ?? 0, ever: all?.ever ?? 0, first: all?.first ?? null, camps, credit: c ? { cents: c.cents, ends: c.ends, used: Math.min(used, c.cents), over: Math.max(0, used - c.cents), left: Math.max(0, c.cents - used), done: used >= c.cents || c.ends < today, days: Math.round((Date.parse(`${c.ends}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5) } : null };
+  return { seen: s?.at ?? null, month: all?.month ?? 0, ever: all?.ever ?? 0, first: all?.first ?? null, camps, credit: c ? { cents: c.cents, ends: c.ends, used: Math.min(used, c.cents), over: Math.max(0, used - c.cents), left: Math.max(0, c.cents - used), done: used >= c.cents || c.ends < today, wait, days: Math.round((Date.parse(`${c.ends}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5) } : null };
 }
