@@ -358,7 +358,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   const newer: Any = t.fresh ?? (t.draft?.used?.auto ? t.draft : null), came = useRef<string | null>(t.draft?.used?.auto && !stored.current ? t.draft.text : null);
   // Beside words Alex typed, the new draft is never put in their place at one press (Alex, December 19, 2026): it goes below them, or in their place after a second "Replace".
   const [swap, setSwap] = useState<unknown>(null), [added, setAdded] = useState<unknown>(null);
-  const untouched = !text.trim() || text === came.current, offerNew = !!newer && !busy && text.trim() !== newer.text.trim() && !untouched && added !== newer.id;
+  const untouched = !text.trim() || text === came.current, offerNew = !!newer && !busy && text.trim() !== newer.text.trim() && !untouched && !(added === newer.id && text.includes(newer.text.trim())); // After Add below it rests while the box holds it; Undo brings the offer back.
   useEffect(() => { if (!newer || busy || text === newer.text || !untouched) return; came.current = newer.text; put({ text: newer.text, used: newer.used }, text.trim() ? [...back, now].slice(-12) : back, []); }, [newer?.id]); // eslint-disable-line
   // Two tabs with the same conversation share one reply. What the other one wrote shows here too, and what was only here comes back with Undo, so the older tab never writes over the newer text.
   const meet = useRef<() => void>(() => {}); meet.current = () => {

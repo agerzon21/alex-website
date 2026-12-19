@@ -186,7 +186,7 @@ async function message(me: Me, b: Row) {
   await pace(me, 'message', 30, 100);
   const step = await forStep(me, b.step), key = keyOf(b);
   const { m, thread } = await inTurn(me, async () => {
-    const old = key && (await one(`SELECT m.id::int, m.body AS text, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.headers ? 'key' AND m.headers->>'key' = $1 AND t.person_id = $2 AND m.direction = 'in' AND ${ON_PAGE()}`, [key, me.id]));
+    const old = key && (await one(`SELECT m.id::int, m.body AS text, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.headers ? 'key' AND m.headers->>'key' = $1 AND t.person_id = $2 AND m.direction = 'in' AND (t.channel = 'portal' OR m.headers->>'portal' = t.person_id::text)`, [key, me.id])); // Also once Alex moved that conversation to Unrelated: a retry is still the same message.
     if (old) return { m: old, thread: null };
     // Their answer goes where the newest message on their page is: after Alex emailed them from an email conversation, into that one, so Alex reads it there (shapes.ts ON_PAGE).
     const t = (await one(`SELECT t.id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND ${ON_PAGE()} ORDER BY m.created_at DESC, m.id DESC LIMIT 1`, [me.id]))
