@@ -4,7 +4,7 @@ import { keepClick, type Click } from './clicks.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { still, toText } from './html.js';
 import { later } from './later.js';
-import { CAME, mailKind, type Kind } from './sort.js';
+import { CAME, mailKind, VOICE, type Kind } from './sort.js';
 import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
@@ -292,7 +292,8 @@ export async function receive(m: Incoming): Promise<number | undefined> {
   const known = refs.length ? (await answered()) ?? ((await findIds()) ? await answered() : undefined) : undefined;
   // Where they want the answer, if that is another mailbox, as with forms and shared addresses. Alex's answer still goes to the sender, because a forged email would name the forger here; the admin shows both.
   const wish = address(h('reply-to')).email, elsewhere = isEmail(wish) && mailbox(wish) !== mailbox(m.from) ? wish : '';
-  const robot = /auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from), mass = /bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe');
+  // What Google Voice passes on from Alex's number (sort.ts VOICE) is a person who texted or called, whatever headers Google puts on it.
+  const voice = VOICE.test(m.from), robot = !voice && (/auto-(replied|generated)/i.test(h('auto-submitted')) || !!h('x-autoreply') || !!h('x-autorespond') || /^(mailer-daemon|postmaster)@/i.test(m.from)), mass = !voice && (/bulk|list|junk/i.test(h('precedence')) || !!h('list-unsubscribe'));
   // Customers' mail can look like a newsletter too: their company sends it through a list or a program, or a service such as Yelp passes it on with a Reply-To. So only a stranger's counts as one.
   const friend = !!known || !!(await one(`SELECT 1 FROM people p WHERE (p.email = $1 OR $1 = ANY(p.old_emails)) AND (p.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = p.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = p.id))`, [m.from]));
   const listy = mass || (NOBODY.test(m.from) && !(elsewhere && !NOBODY.test(elsewhere))), bulk = !robot && listy && !friend, auto = robot || bulk;

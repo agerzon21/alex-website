@@ -37,6 +37,9 @@ const SANTA = /\b(secret santa|white elephant|gift exchange)\b/i;
 /** Alex's own addresses, as auth.ts reads them (not imported: auth.ts needs mail.ts, which needs this file). */
 const owners = () => (process.env.ADMIN_EMAIL ?? 'alex@gerz.dev').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 /** Alex himself, as he signs: his addresses are owners(). */
+/** Google Voice passes on what comes to Alex's (570) number by email: texts from …@txt.voice.google.com, voicemails and missed calls from voice-noreply@google.com.
+ *  People who called or texted him, so the inbox like any lead: never Unrelated by the rules or by the assistant's sorting, though Google sends it. */
+export const VOICE = /^voice-noreply@google\.com$|@txt\.voice\.google\.com$/i;
 const ALEX = /^\s*(alex(ander|andr)?|aleksandr|sasha)\s+gerzon\s*$/i;
 
 /** Alex's own phone numbers, digits only: OWN_PHONES. Only that: a number on Alex's own person can come from the public form, where anybody types any address and any number, and would put a client's chats in Unrelated. */
@@ -54,6 +57,7 @@ export function ruleKind(m: Seen, phones: string[] = []): Kind | null {
   if (own(m, phones)) return 'personal';
   if (m.channel !== 'email') return null;
   const from = (m.from ?? '').toLowerCase(), name = m.name ?? '', subject = m.subject ?? '', reply = /^\s*(re|aw|sv)\s*:/i.test(subject);
+  if (VOICE.test(from)) return null;
   // Only what a stranger can't fake into hiding somebody else: their own address, name, subject and headers. Words a lead uses too ("Secret Santa", "login code", "registration", a city office) need an automatic sender.
   const nobody = NOBODY.test(from) || NO_NAME.test(name), machine = nobody || !!m.mass || !!m.robot, desk = machine || DESK.test(from), service = SERVICES.test(from), gov = GOV.test(from);
   if (PRIVATE.test(from) || (SANTA.test(subject) && !reply && machine)) return 'personal';
@@ -134,6 +138,7 @@ export async function sortNew(most = 3): Promise<number[]> {
     if (Date.now() - from > 15_000) break; // The next run takes the rest, within Vercel's minute.
     // Claimed first, so two runs never ask twice about one. Past the day's number it is only claimed: it stays in the inbox.
     if (!(await one(`UPDATE threads SET kind = 'inbox' WHERE id = $1 AND kind IS NULL AND folder = 'inbox' RETURNING id`, [t.id]))) continue;
+    if (VOICE.test(t.m?.from_email ?? '')) continue; // A text, voicemail or missed call to Alex's number: it stays in the inbox.
     if ((await tally('sort:day', 86_400)) > SORTS_A_DAY()) continue;
     // Their first message, and what else came from the same address and could be verified: a forged "Re:" from somebody else can't speak for them.
     const said = (await q(`SELECT body FROM messages WHERE thread_id = $1 AND direction = 'in' AND (id = (SELECT min(id) FROM messages WHERE thread_id = $1 AND direction = 'in') OR (warning IS NULL AND from_email IS NOT DISTINCT FROM $2)) ORDER BY created_at, id LIMIT 3`, [t.id, t.m?.from_email ?? null])).map((x) => x.body ?? '').join('\n\n');
