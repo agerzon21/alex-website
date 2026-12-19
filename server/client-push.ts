@@ -37,7 +37,7 @@ async function happened(people: number[], since: Date): Promise<Thing[]> {
     out.push({ person: m.person, key: `m:${m.id}`, tag: 'messages', go: '#messages', title: SAYS.message });
   for (const o of await q(`SELECT o.person_id::int AS person, o.id::int, o.sent_at FROM proposals o WHERE o.person_id = ANY($1) AND o.status = 'sent' AND o.sent_at > $2 ORDER BY o.id`, [people, at]))
     out.push({ person: o.person, key: `p:${o.id}:${+new Date(o.sent_at)}`, tag: `proposal-${o.id}`, go: `#proposal/${o.id}`, title: SAYS.proposal });
-  // Payments: Alex opened them, a new one is open (not the deposit their own yes just made), or one is due within three days. Never while a card payment is on its way.
+  // Payments: Alex opened them, a new one is open (not the deposit their own yes just made), or one is due within three days, and once more on the day itself (its own key: with one key the day's push could never ring after "due soon"). Never while a card payment is on its way.
   for (const h of await q(`SELECT h.id::int AS person, h.pay_opened_at FROM people h WHERE h.id = ANY($1) AND NOT h.pay_soon AND h.pay_opened_at > $2`, [people, at]))
     out.push({ person: h.person, key: `po:${+new Date(h.pay_opened_at)}`, tag: 'payments', go: '#payments', title: SAYS.open });
   const open = `y.paid_on IS NULL AND y.stripe_pi IS NULL AND NOT y.monthly AND NOT h.pay_soon AND p.phase NOT IN ('paused','ended')` /* A paused project asks for nothing, as the email that opens payments (platform.ts opened) leaves it out. */, pays = `FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE ${mine} AND ${open}`;
@@ -45,7 +45,7 @@ async function happened(people: number[], since: Date): Promise<Thing[]> {
       AND NOT EXISTS (SELECT 1 FROM proposals o WHERE o.person_id = p.person_id AND o.status = 'accepted' AND o.answered_at BETWEEN y.created_at - interval '5 minutes' AND y.created_at + interval '1 minute') ORDER BY y.id`, [people, at]))
     out.push({ person: y.person, key: `y:${y.id}`, tag: 'payments', go: '#payments', title: SAYS.payment });
   for (const y of await q(`SELECT p.person_id::int AS person, y.id::int, y.due_on::text, y.due_on = ${TODAY} AS today ${pays} AND y.due_on BETWEEN ${TODAY} AND ${TODAY} + 3 ORDER BY y.due_on, y.id`, [people]))
-    out.push({ person: y.person, key: `yd:${y.id}:${y.due_on}`, tag: 'payments', go: '#payments', title: y.today ? SAYS.today : SAYS.soon });
+    out.push({ person: y.person, key: `yd:${y.id}:${y.due_on}:${y.today ? 'today' : 'soon'}`, tag: 'payments', go: '#payments', title: y.today ? SAYS.today : SAYS.soon });
   // Handed over, and live: states without a moment of their own. What was there before notifications were turned on was claimed then (`baseline`), so only what is new rings.
   for (const d of await q(`SELECT p.person_id::int AS person, d.id::int, d.kind FROM deliverables d JOIN projects p ON p.id = d.project_id WHERE ${mine} AND d.status = 'ready' ORDER BY d.id`, [people]))
     out.push({ person: d.person, key: `d:${d.id}`, tag: 'yours', go: '#yours', title: d.kind === 'file' ? SAYS.file : SAYS.thing });
