@@ -11,6 +11,8 @@ export default function Help() {
   const { home, project: p } = usePortal(), name = thing(p), live = isLive(p), admin = web(p?.admin_url), offers = home.proposals.filter((o) => o.status !== 'declined'), own = p?.plan?.what === 'care' && p.plan.amount || p?.monthly || offers.find((o) => o.status === 'sent')?.monthly || 0, offer = offers.find((o) => o.monthly === own), care = offer ? monthly(offer, NO_CREDIT).care : own, tax = p?.plan?.tax ?? careTax(care, p?.plan ? null : offer?.tax),
     // Somebody whose project or proposal names no price for care gets none here either.
     cost = care ? `${money(care)}${plusTax(tax)} a month` : p || offers.length ? '' : `From ${money(PACKAGES[0].care)} a month`;
+  // Alex let them leave the line out at no charge (proposals.line_free): no word about the $10 then. Their plan says it once it is live, their proposal before.
+  const freeLine = p?.plan ? !!p.plan.free_line : offers.some((o) => !o.credit_line && !!o.line_free && (!p || o.project_id === p.id));
   const ask: [string, JSX.Element][] = [
     ...(p ? [['How do I send you photos or files?', <p>Go to <a href="#files">Files</a> and choose them, up to {IN_AN_HOUR} at once. If you have more, send the next ones an hour later, up to {IN_A_DAY} a day. That works better than email, which often refuses more than a few photos.</p>] as [string, JSX.Element],
       ['How do I change something?', <p>Go to <a href="#changes">Changes</a> and write what should be different, in your own words. You can add a picture.{admin && live && <> Texts, prices and pictures you can also change yourself in <a href={admin} target="_blank" rel="noreferrer">your admin</a>.</>}</p>] as [string, JSX.Element],
@@ -20,7 +22,7 @@ export default function Help() {
     ...(p && !live ? [['Can I stop halfway?', <p>Yes. Write to me, and we settle it together: what is done so far, and what you have paid.</p>] as [string, JSX.Element]] : []),
     ...(p && live ? [['What if I want to stop?', <p>Then you stop, and it goes on without me. The site, the code and the accounts are yours, and I hand them over with a short guide.{p.plan && ['active', 'late', 'hand'].includes(p.plan.state) && <> You end the monthly plan yourself, any month, under <a href="#payments">Payments</a>.</>}</p>] as [string, JSX.Element]] : []),
     ['Who looks after it once it is live?', <p>You decide. Everything is yours, so you can run it yourself and pay the hosting companies directly. Or I do it, with the hosting in my account, and you can stop any month.</p>],
-    ['What is the small gerz.dev line?', <p>It's a small line at the bottom of your site that says who made it, and it's part of every price. It's tiny, and it helps us. While we look after your site, leaving it out adds {money(NO_CREDIT)} a month to care. Without care the site is yours, line and all: keep it or take it off, at no cost.</p>],
+    ['What is the small gerz.dev line?', <p>{freeLine ? "It's a small line at the bottom of a site that says who made it. Yours leaves it out, as you asked, at no extra charge, also while we look after it." : <>It's a small line at the bottom of your site that says who made it, and it's part of every price. It's tiny, and it helps us. While we look after your site, leaving it out adds {money(NO_CREDIT)} a month to care. Without care the site is yours, line and all: keep it or take it off, at no cost.</>}</p>],
     ['Why is there no password?', <p>So there is none to forget or to steal. Each time you sign in, I send a fresh code to your email.</p>],
   ];
   return <>
