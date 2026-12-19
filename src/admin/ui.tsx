@@ -98,10 +98,10 @@ export function MiniMonth({ value, set }: { value: string | null; set: (d: strin
     </div>
   );
 }
-export function DateField({ value, set, label, none = 'No date', clear = true, className = 'field' }: { value: string | null; set: (d: string | null) => void; label: string; none?: string; clear?: boolean; className?: string }) {
+export function DateField({ value, set, label, none = 'No date', clear = true, className = 'field', short = false }: { value: string | null; set: (d: string | null) => void; label: string; none?: string; clear?: boolean; className?: string; /** Without the weekday, for a half-width field on a phone. */ short?: boolean }) {
   const pop = usePop(), go = (d: string | null) => { pop.close(); if (d !== value) set(d); };
   return <>
-    <button type="button" ref={pop.at} className={`select ${className}`} aria-label={`${label}: ${value ? longDay(value) : none}`} aria-expanded={pop.open} onClick={pop.toggle}><span className={value ? '' : 'soft'}>{value ? (className === 'inline' ? shortDay : nameDay)(value) : none}</span><Icon n="calendar" s={17} /></button>
+    <button type="button" ref={pop.at} className={`select ${className}`} aria-label={`${label}: ${value ? longDay(value) : none}`} aria-expanded={pop.open} onClick={pop.toggle}><span className={value ? '' : 'soft'}>{value ? (className === 'inline' || short ? shortDay : nameDay)(value) : none}</span><Icon n="calendar" s={17} /></button>
     {pop.open && <Pop pop={pop} label={label} className="datepop"><div className="quick">{([['Today', 0], ['Tomorrow', 1], ['In a week', 7], ['In two weeks', 14]] as const).map(([l, n]) => <button type="button" key={l} onClick={() => go(addDays(today(), n))}>{l}</button>)}{clear && value && <button type="button" onClick={() => go(null)}>No date</button>}</div><MiniMonth value={value} set={go} /></Pop>}
   </>;
 }

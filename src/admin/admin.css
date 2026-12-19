@@ -178,3 +178,7 @@ body{padding-top:var(--top)}body::before{content:'';position:fixed;z-index:9;ins
 @media (max-width:600px){.pgroup{padding:12px 10px 10px;margin-left:-6px;margin-right:-6px}}
 /* The signed copy (src/shared/Signed.tsx): its link under an accepted proposal, and its page. */
 .rowmore{margin:-10px 0 2px;font-size:15px}.rowmore .txt{display:inline-flex;align-items:center;min-height:44px}.signedpg{align-items:stretch}.signedpg>.backlink{max-width:860px;width:100%;margin-left:auto;margin-right:auto}
+/* The proposal editor's prices: care across the width with its switch and amount in one row; a date that fills its half; on the narrowest phones each field gets the whole width. */
+.careline{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.careline .switch{flex:none}.careline .dollars{flex:1 1 150px;max-width:240px}.editor .f>.select.field{width:100%;flex:none}
+@media (max-width:360px){.editor .f:not(.wide){grid-column:1/-1}}
+.paper .fine>p{margin-top:6px}
