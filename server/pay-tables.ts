@@ -77,6 +77,7 @@ ${CARE_TERMS_SCHEMA()}`;
  * The Care terms (careterms.ts): care_terms are kept like agreements, one frozen text per version. care_consents is every yes to them, frozen like acceptances:
  * who, when (the server's clock), which version, the words as they were filled in and shown, the checkbox, and the plan at that moment. No IP address and no browser,
  * like an acceptance. `name`: the typed name, only for yearly (not sold yet). No foreign keys, so deleting a person or a project never touches a record that must stay.
+ * Both refuse UPDATE, DELETE and TRUNCATE, like signed_copies (signed-tables.ts).
  * care_notices: what the client was sent about their care (started, ending), kept as evidence for a dispute.
  */
 function CARE_TERMS_SCHEMA() { return `
@@ -91,9 +92,15 @@ DO $$ BEGIN
     CREATE OR REPLACE FUNCTION care_terms_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''Published Care terms can never be changed.''; END';
     CREATE TRIGGER care_terms_fixed BEFORE UPDATE OR DELETE ON care_terms FOR EACH ROW EXECUTE FUNCTION care_terms_fixed();
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_terms_kept') THEN
+    CREATE TRIGGER care_terms_kept BEFORE TRUNCATE ON care_terms FOR EACH STATEMENT EXECUTE FUNCTION care_terms_fixed();
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_consents_fixed') THEN
     CREATE OR REPLACE FUNCTION care_consents_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''A yes to the Care terms can never be changed.''; END';
     CREATE TRIGGER care_consents_fixed BEFORE UPDATE OR DELETE ON care_consents FOR EACH ROW EXECUTE FUNCTION care_consents_fixed();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_consents_kept') THEN
+    CREATE TRIGGER care_consents_kept BEFORE TRUNCATE ON care_consents FOR EACH STATEMENT EXECUTE FUNCTION care_consents_fixed();
   END IF;
 END $$;
 `; }
