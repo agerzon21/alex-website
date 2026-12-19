@@ -16,7 +16,7 @@ export type Channel = keyof typeof CHANNELS;
 export const PAID: Channel[] = ['google-ads', 'youtube-ads', 'instagram-ads', 'facebook-ads', 'microsoft-ads', 'reddit-ads', 'other-ads'];
 export const BY_HAND: Channel[] = ['instagram-ads', 'facebook-ads', 'microsoft-ads', 'reddit-ads', 'other-ads'];
 /** A Google Ads campaign that shows on YouTube only: a Video or Demand Gen campaign (its type, as the Google Ads script sends it), or one named so. Performance Max shows there too, but mostly elsewhere, so it stays Google's. */
-export const onYouTube = (campaign: string, kind?: string | null) => /^(VIDEO|DEMAND_GEN)$/.test(kind ?? '') || /youtube/i.test(campaign);
+export const onYouTube = (campaign: string, kind?: string | null) => /^(VIDEO|DEMAND_GEN)$/.test(kind ?? '') || /youtube|^video-ads$/i.test(campaign);
 /** Kinds of click numbers that only an ad adds. Meta's fbclid isn't one: Meta puts it on every link, also on posts that cost nothing. */
 export const AD_CLICKS = ['gclid', 'msclkid', 'rdt_cid'];
 
@@ -40,8 +40,8 @@ export function channelOf(c: Came): { channel: Channel; detail: string | null } 
   if (paid) {
     if (c.click === 'msclkid' || /bing|microsoft/.test(s)) return { channel: 'microsoft-ads', detail: camp };
     if (c.click === 'rdt_cid' || /reddit/.test(s)) return { channel: 'reddit-ads', detail: camp };
-    // YouTube ads are Google Ads with Google's click number; only their own utm_source tells them apart, so it comes before the number.
-    if (/youtube|^yt$/.test(s) || /youtube/i.test(camp ?? '')) return { channel: 'youtube-ads', detail: camp };
+    // YouTube ads are Google Ads with Google's click number; only their own utm_source or the campaign's name (YouTube-ads, Video-ads) tells them apart, so it comes before the number.
+    if (/youtube|^yt$/.test(s) || onYouTube(camp ?? '')) return { channel: 'youtube-ads', detail: camp };
     if (c.click === 'gclid' || /google|^adwords$/.test(s)) return { channel: 'google-ads', detail: camp };
     // "Facebook or Instagram" is what an old visit says when Meta's number alone told it: Facebook, as the visitors page says.
     if (/facebook|^fb$|^meta$/.test(s)) return { channel: 'facebook-ads', detail: camp };

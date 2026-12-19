@@ -14,12 +14,17 @@ const PATH = /^\/(build\/?|pages\/build[a-z-]*\.html)$/;
  */
 export type Campaign = 'Booking-sites' | 'App-ideas' | 'New-website' | 'film';
 const NAMES: string[] = ['Booking-sites', 'App-ideas', 'New-website'];
+/** Google's search ads around Alex's home in Pennsylvania: one campaign, and utm_content names the page it leads to (vercel.json). Without one of the names it is the page for any idea. */
+const LOCAL = 'Local-visits';
 const inAddress = () => new URLSearchParams(location.search).get('utm_campaign'), named = (n: string | null) => document.getElementById('root')?.dataset.page === 'film' ? 'film' : NAMES.includes(n ?? '') ? n as Campaign : 'any';
+const page = () => inAddress() === LOCAL ? new URLSearchParams(location.search).get('utm_content') : inAddress();
 /** Which page this is: nothing on the home page, the campaign on the page for ads, or 'any' there without one. While the site is built, prerender.ts says it. */
-export const AD: Campaign | 'any' | null = typeof location === 'undefined' ? (globalThis as { ADS_PAGE?: Campaign | 'any' }).ADS_PAGE ?? null : PATH.test(location.pathname) ? named(inAddress()) : null;
+export const AD: Campaign | 'any' | null = typeof location === 'undefined' ? (globalThis as { ADS_PAGE?: Campaign | 'any' }).ADS_PAGE ?? null : PATH.test(location.pathname) ? named(page()) : null;
 export const ADS = AD !== null;
 /** Goes along with every idea, for visits that couldn't be counted. */
-export const CAMPAIGN = AD === 'film' ? (typeof location === 'undefined' ? undefined : inAddress() ?? undefined) : AD && AD !== 'any' ? AD : undefined;
+export const CAMPAIGN = AD && typeof location !== 'undefined' && inAddress() === LOCAL ? LOCAL : AD === 'film' ? (typeof location === 'undefined' ? undefined : inAddress() ?? undefined) : AD && AD !== 'any' ? AD : undefined;
+/** These visitors live near Alex, so they can meet him: the first screen says so after it has come to life (Quick.tsx), as the page was drawn for everyone. */
+export const NEARBY = CAMPAIGN === LOCAL;
 /** What each campaign promises comes first, in the prices too. */
 const [SITE, , APP] = PACKAGES;
 /** The home page shows the three packages Alex sells (December 18, 2026): a basic website, the one that runs a business from one place, and an app. The brain site stays a package for proposals only. */
