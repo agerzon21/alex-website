@@ -100,7 +100,7 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
     const { care, line: bare } = monthly({ monthly: r.monthly, credit_line: !r.bare }, NO_CREDIT), line = bare || null, free: Partial<Plan> = r.free ? { free_line: true } : {}, none = { what: 'care' as const, amount: care, line, ...free, renews_on: null, ends_on: null, failed_on: null }, first = cards() && care && !r.line_at ? canWait(r.covered) : undefined, wait = first ? { first_on: first } : {};
     const { rate, hosting } = careBy(tax, r as { tax_rate: number | null }, r.agreed), on = (dollars: number) => careCents(dollars, rate, hosting), extra: Partial<Plan> = rate ? { by: { rate, hosting }, ...(line ? { line_tax: on(line) / 100 } : {}) } : {};
     if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: (r.cents - r.tax_cents) / 100, line, ...free, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at), ...(r.status === 'trialing' ? { first_on: day(r.renews_at) } : {}), ...(r.every === 'year' ? { every: 'year' as const } : {}), ...taxed(r.tax_cents), ...extra });
-    else if (r.care_plan && r.care_since && !r.status) {
+    else if (r.care_plan && r.care_since && (!r.status || (r.status === 'canceled' && !!r.ended_at && day(r.ended_at)! < r.care_since))) { // A plan that ended before this yes says nothing about it.
       // Care agreed with the proposal (src/shared/careflow.ts), shown from the yes on, before launch too. Nothing is charged before the site is live, and only by the card plan the client starts:
       // its first charge is the later of 30 days after the yes or a week after launch. Without care, or cancelled before it began, `starts` is the day of the handover.
       const live = r.launched ? r.live_day ?? dayOf() : null, off = r.care_plan === 'none' || !!r.self_at, plan: CarePlan = off ? 'none' : r.care_plan, at = off ? handoverOn(r.care_since, live) : firstCharge(r.care_since, live);
@@ -317,7 +317,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
   const plan = (await plansOf([id])).get(id), who = me.name || me.email;
   // Care agreed with the proposal, before a card plan runs: Cancel care is running it themselves (the handover follows), and Keep care takes that back.
   if (plan?.agreed && plan.state === 'offer' && b.choice === 'cancel') b = { ...b, choice: 'self' };
-  if (plan?.agreed && plan.state === 'self' && b.choice === 'keep' && charged(p.care_plan)) {
+  if (plan?.agreed && plan.state === 'self' && b.choice === 'keep' && charged(p.care_plan) && !((plan.agreed.starts ?? '9999') <= dayOf())) { // Until the handover; after it, care starts like any other, with the box.
     const back = await one(`UPDATE projects SET self_at = NULL WHERE id = $1 AND person_id = $2 AND self_at IS NOT NULL RETURNING id`, [id, me.id]);
     if (back) { await syncMoney(me.id); await tell(id, `${who} keeps care after all: ${p.name}`, 'They changed their mind.', 'The care agreed with the proposal goes on as agreed. No handover.'); }
     return json({ ok: true });
