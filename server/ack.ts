@@ -1,4 +1,5 @@
 import { agentReady } from './agent.js';
+import { owners } from './auth.js';
 import { one, q, type Row } from './db.js';
 import { first, reply } from './letters.js';
 import { keepId, mailbox, room, sendEmail } from './mail.js';
@@ -19,6 +20,8 @@ const FRESH = 60; // minutes: an answer that comes later than this would only lo
 const A_DAY = () => Number(process.env.ACKS_A_DAY ?? 60);
 /** Addresses nobody reads, or that send by themselves. Their answers would go nowhere, or start a loop. */
 const NOBODY = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|mailer(-daemon)?|postmaster|bounces?|news(letter)?|info-?noreply|auto(-?reply)?)([+._-][^@]*)?@/i;
+/** The same anywhere in the name: voice-noreply@google.com (Google Voice's voicemails and missed calls), account-noreply@, ...-donotreply@. */
+const NOREPLY = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply)([._+-]|@)/i;
 const OURS = /@([\w-]+\.)*gerz\.dev$/i;
 // A Google Voice text forwarded by email: an email reply to it goes out as a text from Alex's number, which Voice forbids for automatic messages.
 const VOICE = /@txt\.voice\.google\.com$/i;
@@ -59,10 +62,10 @@ export async function acks(): Promise<number[]> {
   }
   return out;
 }
-/** Only a person's own email from an address that works, never what a machine or a list sent. */
+/** Only a person's own email from an address that works, never what a machine or a list sent, and never Alex's own (ADMIN_EMAIL), when he passes something on from another mailbox. */
 function mailable(r: Row): boolean {
   const h = r.mh ?? {}, from = String(r.from_email ?? '').toLowerCase();
-  return isEmail(from) && from === String(r.email ?? '').toLowerCase() && !r.warning && h.auto !== true && h.auto !== 'true' && !('bulk' in h) && !('reply' in h) && !('other' in h) && !('robot' in h) && !NOBODY.test(from) && !OURS.test(from) && !VOICE.test(from);
+  return isEmail(from) && from === String(r.email ?? '').toLowerCase() && !r.warning && h.auto !== true && h.auto !== 'true' && !('bulk' in h) && !('reply' in h) && !('other' in h) && !('robot' in h) && !NOBODY.test(from) && !NOREPLY.test(from) && !OURS.test(from) && !VOICE.test(from) && !owners().map(mailbox).includes(mailbox(from));
 }
 async function byEmail(r: Row, back: string): Promise<boolean> {
   await usable(r.from_email);
