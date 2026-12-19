@@ -130,6 +130,8 @@ const wrap = (m: string) => (s: string) => { const x = s.match(/^(\s*)([^]*?)(\s
 export const toWhatsApp = (text: string) => asText(text, wrap('*'), wrap('_'));
 /** One line without any marks, for titles and summaries. */
 export const flat = (text: string) => toPlain(text).replace(/\s*\n+\s*/g, ' ');
+/** A message in one line for a list: its lines apart with " · ", so a list's numbers stay with their own words. `marked`: Alex's own text, with marks; somebody else's stays as it came. */
+export const oneLine = (text: string, marked = true) => (marked ? toPlain(text) : text).split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
 /** Whether a text uses any formatting at all. */
 export const formatted = (text: string) => parse(text).some((b) => !('p' in b) || b.p.some((l) => l.some((x) => typeof x !== 'string')));
 
