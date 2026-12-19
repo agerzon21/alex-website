@@ -57,7 +57,8 @@ export async function acks(): Promise<number[]> {
     if (r.channel === 'email' && (await tally(`ack:${sha(mailbox(r.from_email))}`, 30 * 86_400)) > 1) continue;
     if ((await tally('ack:day', 86_400)) > A_DAY()) break;
     const back = await (await import('./platform.js')).backOn().then((d) => (d ? named(d) : ''), () => '');
-    const sent = await (r.channel === 'email' ? byEmail(r, back) : byChat(r, back)).catch((e) => { console.error('automatic answer not sent:', (e as Error).message); return false; });
+    // Not the reason's words in the log: those name the address (reach.ts usable, Resend's answer).
+    const sent = await (r.channel === 'email' ? byEmail(r, back) : byChat(r, back)).catch((e) => { console.error(`automatic answer not sent, conversation ${r.id}:`, (e as { status?: number }).status ?? (e as Error).name); return false; });
     if (sent) out.push(r.id);
   }
   return out;
