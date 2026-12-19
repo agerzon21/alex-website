@@ -4,6 +4,7 @@ import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, partsClash, partsSum, type Lett
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE } from '../src/shared/platform.js';
+import { SIZES } from '../src/shared/careplan.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, look, personOf } from './assistant.js';
@@ -16,7 +17,7 @@ import { deliverableLetter, invitation, launchLetter, liveLetter, noteLetter, op
 import { MailFail, tellClient } from './mail.js';
 import { again, renamed, sendTo, unreached } from './reach.js';
 import { bare, dayOf, inDays, named, nextPer, things, TZ, type Matter } from './next.js';
-import { calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, TODAY, update, web, WHOLE, type Parse } from './shapes.js';
+import { CARE_ITEM, calendar, day, DELIVERABLE, NOTE, dollars, FILE, flag, idOf, insert, isDay, maybe, moment, need, no, oneOf, PAYMENT, pick, PICTURE, PROJECT, PROPOSAL, REQUEST, requests, given, projectFile, saveFile, STEP, SUM, text, TODAY, update, web, WHOLE, type Parse } from './shapes.js';
 import { beforePrice, beforeSoon, beforeTax, cards, MONTHLY, plansOf } from './stripe.js';
 import { freeTimes } from './talk.js';
 import { paymentTax, percent, taxOn } from './tax.js';
@@ -136,7 +137,11 @@ async function projectPage(id: number) {
     person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
     requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.label, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR (o.id = $2 AND o.person_id = $3) ORDER BY o.id DESC`, [id, p.paid_with ?? null, p.person_id]), calendar(...YEARS, { project: id }),
   ]);
-  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null, siblings: await siblings(p) };
+  return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null, siblings: await siblings(p), care_items: await careItems(id) };
+}
+/** The services a client pays directly, in the order Alex put them. */
+export async function careItems(project: number | number[]) {
+  return q(`SELECT ${CARE_ITEM} FROM plan_items i WHERE i.project_id = ANY($1::bigint[]) AND i.paid_to = 'them' ORDER BY i.sort, i.id`, [[project].flat()]);
 }
 /** The other projects one yes made, when a proposal was for several (src/shared/groups.ts): the first one, which has the payments, and those that name it. Only this client's. */
 async function siblings(p: Row): Promise<Row[]> {
@@ -241,7 +246,9 @@ async function newPerson(b: Row) {
   return { id: r.id };
 }
 
-const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000), app_name: (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, 80)) };
+/** A care size, or none (src/shared/careplan.ts). */
+const careSize: Parse = (v) => (v == null || v === '' ? null : oneOf(...SIZES)(v));
+const PROJECT_RULES: Record<string, Parse> = { name: need(120, 'Give the project a name.'), kind: oneOf('website', 'business', 'app', 'other'), phase: oneOf('planning', 'design', 'building', 'review', 'live', 'paused', 'ended'), summary: text(2000), url: web, admin_url: web, preview_url: web, repo: web, start_on: day, due_on: day, live_on: day, one_time: dollars, monthly: dollars, care: flag, private_note: text(8000), care_size: careSize, app_name: (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, 80)) };
 async function saveProject(id: number, b: Row) {
   const old = id ? await project(id) : null, set = pick(old ? b : { name: '', ...b }, PROJECT_RULES);
   if (set.phase === 'live' && !set.live_on && !old?.live_on) set.live_on = dayOf();
@@ -300,6 +307,8 @@ export async function backOn(): Promise<string | null> {
   return e?.till ? dayOf(+new Date(e.till) + 1.5 * DAY) : null;
 }
 
+/** What a service the client pays directly costs, typed in dollars with cents. Stored in cents. */
+const cents: Parse = (v) => { const n = Math.round(Number(v ?? 0) * 100); return Number.isFinite(n) && n >= 0 && n <= 100_000_000 ? n : no('An amount has to be a number of dollars, zero or more.'); };
 /** Steps, deliverables, payments and events are saved the same way: a list of known fields, each with its own check. */
 const done: Parse = (v) => (v === true ? new Date().toISOString() : v === false ? null : moment(v));
 const order: Parse = (v) => Math.min(100_000, Math.max(-100_000, Math.round(Number(v) || 0)));
@@ -307,12 +316,15 @@ const ITEMS: Record<string, { noun: string; select: string; must: string[]; rule
   steps: { noun: 'step', select: `SELECT ${STEP} FROM steps s WHERE s.id = $1`, must: ['title'], rules: { title: need(200, 'Say what has to happen.'), detail: text(4000), who: oneOf('me', 'client'), due_on: day, done_at: done, sort: order, visible: flag } },
   deliverables: { noun: 'deliverable', select: `SELECT ${DELIVERABLE} FROM deliverables d WHERE d.id = $1`, must: ['title'], rules: { title: need(200, 'Give it a title.'), note: text(8000), kind: oneOf('link', 'file', 'guide'), url: web, file_id: (v) => (v == null ? null : idOf(String(v)) || no('That file is gone.')), status: oneOf('draft', 'ready', 'accepted', 'changes') } },
   payments: { noun: 'payment', select: `SELECT ${PAYMENT} FROM payments y WHERE y.id = $1`, must: ['label', 'amount'], rules: { label: need(120, 'Say what the payment is for.'), amount: (v) => dollars(v) || no('Add an amount in dollars.'), due_on: day, paid_on: day, method: maybe(60), monthly: flag, dual: flag } },
+  /** The services a client pays directly, for "Your care plan" on their page (src/shared/careplan.ts). Only 'them' so far: what is paid to us comes with Stripe's items (CARE-PLAN.md step 3). */
+  plan_items: { noun: 'service', select: `SELECT ${CARE_ITEM} FROM plan_items i WHERE i.id = $1`, must: ['name'], rules: { name: need(80, 'Say what the service is, such as Hosting.'), vendor: text(80), cents, every: oneOf('month', 'year', 'once'), needed: flag, about: flag, note: text(300), sort: order } },
   events: { noun: 'event', select: `SELECT e.id::int, e.person_id::int, e.project_id::int, COALESCE(h.name, h.email) AS person, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link, e.note, e.visible, e.outcome FROM events e LEFT JOIN people h ON h.id = e.person_id WHERE e.id = $1`, must: ['title', 'starts_at'], rules: { title: need(200, 'Give the event a title.'), kind: oneOf('call', 'due', 'launch', 'other'), starts_at: (v) => moment(v) ?? no('Say when it is.'), ends_at: moment, all_day: flag, link: web, note: text(4000), visible: flag, outcome: (v) => (v == null ? null : oneOf('write', 'proposal', 'again', 'no', 'done')(v)) } },
 };
 /** One of them as its form shows it: a payment's form has a switch for the tax. */
 const shown = async (kind: string, id: number): Promise<Row> => { const r = (await one(ITEMS[kind].select, [id])) ?? gone(ITEMS[kind].noun); return kind === 'payments' ? { ...r, taxed: r.tax > 0 } : r; };
 async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
   const { noun, select, must, rules } = ITEMS[kind], old = id ? (await one(select, [id])) ?? gone(noun) : null;
+  if (kind === 'plan_items' && 'price' in b) { const { price, ...rest } = b; b = { ...rest, cents: price }; } // Dollars on the screen, cents in the table.
   const set: Row = pick(old ? b : { ...Object.fromEntries(must.map((k) => [k, undefined])), ...b }, rules);
   let ready = false;
   if (kind === 'events') {
@@ -322,6 +334,7 @@ async function saveItem(kind: string, id: number, b: Row): Promise<Row> {
     if (end && +new Date(end) < +new Date(start)) no('The end is before the start.');
     if (set.starts_at && +new Date(set.starts_at) > Date.now() && !('outcome' in set)) set.outcome = null; // Moved to a later day: that call is still to come.
   } else if (!old) set.project_id = (await project(idOf(String(b.project_id ?? '')))).id;
+  if (kind === 'plan_items' && !old && !('sort' in set)) set.sort = (await one(`SELECT COALESCE(max(sort), 0) + 1 AS n FROM plan_items WHERE project_id = $1`, [set.project_id]))!.n;
   if (kind === 'steps' && !old && !('sort' in set)) set.sort = (await one(`SELECT COALESCE(max(sort), 0) + 1 AS n FROM steps WHERE project_id = $1`, [set.project_id]))!.n;
   if (kind === 'deliverables') {
     const all = { ...old, ...set }, status = set.status ?? old?.status ?? 'draft';
@@ -371,7 +384,7 @@ const items: Parse = (v) => {
   if (l.reduce((t, x) => t + x.price, 0) < 0) no('The discount is larger than the parts. Make it smaller first.');
   return JSON.stringify(l);
 };
-const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day };
+const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day, care_size: careSize, care_words: text(2000) };
 /** One after the other, so that two tabs can't both believe they were first. */
 export const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });
 async function writeProposal(id: number, b: Row): Promise<Row> {
@@ -537,7 +550,7 @@ export async function platform(req: Request, path: string, url: URL, body: Row):
   const out = await (post ? write(a, id, c, body) : c ? null : read(a, id, url, req));
   return out == null ? null : out instanceof Response ? out : json(out);
 }
-const ROUTES = { today: 1, people: 1, projects: 1, proposals: 1, requests: 1, events: 1, 'project-files': 1, steps: 1, deliverables: 1, payments: 1 };
+const ROUTES = { today: 1, people: 1, projects: 1, proposals: 1, requests: 1, events: 1, 'project-files': 1, steps: 1, deliverables: 1, payments: 1, plan_items: 1 };
 async function read(a: string, id: number, url: URL, req: Request): Promise<unknown> {
   if (a === 'today' && !id) return today();
   if (a === 'people') {

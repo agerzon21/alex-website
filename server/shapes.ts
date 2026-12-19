@@ -8,11 +8,13 @@ import { Fail, str } from './util.js';
  * How rows become the shapes in src/shared/platform.ts, for the admin and the portal alike.
  * Postgres hands out bigints as text and days as moments, so numbers and days are cast here, once.
  */
-export const PROJECT = `p.id::int, p.person_id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.repo, p.start_on::text, p.due_on::text, p.live_on::text, p.one_time, p.monthly, p.care, p.private_note, p.created_at, p.paid_with::int, p.offer_group, p.app_name`;
+export const PROJECT = `p.id::int, p.person_id::int, p.name, p.kind, p.phase, p.summary, p.url, p.admin_url, p.preview_url, p.repo, p.start_on::text, p.due_on::text, p.live_on::text, p.one_time, p.monthly, p.care, p.private_note, p.created_at, p.paid_with::int, p.offer_group, p.app_name, p.care_size`;
+/** A service the client pays directly (src/shared/careplan.ts). */
+export const CARE_ITEM = `i.id::int, i.project_id::int, i.name, i.vendor, i.cents / 100.0::float8 AS price, i.every, i.needed, i.about, i.note, i.sort`;
 export const STEP = `s.id::int, s.project_id::int, s.title, s.detail, s.who, s.due_on::text, s.done_at, s.sort, s.visible`;
 export const DELIVERABLE = `d.id::int, d.project_id::int, d.title, d.note, d.kind, d.url, d.file_id::int, d.status, d.answer, d.answered_at, d.created_at`;
 export const FILE = `f.id::int, f.project_id::int, f.name, f.type, f.size, f."by", f.created_at`;
-export const PROPOSAL = `o.id::int, o.person_id::int, o.project_id::int, 'G-' || (100 + o.id) AS number, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.tax, o.card_pricing, o.credit_line, o.line_free, o.weeks, o.valid_until::text, o.status, o.sent_at, o.seen_at, o.answered_at, o.accepted_name, (SELECT (k.copy->'agreement'->>'id')::int FROM acceptances k WHERE k.proposal_id = o.id) AS agreement`;
+export const PROPOSAL = `o.id::int, o.person_id::int, o.project_id::int, 'G-' || (100 + o.id) AS number, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.tax, o.card_pricing, o.credit_line, o.line_free, o.weeks, o.valid_until::text, o.status, o.sent_at, o.seen_at, o.answered_at, o.accepted_name, (SELECT (k.copy->'agreement'->>'id')::int FROM acceptances k WHERE k.proposal_id = o.id) AS agreement, o.care_size, o.care_words`;
 export const PAYMENT = `y.id::int, y.project_id::int, y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.due_on::text, y.open_days, y.paid_on::text, y.method, y.monthly, y.link::text, y.stripe_pi IS NOT NULL AS card, y.refunded_cents / 100.0::float8 AS refunded, (y.failed_at AT TIME ZONE '${TZ}')::date::text AS failed_on, y.dual AND NOT y.monthly AS dual, y.card_cents / 100.0::float8 AS charged,
   CASE WHEN y.paid_on IS NULL THEN CASE WHEN y.failed_at IS NULL THEN 'open' ELSE 'failed' END WHEN y.dispute = 'lost' THEN 'lost' WHEN y.dispute = 'open' THEN 'disputed' WHEN y.refunded_cents >= ${GOT} AND y.refunded_cents > 0 THEN 'refunded' WHEN y.refunded_cents > 0 THEN 'part' ELSE 'paid' END AS state`;
 /** What payment `y` comes to with its tax, as text. */

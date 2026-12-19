@@ -15,6 +15,7 @@ import Build from './Build';
 import { Payments, Private, Soon } from './Client';
 import { useEdit } from './Newer';
 import { Care, useCareNext } from './Care';
+import { CarePlanBox } from './CareSize';
 import { Line } from './Line';
 import { Access } from './Access';
 import { Agenda } from './Dates';
@@ -89,6 +90,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
           {d.proposals.length > 0 && <Block title="Proposals"><ul className="rowlist">{d.proposals.map((x) => <li key={x.id}><a href={`#client/${who.id}/proposal/${x.id}`}><span><b>{x.title}</b><small>{x.number}</small></span><em>{money(x.one_time)}</em></a></li>)}</ul></Block>}
         </div>
         <div className="col last">
+          {(p.phase !== 'ended' || p.care || !!p.care_size) && <CarePlanBox d={d} name={name} />}
           {p.care && p.phase === 'live' && <Care id={p.id} name={name} />}
           {p.care && p.phase !== 'ended' && <Line id={p.id} name={name} />}
           <Access id={p.id} name={name} />

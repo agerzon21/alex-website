@@ -11,6 +11,8 @@ import { useOthers } from './Ways';
 import { careTax, offerTax, plusTax, sums, untaxed } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
+import { baseOf, careWords, chartMonthly, sizeLine } from '../shared/careplan';
+import { SizePicker } from './CareSize';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
 import { changedTo, Choose, fromHere, maybe, typed } from './Newer';
@@ -32,14 +34,14 @@ export function openPay(person: Person, open: number) {
 /** What the assistant was not sure about, until the page is closed. */
 export const unsure = new Map<number, string[]>();
 export const state = (p: Proposal) => (p.status === 'draft' ? 'draft' : p.status === 'accepted' ? `accepted${p.answered_at ? ` ${since(p.answered_at)}` : ''}` : p.status === 'declined' ? 'declined' : p.seen_at ? `seen ${since(p.seen_at)}` : `sent${p.sent_at ? ` ${since(p.sent_at)}` : ''}, not opened yet`);
-type Form = Pick<Proposal, 'title' | keyof Letter | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'line_free' | 'card_pricing' | 'weeks' | 'valid_until'>;
-const pick = (p: Proposal): Form => ({ title: p.title, ...letterOf(p), items: p.items, one_time: p.one_time, monthly: p.monthly, deposit: p.deposit, credit_line: p.credit_line, line_free: !!p.line_free, card_pricing: p.card_pricing ?? 'single', weeks: p.weeks, valid_until: p.valid_until });
+type Form = Pick<Proposal, 'title' | keyof Letter | 'items' | 'one_time' | 'monthly' | 'deposit' | 'credit_line' | 'line_free' | 'card_pricing' | 'weeks' | 'valid_until' | 'care_size' | 'care_words'>;
+const pick = (p: Proposal): Form => ({ title: p.title, ...letterOf(p), items: p.items, one_time: p.one_time, monthly: p.monthly, deposit: p.deposit, credit_line: p.credit_line, line_free: !!p.line_free, card_pricing: p.card_pricing ?? 'single', weeks: p.weeks, valid_until: p.valid_until, care_size: p.care_size ?? null, care_words: p.care_words ?? '' });
 
 /** "a, b and c". */
 const andList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** Only these fields of something. */
 const only = <T extends object>(o: T, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k))) as Partial<T>;
-const FORM = ['title', 'intro', 'items', 'needs', 'steps', 'without', 'after', 'one_time', 'monthly', 'deposit', 'credit_line', 'line_free', 'card_pricing', 'weeks', 'valid_until'];
+const FORM = ['title', 'intro', 'items', 'needs', 'steps', 'without', 'after', 'one_time', 'monthly', 'deposit', 'credit_line', 'line_free', 'card_pricing', 'weeks', 'valid_until', 'care_size', 'care_words'];
 
 /** What Alex picked for "Questions for" on the client's page. */
 export const pickedKind = (person: number) => { try { return localStorage.getItem(`gerz.kind.${person}`) as Kind | null; } catch { return null; } };
@@ -94,7 +96,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   // Care after launch, on or off. Off is $0 and the gerz.dev line as delivered; on again brings back what it was, or the care of the package (pricing.ts). Alex, December 18, 2026.
   const [careOn, setCareOn] = useState(f.monthly > 0), lastCare = useRef<Partial<Form> | null>(null);
   useEffect(() => { if (f.monthly > 0) setCareOn(true); }, [f.monthly]);
-  const care = (on: boolean) => { setCareOn(on); if (!on) { lastCare.current = { monthly: f.monthly, credit_line: f.credit_line, line_free: f.line_free }; put({ monthly: 0, credit_line: true, line_free: false }); } else put(lastCare.current?.monthly ? lastCare.current : { monthly: (careOf(f) || PACKAGES[0].care) + (f.credit_line ? 0 : NO_CREDIT) }); };
+  const care = (on: boolean) => { setCareOn(on); if (!on) { lastCare.current = { monthly: f.monthly, credit_line: f.credit_line, line_free: f.line_free }; put({ monthly: 0, credit_line: true, line_free: false }); } else put(lastCare.current?.monthly ? lastCare.current : { monthly: f.care_size ? chartMonthly(f.care_size, !f.credit_line && !f.line_free) : (careOf(f) || PACKAGES[0].care) + (f.credit_line ? 0 : NO_CREDIT) }); };
   // Leaving out the line adds to care, and only to care: with care at $0 it changes nothing. Unless Alex lets them leave it out at no charge (`line_free`): then care stays what it is.
   const line = (on: boolean) => put(on ? { credit_line: true, line_free: false, monthly: f.line_free ? f.monthly : f.monthly > NO_CREDIT ? f.monthly - NO_CREDIT : 0 } : { credit_line: false, monthly: f.monthly > 0 ? f.monthly + NO_CREDIT : 0 });
   const free = (on: boolean) => put({ line_free: on, monthly: on ? Math.max(0, f.monthly - NO_CREDIT) : f.monthly + NO_CREDIT });
@@ -104,7 +106,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
     if (sum !== add(f.items)) Object.assign(b, { one_time: sum }, half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {});
     // Care follows the price list while it is the one suggested: an app added to a website makes it an app's care, as the call said (after.ts `careOf`).
     const line = (care: number) => (care && !f.credit_line && !f.line_free ? NO_CREDIT : 0), careWas = careOf({ ...f, items: f.items }), careNow = careOf({ ...f, items: l });
-    if (careWas !== careNow && careNow > 0 && f.monthly === careWas + line(careWas)) b.monthly = careNow + line(careNow);
+    if (!f.care_size && careWas !== careNow && careNow > 0 && f.monthly === careWas + line(careWas)) b.monthly = careNow + line(careNow);
     // An extra part that comes or goes also changes the weeks and what isn't included, as long as both are still as they were suggested.
     const is = packIn(l) ?? packIn(f.items);
     if (is && keysIn(l).join() !== keysIn(f.items).join()) {
@@ -162,7 +164,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   // Nothing here stops Alex. It is what a tired eye misses.
   const { best, why } = starts(page, pickedKind(who.id)), pack = [...PACKAGES, RUNS].find((x) => f.items.some((i) => i.text.trim() === x.name)) ?? (/asked/.test(why) ? best.pack : undefined), least = pack?.from ?? SEO_ONCE;
   // The care named here against the price list, which the call and its email used: one number everywhere, unless Alex decided otherwise on purpose.
-  const listed = careOf(f), m = monthly(f, NO_CREDIT), ownCare = m.care - m.line, careSlip = listed > 0 && ownCare > 0 && ownCare !== listed && `Care is ${money(Math.max(0, ownCare))} a month here, but ${makesApp(f) ? 'with an app' : 'for this package'} the price list says ${money(listed)}, as the call and its email do.`;
+  const listed = careOf(f), m = monthly(f, NO_CREDIT), ownCare = m.care - m.line, careSlip = !f.care_size && listed > 0 && ownCare > 0 && ownCare !== listed && `Care is ${money(Math.max(0, ownCare))} a month here, but ${makesApp(f) ? 'with an app' : 'for this package'} the price list says ${money(listed)}, as the call and its email do.`;
   const liveOn = page.projects.find((x) => x.id === p.project_id)?.live_on, slips = [!runs(f, liveOn) && !isSeo(f) && !liveOn && !f.after.trim() && 'It names no costs after launch. If there are any, write them down first.', !p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', ...(is ? f.items.filter((i) => i.price > 0 && keysIn([i]).some((k) => hasIn(is).includes(k))).map((i) => `"${i.text}" is in the price of this package now, but costs ${money(i.price)} here.`) : []), ...gs.filter((g) => /^Project \d+$/.test(g.name)).map((g) => `One project is still called "${g.name}". Give it its real name: it becomes the project's name on ${name}'s page.`), f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`, careSlip,
     !f.credit_line && !f.line_free && f.monthly > 0 && f.monthly <= NO_CREDIT && `Care is ${money(f.monthly)} a month here, which only paid for leaving out the gerz.dev line. Without care that costs nothing now: turn care off, or give care its price plus ${money(NO_CREDIT)}.`,
     !split && f.title.trim().length > 60 && `The title becomes the project's name on ${name}'s page and in the emails about paying ("due when … goes live"). A shorter one reads better there, or rename the project after the yes.`,
@@ -206,6 +208,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
             <div className="f wide">{careOn || !f.credit_line ? <><Switch on={f.credit_line} set={line}><span className="two-line"><b>Keep the small gerz.dev line in their footer</b><small>{f.credit_line ? `On: it stays. Turn it off only if they ask: +${money(NO_CREDIT)} a month on care.` : f.monthly > 0 ? (f.line_free ? 'Off: no line, at no charge.' : `Off: no line, +${money(NO_CREDIT)} a month on care.`) : "Off: no gerz.dev line in their footer. Without care it's theirs anyway."}</small></span></Switch>
               {careOn && !f.credit_line && <Switch on={!!f.line_free} set={free}><span className="two-line"><b>No charge for leaving it out</b><small>{f.line_free ? `On: care is ${money(f.monthly)} a month, and the line is out at no charge.` : `Off: ${money(NO_CREDIT)} of the ${money(f.monthly)} a month is for leaving it out.`}</small></span></Switch>}</>
               : <p className="two-line"><b>The small gerz.dev line in their footer</b><small>Only with care. Without care the site is theirs, line and all, and leaving it out costs nothing.</small></p>}</div>
+            {careOn && <CareSizeField f={f} line={m.line} put={put} />}
             <div className="f wide"><Switch on={f.card_pricing === 'dual'} set={(on) => put({ card_pricing: on ? 'dual' : 'single' })}><span className="two-line"><b>Lower price for {others || 'Zelle, Venmo or Cash App'}</b><small>{f.card_pricing === 'dual' ? <>On: two prices. {cardsOf({ ...f, tax }) ? <>{money(cardsOf({ ...f, tax })!.total)} by card{others ? <>, {money(t.total)} paid another way ({others}), a lower price.</> : '. No other way to pay is set up under Money, so they see only the card price.'}</> : 'The card price, and a lower one for paying another way.'}</> : 'Off: one price, whatever way they pay.'}</small></span></Switch>
               <Switch on={!!who.pay_soon} set={(on) => (on ? change('people', who, { pay_soon: true }, `${name}'s payments open soon`) : openPay(who, page.payments.filter((x) => !x.paid_on && !x.monthly).length))}><span className="two-line"><b>Hold payment until I open it</b><small>{who.pay_soon ? `On: ${name} can't pay by card until you open payment on their page.` : `Off: ${name} can pay right after accepting.`}</small></span></Switch></div>
             <div className="f wide"><button type="button" className="txt" onClick={() => { setChoosing(true); scrollTo(0, 0); }}>Start over</button></div>
@@ -232,7 +235,7 @@ function Starts({ page, start, keep }: { page: PersonPage; start: (s: Start) => 
 }
 /** Their page, in the same order. */
 function Paper({ p, who, deal, liveOn, soon }: { p: Proposal; who: string; deal: boolean; liveOn?: string | null; soon?: boolean }) {
-  const others = useOthers(), costs = runs(p, liveOn), parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), rest = p.one_time - p.deposit, t = sums(p), c = cardsOf(p), extra = plusTax(careTax(care, p.tax));
+  const others = useOthers(), costs = runs(p, liveOn), parts = p.items.filter((i) => i.text.trim() || i.price), l = letterOf(p), { care, line } = monthly(p, NO_CREDIT), words = careWords(p, line), rest = p.one_time - p.deposit, t = sums(p), c = cardsOf(p), extra = plusTax(careTax(care, p.tax));
   // With several projects, each has its own heading and parts. The price and the payments below stay one set.
   const gs = groupsOf(p), priced = showPartPrices(p), list1 = (l: Proposal['items']) => <ul>{l.map((i, k) => <li key={k}><div><b>{i.text || 'Part'}</b>{i.detail && <p>{i.detail}</p>}</div><em>{i.price !== 0 && priced && partPrice(i.price, money)}</em></li>)}</ul>;
   const list = (name: string, x: string[], numbers = false) => x.length > 0 && <div className="intro" style={{ marginTop: 20 }}><b>{name}</b>{x.map((t, k) => <span key={k} style={{ display: 'block', marginTop: 4, paddingLeft: '1.3em', textIndent: '-1.3em' }}><span style={{ display: 'inline-block', width: '1.3em', textIndent: 0 }}>{numbers ? `${k + 1}.` : '•'}</span>{t}</span>)}</div>;
@@ -245,7 +248,7 @@ function Paper({ p, who, deal, liveOn, soon }: { p: Proposal; who: string; deal:
       {p.credit_line && <p className="fine">A small “gerz.dev” line stays in the footer. It's tiny, and it helps us. {care > 0 ? <>While we look after it, leaving it out adds {money(NO_CREDIT)}{plusTax(careTax(NO_CREDIT, p.tax))} a month to care. Without care the site is yours, line and all.</> : 'The site is yours, so you can take it off whenever you like.'}</p>}
       {!p.credit_line && p.line_free && care > 0 && <p className="fine">Without the gerz.dev line, as you asked. At no extra charge.</p>}
       {list('What we need from you', l.needs)}{list('How it goes', l.steps, true)}{list('Not included', l.without)}
-      {(care > 0 || line > 0 || costs || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 ? <p>It belongs to you, and you choose: “I'll run it myself” for $0 to us: you keep the accounts you already pay, and we hand over the code and remove our access. Or “We look after it” for {money(care)}{extra} a month: we look after your hosting (updates, a daily check, backups) and small changes, in your own accounts.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}{costs?.all && ` Either way, you pay the services directly, at their price: ${costs.all}.`}</p> : costs && <p>It belongs to you, and you run it yourself: $0 to us.{costs.all && ` Other companies charge you ${costs.all}.`}</p>}{line > 0 && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month, included in the price for care. If you run it yourself, it costs nothing.</p>}</div>}
+      {(care > 0 || line > 0 || costs || l.after.trim()) && <div className="fine" style={{ marginTop: 20, whiteSpace: 'pre-line' }}><b>After launch</b>{l.after.trim() && <p>{l.after.trim()}</p>}{care > 0 && words ? <><p>It belongs to you, and you choose: “I'll run it myself” for $0 to us: you keep the accounts you already pay, and we hand over the code and remove our access. Or “We look after it” for {money(care)}{extra} a month.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}</p><p><b>Care after launch.</b> {words}</p>{costs?.all && <p>Either way, you pay the services directly, at their price: {costs.all}.</p>}</> : care > 0 ? <p>It belongs to you, and you choose: “I'll run it myself” for $0 to us: you keep the accounts you already pay, and we hand over the code and remove our access. Or “We look after it” for {money(care)}{extra} a month: we look after your hosting (updates, a daily check, backups) and small changes, in your own accounts.{p.tax && untaxed(care, p.tax.care, p.tax.hosting)}{costs?.all && ` Either way, you pay the services directly, at their price: ${costs.all}.`}</p> : costs && <p>It belongs to you, and you run it yourself: $0 to us.{costs.all && ` Other companies charge you ${costs.all}.`}</p>}{line > 0 && !(words && !p.care_words?.trim()) && <p>Without the gerz.dev line, as you asked: {money(line)}{plusTax(careTax(line, p.tax))} a month, included in the price for care. If you run it yourself, it costs nothing.</p>}</div>}
       {p.status === 'accepted' ? <p className="yes"><Icon n="check" />Accepted{p.accepted_name && ` by ${p.accepted_name}`}{p.answered_at && `, ${shortDay(p.answered_at.slice(0, 10))}`}</p> : <>{deal && <p className="fine">Together with your agreement.</p>}<p className="papergo" aria-hidden><span>Accept the proposal</span><span>I have a question</span></p></>}
       {p.valid_until && p.status !== 'accepted' && <p className="fine">Good until {longDay(p.valid_until)}.</p>}
     </article>
@@ -256,4 +259,13 @@ function GroupName({ value, placeholder, label, first, set }: { value: string; p
   const [t, setT] = useState(value), was = useRef(value);
   useEffect(() => { if (value !== was.current) { was.current = value; setT(value); } }, [value]);
   return <input className="pgroupname" value={t} placeholder={placeholder} aria-label={label} maxLength={120} onChange={(e) => { setT(e.target.value); const n = groupName(e.target.value); if (n) { was.current = n; set(n); } }} onBlur={() => { if (!groupName(t)) { if (first && value) { was.current = ''; set(undefined); } else setT(value); } }} />;
+}
+/** The care size of a proposal: picking one fills the chart price (the price stays Alex's to change) and writes the care words under "After launch". Alex's own words can stand in their place. */
+function CareSizeField({ f, line, put }: { f: Form; line: number; put: (b: Partial<Form>) => void }) {
+  const words = careWords({ ...f, care_words: '' }, line), own = !!f.care_words?.trim();
+  return <div className="f wide"><span>Care size<small>{f.care_size ? `${sizeLine(f.care_size, baseOf(f.monthly, line))}${line ? `, plus ${money(line)} without the gerz.dev line` : ''}` : 'Pick one: it fills the chart price above and writes the care words. The price stays yours to change.'}</small></span>
+    <SizePicker value={f.care_size} set={(s) => put({ care_size: s, monthly: chartMonthly(s, !f.credit_line) })} clear={() => put({ care_size: null, care_words: '' })} />
+    {words && (own ? <><Area value={f.care_words ?? ''} min={3} aria-label="Your care words" onChange={(e) => put({ care_words: e.target.value })} /><div className="carewordsrow"><button type="button" className="txt" onClick={() => put({ care_words: '' })}>Use the words from the size</button></div></>
+      : <><p className="carewords">{words}</p><div className="carewordsrow"><button type="button" className="txt" onClick={() => put({ care_words: words })}>Write my own words</button></div></>)}
+  </div>;
 }

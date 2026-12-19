@@ -7,4 +7,12 @@ CREATE TABLE IF NOT EXISTS care_sites (
 CREATE TABLE IF NOT EXISTS care_days (project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, day date NOT NULL, ok boolean NOT NULL, ms int, PRIMARY KEY (project_id, day));
 CREATE TABLE IF NOT EXISTS care_notes (
   project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, month date NOT NULL, thread_id bigint REFERENCES threads ON DELETE SET NULL, opened_at timestamptz, skipped_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (project_id, month));
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_size text CHECK (care_size IN ('XS','S','M','L','XL')) /* the care size (src/shared/careplan.ts); monthly stays their own price */;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_size text CHECK (care_size IN ('XS','S','M','L','XL'));
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_words text NOT NULL DEFAULT '' /* Alex's own care words, in place of those the size writes */;
+CREATE TABLE IF NOT EXISTS plan_items (
+  id bigserial PRIMARY KEY, project_id bigint NOT NULL REFERENCES projects ON DELETE CASCADE, paid_to text NOT NULL DEFAULT 'them' CHECK (paid_to IN ('us','them')), name text NOT NULL, vendor text NOT NULL DEFAULT '',
+  cents int NOT NULL DEFAULT 0 CHECK (cents >= 0), every text NOT NULL DEFAULT 'month' CHECK (every IN ('month','year','once')), needed boolean NOT NULL DEFAULT true, about boolean NOT NULL DEFAULT false, note text NOT NULL DEFAULT '',
+  sort int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS plan_items_project ON plan_items (project_id);
 `;
