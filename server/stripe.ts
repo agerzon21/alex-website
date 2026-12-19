@@ -73,10 +73,17 @@ const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).ori
 /* ---------- What people see ---------- */
 /** Months written down before a card plan ended say nothing about today: whoever paid by hand, then by card, and then stopped, has stopped. */
 const BY_HAND = (p: string) => `EXISTS (SELECT 1 FROM payments y WHERE y.project_id = ${p}.id AND y.monthly AND y.stripe_invoice IS NULL AND NOT EXISTS (SELECT 1 FROM plans e WHERE e.project_id = ${p}.id AND e.status = 'canceled' AND COALESCE(e.ended_at, e.seen_at) >= y.created_at))`;
-/** The monthly income of one row of `projects`, in dollars and without sales tax: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged. */
-export const MONTHLY = () => `COALESCE((SELECT sum(CASE WHEN ends_at IS NULL THEN (cents - tax_cents) / CASE WHEN every = 'year' THEN 12 ELSE 1 END ELSE 0 END) / 100 FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), CASE
+/**
+ * The monthly income of one row of `projects`, in dollars and without sales tax: what its subscription takes, or else what the client chose or pays by hand. An offer nobody has answered is no income, and neither is a plan they stopped: nothing more is charged.
+ * `now` (Money): what comes in these months, so a care plan on half price (src/shared/careflow.ts) counts half while it lasts: from its coupon until `promo_ends`, and while it waits for its first charge with half price agreed.
+ * `cents`: in cents, so a half price of $19 is $9.50, not $9.
+ */
+export const MONTHLY = (o: { now?: boolean; cents?: boolean } = {}) => {
+  const half = o.now ? ` * CASE WHEN what = 'care' AND (promo_ends > ${TODAY} OR (promo_on IS NULL AND status = 'trialing' AND projects.care_promo->>'kind' = 'half')) THEN 0.5 ELSE 1 END` : '';
+  return `COALESCE((SELECT ${o.cents ? 'round(' : ''}sum(CASE WHEN ends_at IS NULL THEN (cents - tax_cents)${half} / CASE WHEN every = 'year' THEN 12 ELSE 1 END ELSE 0 END)${o.cents ? ')' : ' / 100'} FROM plans WHERE project_id = projects.id AND status IN ('active','trialing','past_due')), (CASE
   WHEN self_at IS NOT NULL OR phase IN ('paused','ended') OR NOT (phase = 'live' OR COALESCE(live_on <= ${TODAY}, false)) THEN 0 WHEN ${BY_HAND('projects')} THEN monthly
-  ${cards() ? '' : `WHEN care THEN monthly WHEN line_at IS NOT NULL THEN ${NO_CREDIT}`} ELSE 0 END)`;
+  ${cards() ? '' : `WHEN care THEN monthly WHEN line_at IS NOT NULL THEN ${NO_CREDIT}`} ELSE 0 END)${o.cents ? ' * 100' : ''})`;
+};
 
 /** The day up to which care is paid by hand, or owed: one month from each due date, or from the day it was paid if there is none. A month Alex planned for later counts too. */
 const COVERED = `(SELECT GREATEST(max((COALESCE(y.due_on, y.paid_on) + interval '1 month')::date) FILTER (WHERE CASE WHEN y.paid_on IS NULL THEN y.due_on <= ${TODAY} ELSE y.dispute IS DISTINCT FROM 'lost' AND y.refunded_cents < ${TOTAL} END), min(y.due_on) FILTER (WHERE y.paid_on IS NULL AND y.due_on > ${TODAY}))::text FROM payments y WHERE y.project_id = p.id AND y.monthly AND y.stripe_invoice IS NULL)`;
