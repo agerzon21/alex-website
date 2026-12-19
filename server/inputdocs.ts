@@ -88,7 +88,8 @@ async function sendTogether(person: number, ids: unknown) {
   if (lack) throw new Fail(409, `Upload the pictures of "${lack.title}" first: ${lack.missing.join(', ')}`);
   if (!t.person.email) throw new Fail(409, 'Add their email address first: the check-ins go out by email.');
   const turned = (await q(`UPDATE input_docs SET status = 'open', emailed_at = now(), updated_at = now() WHERE id = ANY($1::bigint[]) AND status = 'draft' RETURNING id::int`, [want])).map((r) => r.id);
-  const back = () => q(`UPDATE input_docs SET status = 'draft', emailed_at = NULL WHERE id = ANY($1::bigint[]) AND status = 'open'`, [turned]);
+  // Back to drafts, unless they opened one meanwhile (they were on their page while the email went): that one is theirs now, with any answers, and stays open.
+  const back = () => q(`UPDATE input_docs SET status = 'draft', emailed_at = NULL WHERE id = ANY($1::bigint[]) AND status = 'open' AND opened_at IS NULL`, [turned]);
   if (turned.length !== want.length) { await back(); throw new Fail(409, 'One of these was sent a moment ago. Reload the page.'); }
   try { await mailMany({ email: t.person.email, person: t.person.name }, await pending(person, 'open').then((r) => r.filter((d) => want.includes(d.id))), false); } catch (e) { await back(); throw e; }
 }
