@@ -1,0 +1,69 @@
+# The env settings of gerz.dev's server: names only, never values. recover.sh reads this list; compose.yml and RECOVERY.md follow it.
+# Columns: NAME  kind  what it is. Kinds:
+#   need   the site doesn't work without it
+#   auto   recover.sh fills it in by itself (the new database, the host's own settings)
+#   drill  recover.sh sets its own made-up value in a drill
+#   opt    a feature is off without it: set it if it is set on the live host today
+#   host   only for a container host (Cloady, Docker); recover.sh leaves it out on Vercel
+#   backup set on the container host (Cloady), never on a recovered site: the backup belongs to the host that runs it
+DATABASE_URL            auto   the database: recover.sh puts in the new Neon one (pooled address)
+SECRET                  need   signs sessions, codes and the daily check's test idea. The SAME value as before, or everybody is signed out
+ADMIN_EMAIL             need   Alex's sign-in addresses, comma-separated; the last one gets the alerts
+RESEND_API_KEY          need   sends every email: sign-in codes, alerts, replies
+STRIPE_SECRET_KEY       need   card payments (live key on the real site; a drill takes a test key)
+STRIPE_WEBHOOK_SECRET   need   checks Stripe's messages to /api/stripe (the SAME endpoint secret as before; the endpoint follows the domain)
+RESEND_WEBHOOK_SECRET   opt    checks Resend's delivery messages
+EMAIL_FROM              opt    the From of replies (default alex@gerz.dev)
+OPENAI_API_KEY          opt    the admin's assistant, drafts, speech to text
+AI_MODEL                opt    the assistant's model (default in server/agent.ts)
+HEAR_MODEL              opt    speech to text model
+ADS_TOKEN               need   the Google Ads script's key for /api/ads (the SAME value: the script in Google Ads holds it)
+INBOX_TOKEN             opt    the inbox forwarder's key (ImprovMX)
+GOOGLE_LEAD_KEY         opt    Google Ads lead forms
+GOOGLE_REVIEW_URL       opt    Google's "write a review" link
+GSC_SITE                opt    Search Console property
+GSC_SERVICE_ACCOUNT_JSON opt   Search Console reader
+VAPID_PUBLIC_KEY        opt    push notifications to Alex's devices (the SAME pair, or devices must sign up again)
+VAPID_PRIVATE_KEY       opt    push notifications, private half
+VAPID_SUBJECT           opt    push notifications, contact
+WHATSAPP_ACCESS_TOKEN   opt    WhatsApp messages
+WHATSAPP_PHONE_NUMBER_ID opt   WhatsApp number
+WHATSAPP_APP_SECRET     opt    checks Meta's WhatsApp messages
+WHATSAPP_WEBHOOK_VERIFY_TOKEN opt  Meta's webhook check
+INSTAGRAM_ACCESS_TOKEN  opt    Instagram messages
+INSTAGRAM_APP_SECRET    opt    checks Meta's Instagram messages
+INSTAGRAM_WEBHOOK_VERIFY_TOKEN opt Meta's webhook check
+OWN_PHONES              opt    Alex's own numbers, digits only
+MAIL_A_DAY              opt    Resend plan size
+WORKER_TOKEN            opt    the request worker (GitHub)
+WORKER_REPO             opt    the request worker's repo
+WORKER_JOB_SECRET       opt    the request worker
+WORKER_REPORT_SECRET    opt    the request worker
+WORKER_GITHUB_URL       opt    the request worker
+WORKER_AUTO             opt    the request worker
+VERCEL_DEPLOY_HOOK_URL  opt    rebuild when a review is approved (Vercel only; make a new hook in the new project)
+OPENAI_ADMIN_KEY        opt    Money: OpenAI's real bill
+ANTHROPIC_ADMIN_KEY     opt    Money: Anthropic's real bill
+ELEVENLABS_BILLING_KEY  opt    Money: ElevenLabs' real bill
+IMPROVMX_API_KEY        opt    Money: ImprovMX's real bill
+STRIPE_BALANCE_KEY      opt    Money: Stripe's fees
+DB_LIMIT_MB             opt    the database's size limit in MB (Neon free: 512; leave out for 1024)
+WATCH_SITE              drill  the site the daily check looks at (a drill: its own address, so nothing reaches www.gerz.dev)
+SITE_ENV                host   "production" on the real site of a container host
+TRUSTED_IP_HEADER       host   the header the host's proxy sets and overwrites with the caller's address
+TRUSTED_IP_HOPS         host   which entry from the end of that header counts (1)
+DATABASE_CA             host   PEM of the database's own certificate (Cloady's Postgres)
+TIMER                   host   off for a rehearsal app
+RELEASE_ID              host   the commit, set at build
+GEO_COUNTRY_HEADER      host   a header with the visitor's country, if the host ever sends one
+GEO_REGION_HEADER       host   a header with the visitor's US state code
+OFFSITE_ENDPOINT        backup    backup storage address (https://<account>.r2.cloudflarestorage.com, or Backblaze's s3.<region>.backblazeb2.com)
+OFFSITE_BUCKET          backup    backup bucket
+OFFSITE_REGION          backup    "auto" for R2; the region for Backblaze (like us-west-004)
+OFFSITE_KEY_ID          backup    backup storage key id (read and write, this bucket only)
+OFFSITE_SECRET          backup    backup storage secret
+OFFSITE_PASSPHRASE      backup    locks every backup file (at least 16 characters; kept in Bitwarden: without it no backup can be opened)
+OFFSITE_TOKEN           backup    lets recover.sh ask for a backup now (POST /api/offsite), at least 24 characters
+OFFSITE_PREFIX          backup    folder in the bucket (gerz/)
+OFFSITE_KEEP_DAYS       backup    days kept (30)
+OFFSITE_EVERY_MIN       backup    minutes between copies (15)
