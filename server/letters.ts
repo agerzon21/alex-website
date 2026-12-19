@@ -154,7 +154,9 @@ const steps = (list: string[]) => `<table role="presentation" width="100%" cellp
 const button = (label: string, url: string) => { const to = `href="${esc(url)}"`, cell = 'mso-line-height-rule:exactly;text-decoration:none;display:block', line = TIP.map(([c, w]) => `<td width="${w}" height="3" bgcolor="${c}" style="width:${w}px;height:3px;background-color:${c};font-size:0;line-height:3px">&nbsp;</td>`).join(''); return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:10px 0 12px;border-collapse:separate"><tr><td class="gold" bgcolor="#ffb938" style="background-color:#ffb938;border-radius:13px;border-bottom:2px solid #d98f12"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%"><tr>
 <td valign="middle" style="mso-padding-alt:14px 8px 14px 22px"><a class="go" ${to} style="${cell};padding:15px 10px 14px 22px;font-family:${SANS};font-size:17px;line-height:23px;font-weight:700;color:#191204">${esc(label)}</a></td>
 <td width="54" align="right" valign="middle" style="width:54px;padding:7px 8px 7px 8px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr><td class="tip" width="38" align="center" valign="middle" bgcolor="#191204" style="width:38px;background-color:#191204;border-radius:9px;overflow:hidden"><table role="presentation" width="38" cellpadding="0" cellspacing="0" border="0" style="width:38px"><tr><td colspan="${TIP.length}" align="center" height="35" style="height:35px"><a class="tip" ${to} aria-hidden="true" tabindex="-1" style="${cell};font-family:${SANS};font-size:20px;line-height:35px;font-weight:700;color:#ffb938">&rarr;</a></td></tr><tr>${line}</tr></table></td></tr></table></td></tr></table></td></tr></table>`; };
-const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">gerz.dev &middot; apps, games and websites</span></td></tr></table>`;
+/** The line under Alex's name, in every email with the photo (`me`) and in its plain text. */
+const SIGNED = 'We build websites and apps.';
+const me = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0"><tr><td valign="middle" style="padding-right:14px"><img src="${SITE}/mail/alex.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;border-radius:28px"></td><td class="b" valign="middle" style="font-family:${SANS};font-size:17px;line-height:23px;color:#10131c"><b>Alex Gerzon</b><br><span class="m" style="font-size:15px;color:#5b6374">${SIGNED}</span></td></tr></table>`;
 
 /** A small picture for a way to reach somebody: PNG, because Gmail shows no SVG. It says what it is when pictures are off. */
 const icon = (n: 'mail' | 'phone', alt: string, size = 18) => `<img src="${SITE}/mail/${n}.png" width="${size}" height="${size}" alt="${alt}" style="display:inline-block;border:0;width:${size}px;height:${size}px;vertical-align:middle">`;
@@ -185,7 +187,7 @@ export function confirmation(name: string, idea: string, back = '', /** It came 
       body: h1(who ? `Got it, ${who}.` : 'Got it.') + p(esc(opening)) + (said ? small('What you wrote') + box(lines(said)) : '') + small('What happens next') + steps(next) + p(ADD_HTML, 'margin-bottom:0') + me,
       foot: why,
     }),
-    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\ngerz.dev\n\n${why}`,
+    text: `${who ? `Hi ${who},` : 'Hi,'}\n\n${opening}\n${said ? `\nWhat you wrote:\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}\nWhat happens next:\n${next.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${ADD}\n\nAlex Gerzon\n${SIGNED}\n\n${why}`,
   };
 }
 /**
@@ -300,7 +302,7 @@ function toClient(o: { subject: string; label: string; name: string; title: stri
   return {
     subject: o.subject,
     html: page({ label: o.label, body: h1(o.title) + p(esc(hi)) + p(lines(o.say[0])) + (o.drawn ?? (o.quote ? box(lines(o.quote)) : '')) + o.say.slice(1).map((x) => p(lines(x).replace(/<br>- /g, '<br>&bull;&nbsp; ').replace(FILES, `<a class="k" href="${FILES}" style="color:#2b4fd8">gerz.dev/login#files</a>`))).join('') + (o.button ? button(o.button, to) : '') + (o.pay ? p(`<a class="k" href="${LOGIN}" style="color:#2b4fd8">Open your page</a>`, 'margin:14px 0 0') : '') + me, foot: WHY }),
-    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}${o.button ? `\n${o.button}: ${to}` : ''}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\ngerz.dev\n\n${WHY}`,
+    text: `${hi}\n\n${o.say[0]}\n${o.quote ? `\n${o.quote.split('\n').map((l) => `> ${l}`).join('\n')}\n` : ''}${o.say.slice(1).map((x) => `\n${x}\n`).join('')}${o.button ? `\n${o.button}: ${to}` : ''}${o.pay ? `\nOpen your page: ${LOGIN}` : ''}\n\nAlex Gerzon\n${SIGNED}\n\n${WHY}`,
   };
 }
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
