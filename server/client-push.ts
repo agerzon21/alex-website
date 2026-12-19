@@ -32,7 +32,8 @@ async function happened(people: number[], since: Date): Promise<Thing[]> {
   for (const n of await q(`SELECT p.person_id::int AS person, n.id::int, n.request_id::int AS request, n.is_update FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id
       WHERE ${mine} AND r."by" = 'client' AND n.visible AND NOT n.draft AND n.who IN ('me','agent') AND n.created_at > $2 ORDER BY n.id`, [people, at]))
     out.push({ person: n.person, key: `n:${n.id}`, tag: `request-${n.request}`, go: `#changes/${n.request}`, title: n.is_update ? SAYS.update : SAYS.reply });
-  for (const m of await q(`SELECT t.person_id::int AS person, m.id::int FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = ANY($1) AND ${ON_PAGE()} AND m.direction = 'out' AND m.created_at > $2 ORDER BY m.id`, [people, at]))
+  // Not while it is still being sent: a look started by another press meanwhile would ring for an email that may yet fail. Once sent, the look after Alex's own press rings for it.
+  for (const m of await q(`SELECT t.person_id::int AS person, m.id::int FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = ANY($1) AND ${ON_PAGE()} AND m.direction = 'out' AND m.status <> 'sending' AND m.created_at > $2 ORDER BY m.id`, [people, at]))
     out.push({ person: m.person, key: `m:${m.id}`, tag: 'messages', go: '#messages', title: SAYS.message });
   for (const o of await q(`SELECT o.person_id::int AS person, o.id::int, o.sent_at FROM proposals o WHERE o.person_id = ANY($1) AND o.status = 'sent' AND o.sent_at > $2 ORDER BY o.id`, [people, at]))
     out.push({ person: o.person, key: `p:${o.id}:${+new Date(o.sent_at)}`, tag: `proposal-${o.id}`, go: `#proposal/${o.id}`, title: SAYS.proposal });
