@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CareShown, Plan } from '../shared/platform';
 import { plusTax, whole } from '../shared/tax';
-import { ApiError, call, day, money } from './api';
+import { ApiError, call, day, daysTo, money } from './api';
 import { thing, type Proj } from './logic';
 import { Dots, Go, Top, usePortal } from './ui';
 
@@ -93,10 +93,11 @@ function useChoice(p: Proj) {
 }
 /** "Cancel care", then one question. It runs to the end of the paid month, and then the handover. `children`: the buttons that stand beside it. */
 export function CancelCare({ p, children }: { p: Proj; children?: ReactNode }) {
-  const [sure, setSure] = useState(false), [busy, choose] = useChoice(p), plan = p.plan!, until = plan.first_on ?? plan.renews_on;
+  // Prepaid months not paid yet, before care starts: it ends now, and the prepaid payment goes with it (server/stripe.ts portalCards).
+  const [sure, setSure] = useState(false), [busy, choose] = useChoice(p), plan = p.plan!, now = plan.promo?.kind === 'prepaid' && !plan.promo.paid && !!plan.promo.due && daysTo(plan.promo.due) > 0, until = now ? null : plan.first_on ?? plan.renews_on;
   if (!sure) return <div className="acts">{children}<button className="calm" onClick={() => setSure(true)}>Cancel care</button></div>;
   return <div className="sure cancelcare" role="group" aria-labelledby={`cancel-${p.id}`}>
-    <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? {until ? `It runs until ${day(until)}` : 'It runs to the end of the month you paid for'}, and nothing more is charged. Then we hand over the code and remove our access.</p>
+    <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? {now ? `It ends now, before it began: the prepaid ${money(plan.promo!.kind === 'prepaid' ? plan.promo!.dollars : 0)} is taken off your payments` : until ? `It runs until ${day(until)}` : 'It runs to the end of the month you paid for'}, and nothing more is charged. Then we hand over the code and remove our access.</p>
     <button className="calm" aria-disabled={busy || undefined} onClick={() => !busy && choose('cancel', 'Care is cancelled. We emailed you the end date.')}>{busy && <Dots />}Yes, cancel care</button>
     <button className="link" autoFocus onClick={() => setSure(false)}>Keep care</button>
   </div>;

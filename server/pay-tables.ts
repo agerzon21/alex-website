@@ -88,6 +88,11 @@ CREATE INDEX IF NOT EXISTS care_consents_project ON care_consents (project_id, a
 CREATE TABLE IF NOT EXISTS care_notices (id bigserial PRIMARY KEY, project_id bigint, kind text NOT NULL, email text NOT NULL, subject text NOT NULL, text text NOT NULL, sent boolean NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS care_notices_project ON care_notices (project_id, at DESC);
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS every text NOT NULL DEFAULT 'month' CHECK (every IN ('month','year'));
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS promo_on date /* half price (src/shared/careflow.ts): the day its coupon went on this subscription; null: none (yet). Once per yes. */;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS promo_ends date /* the first charge at the full price again */;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS care_months int CHECK (care_months BETWEEN 1 AND 12) /* care paid in advance for so many months (a prepaid promotion) */;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS care_for date /* the yes it belongs to (projects.care_since): one such payment for each */;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_care_for ON payments (project_id, care_for) WHERE care_for IS NOT NULL;
 DO $$ BEGIN
   -- A yes can also come with a proposal that includes a plan (src/shared/careflow.ts): 'proposal'.
   IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'care_consents_via_check' AND pg_get_constraintdef(oid) NOT LIKE '%proposal%') THEN

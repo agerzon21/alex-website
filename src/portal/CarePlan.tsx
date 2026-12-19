@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { baseOf, CARE_SERVICES, included, includedShort, itemPrice, minutesOf, perMonth } from '../shared/carewords';
 import { whole } from '../shared/tax';
-import { money } from './api';
+import { day, money } from './api';
+import { halfOf } from '../shared/careflow';
 import type { Proj } from './logic';
 import { Icon } from './ui';
 
@@ -32,6 +33,8 @@ export function CarePlan({ p }: { p: Proj }) {
   const plan = p.plan, items = p.care_items ?? [], minutes = minutesOf(p.care_size);
   if (!plan || plan.what !== 'care' || !plan.amount || ['self', 'ended'].includes(plan.state) || (!minutes && !items.length)) return null;
   const offer = plan.state === 'offer' && !plan.agreed, agreed = plan.state === 'offer' && !!plan.agreed, line = plan.line ?? 0, base = baseOf(plan.amount, line), tax = plan.tax ?? 0, total = whole(plan), them = items.reduce((t, x) => t + perMonth(x), 0);
+  // Half price (src/shared/careflow.ts) while it lasts: half of the month, its tax half too, as Stripe takes 50% off the whole invoice.
+  const half = plan.promo?.kind === 'half' ? plan.promo : null, off = half ? halfOf(base + line) : 0;
   const what = minutes && <>
     <ul className="cp-dots">{included(minutes).map((x) => <li key={x}>{x}</li>)}</ul>
     <p className="soft">A small change takes 30 minutes or less and adds no new feature. Anything bigger gets its own price first.</p>
@@ -41,8 +44,9 @@ export function CarePlan({ p }: { p: Proj }) {
       <div className="sheet"><ul className="cp-lines">
         <Line name="Care" amt={cents(base)} info={what && <Info name="care" title="What care includes">{what}</Info>} what={minutes ? includedShort(minutes) : 'Hosting looked after in your accounts, updates, backups and small changes'} />
         {line > 0 && <Line name="Without the gerz.dev line" amt={cents(line)} what="As you asked. Only while we look after it." />}
-        {tax > 0 && <Line name="Sales tax" amt={cents(tax)} info={<Info name="sales tax" title="Sales tax"><p>Pennsylvania sales tax on our services, at the rate where you are. The services you pay directly charge their own.</p></Info>} />}
-        <Line cls="cp-total" name={offer ? 'A month, once you choose it' : agreed ? 'A month, from the day care starts' : 'A month'} amt={cents(total)} />
+        {half && <Line name={`Half price, ${half.months === 1 ? 'the first month' : `first ${half.months} months`}${half.left < half.months ? ` (${half.left} left)` : ''}`} amt={`−${cents(off)}`} what={half.ends ? `From ${day(half.ends)} the full price, by itself.` : 'Then the full price, by itself.'} />}
+        {tax > 0 && <Line name="Sales tax" amt={cents(half ? Math.round(tax * 50) / 100 : tax)} info={<Info name="sales tax" title="Sales tax"><p>Pennsylvania sales tax on our services, at the rate where you are. The services you pay directly charge their own.</p></Info>} />}
+        <Line cls="cp-total" name={half ? `A month, for ${half.months === 1 ? 'the first month' : `the first ${half.months} months`}` : offer ? 'A month, once you choose it' : agreed ? 'A month, from the day care starts' : 'A month'} amt={cents(half ? Math.round(total * 50) / 100 : total)} />
       </ul></div>
     </section>
     <section className="group cp" aria-labelledby="cp-more"><h2 id="cp-more">More we can do each month</h2>
