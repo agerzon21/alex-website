@@ -5,8 +5,9 @@
 .acc-line .tag{align-items:center}.acc-line .tag b{font-size:1.1875rem;overflow-wrap:anywhere}
 .acc-badge{display:inline-flex;align-items:center;min-height:1.625rem;padding:0 .625rem;border-radius:999px;background:var(--tint);color:var(--text);font-size:.875rem;font-weight:650;white-space:nowrap}
 .acc-badge.asked{background:var(--amber);color:var(--on)}.acc-badge.got{background:#e2f1dc;color:var(--good)}.acc-badge.removed{color:var(--mut)}
-.acc-role{color:var(--mut);margin-bottom:.75rem;overflow-wrap:anywhere}
+.acc-role{color:var(--mut);overflow-wrap:anywhere}
 .acc-steps{display:grid;gap:.5rem;padding-left:1.5rem;list-style:decimal;color:var(--body);line-height:1.45}.acc-steps li{padding-left:.25rem;overflow-wrap:anywhere}.acc-steps li::marker{font-weight:700;color:var(--text)}
 .acc-said{color:var(--body);line-height:1.45;margin-top:.5rem}.acc-line .link{margin:.25rem 0 0}
 .acc-got,.acc-removed{padding-bottom:1.125rem}
 .acc-done ul{display:grid;gap:.625rem;margin-top:.75rem}.acc-done li{display:flex;gap:.625rem;align-items:flex-start}.acc-done li .i{flex:none;width:1.25rem;height:1.25rem;margin-top:.125rem;fill:none;stroke:var(--good);stroke-width:2.4}.acc-done li.stays .i{stroke:var(--mut)}.acc-done li span{display:grid;color:var(--mut);overflow-wrap:anywhere}.acc-done li b{color:var(--text)}
+.acc-how{margin-top:.5rem}.acc-how summary{display:inline-flex;align-items:center;gap:.375rem;min-height:2.75rem;font-weight:650;color:var(--text);text-decoration:underline;text-underline-offset:.2em;cursor:pointer;list-style:none}.acc-how summary::-webkit-details-marker{display:none}.acc-how summary .i{width:1.125rem;height:1.125rem;transition:transform .25s var(--ease)}.acc-how[open] summary .i{transform:rotate(180deg)}.acc-how .acc-steps{margin:.25rem 0 .5rem}.acc-line .acts{margin-top:.75rem}
