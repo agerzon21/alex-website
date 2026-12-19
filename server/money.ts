@@ -108,7 +108,7 @@ export async function month(which: string) {
     q(`SELECT y.id::int AS pay, y.paid_on::text AS day, ${BY_CARD} AS card, COALESCE(h.name, h.email) || ', ' || y.label AS label, y.method, y.refunded_cents AS back, y.dispute, ${KEPT_TAX} AS tax, CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${GOT} - y.refunded_cents - (${KEPT_TAX}) END AS cents FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE y.paid_on >= ${a} AND y.paid_on < ${z} ORDER BY y.paid_on, y.id`),
     q(`SELECT h.id, COALESCE(h.name, h.email) AS name, CASE WHEN ${local('h.won_at')} >= ${a} AND NOT ${has(false)} THEN h.one_time ELSE 0 END AS once, CASE WHEN ${has(true)} THEN 0 ELSE c.monthly END AS monthly, c.monthly AS every FROM people h, LATERAL (SELECT COALESCE((SELECT sum(${MONTHLY()}) FROM projects WHERE person_id = h.id), h.monthly)::int AS monthly) c WHERE h.won_at IS NOT NULL AND ${local('h.won_at')} < ${z} AND (h.ended_at IS NULL OR ${local('h.ended_at')} >= ${a}) ORDER BY h.won_at`),
     one(`SELECT COALESCE(sum(cents), 0)::int AS cents FROM ads_days WHERE day >= ${a} AND day < ${z}`), one(`SELECT COALESCE(sum(cents), 0)::real AS cents FROM ai_use WHERE ${local('at')} >= ${a} AND ${local('at')} < ${z}`),
-    q(`SELECT label, cents, share_percent, repeats, starts < ${z} AND ends IS NULL AS on, ${PRICES} FROM money WHERE kind = 'out'`),
+    q(`SELECT label, service, cents, share_percent, repeats, starts < ${z} AND ends IS NULL AS on, ${PRICES} FROM money WHERE kind = 'out'`),
     // What a provider's own API reported for this month (providers.ts): it replaces the typed or worked-out amount, never adds to it.
     syncedIn([m]),
     // Ads elsewhere, as Alex wrote down their weeks (spend.ts).
@@ -117,7 +117,7 @@ export async function month(which: string) {
     one(`SELECT count(*)::int AS n, COALESCE(sum(cents), 0)::int AS cents, COALESCE(-sum(cents) FILTER (WHERE cents < 0), 0)::int AS back FROM dispute_fees WHERE day >= ${a} AND day < ${z}`),
     one(`SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'bing_seen') AS on`),
   ]);
-  const bingOn = !!bing?.on, loose = putSynced(lines, synced, [m]), got = (k: string) => synced.get(k)?.get(m);
+  const bingOn = !!bing?.on, loose = putSynced(lines, synced, [m], tools), got = (k: string) => synced.get(k)?.get(m);
   const syncDay = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: TZ });
   const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
   // `paid`, `card`, `day`, `flag`: for Spend vs make (ledger.ts). A card payment is reported by Stripe; another way is marked paid by Alex.

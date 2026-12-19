@@ -207,17 +207,18 @@ const runs = (l: Row, m: string) => { const s = String(l.since ?? l.starts).slic
  * When two lines of one provider run in the same month, the first carries the amount and the other counts $0 that month, so nothing counts twice.
  * Returns, by provider, the months reported that no typed line runs in, so the caller can show them as lines of their own.
  */
-export function putSynced(lines: Row[], synced: Synced, months: string[]) {
+export function putSynced(lines: Row[], synced: Synced, months: string[], every: Row[] = lines) {
   const loose = new Map<ProviderKey, string[]>();
   for (const p of PROVIDERS) {
     if (!p.owns) continue;
-    const got = synced.get(p.key), mine = lines.filter((l) => p.owns!(l)).sort((a, b) => Number(a.id) - Number(b.id));
+    // `every`: all typed lines, also those that don't run in these months, so one that ended still says the provider is typed in.
+    const got = synced.get(p.key), mine = lines.filter((l) => p.owns!(l)).sort((a, b) => Number(a.id) - Number(b.id)), typedAtAll = every.some((l) => p.owns!(l));
     if (!got) continue;
     for (const m of months) {
       const s = got.get(m); if (!s) continue;
       const on = mine.filter((l) => runs(l, m));
       // No typed line runs then: counted on its own only when there is no typed line for it at all. One that ended (or starts later) says it isn't paid for that month.
-      if (!on.length) { if (!mine.length) loose.set(p.key, [...(loose.get(p.key) ?? []), m]); continue; }
+      if (!on.length) { if (!typedAtAll) loose.set(p.key, [...(loose.get(p.key) ?? []), m]); continue; }
       on.forEach((l, i) => { l.synced = { ...(l.synced ?? {}), [m]: i === 0 ? s.cents : 0 }; l.syncedAt = { ...(l.syncedAt ?? {}), [m]: s.at }; l.syncedBy = p.key; });
     }
   }
