@@ -11,7 +11,7 @@ import FootPart from './site/Foot';
 import Nudge from './site/Nudge';
 import Logo from './site/Logo';
 import How from './site/How';
-import { AD, ADS, OPENING } from './site/ads';
+import { AD, ADS, NEARBY, OPENING } from './site/ads';
 import Book from './site/Book';
 import { Arrow } from './site/Arrow';
 import { Card, Quickly } from './site/Ways';
@@ -73,7 +73,8 @@ export default function App({ Inbox }: { Inbox: ComponentType }) {
   const look = useCallback((id: ProjectId) => { startTransition(() => setLast(id)); saw(id); }, []);
   useEffect(startTracking, []);
   // A line or two name the visitor's state, once the page is up (site/where.ts). Only the pages for ads have one.
-  useEffect(() => { if (OPENING) where(); }, []);
+  // A Local-visits page already says "We're nearby" (Quick.tsx); a state's name beside it could read as meetings anywhere in that state.
+  useEffect(() => { if (OPENING && !NEARBY) where(); }, []);
   const [last, setLast] = useState<ProjectId>(PROJECTS[0].id);
   // Opening a project adds one step to the history, so the Back button closes it instead of leaving the site.
   // The browser takes a moment to go back; a second tap on Close in that moment would leave the site.
