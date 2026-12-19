@@ -127,7 +127,8 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
       const rest = await call<ClientDocs>('checkins').catch(() => null); setNext(openOf(rest).find((x) => x.id !== d.id) ?? null);
       setD(r); setA(r.answers); setDir('on'); setAt(n + 1); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
-    catch (e) { const err = e as ApiError; say(err.message, true); if (err.status === 409 && /sent this check-in already/.test(err.message)) { const r = await call<ClientDoc>(`checkins/${d.id}`).catch(() => null); if (r) { setD(r); setA(r.answers); setAt(n); } } }
+    // Refused: the server knows more than this page. Sent already on another device: what was sent. Else (our login box was set up meanwhile, or the questions changed) the check-in as it is now, with what is open marked.
+    catch (e) { const err = e as ApiError; say(err.message, true); if (err.status === 409) { const r = await call<ClientDoc>(`checkins/${d.id}`).catch(() => null); if (r && /sent this check-in already/.test(err.message)) { setD(r); setA(r.answers); setAt(n); } else if (r) { setD(r); setMissing(r.doc.questions.filter((q) => !isAnswered(q, a[q.id], r.box_ready)).map((q) => q.id)); } } }
     finally { setBusy(''); }
   };
 
