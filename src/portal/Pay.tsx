@@ -73,7 +73,7 @@ export function PlanStarted({ p }: { p: Proj }) {
   if (state === 'open') return <><Top back={['#payments', 'Payments']} title="Nothing has started." /><div className="wide body narrow"><PlanPart p={p} /></div></>;
   if (!runs) return <Waiting went={state === 'waiting' || state === 'paid'} slow={slow} card={!!first} />;
   return <>
-    <Top back={['#payments', 'Payments']} title={first ? "Done. It's by card from now on." : plan.what === 'care' ? 'I look after it from now on.' : 'The line comes off.'} sub={`${money(plan.amount)}${plusTax(plan.tax)} a month, until you stop it.`} />
+    <Top back={['#payments', 'Payments']} title={first ? "Done. It's by card from now on." : plan.what === 'care' ? 'We look after it from now on.' : 'The line comes off.'} sub={`${money(plan.amount)}${plusTax(plan.tax)} a month, until you stop it.`} />
     <div className="wide body narrow"><section className="sheet"><p>{plan.what === 'care' ? `Hosting, updates, backups and small changes to your ${thing(p)} are with me${first ? '' : ' now'}.` : `I take the small gerz.dev line off your ${thing(p)}.`}{first ? ` Nothing is charged until ${day(first)}.` : plan.renews_on && ` The next payment is on ${day(plan.renews_on)}.`} You can stop any month, under Payments.</p><div className="acts"><Go href="#">See your project</Go><a className="calm" href="#payments">Your payments</a></div></section></div>
   </>;
 }
