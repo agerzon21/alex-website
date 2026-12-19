@@ -1,6 +1,8 @@
 import { tick } from './booking.js';
+import { clientPushes } from './client-push.js';
 import { abortOffsite, offsite, offsiteOn } from './offsite.js';
 import { production } from './host.js';
+import { pushes } from './push.js';
 import { claim } from './util.js';
 import { noticed, watch } from './watch.js';
 
@@ -25,6 +27,9 @@ const every = () => Math.min(60, Math.max(5, Number(process.env.OFFSITE_EVERY_MI
 export const JOBS: Job[] = [
   { name: 'watch', slot: at(11), run: () => watch() }, // vercel.json: "0 11 * * *"
   { name: 'tick', slot: at(23, 0), run: () => tick().catch((e) => noticed(e, 'tick')) }, // vercel.json: "0 23 * * 0"
+  // What quiet hours held overnight, as GET /api/morning does: vercel.json "0 13 * * *" and "/api/morning?at=16" at "0 16 * * *". Both never throw.
+  { name: 'morning', slot: at(13), run: () => Promise.all([clientPushes(), pushes()]) },
+  { name: 'morning16', slot: at(16), run: () => Promise.all([clientPushes(), pushes()]) },
   { name: 'offsite', slot: (now) => (offsiteOn() ? String(Math.floor(+now / (every() * 60_000))) : null), run: () => offsite() },
 ];
 
