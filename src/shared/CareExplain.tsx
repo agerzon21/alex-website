@@ -29,14 +29,15 @@ function Clock({ minutes, small }: { minutes: number | null; small?: boolean }) 
   </span>;
 }
 
-function Body({ minutes, ask }: { minutes: number | null; ask?: string }) {
+/** `H`: the level of the three small headings, one below the heading they stand under (axe heading-order): h4 under our own h3, h3 where the page's h2 says it already. */
+function Body({ minutes, ask, H = 'h4' }: { minutes: number | null; ask?: string; H?: 'h3' | 'h4' }) {
   const [before, after] = CARE_ASK.split('a change request');
   return <>
     <div className="cx-time"><Clock minutes={minutes} /><div><b>{minutesSaid(minutes)}</b><span>Unused minutes aren't saved up.</span></div></div>
-    <div className="cx-every"><h4 className="cx-k">Every month</h4><ul className="cx-l">{CARE_EVERY.map((x) => <li key={x.mark}><Ic n={x.mark} /><span><b>{x.name}</b> {x.what}</span></li>)}</ul></div>
+    <div className="cx-every"><H className="cx-k">Every month</H><ul className="cx-l">{CARE_EVERY.map((x) => <li key={x.mark}><Ic n={x.mark} /><span><b>{x.name}</b> {x.what}</span></li>)}</ul></div>
     <div className="cx-cols">
-      <div className="cx-col cx-yes"><h4 className="cx-k"><Ic n="tick" />Included</h4><ul className="cx-l">{SMALL_CHANGES.map((x) => <li key={x}><Ic n={picOf(x)} /><span>{x}</span></li>)}</ul></div>
-      <div className="cx-col cx-quote"><h4 className="cx-k"><Ic n="tag" />Quoted first</h4><ul className="cx-l">{QUOTED_FIRST.map((x) => <li key={x}><Ic n={picOf(x)} /><span>{x}</span></li>)}</ul><span className="cx-note">Its price first, then your yes.</span></div>
+      <div className="cx-col cx-yes"><H className="cx-k"><Ic n="tick" />Included</H><ul className="cx-l">{SMALL_CHANGES.map((x) => <li key={x}><Ic n={picOf(x)} /><span>{x}</span></li>)}</ul></div>
+      <div className="cx-col cx-quote"><H className="cx-k"><Ic n="tag" />Quoted first</H><ul className="cx-l">{QUOTED_FIRST.map((x) => <li key={x}><Ic n={picOf(x)} /><span>{x}</span></li>)}</ul><span className="cx-note">Its price first, then your yes.</span></div>
     </div>
     <ul className="cx-l cx-how"><li><Ic n="chat" /><span>{ask ? <>{before}<a href={ask}>a change request</a>{after}</> : CARE_ASK}</span></li><li><Ic n="stop" /><span>{CARE_STOP}</span></li></ul>
   </>;
@@ -49,6 +50,6 @@ function Body({ minutes, ask }: { minutes: number | null; ask?: string }) {
  */
 export default function CareExplain({ minutes, ask, fold, title = 'What care means' }: { minutes: number | null | undefined; ask?: string; fold?: boolean; title?: string }) {
   const m = minutes ?? null;
-  if (fold) return <details className="cx-fold"><summary><Clock minutes={m} small /><span className="cx-say"><b>What care includes</b><small>{minutesSaid(m)}</small></span><Ic n="down" /></summary><div className="cx cx-open"><Body minutes={m} ask={ask} /></div></details>;
-  return <section className="cx" aria-label={title || 'What care means'}>{title && <h3 className="cx-h">{title}</h3>}<Body minutes={m} ask={ask} /></section>;
+  if (fold) return <details className="cx-fold"><summary><Clock minutes={m} small /><span className="cx-say"><b>What care includes</b><small>{minutesSaid(m)}</small></span><Ic n="down" /></summary><div className="cx cx-open"><Body minutes={m} ask={ask} H="h3" /></div></details>;
+  return <section className="cx" aria-label={title || 'What care means'}>{title && <h3 className="cx-h">{title}</h3>}<Body minutes={m} ask={ask} H={title ? 'h4' : 'h3'} /></section>;
 }
