@@ -226,7 +226,10 @@ async function planPage(req: Request, me: Due['person'], p: Row, what: 'care' | 
   if (deal && !deal.starts) throw new Fail(409, 'You add your card once your project is live. Nothing is charged before then.');
   const dollars = what === 'line' ? plan.line : year ? yearlyOf(plan.amount) : plan.amount, cents = year ? (plan.by ? careCents(yearlyOf(plan.amount), plan.by.rate, plan.by.hosting) : 0) : Math.round(((what === 'line' ? plan.line_tax : plan.tax) ?? 0) * 100);
   if (!dollars) throw new Fail(409, 'This plan has no price yet. Write to us, and we will look at it.');
-  const consent = deal?.consent ? (await one(`SELECT id::int FROM care_consents WHERE project_id = $1 AND person_id = $2 AND via = 'proposal' ORDER BY at DESC, id DESC LIMIT 1`, [p.id, me.id]))?.id ?? null : what === 'care' ? await agree(plan) : null;
+  // The yes with the proposal covers the price and the plan it named, nothing more: a project price raised afterwards (the project form), or another plan, needs a new yes first.
+  const yes = deal?.consent ? await one(`SELECT id::int, copy->'plan'->>'monthly' AS monthly, copy->'plan'->>'interval' AS every FROM care_consents WHERE project_id = $1 AND person_id = $2 AND via = 'proposal' ORDER BY at DESC, id DESC LIMIT 1`, [p.id, me.id]) : null;
+  if (deal && yes && (!(plan.amount <= Number(yes.monthly)) || (yes.every ?? 'month') !== deal.plan)) throw new Fail(409, 'The price of your care is not the one you agreed to with your proposal. Write to us, and we will sort it out before anything is charged.');
+  const consent = deal?.consent ? yes?.id ?? null : what === 'care' ? await agree(plan) : null;
   for (const c of await pagesAhead(p.id)) if ((await close(c)) === 'complete') throw new Fail(409, WAIT);
   const at = home(req), tax = cents ? { cents, rate: plan.by!.rate, hosting: what === 'line' || dollars <= NO_CREDIT ? 0 : plan.by!.hosting } : undefined;
   return checkout({ target: `plan:${p.id}`, what, cents: dollars * 100 + cents, ...(tax ? { tax } : {}), name: `${p.name}: ${what === 'care' ? (year ? 'care plan, yearly' : 'care plan') : 'without the gerz.dev line'}`.slice(0, 200), payment: null, project: p.id, person: me, via: 'portal', first, hand, consent, ...(year ? { every: 'year' as const } : {}), ...(deal ? { agreed: true } : {}), ok: `${at}/portal#plan/${p.id}`, no: `${at}/portal#payments` });
