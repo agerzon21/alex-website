@@ -25,7 +25,7 @@ const of = (pack: Package) => ({ pack, name: pack.name, line: pack.line, price: 
 // The server guesses the kind of project from the words of a proposal (app, book, order, pay, shop), so the simple website and SEO avoid those.
 const ALL: Start[] = [
   { key: 'website', ...of(PACKAGES[0]), title: 'a new website', steps, needs: [CONTENT, DOMAIN, DECIDES],
-    without: [TEXTS, 'Reservations, a store or a sign-in. We can add them, and you see the price first.', 'Your web address and hosting. Those companies bill you directly. If we look after the site, hosting is included.'] },
+    without: [TEXTS, 'Reservations, a store or a sign-in. We can add them, and you see the price first.', 'Your web address and hosting. Those companies bill you directly, also while we look after the site.'] },
   { key: 'brain', ...of(PACKAGES[1]), title: 'a website that searches, compares and explains', steps, needs: ['Your data, in whatever form you have it: a list, a spreadsheet or your current site.', CONTENT, DOMAIN, DECIDES],
     without: ['Collecting the data or typing it in. We work with what you send us.', `What other companies charge, for example for hosting, maps or card payments. ${OTHERS}`, EXTRA] },
   { key: 'runs', ...of(RUNS), title: 'a website that runs your business', steps, needs: ['Your rules: what people can book, when, and what happens when they cancel.', WHEN_PAID, CONTENT, DOMAIN, DECIDES],
