@@ -43,7 +43,7 @@ export const TEMPLATES: { key: 'site' | 'app'; name: string; hint: string; servi
   { key: 'app', name: 'App in the stores', hint: 'Apple and Google, this app only', services: ['apple', 'google'] },
 ];
 
-export const NEVER = 'Never send a password or a key, here or anywhere. An invite is all we need.';
+export const NEVER = 'Never type a password or a key into a message. An invite is best. For an account that can\'t invite us, use "Send us a login" below: it is locked on your device first.';
 
 /** The steps a client follows for one service. Our names come from Alex's settings; one that isn't known yet is asked for in Messages instead of guessed. */
 /**

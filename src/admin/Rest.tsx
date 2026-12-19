@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { LoginBoxSetup } from './LoginBox';
 import { ago, api } from './api';
 import { fix, Known } from './Helper';
 import { note, oops, refresh, useData } from './store';
@@ -34,6 +35,7 @@ export function Assistant({ signOut, signOutAll, ready }: { signOut: () => void;
       <Landing />
       <Everything />
       <NotifyLink />
+      <LoginBoxSetup />
       <Block title="Our names"><p className="quiet-line">The email, GitHub, Apple and Google names clients invite us with. <a href="#names">See and change them</a></p></Block>
       <AgentAccess />
       <SignOut here={signOut} everywhere={signOutAll} />

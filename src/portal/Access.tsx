@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AccessLine, ClientAccess } from '../shared/access';
+import { byLogin } from '../shared/secretbox';
 import { ApiError, call, near } from './api';
 import { Go, Icon, Row, Top, usePortal } from './ui';
 import './access.css';
@@ -42,13 +43,14 @@ export default function Access() {
   return <>
     <Top title="Access" sub="Invite us into your own accounts. You can remove us any time." back={['#', 'Home']} />
     <div className="wide body acc">
-      <p className="acc-never"><Icon n="check" /><span>No passwords or keys, ever. An invite is enough.</span></p>
+      <p className="acc-never"><Icon n="check" /><span>No passwords or keys in messages. An invite is best.</span></p>
       {!d ? <p className="soft" role="status">One moment.</p> : !d.projects.length ? <section className="sheet"><h2>Nothing to do here.</h2><p>When we need access to an account, it shows up here.</p></section>
         : d.projects.map((p) => <section className="group" key={p.id}>
           {many && <h2>{p.name}</h2>}
           {p.handoff && <div className="sheet acc-done"><h3>Handed back {on(p.handoff.done_on)}.</h3><ul>{p.lines.map((l) => <li key={l.id} className={l.removed_on ? 'gone' : 'stays'}><Icon n={l.removed_on ? 'check' : 'more'} /><span><b>{l.name}</b>{l.removed_on ? `Removed ${on(l.removed_on)}` : `Stays: ${l.why}`}</span></li>)}</ul></div>}
           {!p.handoff && p.lines.map((l) => <Line key={l.id} l={l} busy={busy === l.id} tick={tick} />)}
         </section>)}
+      {d && <p className="acc-foot"><Icon n="lock" /><span>An account that can't invite us, like a test login for the app stores? <a className="link" href="#send-login">Send us a login</a></span></p>}
     </div>
   </>;
 }
@@ -59,6 +61,7 @@ function Line({ l, busy, tick }: { l: AccessLine; busy: boolean; tick: (l: Acces
     <p className="tag"><b id={`acc${l.id}`}>{l.name}</b><span className={`acc-badge ${l.state}`}>{state}</span></p>
     {l.role && <p className="acc-role">We get: {l.role}</p>}
     {l.state === 'asked' && l.how.length > 0 && <details className="acc-how"><summary><span>How?</span><Icon n="down" /></summary><ol className="acc-steps">{l.how.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
+    {(l.state === 'asked' || l.state === 'sent') && byLogin(l.service) && <p className="acc-login"><Icon n="lock" /><a className="link" href={`#send-login/${l.id}`}>{(l.service as string) === 'login' ? 'Send the test login here, locked' : "Can't invite us? Send us a login"}</a></p>}
     {l.state === 'asked' && <div className="acts"><Go icon="check" busy={busy} onClick={() => tick(l, true)}>{link ? 'I sent the link' : 'I sent the invite'}</Go></div>}
     {l.state === 'sent' && <><p className="acc-said">Sent {on(l.sent_on!)}. We'll confirm when it arrives.</p><button className="link" disabled={busy} onClick={() => tick(l, false)}>I haven't sent it yet</button></>}
     {l.state === 'got' && <p className="acc-said">We have it since {near(l.got_on!)}. {l.why ? `It stays after the project: ${l.why}` : 'You remove us at the end.'}</p>}

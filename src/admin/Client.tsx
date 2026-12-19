@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ClientLogins } from './LoginBox';
 import { shownPhone } from '../shared/typed';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Project, type Proposal, type Stage } from '../shared/platform';
 import { callOf, missing, needed } from '../shared/call';
@@ -119,6 +120,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{oneLine(t.last, t.mine)}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {/* The note sits under the messages, where Alex reads and writes about them. */}
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>
+          {d.projects.length > 0 && <ClientLogins person={p.id} />}
           {d.projects.length > 0 && <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">No changes asked for.</p>}</Block>}
           <Block title="Dates" act={<button className="btn small addpill" onClick={() => openAdd({ what: 'event', person_id: p.id, project_id: d.projects[0]?.id })}><Icon n="plus" s={16} />Add</button>}>{d.events.some((e) => dayOf(e.starts_at) >= today()) ? <Agenda events={d.events} from={today()} who={false} /> : <p className="quiet-line">Nothing planned.</p>}</Block>
           {!d.projects.length && projects}

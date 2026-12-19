@@ -11,3 +11,16 @@
 .acc-got,.acc-removed{padding-bottom:1.125rem}
 .acc-done ul{display:grid;gap:.625rem;margin-top:.75rem}.acc-done li{display:flex;gap:.625rem;align-items:flex-start}.acc-done li .i{flex:none;width:1.25rem;height:1.25rem;margin-top:.125rem;fill:none;stroke:var(--good);stroke-width:2.4}.acc-done li.stays .i{stroke:var(--mut)}.acc-done li span{display:grid;color:var(--mut);overflow-wrap:anywhere}.acc-done li b{color:var(--text)}
 .acc-how{margin-top:.5rem}.acc-how summary{display:inline-flex;align-items:center;gap:.375rem;min-height:2.75rem;font-weight:650;color:var(--text);text-decoration:underline;text-underline-offset:.2em;cursor:pointer;list-style:none}.acc-how summary::-webkit-details-marker{display:none}.acc-how summary .i{width:1.125rem;height:1.125rem;transition:transform .25s var(--ease)}.acc-how[open] summary .i{transform:rotate(180deg)}.acc-how .acc-steps{margin:.25rem 0 .5rem}.acc-line .acts{margin-top:.75rem}
+
+/* Send us a login (SendLogin.tsx), and the ways to it on the access list. */
+.acc-login,.acc-foot{display:flex;gap:.5rem;align-items:center;margin-top:.5rem;line-height:1.35}.acc-foot{margin-top:.25rem;color:var(--mut)}.acc-foot span{min-width:0}
+.acc-login .i,.acc-foot .i,.sl-lock .i,.sl-sent .i{flex:none;width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:2}
+.sl-form{display:grid;gap:1rem}.sl-form .acts{margin-top:.25rem}.sl-form .err:not(:empty){margin-top:0}
+.sl-lock{display:flex;gap:.625rem;align-items:flex-start;padding:.875rem 1rem;border-radius:.875rem;background:var(--tint);color:var(--text);line-height:1.4}.sl-lock .i{margin-top:.0625rem;stroke:var(--good);stroke-width:2.4}
+.sl-f label{margin-bottom:.375rem}.sl-f label .soft{font-weight:450}
+.sl-select{display:block;width:100%;min-height:3.25rem;padding:.75rem 1rem;border:1.5px solid var(--edge);border-radius:.75rem;background:#fff;color:var(--text);font-size:1.125rem}
+.sl-pass{position:relative}.sl .sl-pass input#sl-secret{padding-right:5rem}.sl-pass .link{position:absolute;top:50%;right:.75rem;transform:translateY(-50%);min-height:2.75rem;padding:0 .25rem}
+.sl-hide{-webkit-text-security:disc}
+.sl-done .acts{align-items:center}
+.sl-sent{display:grid;gap:.75rem}.sl-sent li{display:flex;gap:.75rem;align-items:flex-start;padding:1rem 1.125rem;border-radius:1rem;background:var(--sheet);box-shadow:0 0 0 1px rgba(16,19,28,.045)}.sl-sent li>span{display:grid;gap:.125rem;min-width:0;overflow-wrap:anywhere;color:var(--body);line-height:1.4}.sl-sent b{color:var(--text)}.sl-sent small{color:var(--mut)}
+.sl-sent .i{margin-top:.125rem;color:var(--mut)}.sl-opened .i{color:var(--good)}.sl-expired>span>span,.sl-renewed>span>span{color:var(--mut)}

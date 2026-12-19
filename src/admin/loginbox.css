@@ -1,0 +1,11 @@
+/* The login box (LoginBox.tsx): what clients sent, opening one, and setting it up. */
+.sb .todo .btn .i{margin-left:-4px}.sb .todo p a{color:inherit}
+.sb .sb-expired b,.sb .sb-renewed b,.sb .sb-opened b{font-weight:560;color:var(--soft)}
+.sb-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px}
+.sb-open>p{margin:0;line-height:1.45}
+.sb-warn{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:#fff6e0;color:var(--text);font-weight:560}.sb-warn .i{flex:none;margin-top:2px;color:#a35d00}
+.sb-err{margin:0;color:var(--bad);font-weight:600}
+.sb-login{display:grid;gap:14px;margin:0}.sb-login>div{display:grid;gap:6px;min-width:0}.sb-login dt{font-weight:600}.sb-login dd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;min-width:0}
+.sb-login code{flex:1 1 12rem;min-width:0;padding:10px 12px;border-radius:8px;background:var(--bg);font:500 16px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap;user-select:all}
+.sb-login dd p{margin:0;flex:1 1 100%;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:560px){.sb .todo{flex-wrap:wrap}.sb .todo>div{flex:1 1 100%}.sb .todo .btn{width:100%}}

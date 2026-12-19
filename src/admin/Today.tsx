@@ -19,6 +19,7 @@ import { DueTodo } from './Deadlines';
 import { answered, AwayLine, LateClocks, sameClock } from './Clock';
 import { WeekNudge } from './Busy';
 import MoneyCard from './MoneyCard';
+import { LoginsWaiting } from './LoginBox';
 
 type Row = Next & { person: string | null };
 const same = (a: Next, b: Next) => a.where === b.where && a.id === b.id;
@@ -57,6 +58,7 @@ export default function Today({ ready }: { ready: { agent: boolean } }) {
           <Block title="Needs you">{listed ? <ul className="todos">{waiting.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={i === 0 && !late.length} clock={timer(n)} />)}{dlNow.map((x, i) => <DueTodo key={x.key} d={x} main={!waiting.length && !late.length && i === 0} />)}</ul> : null}
             {need === 0 && <p className="quiet-line">{after.length + dlLater.length ? 'All answered. What comes next is below.' : <>New ideas from the site and emails show up here. Somebody called? <button className="txt" onClick={() => openAdd({ what: 'client' })}>Add them</button></>}</p>}
           </Block>
+          <LoginsWaiting />
           {after.length + dlLater.length > 0 && <Block title="After that"><ul className="todos">{after.map((n, i) => <Todo key={`${n.where}${n.id}${n.what}`} n={n} main={!need && i === 0} />)}{dlLater.map((x, i) => <DueTodo key={x.key} d={x} main={!need && !after.length && i === 0} />)}</ul></Block>}
           {!!c.spam && <p className="quiet-line"><a className="txt" href="#inbox/spam">The assistant moved {c.spam} to Spam</a></p>}
           {!!c.lessons && <p className="quiet-line">Your assistant noticed {c.lessons === 1 ? 'something' : `${c.lessons} things`} in how you answer. <a className="txt" href="#assistant">Should it remember {c.lessons === 1 ? 'it' : 'them'}?</a></p>}
