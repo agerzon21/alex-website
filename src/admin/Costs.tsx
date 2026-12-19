@@ -13,7 +13,8 @@ type Month = { month: string; rows: Cell[]; cents: number; about: boolean };
 type Price = { id: number; cents: number; repeats: 'month' | 'year' | 'once'; from: string; until: string | null };
 /** A cost no service owns (server/costs.ts saveOther): Fax.Plus until the EIN arrives. `ends`: its last day; `ended`: that day has passed, so it counts no more. Older servers send none. */
 /** `cents`: the full amount; `share_percent`: gerz.dev's part (100: not shared); `first`: the first month's (or year's) price when it differs. Older servers send none of these. */
-export type Other = { id: number; label: string; cents: number; repeats: 'month' | 'year'; from: string; ends: string | null; ended: boolean; mine: boolean; share_percent: number; shared_with?: string | null; category?: string | null; first?: number | null; note?: string | null };
+/** `history`: "$22 until Nov 2026, $33 from Dec 2026" once its price or part changed (server/costs.ts money_prices); `cents` and `share_percent` are this month's. */
+export type Other = { id: number; label: string; cents: number; repeats: 'month' | 'year'; from: string; ends: string | null; ended: boolean; mine: boolean; share_percent: number; shared_with?: string | null; category?: string | null; first?: number | null; note?: string | null; history?: string | null };
 type Data = { month: string; months: Month[]; next: Month; missing: { key: string; name: string; per: 'month' | 'year' }[]; mail: { month: number; plan: number | null }; services: { key: string; name: string; cost: string; per: 'month' | 'year'; prices: Price[] }[]; others?: Other[] };
 
 const usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -88,7 +89,7 @@ function PriceForm({ s, now, done }: { s: Data['services'][number]; now: string;
  */
 function Others({ list }: { list: Other[] }) {
   const [open, setOpen] = useState<number | 'new' | null>(null), on = list.filter((l) => !l.ended), ended = list.filter((l) => l.ended);
-  const row = (l: Other) => <li key={l.id} className={l.ended ? 'cs-ended' : ''}><div><span><b>{l.label}</b><small>{costLine(l)}</small>{l.note && <small className="cs-note">{l.note}</small>}</span>
+  const row = (l: Other) => <li key={l.id} className={l.ended ? 'cs-ended' : ''}><div><span><b>{l.label}</b><small>{costLine(l)}</small>{l.history && <small className="cs-hist">{l.history}</small>}{l.note && <small className="cs-note">{l.note}</small>}</span>
     <button className="btn small" aria-expanded={open === l.id} aria-label={`${open === l.id ? 'Close' : 'Change'}: ${l.label}`} onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Close' : 'Change'}</button></div>
     {open === l.id && <CostForm l={l} done={() => setOpen(null)} />}</li>;
   return <Block title="Other and temporary" className="cs-prices cs-others" act={<button className="txt" aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? null : 'new')}>{open === 'new' ? 'Close' : 'Add one'}</button>}>
@@ -118,12 +119,15 @@ export function CostForm({ l, done }: { l?: Other; done: () => void }) {
   const [f, setF] = useState({ label: l?.label ?? '', amount: dollars(l?.cents), first: dollars(l?.first), repeats: (l?.repeats ?? 'month') as 'month' | 'year' | 'once', starts: l?.from ?? today(), ends: l?.ends ?? null as string | null,
     note: l?.note ?? '', category: l?.category ?? '', shared: (l?.share_percent ?? 100) < 100, share: String(l && l.share_percent < 100 ? l.share_percent : 50) });
   const [busy, setBusy] = useState(false), [sure, setSure] = useState(false), set = (o: Partial<typeof f>) => setF({ ...f, ...o }), once = f.repeats === 'once';
+  // A new price or part counts from a month (this one unless chosen); the months before keep theirs. Asked only when one of them changes.
+  const [since, setSince] = useState(today().slice(0, 7)), repriced = !!l && (cents(f.amount) !== l.cents || (f.shared ? Number(f.share) : 100) !== (l.share_percent ?? 100));
+  const first0 = (l?.from ?? today()).slice(0, 7), sinceList = Array.from({ length: 49 }, (_, i) => shift(today().slice(0, 7), 12 - i)).filter((m) => m >= first0).map((v) => ({ v, label: name(v) }));
   const guess = catName(catOf(f.label)), cats = [{ v: '', label: f.label.trim() ? `From the name: ${guess}` : 'From the name' }, ...CATS.map(([v, label]) => ({ v, label }))];
   const post = async (body: object, said: string) => { setBusy(true); try { await api(`admin/costs/other${l ? `/${l.id}` : ''}`, body); note(said); refresh(); done(); } catch (x) { oops(x); } setBusy(false); };
   const save = (e: FormEvent) => {
     e.preventDefault(); const name = f.label.trim(), c = cents(f.amount), p = f.shared ? Number(f.share) : 100;
-    post({ label: f.label, amount: f.amount, first: once ? '' : f.first, starts: f.starts, ends: once ? null : f.ends, note: f.note, category: f.category, shared: f.shared, share: f.shared ? f.share : '', ...(l ? {} : { repeats: f.repeats }) },
-      `${name} is ${l ? 'saved' : 'added'}${f.shared && c > 0 ? `: ${usd(Math.round((c * p) / 100))} of ${usd(c)} counts for gerz.dev` : ''}`);
+    post({ label: f.label, amount: f.amount, first: once ? '' : f.first, starts: f.starts, ends: once ? null : f.ends, note: f.note, category: f.category, shared: f.shared, share: f.shared ? f.share : '', ...(l ? { from: since } : { repeats: f.repeats }) },
+      `${name} is ${l ? 'saved' : 'added'}${repriced ? `, the new price from ${monthName(`${since}-01`)}` : ''}${f.shared && c > 0 ? `: ${usd(Math.round((c * p) / 100))} of ${usd(c)} counts for gerz.dev` : ''}`);
   };
   return <form className="cf" onSubmit={save} aria-label={l ? `Change ${l.label}` : 'Add a cost'}>
     <div className="cf-fields">
@@ -138,6 +142,7 @@ export function CostForm({ l, done }: { l?: Other; done: () => void }) {
     </div>
     <div className="cf-row"><Toggle on={f.shared} set={(shared) => set({ shared })}>Shared with {PARTNER}</Toggle>
       {f.shared && <label className="cf-share"><span>gerz.dev pays</span><span className="pct"><input value={f.share} onChange={(e) => set({ share: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" aria-label="gerz.dev pays, in percent" required /><i aria-hidden>%</i></span></label>}</div>
+    {repriced && <div className="cf-row cf-since"><Field label="New price from" group><Select label="New price from" value={since} items={sinceList} set={setSince} /></Field><p className="soft cf-hint">{l.history ? `Now: ${l.history}. ` : ''}The months before {monthName(`${since}-01`)} keep what they cost.</p></div>}
     {f.shared && <p className="soft cf-hint">Only gerz.dev's part counts in your sums{cents(f.amount) > 0 && Number(f.share) > 0 ? `: ${usd(Math.round((cents(f.amount) * Number(f.share)) / 100))} of ${usd(cents(f.amount))}` : ''}. The full amount shows beside it.</p>}
     <div className="cf-go"><button className="btn" disabled={busy}>{busy ? 'Saving…' : l ? 'Save' : 'Add'}</button><button type="button" className="txt" onClick={done}>Cancel</button>
       {l?.mine && (sure ? <span className="cf-sure"><button type="button" className="btn small bad" disabled={busy} onClick={() => post({ remove: true }, `${l.label} is removed, from past months too`)}>Yes, remove it</button><button type="button" className="txt" onClick={() => setSure(false)}>No</button></span>

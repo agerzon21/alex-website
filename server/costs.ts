@@ -1,5 +1,6 @@
 import { q, tx, type Row } from './db.js';
 import { inUse, SERVICES, type Service } from './services.js';
+import { byKey, PROVIDERS, putSynced, syncedIn, TYPED_WHY } from './providers.js';
 import { cardState } from './stripe.js';
 import { GOT, TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
@@ -30,12 +31,36 @@ export const OTHER = 'other';
  * first_cents (Vero's first_amount, in cents): the price of the first period, the month (or year) it starts, when it differs (ElevenLabs: $11 the first month, then $22). note: anything to remember.
  * No sync exists yet: a line without a provider says "Not connected yet".
  */
+/**
+ * A line's price and gerz.dev's part in month `m`, from its history (money_prices, Alex December 19, 2026: a change counts from the month chosen, the months before keep theirs):
+ * the latest row from `m` or before, else the first row, else the line's own price. A line that was never changed has no rows, so it reads exactly as before.
+ * `l.prices`: [{ from: 'YYYY-MM', cents, share }], oldest first, as the queries below bring them. Without a month: the line's own, which is the price of this month.
+ */
+export const priceAt = (l: Row, m?: string): { cents: number; share: number } => {
+  const rows: { from: string; cents: number; share: number }[] = Array.isArray(l.prices) ? l.prices : [], own = { cents: Number(l.cents), share: Number(l.share_percent ?? 100) };
+  if (!m || !rows.length) return own;
+  const r = rows.filter((x) => x.from <= m).at(-1) ?? rows[0];
+  return { cents: Number(r.cents), share: Number(r.share ?? 100) };
+};
+/** The SQL that brings a line's history along as `prices`, for a query on money. */
+export const PRICES = `(SELECT json_agg(json_build_object('from', to_char(mp.from_month, 'YYYY-MM'), 'cents', mp.cents, 'share', mp.share_percent) ORDER BY mp.from_month) FROM money_prices mp WHERE mp.money_id = money.id) AS prices`;
 /** gerz.dev's part of a line: all of it, or its share of a cost shared with Vero Photography. Every sum counts this; the full amount shows beside it. */
-export const shareOf = (l: Row, m?: string) => { const p = Number(l.share_percent ?? 100), c = priceIn(l, m); return p > 0 && p < 100 ? Math.round((c * p) / 100) : c; };
-/** What a line costs in month `m`: its first price in the month it starts, if it has one, else its price. Without a month: its usual price. */
-export const priceIn = (l: Row, m?: string) => (m && l.first_cents != null && String(l.since ?? l.starts ?? '').slice(0, 7) === m ? Number(l.first_cents) : Number(l.cents));
+export const shareOf = (l: Row, m?: string) => { const p = priceAt(l, m).share, c = priceIn(l, m); return p > 0 && p < 100 ? Math.round((c * p) / 100) : c; };
+/**
+ * What a line costs in month `m`: what its provider reported for that month (providers.ts putSynced), else its first price in the month it starts, if it has one,
+ * else its price in that month. Without a month: its usual price.
+ */
+export const priceIn = (l: Row, m?: string) => (m && l.synced?.[m] != null ? Number(l.synced[m]) : m && l.first_cents != null && String(l.since ?? l.starts ?? '').slice(0, 7) === m ? Number(l.first_cents) : priceAt(l, m).cents);
 /** Said under a shared line: "50% of $22, shared with Vero Photography". */
-export const sharedSay = (l: Row, m?: string) => { const p = Number(l.share_percent ?? 100); return p > 0 && p < 100 ? `${p === 50 ? 'Half' : `${p}%`} of ${usd(priceIn(l, m))}, shared with ${l.shared_with || PARTNER}` : ''; };
+export const sharedSay = (l: Row, m?: string) => { const p = priceAt(l, m).share; return p > 0 && p < 100 ? `${p === 50 ? 'Half' : `${p}%`} of ${usd(priceIn(l, m))}, shared with ${l.shared_with || PARTNER}` : ''; };
+/** "$22 until Nov 2026, $33 from Dec 2026": a line's prices over time, when it has more than one. Shares that changed say so too. */
+export const historySay = (l: Row) => {
+  const rows: { from: string; cents: number; share: number }[] = (Array.isArray(l.prices) ? l.prices : []).filter((r: Row, i: number, a: Row[]) => i === 0 || r.cents !== a[i - 1].cents || r.share !== a[i - 1].share);
+  if (rows.length < 2) return null;
+  const mon = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const one = (r: { cents: number; share: number }) => `${usd(r.cents)}${r.share < 100 ? ` (${r.share}% ours)` : ''}`;
+  return rows.map((r, i) => (i < rows.length - 1 ? `${one(r)} until ${mon(shift(rows[i + 1].from, -1))}` : `${one(r)} from ${mon(r.from)}`)).join(', ');
+};
 const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
@@ -84,7 +109,7 @@ type Cell = { key: string; name: string; cents: number; about: boolean; basis: s
 export async function costs() {
   const now = thisMonth(), used = inUse();
   const [lines, ads, ai, cards, mails, disputes] = await Promise.all([
-    q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service, category, share_percent, shared_with, first_cents, note FROM money WHERE kind = 'out' ORDER BY starts, id`),
+    q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service, provider, category, share_percent, shared_with, first_cents, note, ${PRICES} FROM money WHERE kind = 'out' ORDER BY starts, id`),
     q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
     q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
     q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${CARD_FEE})::int AS c, count(*) FILTER (WHERE y.card_fee_cents IS NULL AND y.stripe_pi IS NOT NULL)::int AS guessed, count(*) FILTER (WHERE y.card_fee_cents IS NOT NULL)::int AS told, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS monthly FROM payments y WHERE ${BY_CARD} GROUP BY 1`),
@@ -103,30 +128,38 @@ export async function costs() {
   const cell = (s: Service, m: string): Cell | null => {
     const base = { key: s.key, name: s.name };
     if (s.cost === 'ads') { const r = A.get(m); return r ? { ...base, cents: r.c, about: false, basis: 'As Google\'s script reported it' } : null; }
-    if (s.cost === 'ai') { const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
-    if (s.cost === 'fees') { // Card fees, and what disputes cost (stripe.ts), as on the Money page.
+    if (s.cost === 'ai') { const y = got('openai', m); if (y) return { ...base, cents: y.cents, about: false, basis: `From OpenAI's own bill, synced ${syncDay(y.at)}` }; const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
+    if (s.cost === 'fees') { // Card fees, and what disputes cost (stripe.ts), as on the Money page. Stripe's own balance, once synced, holds both.
+      const y = got('stripe', m); if (y) return { ...base, cents: y.cents, about: false, basis: `From Stripe's balance: every fee it took, disputes too. Synced ${syncDay(y.at)}` };
       const r = C.get(m), d = D.get(m), said = d && `${d.c < 0 ? 'Given back for a won dispute' : 'Dispute fees'}: ${usd(Math.abs(d.c))}, as Stripe reported them`;
       return r || d ? { ...base, cents: (r?.c ?? 0) + (d?.c ?? 0), about: !!r && (r.guessed > 0 || r.monthly > 0), basis: [r && feeBasis(r), said].filter(Boolean).join('. ') } : null;
     }
-    const l = (own.get(s.key) ?? []).filter((x) => counts(x, m)); if (!l.length) return null;
+    const l = (own.get(s.key) ?? []).filter((x) => counts(x, m));
+    if (!l.length) { const p = byKey(s.key), y = p && loose.get(p.key)?.includes(m) ? got(p.key, m) : undefined; return y ? { ...base, cents: y.cents, about: false, basis: `From ${p!.from}, synced ${syncDay(y.at)}. No price typed in` } : null; }
     const mail = s.key === 'resend' && M.get(m) ? `. ${plain(M.get(m)!.n)} emails to people this month, sign-in codes not counted` : '';
     const shared = l.map((x) => sharedSay(x, m)).filter(Boolean)[0];
-    return { ...base, cents: l.reduce((t, x) => t + shareOf(x, m), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${shared ? `. ${shared}` : ''}${mail}` };
+    const sy = l.find((x) => x.synced?.[m] != null), by = sy && byKey(sy.syncedBy);
+    return { ...base, cents: l.reduce((t, x) => t + shareOf(x, m), 0), about: false, basis: `${by ? `From ${by.from}, synced ${syncDay(sy.syncedAt[m])}` : l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${shared ? `. ${shared}` : ''}${mail}${!by && TYPED_WHY[s.key] ? `. ${TYPED_WHY[s.key]}` : ''}` };
   };
-  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: shareOf(l, m), about: false, basis: [l.service === OTHER ? (l.repeats === 'once' ? `Once, ${dayName(l.starts)}` : `${l.repeats === 'year' ? 'Yearly' : 'Monthly'}, ${l.ends ? `${l.ends < today() ? 'ended' : 'until'} ${dayName(l.ends)}` : 'until you end it'}`) : l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page', l.first_cents != null && l.starts.slice(0, 7) === m ? `First ${l.repeats === 'year' ? 'year' : 'month'}, then ${usd(Number(l.cents))}` : '', sharedSay(l, m), l.note ?? ''].filter(Boolean).join('. ') }));
+  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: shareOf(l, m), about: false, basis: [l.service === OTHER ? (l.repeats === 'once' ? `Once, ${dayName(l.starts)}` : `${l.repeats === 'year' ? 'Yearly' : 'Monthly'}, ${l.ends ? `${l.ends < today() ? 'ended' : 'until'} ${dayName(l.ends)}` : 'until you end it'}`) : l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page', l.synced?.[m] != null ? `From ${byKey(l.syncedBy)?.from ?? 'its provider'}, synced ${syncDay(l.syncedAt[m])}` : l.first_cents != null && l.starts.slice(0, 7) === m ? `First ${l.repeats === 'year' ? 'year' : 'month'}, then ${usd(priceAt(l, shift(m, 1)).cents)}` : '', sharedSay(l, m), l.note ?? ''].filter(Boolean).join('. ') }));
 
   // From the first month with any cost, at most twelve.
   const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards, ...disputes].map((r) => r.m)].filter((m) => m <= now).sort();
   const start = firsts.length ? (firsts[0] > shift(now, -11) ? firsts[0] : shift(now, -11)) : now, list: string[] = [];
   for (let m = start; m <= now; m = shift(m, 1)) list.push(m);
-  const months = list.map((m) => { const rows = [...used.map((s) => cell(s, m)).filter((c): c is Cell => !!c), ...others(m)]; return { month: m, rows, cents: rows.reduce((t, r) => t + r.cents, 0), about: rows.some((r) => r.about) }; });
+  // What a provider's own API reported replaces the typed or worked-out amount of that month (providers.ts), here as on Money.
+  const synced = await syncedIn([...list, shift(now, 1)]), loose = putSynced(lines, synced, [...list, shift(now, 1)]), got = (k: string, m: string) => synced.get(k)?.get(m);
+  const syncDay = (at: string) => dayName(new Date(at).toLocaleDateString('en-CA', { timeZone: TZ }));
+  // A provider that reported a month no typed line runs in, and that no service of the site stands for (Anthropic's API, ElevenLabs), is a line of its own.
+  const unowned = (m: string): Cell[] => PROVIDERS.filter((p) => p.owns && !used.some((s) => s.key === p.key) && loose.get(p.key)?.includes(m)).map((p) => ({ key: `sync:${p.key}`, name: p.name, cents: got(p.key, m)!.cents, about: false, basis: `From ${p.from}, synced ${syncDay(got(p.key, m)!.at)}. No price typed in` }));
+  const months = list.map((m) => { const rows = [...used.map((s) => cell(s, m)).filter((c): c is Cell => !!c), ...others(m), ...unowned(m)]; return { month: m, rows, cents: rows.reduce((t, r) => t + r.cents, 0), about: rows.some((r) => r.about) }; });
 
   // Next month: the prices that run then, and for what is used, the average of the last three whole months.
   const next = shift(now, 1), whole = list.filter((m) => m < now).slice(-3), avg = (f: (m: string) => number) => (whole.length ? Math.round(whole.reduce((t, m) => t + f(m), 0) / whole.length) : 0);
   const ahead = [...used.flatMap((s): Cell[] => {
     if (s.cost === 'plan') { const c = cell(s, next); return c ? [{ ...c, basis: c.basis.replace(/\. .*/, '') }] : []; }
     const cents = avg((m) => cell(s, m)?.cents ?? 0); return cents ? [{ key: s.key, name: s.name, cents, about: true, basis: `The average of ${whole.length === 1 ? 'the last month' : `the last ${whole.length} months`}` }] : [];
-  }), ...others(next, false)];
+  }), ...others(next, false), ...unowned(next)];
   const priced = new Set(lines.filter((l) => l.repeats !== 'once').map((l) => ownerOf(l, used)?.key)), missing = used.filter((s) => s.cost === 'plan' && !priced.has(s.key)).map((s) => ({ key: s.key, name: s.name, per: s.per ?? 'month' }));
   const mailNow = M.get(now)?.n ?? 0;
   return {
@@ -137,7 +170,8 @@ export async function costs() {
     services: used.map((s) => ({ key: s.key, name: s.name, cost: s.cost, per: s.per ?? 'month', prices: (own.get(s.key) ?? []).map((l) => ({ id: l.id, cents: Number(l.cents), repeats: l.repeats, from: l.starts.slice(0, 7), until: l.ends?.slice(0, 7) ?? null })) })),
     /** Other and temporary costs: every line that repeats and belongs to no service, as Fax.Plus until the EIN arrives. One that ended shows as ended for a year, then only in the months it ran. */
     others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: Number(l.cents), repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER,
-      /** `cents` is the full amount; `share_percent` gerz.dev's part (100: not shared), so the page can say both. */ share_percent: Number(l.share_percent ?? 100), shared_with: l.shared_with ?? null, category: l.category ?? null, first: l.first_cents == null ? null : Number(l.first_cents), note: l.note ?? null })),
+      /** `cents` is the full amount; `share_percent` gerz.dev's part (100: not shared), so the page can say both. */ share_percent: Number(l.share_percent ?? 100), shared_with: l.shared_with ?? null, category: l.category ?? null, first: l.first_cents == null ? null : Number(l.first_cents), note: l.note ?? null,
+      /** "$22 until Nov 2026, $33 from Dec 2026" once its price or part changed (money_prices); null before. */ history: historySay(l), provider: l.provider ?? null })),
   };
 }
 
@@ -182,7 +216,7 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
   const label = str(b.label, 120).replace(/\s+/g, ' ').trim(), cents = price(b.amount), first = b.first == null || String(b.first).trim() === '' ? null : price(b.first);
   if (first !== null && (!(first >= 0) || first > 1e8)) throw new Fail(400, 'Type what the first month costs, or leave it empty.');
   if (id) {
-    const l = (await q(`SELECT id::int, label, service, starts::text, ends::text, repeats FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
+    const l = (await q(`SELECT id::int, label, service, starts::text, ends::text, repeats, cents, share_percent, ${PRICES} FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
     if (!l || ownerOf(l, inUse())) throw new Fail(404, 'That cost is gone.');
     if (b.remove === true) { await q(`DELETE FROM money WHERE id = $1`, [id]); return { ok: true }; }
     if (starts !== l.starts && badStart(starts)) throw new Fail(400, 'Choose the day it starts.');
@@ -190,18 +224,37 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
     if (has('amount') && (!(cents > 0) || cents > 1e8)) throw new Fail(400, 'Type what it costs.');
     const from = starts ?? l.starts, to = has('ends') ? ends : l.ends;
     if (to !== null && to < from) throw new Fail(400, 'It can\'t end before it started.');
+    // A new price or part counts from a month on (Alex, December 19, 2026): this month unless said, never before the line starts. The months before keep theirs.
+    const priced = has('amount') || typeof b.shared === 'boolean', first0 = from.slice(0, 7);
+    let since = b.from == null || b.from === '' ? thisMonth() : str(b.from, 7);
+    if (priced && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(since) || since > shift(thisMonth(), 12))) throw new Fail(400, 'Choose the month the new price starts.');
+    if (since < first0) since = first0;
     // Only what was sent changes: the End form sends the day alone, the Change form all of it.
     const set: [string, unknown][] = [];
     if (has('ends')) set.push(['ends', ends]);
     if (starts !== null && starts !== l.starts) set.push(['starts', starts]);
     if (has('label')) set.push(['label', label]);
-    if (has('amount')) set.push(['cents', cents]);
     if (has('first')) set.push(['first_cents', has('amount') && first === cents ? null : first]);
     if (has('note')) set.push(['note', note]);
     if (has('category')) set.push(['category', category]);
-    if (typeof b.shared === 'boolean') set.push(['share_percent', share], ['shared_with', partner]);
-    if (set.length) await q(`UPDATE money SET ${set.map(([k], i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...set.map(([, v]) => v)]);
-    return { ok: true };
+    return tx(async () => {
+      if (priced) {
+        const was = priceAt(l, since), newCents = has('amount') ? cents : was.cents, newShare = typeof b.shared === 'boolean' ? share : was.share;
+        if (newCents !== was.cents || newShare !== was.share) {
+          // The first change keeps the price the line had until then, from its first month, so no month before `since` moves.
+          if (!(l.prices ?? []).length && since > first0) await q(`INSERT INTO money_prices (money_id, from_month, cents, share_percent) VALUES ($1, $2::date, $3, $4) ON CONFLICT DO NOTHING`, [id, `${first0}-01`, Number(l.cents), Number(l.share_percent ?? 100)]);
+          await q(`INSERT INTO money_prices (money_id, from_month, cents, share_percent) VALUES ($1, $2::date, $3, $4) ON CONFLICT (money_id, from_month) DO UPDATE SET cents = EXCLUDED.cents, share_percent = EXCLUDED.share_percent, at = now()`, [id, `${since}-01`, newCents, newShare]);
+          // A later row that only carried the old value along takes the new one; one that changed it on purpose keeps its own.
+          if (newCents !== was.cents) await q(`UPDATE money_prices SET cents = $3 WHERE money_id = $1 AND from_month > $2::date AND cents = $4`, [id, `${since}-01`, newCents, was.cents]);
+          if (newShare !== was.share) await q(`UPDATE money_prices SET share_percent = $3 WHERE money_id = $1 AND from_month > $2::date AND share_percent = $4`, [id, `${since}-01`, newShare, was.share]);
+          // The line itself says the price of this month (or its first, when it starts later): the Costs page and every sum without a month read it.
+          const now = (await q(`SELECT cents, share_percent, (SELECT bool_or(share_percent < 100) FROM money_prices WHERE money_id = $1) AS shared FROM money_prices WHERE money_id = $1 ORDER BY from_month <= $2::date DESC, CASE WHEN from_month <= $2::date THEN from_month END DESC NULLS LAST, from_month LIMIT 1`, [id, `${thisMonth()}-01`]))[0];
+          set.push(['cents', now.cents], ['share_percent', now.share_percent], ['shared_with', now.shared ? PARTNER : null]);
+        }
+      }
+      if (set.length) await q(`UPDATE money SET ${set.map(([k], i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...set.map(([, v]) => v)]);
+      return { ok: true };
+    });
   }
   const repeats = ['once', 'year'].includes(b.repeats) ? b.repeats : 'month', from = starts ?? today();
   if (!label) throw new Fail(400, 'Name what it is.');

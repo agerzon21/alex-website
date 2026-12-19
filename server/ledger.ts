@@ -1,7 +1,8 @@
 import { one, q, type Row } from './db.js';
 import { month } from './money.js';
-import { costs } from './costs.js';
-import { NETS } from './adbudget.js';
+import { costs, historySay } from './costs.js';
+import { creditPays, NETS } from './adbudget.js';
+import { byKey, isOn, PROVIDERS, syncState, TYPED_WHY } from './providers.js';
 import { cards } from './stripe.js';
 import { CHANNELS, type Channel } from '../src/shared/channels.js';
 import { CATS, catOf, EXTRAS, type Flag } from '../src/shared/costcats.js';
@@ -22,7 +23,7 @@ const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFracti
 
 type M = Awaited<ReturnType<typeof month>>;
 /** One cost in a period, all its months together. `cents`: gerz.dev's part; `full`: what was charged, more only when shared. */
-interface Cost { key: string; name: string; cat: string; flag: Flag; cents: number; full: number; shared: string | null; when: string; sync: string | null; then: number | null; months: string[]; repeats: string | null; ends: string | null; starts: string | null; note: string | null }
+interface Cost { key: string; name: string; cat: string; flag: Flag; cents: number; full: number; shared: string | null; when: string; sync: string | null; then: number | null; months: string[]; repeats: string | null; ends: string | null; starts: string | null; note: string | null; history: string | null }
 interface In { key: string; name: string; cents: number; card: boolean; flag: Flag; when: string; note: string | null }
 
 /** What a line says about when: its rhythm for a line written down, the days so far for what is used. */
@@ -43,10 +44,11 @@ function period(id: string, title: string, list: string[], got: Map<string, M>, 
     const x = got.get(m)!; tax += x.tax;
     for (const r of x.costs as Row[]) {
       const key = r.key ?? `label:${String(r.label).toLowerCase()}`, was = out.get(key);
-      const c: Cost = was ?? { key, name: r.label, cat: r.cat ?? catOf(r.label), flag: r.flag ?? 'typed', cents: 0, full: 0, shared: null, when: '', sync: null, then: null, months: [], repeats: r.auto ? null : r.repeats ?? null, ends: r.until ?? null, starts: r.since ?? null, note: r.auto ? r.note ?? null : r.memo ?? null };
+      const c: Cost = was ?? { key, name: r.label, cat: r.cat ?? catOf(r.label), flag: r.flag ?? 'typed', cents: 0, full: 0, shared: null, when: '', sync: null, then: null, months: [], repeats: r.auto ? null : r.repeats ?? null, ends: r.until ?? null, starts: r.since ?? null, note: r.auto ? r.note ?? null : r.memo ?? null, history: r.auto ? null : historySay(r) };
       c.cents += Number(r.cents); c.full += Number(r.full ?? r.cents); c.name = r.label; if (r.shared) c.shared = r.shared; if (!c.months.includes(m)) c.months.push(m);
-      if (r.flag === 'estimated') c.flag = 'estimated';
-      if (!r.auto) { c.repeats = r.repeats ?? c.repeats; c.ends = r.until ?? null; c.sync = r.provider ? (r.synced_at ? `Synced from ${r.provider} ${dayName(new Date(r.synced_at).toLocaleDateString('en-CA', { timeZone: TZ }))}` : `Connected to ${r.provider}, not synced yet`) : 'Not connected yet'; }
+      // One month typed and another synced: the time as a whole is typed in, not reported.
+      if (r.flag === 'estimated') c.flag = 'estimated'; else if (r.flag === 'typed' && c.flag === 'synced') c.flag = 'typed';
+      if (!r.auto) { c.repeats = r.repeats ?? c.repeats; c.ends = r.until ?? null; c.sync = r.sync_say ? r.sync_say : r.provider ? (r.synced_at ? `Synced from ${r.provider} ${dayName(new Date(r.synced_at).toLocaleDateString('en-CA', { timeZone: TZ }))}` : `Connected to ${byKey(r.provider)?.name ?? r.provider}, not synced yet${r.sync_note ? `: ${r.sync_note}` : ''}`) : 'Not connected yet'; }
       if (r.auto && r.note) c.note = r.note;
       if (!r.auto && r.memo) c.note = r.memo;
       if (r.first != null) c.then = r.first;
@@ -68,8 +70,23 @@ function period(id: string, title: string, list: string[], got: Map<string, M>, 
   };
 }
 
+/**
+ * The overview asks about 130 questions of the database (every month of the year twice over), so it is kept for three minutes.
+ * Any change through the site forgets it at once (app.ts handle: a POST to the admin, Stripe, the ads scripts; the providers' sync), and so does a new day. ?fresh=1 asks anew.
+ */
+let kept: { at: number; day: string; v: Awaited<ReturnType<typeof build>> } | null = null;
+const KEEP_MS = 180_000;
+export const forgetLedger = () => { kept = { at: Date.now(), day: '', v: null as never }; };
 /** GET admin/money/overview. */
-export async function ledger() {
+export async function ledger(fresh = false) {
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+  if (!fresh && kept && kept.day === day && Date.now() - kept.at < KEEP_MS) return kept.v;
+  const at = Date.now(), v = await build();
+  // A change that came in while it was counted wins: what was counted before it is not kept.
+  if (!kept || kept.at <= at) kept = { at, day, v };
+  return v;
+}
+async function build() {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ }), now = today.slice(0, 7), last = shift(now, -1), y = now.slice(0, 4);
   const year = Array.from({ length: Number(now.slice(5)) }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), all = [...new Set([last, ...year])];
   const got = new Map(await Promise.all(all.map(async (m) => [m, await month(m)] as const)));
@@ -78,21 +95,25 @@ export async function ledger() {
   // This month, what is still to come: open payments due by its last day, and what ads and the assistant will likely spend in the days left.
   const end = new Date(Date.parse(`${shift(now, 1)}-01T12:00:00Z`) - 864e5).toISOString().slice(0, 10), left = Number(end.slice(8)) - Number(today.slice(8)), gone = Number(today.slice(8));
   const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
-  const [due, plans] = await Promise.all([
+  const [due, plans, credit] = await Promise.all([
     q(`SELECT COALESCE(NULLIF(h.name, ''), h.email) || ', ' || y.label AS name, round(y.amount * 100)::int AS cents, y.due_on::text AS day FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
-       WHERE y.paid_on IS NULL AND y.due_on >= $1::date AND y.due_on <= $2::date ORDER BY y.due_on, y.id`, [`${now}-01`, end]),
+       WHERE y.paid_on IS NULL AND y.due_on >= $1::date AND y.due_on <= $2::date AND p.phase NOT IN ('paused', 'ended') AND h.ended_at IS NULL ORDER BY y.due_on, y.id`, [`${now}-01`, end]),
     left > 0 ? q(`SELECT net, sum(daily * (LEAST(ends, $2::date) - GREATEST(starts, $1::date) + 1))::int AS cents FROM ad_plans WHERE state = 'on' AND starts IS NOT NULL AND ends IS NOT NULL AND LEAST(ends, $2::date) >= GREATEST(starts, $1::date) GROUP BY net`, [tomorrow, end]).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
+    // What a free credit already in the account pays of those days (adbudget.ts): that part goes out of nobody's pocket.
+    left > 0 ? creditPays(today, tomorrow, end).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),
   ]);
   const p0 = periods[0], lineOf = (key: string) => p0.groups.flatMap((g) => g.lines).find((c) => c.key === key);
-  const rest: { name: string; cents: number; basis: string }[] = plans.filter((r) => r.cents > 0).map((r) => ({ name: NETS[r.net]?.name ?? r.net, cents: Number(r.cents), basis: `The ad budget's plan for the ${left === 1 ? 'last day' : `last ${left} days`}` }));
-  const pace = (key: string, name: string) => { const c = lineOf(key); if (left > 0 && c && c.cents > 0 && !rest.some((r) => r.name === name)) rest.push({ name, cents: Math.round((c.cents / gone) * left), basis: `At this month's pace, for the ${left === 1 ? 'last day' : `last ${left} days`}` }); };
-  pace('google-ads', 'Google Ads'); pace('assistant', 'The assistant');
+  const days = left === 1 ? 'last day' : `last ${left} days`, paid = (net: string, c: number) => Math.min(c, credit.get(net) ?? 0);
+  const rest: { name: string; cents: number; basis: string }[] = plans.filter((r) => r.cents > 0).map((r) => { const c = Number(r.cents), f = paid(r.net, c); return { name: NETS[r.net]?.name ?? r.net, cents: c - f, basis: `The ad budget's plan for the ${days}${f ? `, less ${usd(f)} a free credit pays` : ''}` }; }).filter((r) => r.cents > 0);
+  const planned = new Set(plans.filter((r) => r.cents > 0).map((r) => NETS[r.net]?.name ?? r.net));
+  const pace = (key: string, name: string, net?: string) => { const c = lineOf(key); if (left > 0 && c && c.cents > 0 && !planned.has(name)) { const n = Math.round((c.cents / gone) * left), f = net ? paid(net, n) : 0; if (n - f > 0) rest.push({ name, cents: n - f, basis: `At this month's pace, for the ${days}${f ? `, less ${usd(f)} a free credit pays` : ''}` }); } };
+  pace('google-ads', 'Google Ads', 'Google'); pace('assistant', 'The assistant');
   const dueSum = due.reduce((t, r) => t + Number(r.cents), 0), restSum = rest.reduce((t, r) => t + r.cents, 0);
   const expected = {
     end, made: { received: p0.made, due: due.map((r) => ({ name: r.name, cents: Number(r.cents), day: r.day })), agreed: p0.agreed, total: p0.made + dueSum + p0.agreed },
     spent: { actual: p0.spent, rest, total: p0.spent + restSum },
   };
-  return { today, periods, expected, sources: await sources(got.get(now)!) };
+  return { today, periods, expected, sources: await sources(got.get(now)!), sync: (await syncState()).map(({ key, name, env, on, ok, at, note }) => ({ key, name, env, on, ok, at, note })) };
 }
 
 /** Every cost the code knows about, with how it is known and whether it is in: so nothing is left out without it showing. */
@@ -114,17 +135,30 @@ async function sources(m: M) {
     if (!plan.has(net) && !typed.has(ch)) continue;
     list.push(typed.has(ch) ? { key: ch, name: CHANNELS[ch as Channel], cat: 'ads', flag: 'typed', state: 'on', say: 'Weeks typed in on Where clients come from' } : { key: ch, name: CHANNELS[ch as Channel], cat: 'ads', flag: null, state: 'missing', say: 'Planned, and no week is typed in yet' });
   }
-  list.push(cards() ? { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: 'auto', state: 'on', say: 'From each card payment: the fee Stripe reported, else 2.9% + 30¢, marked estimated. Disputes too' }
+  // What each provider's sync says (providers.ts): its last try, or the variable to add in Vercel.
+  const st = new Map<string, Awaited<ReturnType<typeof syncState>>[number]>((await syncState()).map((x) => [x.key, x])), synced = (k: string) => { const x = st.get(k); if (!x) return null; return x.on && x.ok ? `Synced from ${byKey(k)?.from ?? k} ${x.at ? dayName(new Date(x.at).toLocaleDateString('en-CA', { timeZone: TZ })) : ''}`.trim() : null; };
+  const toAdd = (k: string) => { const x = st.get(k); if (!x) return ''; return x.on ? `its sync failed: ${x.note ?? 'not tried yet'}` : `add ${x.env} in Vercel to sync it`; };
+  list.push(synced('stripe') ? { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: 'synced', state: 'on', say: `${synced('stripe')}: every fee it took, disputes too` }
+    : cards() ? { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: 'auto', state: 'on', say: `From each card payment: the fee Stripe reported, else 2.9% + 30¢, marked estimated. Disputes too. Stripe's balance: ${toAdd('stripe')}` }
     : { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: null, state: 'off', say: 'Cards are not switched on here, so there are none' });
-  list.push({ key: 'assistant', name: 'The assistant (OpenAI)', cat: 'ai', flag: 'estimated', state: 'on', say: `Counted by the site from what the assistant used. OpenAI's own bill: ${NOT.toLowerCase()}` });
+  list.push(synced('openai') ? { key: 'assistant', name: 'The assistant (OpenAI)', cat: 'ai', flag: 'synced', state: 'on', say: `${synced('openai')}` }
+    : { key: 'assistant', name: 'The assistant (OpenAI)', cat: 'ai', flag: 'estimated', state: 'on', say: `Counted by the site from what the assistant used. OpenAI's own bill: ${NOT.toLowerCase()}, ${toAdd('openai')}` });
   const price = (cents: number, per: string) => `${usd(cents)} ${per === 'year' ? 'a year' : per === 'once' ? 'once' : 'a month'}`;
   for (const s of c.services.filter((x) => x.cost === 'plan')) {
     const p = s.prices.filter((x) => x.repeats !== 'once' && x.from <= c.month && (!x.until || x.until >= c.month)).at(-1);
-    list.push(p ? { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'typed', state: 'on', say: `${price(p.cents, p.repeats)}${p.cents === 0 ? ', free plan' : ''}, typed in. Its own API: ${NOT.toLowerCase()}` }
+    const pv = byKey(s.key);
+    if (pv && synced(pv.key)) { list.push({ key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'synced', state: 'on', say: `${synced(pv.key)}${p ? `. Typed ${price(p.cents, p.repeats)} as the fallback` : ''}` }); continue; }
+    list.push(p ? { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'typed', state: 'on', say: `${price(p.cents, p.repeats)}${p.cents === 0 ? ', free plan' : ''}, typed in. ${TYPED_WHY[s.key] ?? `Its own API: ${NOT.toLowerCase()}${pv ? `, ${toAdd(pv.key)}` : ''}`}` }
       : { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: null, state: 'missing', say: 'No price typed in, so it is not counted' });
   }
   const others = (c.others ?? []).filter((l) => !l.ended), has = (name: string) => others.some((l) => l.label.toLowerCase().startsWith(name.toLowerCase())) || m.costs.some((r: Row) => !r.auto && String(r.label).toLowerCase().startsWith(name.toLowerCase()));
   for (const [name, , cat] of EXTRAS) if (!has(name)) list.push({ key: `extra:${name}`, name, cat, flag: null, state: 'missing', say: 'Not typed in yet' });
-  for (const l of others) list.push({ key: `money:${l.id}`, name: l.label, cat: catOf(l.label, null, l.category), flag: 'typed', state: 'on', say: `${price(l.cents, l.repeats)}${l.share_percent < 100 ? `, gerz.dev pays ${l.share_percent}%` : ''}, typed in. ${NOT}` });
+  for (const l of others) {
+    const pv = PROVIDERS.find((p) => p.owns?.({ ...l, kind: 'out', starts: l.from })), ok = pv && synced(pv.key);
+    list.push({ key: `money:${l.id}`, name: l.label, cat: catOf(l.label, null, l.category), flag: ok ? 'synced' : 'typed', state: 'on', say: `${price(l.cents, l.repeats)}${l.share_percent < 100 ? `, gerz.dev pays ${l.share_percent}%` : ''}, typed in${ok ? ` as the fallback. ${ok}` : `. ${NOT}${pv ? `: ${toAdd(pv.key)}` : ''}`}` });
+  }
+  // A provider with its key set and no line typed in for it: listed, so its sync shows.
+  for (const pv of PROVIDERS.filter((p) => p.owns && isOn(p) && !list.some((x) => x.key === `service:${p.key}`) && !others.some((l) => p.owns!({ ...l, kind: 'out' }))))
+    list.push({ key: `sync:${pv.key}`, name: pv.name, cat: pv.cat, flag: synced(pv.key) ? 'synced' : null, state: synced(pv.key) ? 'on' : 'missing', say: synced(pv.key) ?? `Not in yet: ${toAdd(pv.key)}` });
   return list;
 }

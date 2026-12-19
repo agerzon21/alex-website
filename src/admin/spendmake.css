@@ -16,9 +16,11 @@
 .sm-list em{font-weight:650}.sm-list em small{display:block;font-size:13px;font-weight:500;color:var(--soft)}
 .sm-name{min-width:0}.sm-name b{display:block;font-weight:600;overflow-wrap:anywhere}.sm-name small{display:block;margin-top:2px;font-size:14px;color:var(--soft);text-wrap:pretty;overflow-wrap:anywhere}.sm-note{font-style:italic}
 .sm-tag{display:inline-block;margin-right:7px;padding:1px 7px;border-radius:6px;background:#eef1f5;color:#434b59;font-size:12.5px;font-style:normal;font-weight:650;white-space:nowrap}
-.sm-tag.auto{background:#e6f4ec;color:var(--good)}.sm-tag.estimated{background:#fdf0d3;color:#6a4300}.sm-tag.missing{background:#fbe9e7;color:var(--bad)}.sm-tag.off{color:var(--soft)}
+.sm-tag.auto,.sm-tag.synced{background:#e6f4ec;color:var(--good)}.sm-tag.estimated{background:#fdf0d3;color:#6a4300}.sm-tag.missing{background:#fbe9e7;color:var(--bad)}.sm-tag.off{color:var(--soft)}
 .sm-src .sm-list>li{align-items:center}.sm-src .sm-tag{margin:0}
 .sm-sync::after{content:' · '}
+.sm-name small.sm-hist{font-variant-numeric:tabular-nums}
+.sm-syncnow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-top:8px;font-size:14px}.sm-syncnow .txt{min-height:44px}
 .sm-total{margin-top:6px;padding-top:10px;border-top:2px solid var(--line);font-weight:750}
 .sm-sub,.sm-gaps{margin-top:4px;font-size:14px;color:var(--soft);text-wrap:pretty}
 /* A wide screen: the three columns stay close enough to read across, with the month's end beside them. */

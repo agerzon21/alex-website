@@ -29,6 +29,8 @@
 .cf-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}
 .cf-share{display:inline-flex;align-items:center;gap:8px;font-weight:600}.cf-share .pct{position:relative;display:inline-flex;align-items:center}.cf-share input{width:4.6em;padding-right:26px;text-align:right;font-variant-numeric:tabular-nums}.cf-share .pct i{position:absolute;right:10px;font-style:normal;color:var(--soft);pointer-events:none}
 .cf-hint{margin-top:6px;font-size:14px;text-wrap:pretty}
+.cf-since{align-items:flex-end}.cf-since .cf-hint{flex:1 1 220px;margin:0 0 10px}
+.cs-hist{font-variant-numeric:tabular-nums}
 .cf-go{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}.cf-drop{margin-left:auto}.cf-sure{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
 .cs-note{font-style:italic}
 @container view (max-width:640px){.cf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}

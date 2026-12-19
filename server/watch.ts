@@ -1,3 +1,5 @@
+import { syncCosts } from './providers.js';
+import { forgetLedger } from './ledger.js';
 import { solved } from './care.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
@@ -195,6 +197,8 @@ export async function watch() {
     last = Date.now(); await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
     await backfillSigned().catch((e) => noticed(e, 'signed copies')); // Accepted proposals without a signed copy get one (signed.ts).
     await careReminders().catch((e) => noticed(e, 'care reminders')); // A week before the first charge of care agreed with a proposal (careflow.ts).
+    // What each provider's own API says a month cost, for those whose key is set (providers.ts). It never throws and its notes name no key; the overview kept for Money forgets.
+    await syncCosts().then(() => forgetLedger()).catch(() => console.error('provider costs: the sync broke off'));
   })(), 50_000);
   return json({ ok: true });
 }

@@ -237,3 +237,25 @@ export async function syncBing() {
   if (o?.ends) await q(`INSERT INTO settings VALUES ('bing_credit', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ cents: o.credit, ends: o.ends, from: o.arrived })]);
   else await q(`DELETE FROM settings WHERE key = 'bing_credit'`);
 }
+
+/**
+ * For Spend vs make (ledger.ts, December 19, 2026): of the plan's days from `from` to `to`, what a free credit already in the account pays, by network, in cents.
+ * Only a credit that arrived (its day is written down) and hasn't ended: one that is only expected pays nothing yet. What was spent since it arrived comes off first.
+ * Read only: no seeding, nothing written, so an agent's page may ask too.
+ */
+export async function creditPays(today: string, from: string, to: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const offers = await q(`SELECT net, credit, to_char(arrived, 'YYYY-MM-DD') AS arrived, to_char(expires, 'YYYY-MM-DD') AS expires, lasts FROM ad_offers WHERE arrived IS NOT NULL AND arrived <= $1::date ORDER BY arrived, id`, [to]) as Offer[];
+  if (!offers.length) return out;
+  const [plans, s] = await Promise.all([q(`SELECT id, net, campaign, daily, to_char(starts, 'YYYY-MM-DD') AS starts, to_char(ends, 'YYYY-MM-DD') AS ends, state, sure, note FROM ad_plans WHERE state = 'on'`) as Promise<Plan[]>, spending(today)]);
+  const left = new Map<string, number>(); // What a day's plan still needs after an earlier credit paid part of it: `${net}|${day}`.
+  for (const o of offers) {
+    const ends = o.expires ?? (o.lasts ? add(o.arrived!, o.lasts - 1) : null), l = plans.filter((p) => p.net === o.net);
+    let room = o.credit - Math.min(o.credit, Math.round(sum(s.net.get(o.net), o.arrived!, lo(ends ?? today, today))));
+    for (let d = hi(from, o.arrived!); room > 0 && d <= (ends ? lo(to, ends) : to); d = add(d, 1)) {
+      const k = `${o.net}|${d}`, need = left.get(k) ?? planned(l, d, d), pay = Math.min(need, room);
+      left.set(k, need - pay); room -= pay; out.set(o.net, (out.get(o.net) ?? 0) + pay);
+    }
+  }
+  return out;
+}

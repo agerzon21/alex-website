@@ -39,7 +39,8 @@ import { live, recent, report, track } from './stats.js';
 import { mine } from './checks.js';
 import { bing, takeBing } from './bing.js';
 import { adBudget } from './adbudget.js';
-import { ledger } from './ledger.js';
+import { forgetLedger, ledger } from './ledger.js';
+import { syncCosts } from './providers.js';
 import { readSearch, searches } from './search-console.js';
 import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
@@ -165,7 +166,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'integrations') return json(await integrations());
   if (a === 'deadlines' && !id) return json(await deadlinesAdmin(post, body)); // The business's own tax and filing dates (deadlines.ts).
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
-  if (a === 'money' && id === 'overview' && !post) return json(await ledger()); // Spend vs make, on top of Money and small on Today (ledger.ts).
+  if (a === 'money' && id === 'overview' && !post) return json(await ledger(url.searchParams.get('fresh') === '1')); // Spend vs make, on top of Money and small on Today (ledger.ts), kept for three minutes.
+  // "Sync now": asks each provider whose key is set (providers.ts), as the daily check does. Alex only: a POST, which an agent's key never opens. What comes back names no key.
+  if (a === 'money' && id === 'sync' && post && !ro) { await limit('money:sync', 12, 3600); const r = await syncCosts(); forgetLedger(); return json({ ok: true, providers: r }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : { ...(await month(url.searchParams.get('month') ?? '')), owed: await owed() }); // What is owed is now, whichever month is shown.
 
   if (a === 'tax' && post) await beforeTax();
@@ -304,6 +307,8 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 
 export async function handle(req: Request): Promise<Response> {
   const r = await answer(req);
+  // What may change money forgets the overview kept by ledger.ts: anything Alex saves in the admin, Stripe's messages and the payment pages, the ads scripts. Only after it was let in and done.
+  if (req.method === 'POST' && r.status < 400 && /^\/?(api\/)?(admin\/|stripe$|pay\/|ads(\/bing)?$)/.test(new URL(req.url).searchParams.get('path') ?? new URL(req.url).pathname)) forgetLedger();
   // Alex's devices hear what just came in (push.ts), only after a call that was let in. Nobody waits for it, and without its keys it does nothing.
   await later(pushAfter(req, r.status));
   // A client's devices hear what Alex just did for them (client-push.ts): the same keys, lists of their own.

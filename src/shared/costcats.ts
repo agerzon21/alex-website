@@ -10,8 +10,8 @@ export const catName = (k: string) => CATS.find(([c]) => c === k)?.[1] ?? 'Other
 /** Who a cost can be shared with. A shared cost counts only gerz.dev's part (`share_percent`) in every sum; the full amount stays written down. */
 export const PARTNER = 'Vero Photography';
 
-/** How a line's amount is known. The same words as Vero's admin: from a script or a report (auto), typed in by Alex, or worked out by the site (estimated). */
-export type Flag = 'auto' | 'typed' | 'estimated';
+/** How a line's amount is known. The same words as Vero's admin: from a script or a report (auto), typed in by Alex, worked out by the site (estimated), or read from the provider's own billing API for that month (synced, server/providers.ts). */
+export type Flag = 'auto' | 'typed' | 'estimated' | 'synced';
 
 /** Costs nearly every studio like this one has and no service of server/services.ts covers: named as missing in Spend vs make until a line is typed in for them. Only names: the amounts are Alex's. */
 export const EXTRAS: [string, 'month' | 'year', Cat][] = [['Claude', 'month', 'ai'], ['Apple developer account', 'year', 'software']];
