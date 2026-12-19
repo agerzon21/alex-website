@@ -322,6 +322,10 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     if (back) { await syncMoney(me.id); await tell(id, `${who} keeps care after all: ${p.name}`, 'They changed their mind.', 'The care agreed with the proposal goes on as agreed. No handover.'); }
     return json({ ok: true });
   }
+  // Care agreed with the proposal never starts before the site is live, and after Cancel care, until the handover, only "Keep care" brings it back, with its first charge as agreed.
+  // Without this, a direct call could start a card plan charged today: before launch, or inside the included days.
+  if (b.choice === 'care' && plan?.agreed && (!plan.agreed.starts || (plan.state === 'self' && charged(p.care_plan) && plan.agreed.starts > dayOf())))
+    throw new Fail(409, plan.agreed.starts ? 'Your care goes on as agreed with "Keep care" on this page. Nothing is charged before the day it starts.' : 'Care starts once your project is live. Nothing is charged before then.');
   if (b.choice === 'self') {
     if (!plan || !['offer', 'ended', 'self', 'hand'].includes(plan.state)) throw new Fail(409, plan ? 'You have a monthly plan. You can stop it under "Change the card or stop".' : 'You can choose this once your project is live.');
     const had = plan.state === 'hand';
