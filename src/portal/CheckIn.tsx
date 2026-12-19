@@ -259,7 +259,8 @@ function Login({ d, q, a, put, readOnly }: { d: ClientDoc; q: NeedQ; a: NeedA | 
   useEffect(() => { let on = true; call<ClientBox>('secretbox').then((x) => on && setBox(!!x.box), () => on && setBox(false)); return () => { on = false; }; }, []);
   const sent = a?.box === 'sent';
   return <div className="ci-login"><span className="ci-lock" aria-hidden><Ico n="lock" /></span>
-    <div><b>{sent ? 'Sent through the login box' : 'Send us a login'}</b><span>{sent ? `${label ? `${label}. ` : ''}Only Alex can open it, and it deletes itself after reading.` : box === false ? "Our login box isn't set up yet. Never type a password here." : 'Locked on your device before it leaves. Never type a password here.'}</span></div>
+    {/* Open, the login box below says how it is locked: the line here would say it a second time. */}
+    <div><b>{sent ? 'Sent through the login box' : 'Send us a login'}</b>{!(open && !sent) && <span>{sent ? `${label ? `${label}. ` : ''}Only Alex can open it, and it deletes itself after reading.` : box === false ? "Our login box isn't set up yet. Never type a password here." : 'Locked on your device before it leaves. Only Alex can open it.'}</span>}</div>
     {open && !sent ? <div className="ci-sl"><SendLogin embed={{ project: d.project_id, label: q.field.service || q.title, sent: (id, l) => { setLabel(l); setOpen(false); put(q, { box: 'sent', login: id }); }, close: () => setOpen(false) }} /></div>
       : sent ? <button type="button" className="link" disabled={readOnly} onClick={() => { put(q, {}); setOpen(true); }}>Send it again</button>
       : box ? <button type="button" className="calm" disabled={readOnly} onClick={() => setOpen(true)}><Ico n="lock" />Send us a login</button>
