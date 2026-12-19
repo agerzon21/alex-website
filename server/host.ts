@@ -24,7 +24,7 @@ export const PEER = 'x-gerz-peer';
 export function clientIp(req: Request): string {
   if (onVercel() || !hosted()) return (req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim();
   const peer = req.headers.get(PEER) || 'unknown', name = env('TRUSTED_IP_HEADER').toLowerCase();
-  if (!/^[a-z0-9-]{1,60}$/.test(name)) return peer;
+  if (name === 'none' || !/^[a-z0-9-]{1,60}$/.test(name)) return peer; // none: on purpose, the connection's own address
   const list = (req.headers.get(name) ?? '').split(',').map((s) => s.trim()).filter(Boolean), hops = Math.min(10, Math.max(1, Number(env('TRUSTED_IP_HOPS')) || 1));
   return list[list.length - hops] ?? peer;
 }

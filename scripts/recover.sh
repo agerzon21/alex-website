@@ -125,7 +125,7 @@ if [ "$FROM" -le 3 ]; then
   log "   restoring (pg_restore, 4 at a time)..."
   pg_restore --no-owner --no-privileges --jobs=4 --dbname="$PGDATABASE" "$WORK/db.dump" > "$WORK/restore.txt" 2>&1; RC=$?
   ERRS=$(grep -c '^pg_restore: error' "$WORK/restore.txt" || true); [ "$RC" = 0 ] || log "   pg_restore said $ERRS errors (often harmless settings of a newer version); the counts decide:"
-  grep '^pg_restore: error' "$WORK/restore.txt" | head -5 | cut -c1-160 | while read -r l; do log "     $l"; done
+  grep '^pg_restore: error' "$WORK/restore.txt" | head -5 | cut -c1-160 >&2 # on the screen only: they can quote rows, and the log is kept
   GOT=$(psql -qAtc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"); WANT=$(load TABLES)
   SCHEMA_OK=$(psql -qAtc "SELECT count(*) FROM settings WHERE key = 'schema'" 2>/dev/null || echo 0)
   log "   tables: $GOT of $WANT; schema version row: $SCHEMA_OK"

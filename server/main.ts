@@ -16,8 +16,10 @@ import { startTimer, stopTimer } from './timer.js';
 // compose.yml passes every setting, the unset ones as empty text. Empty counts as unset, as on Vercel: `ADMIN_EMAIL ?? ...` must not read ''.
 for (const [k, v] of Object.entries(process.env)) if (v === '') delete process.env[k];
 process.env.GERZ_HOSTED ||= '1'; // host.ts: a real host, with __Host- cookies, the long quiet answers and no database of its own.
-const ROOT = resolve(process.env.SITE_ROOT ?? process.cwd()), DIST = join(ROOT, 'dist'), PORT = Number(process.env.PORT) || 3000, MAX_BODY = 4_500_000, MAX_HELD = 64_000_000;
-let held = 0; // Bytes of request bodies read and not yet answered, in all requests together: Vercel gave each request its own memory, this server shares 512 MB.
+const ROOT = resolve(process.env.SITE_ROOT ?? process.cwd()), DIST = join(ROOT, 'dist'), PORT = Number(process.env.PORT) || 3000, MAX_BODY = 4_500_000, MAX_HELD = 64_000_000, SMALL_BODY = 65_536;
+/** Bytes of large request bodies (file parts) read and not yet answered, all together: Vercel gave each request its own memory, this server shares 512 MB.
+ * Small ones (ideas, sign-in, Stripe's messages) never count and are never refused, so stalled uploads can't keep anybody from writing. */
+let held = 0;
 if (!(process.env.DATABASE_URL ?? '').trim()) { console.error('main: DATABASE_URL is not set. Stopping, instead of keeping data on a disk that goes away.'); process.exit(1); }
 if (process.env.CLOADY_SVCID && !process.env.SITE_ENV) console.warn('main: SITE_ENV is not set, so this is no production: card payments take test keys only, and the daily check writes to nobody.');
 // Without it every caller counts as the proxy's address, and one stranger could use up everybody's sign-in and form limits. The real site doesn't start so;
@@ -104,13 +106,13 @@ async function toApi(req: IncomingMessage, res: ServerResponse, url: URL, path: 
   const chunks: Buffer[] = []; let size = 0;
   try {
     if (method !== 'GET' && method !== 'HEAD') for await (const c of req) {
-      size += (c as Buffer).length; held += (c as Buffer).length;
+      const was = size; size += (c as Buffer).length; held += Math.max(0, size - Math.max(was, SMALL_BODY));
       if (size > MAX_BODY) { plain(res, 413, 'Request Entity Too Large'); req.destroy(); return; }
-      if (held > MAX_HELD) { plain(res, 503, 'Busy, try again in a moment', { 'retry-after': '5' }); req.destroy(); return; }
+      if (size > SMALL_BODY && held > MAX_HELD) { plain(res, 503, 'Busy, try again in a moment', { 'retry-after': '5' }); req.destroy(); return; }
       chunks.push(c as Buffer);
     }
     await answerApi(req, res, url, path, method, handler, chunks);
-  } finally { held -= size; }
+  } finally { held -= Math.max(0, size - SMALL_BODY); }
 }
 async function answerApi(req: IncomingMessage, res: ServerResponse, url: URL, path: string, method: string, handler: (r: Request) => Promise<Response>, chunks: Buffer[]) {
   const headers = new Headers();

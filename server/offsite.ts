@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { internal, one, q } from './db.js';
@@ -57,20 +57,23 @@ async function once(store: Store, now = new Date()): Promise<{ key: string; byte
     current = { kill: () => stop('the server is stopping') }; const timer = setTimeout(() => stop(`it took longer than ${LONGEST / 60_000} minutes`), LONGEST); child.on('close', () => clearTimeout(timer));
     let said = ''; child.stderr.on('data', (b: Buffer) => { said = (said + b.toString()).slice(-2000); });
     const c = child, ended = new Promise<number>((ok) => { c.on('error', (e: NodeJS.ErrnoException) => { said = e.code === 'ENOENT' ? 'pg_dump is not installed' : e.message; ok(-1); }); c.on('close', (n) => ok(n ?? -1)); });
-    // Parts of exactly PART bytes, the rest carried on: R2 refuses a multipart upload whose parts (but the last) differ in size.
-    let held: Buffer[] = [lock.head], size = lock.head.length, bytes = 0;
-    const slice = async (keepLast: boolean) => {
-      while (size > PART || (!keepLast && size === PART)) {
-        const all = Buffer.concat(held), part = all.subarray(0, PART); held = [all.subarray(PART)]; size -= PART;
-        upload ??= await multipart(store, key); await upload.part(part); bytes += PART;
-      }
-    };
-    for await (const chunk of child.stdout) { const b = lock.update(chunk as Buffer); held.push(b); size += b.length; if (size >= PART) await slice(false); }
-    const code = await ended;
-    if (code !== 0) throw new Error(`pg_dump stopped (${code})${why ? `: ${why}` : ''}: ${scrub(said.trim().split('\n').slice(-2).join(' ')) || 'no reason given'}`);
-    held.push(lock.end()); size = held.reduce((n, b) => n + b.length, 0); await slice(true); const last = Buffer.concat(held); bytes += last.length;
+    // Locked into a file first and uploaded afterwards: pg_dump holds a lock on every table until it ends, and a slow upload must not stretch that
+    // (a release's schema change waits behind those locks). Only locked bytes ever touch the disk. Parts of exactly PART bytes: R2 refuses parts of different sizes.
+    const file = join(dir, 'dump.enc'), fd = openSync(file, 'w', 0o600); let bytes = 0;
+    try {
+      const put1 = (b: Buffer) => { if (b.length) { writeSync(fd, b); bytes += b.length; } };
+      put1(lock.head);
+      for await (const chunk of child.stdout) put1(lock.update(chunk as Buffer));
+      const code = await ended;
+      if (code !== 0) throw new Error(`pg_dump stopped (${code})${why ? `: ${why}` : ''}: ${scrub(said.trim().split('\n').slice(-2).join(' ')) || 'no reason given'}`);
+      put1(lock.end());
+    } finally { closeSync(fd); }
     if (bytes < 64 + 100) throw new Error('pg_dump wrote nothing');
-    if (upload) { await upload.part(last); await upload.done(); } else await put(store, key, last);
+    const rd = openSync(file, 'r'), chunk = (at: number) => { const b = Buffer.alloc(Math.min(PART, bytes - at)); readSync(rd, b, 0, b.length, at); return b; };
+    try {
+      if (bytes <= PART) await put(store, key, chunk(0));
+      else { upload = await multipart(store, key); for (let at = 0; at < bytes; at += PART) await upload.part(chunk(at)); await upload.done(); }
+    } finally { closeSync(rd); }
     upload = null;
     // Only after a copy is safe, and only our own files: never one of the last day, whatever the clocks say, and never the newest.
     const cut = Date.now() - keepDays() * 86_400_000, all = (await list(store, PREFIX())).filter((o) => o.key.endsWith('.dump.enc')).sort((a, b) => b.at - a.at);
