@@ -69,6 +69,9 @@ async function prepaidDue(id: number, since: string, at: string, p: CarePromo & 
   const rate = plan.by?.rate ?? 0, tax = rate ? careCents(p.dollars, rate, 0) : 0;
   await q(`INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents, dual, care_months, care_for) VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8) ON CONFLICT DO NOTHING`,
     [id, `Care, ${p.months === 1 ? '1 month' : `${p.months} months`} paid in advance`, p.dollars, at, rate, tax, p.months, since]);
+  // A second yes on the same day keeps the day: its payment then says what that yes says, while it is open and no card page is open for it.
+  await q(`UPDATE payments y SET amount = $3, tax_rate = $4, tax_cents = $5, care_months = $6, label = $7 WHERE y.project_id = $1 AND y.care_for = $2 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND (y.amount <> $3 OR y.care_months <> $6 OR y.tax_cents <> $5)
+    AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.target = 'pay:' || y.id AND c.status = 'open')`, [id, since, p.dollars, rate, tax, p.months, `Care, ${p.months === 1 ? '1 month' : `${p.months} months`} paid in advance`]);
   // A later day always (a later launch moves care's start, never earlier than the payment says); an earlier one only until the reminder went out.
   await q(`UPDATE payments SET due_on = $3 WHERE project_id = $1 AND care_for = $2 AND paid_on IS NULL AND stripe_pi IS NULL AND due_on IS DISTINCT FROM $3::date
     AND (due_on < $3::date OR NOT EXISTS (SELECT 1 FROM care_notices WHERE project_id = $1 AND kind = 'soon' AND (at AT TIME ZONE '${TZ}')::date >= $2::date))`, [id, since, at]);
