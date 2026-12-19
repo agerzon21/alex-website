@@ -81,7 +81,7 @@ ${CARE_TERMS_SCHEMA()}`;
  */
 function CARE_TERMS_SCHEMA() { return `
 CREATE TABLE IF NOT EXISTS care_terms (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS care_consents (id bigserial PRIMARY KEY, person_id bigint NOT NULL, project_id bigint, proposal_id bigint, terms_id int NOT NULL, via text NOT NULL CHECK (via IN ('proposal','portal')), email text NOT NULL, name text, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS care_consents (id bigserial PRIMARY KEY, person_id bigint NOT NULL, project_id bigint NOT NULL, terms_id int NOT NULL, via text NOT NULL CHECK (via IN ('portal')), email text NOT NULL, name text, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
 CREATE INDEX IF NOT EXISTS care_consents_person ON care_consents (person_id, at DESC);
 CREATE INDEX IF NOT EXISTS care_consents_project ON care_consents (project_id, at DESC);
 CREATE TABLE IF NOT EXISTS care_notices (id bigserial PRIMARY KEY, project_id bigint, kind text NOT NULL, email text NOT NULL, subject text NOT NULL, text text NOT NULL, sent boolean NOT NULL, at timestamptz NOT NULL DEFAULT now());

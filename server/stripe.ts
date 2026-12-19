@@ -277,7 +277,7 @@ type Me = { id: number; email: string; name: string | null };
 const mine = (me: Me, id: number) => one(`${BILL} WHERE y.id = $1 AND p.person_id = $2`, [id, me.id]);
 const project = (me: Me, id: number) => one(`SELECT p.id::int, p.name, p.monthly, to_jsonb(p)->>'care_size' AS care_size FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [id, me.id]);
 /** Their yes to the Care terms on their screen, kept, before care starts (careterms.ts). Null while no Care terms are published. */
-const careYes = async (me: Me, p: Row, plan: Plan | undefined, b: Row) => { const copy = await asked(planFacts(me.email, plan, p as { monthly: number }), 'start', b); return copy ? keepYes(me, p.id, copy) : null; };
+const careYes = async (me: Me, p: Row, plan: Plan | undefined, b: Row) => { const copy = await asked(planFacts(me.email, plan, p as { monthly: number }), b); return copy ? keepYes(me, p.id, copy) : null; };
 /** Under portal/. Every query names the client, so somebody else's payment is simply not there. Null for anything that isn't one of these. */
 export async function portalCards(req: Request, me: Me, path: string, b: Row): Promise<Response | null> {
   const [a, n, more] = path.split('/'), id = idOf(n), post = req.method === 'POST';

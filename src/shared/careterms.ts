@@ -2,7 +2,7 @@ import { plusTax } from './tax.js';
 
 /**
  * The one-page Care terms (docs/redesign/CARE-TERMS.md, care-terms-draft.md). Clients accept them with a checkbox, Netflix-style, when care starts on their page,
- * and when they accept a proposal that offers care. Promotions and custom prices stay in the signed proposal. There is no separate care contract.
+ * and only then: accepting a proposal never asks for it, because care is chosen after launch. Promotions and custom prices stay in the signed proposal. There is no separate care contract.
  *
  * Alex's answers to the ten "Alex decides" questions of CARE-TERMS.md (December 18, 2026: all ten as recommended). Each one changes the words below, or the code
  * named beside it, and nothing else, so a different answer is one word here. After a change, "Start from the draft" in the admin (Money, Care terms) shows the new text,
@@ -109,11 +109,8 @@ Pennsylvania law applies. If we disagree, we first try for 30 days to solve it b
 
 /** How often care is paid. TODO(yearly): 'year', with its own checkbox words and the typed name (CARE_DECISIONS.yearlyTypedName), once yearly is sold. */
 export type CareInterval = 'month';
-/**
- * The words beside the checkbox, exactly as the client reads them and as they are stored. `start`: on the Payments page, where Cancel care is. `proposal`: on a proposal,
- * where care is chosen later, so it names where cancelling is.
- */
-export const careBox = (version: number, where: 'start' | 'proposal', _interval: CareInterval = 'month') => `I agree to the Care terms (version ${version}). Care renews every month until I cancel; I can cancel any time ${where === 'start' ? 'on this page' : 'on my page, under Payments'}.`;
+/** The words beside the checkbox, exactly as the client reads them and as they are stored. It stands on the Payments page, where Cancel care is. */
+export const careBox = (version: number, _interval: CareInterval = 'month') => `I agree to the Care terms (version ${version}). Care renews every month until I cancel; I can cancel any time on this page.`;
 
 /** What is known about one client's care, for the {{…}} in the text. */
 export interface CareFacts { version: number; /** When the version was published. */ date: string; /** XS to XL, once sizes exist (TODO(sizes)). */ size?: string | null; /** Dollars a month, without tax. */ monthly: number; /** Sales tax a month, in dollars. */ tax?: number; email: string }

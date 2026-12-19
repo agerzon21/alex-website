@@ -1,6 +1,6 @@
 import { accessPortal } from './access.js';
 import { agreedTo, agreement, withAgreement } from './agreement.js';
-import { agreedOf, asked, newestCare, offerFacts, planFacts, shownFor, withCare } from './careterms.js';
+import { agreedOf, newestCare, planFacts, shownFor, withCare } from './careterms.js';
 import { runs } from '../src/shared/after.js';
 import { IN_A_DAY, IN_AN_HOUR, LARGEST, PIECE, PROJECT } from '../src/shared/files.js';
 import { firstSteps, halves, letterOf, monthly, type FirstStep } from '../src/shared/parts.js';
@@ -111,13 +111,15 @@ async function home(me: Me, look = false) {
   };
 }
 
-/** The Care terms filled in for one of their projects (as their plan is now) or proposals (with its care price). Only their own; nothing while none are published. */
+/**
+ * The Care terms filled in for one of their projects, as its plan is now. Only their own; nothing while none are published.
+ * Only for a project: care is chosen after launch, on the Payments page, so a proposal never asks for the Care terms.
+ */
 async function careShown(me: Me, kind: string, id: number) {
   const t = (await newestCare()) ?? missing();
-  if (kind === 'proposal') { const o = (await one(`SELECT ${PROPOSAL} FROM proposals o WHERE o.id = $1 AND o.person_id = $2 AND o.status <> 'draft'`, [id, me.id])) ?? missing(); return shownFor(t, offerFacts(me.email, o as Proposal), 'proposal', await agreedOf(me.id, null, id)); }
   if (kind !== 'project') return missing();
   const p = (await one(`SELECT p.id::int, p.monthly, to_jsonb(p)->>'care_size' AS care_size FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [id, me.id])) ?? missing();
-  return shownFor(t, planFacts(me.email, (await plansOf([id])).get(id), p as { monthly: number; care_size: string | null }), 'start', await agreedOf(me.id, id, null));
+  return shownFor(t, planFacts(me.email, (await plansOf([id])).get(id), p as { monthly: number; care_size: string | null }), await agreedOf(me.id, id));
 }
 
 /* ---------- Writing ---------- */
@@ -323,8 +325,6 @@ async function answerProposal(me: Me, id: number, b: Row) {
   // A proposal for several projects (src/shared/groups.ts) makes one project per group. The first gets the money, the steps it is named in or no other is, and the yes.
   const groups = groupsOf(o as Proposal), split = groups.length > 1, kinds = groups.map(kindOfGroup), letter = letterOf(o as Proposal), kind = split ? kinds[0] : kindOf(o as Proposal), t = sums(o as Proposal), cash = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 }), after = monthly(o as Proposal, NO_CREDIT), pay = halves(o as Proposal), card = cardsOf(o as Proposal), costs = runs(o as Proposal, o.project_id ? (await one(`SELECT live_on::text FROM projects WHERE id = $1`, [o.project_id]))?.live_on : null);
   if (groups.length > MOST_GROUPS) throw new Fail(409, 'This proposal has to be looked at again. Write to us, and we will send it once more.'); // Saving refuses more; only a proposal changed in the database itself has them.
-  // A proposal that offers care: with Care terms published, the box under them is ticked too, and kept with the yes (careterms.ts). Care itself still starts only on their page.
-  const careCopy = await asked(offerFacts(me.email, o as Proposal), 'proposal', b);
   const all = firstSteps(letter, USUAL(kind === 'app')), to = split ? stepGroups(all.map((x) => x.title), groups) : all.map(() => 0), sorted = (l: FirstStep[]) => l.map((x, i) => ({ ...x, sort: i + 1 })), own = sorted(all.filter((_, i) => !to[i]));
   // A project that no step names gets its parts as its steps, so its page always says what comes next.
   const more = groups.slice(1).map((g, k) => ({ g, steps: ((l) => (l.length ? l : g.items.filter((x) => !isDiscount(x)).map((x): FirstStep => ({ who: 'me', title: x.text, detail: x.detail, done: false, sort: 0 }))))(all.filter((_, i) => to[i] === k + 1)) }));
@@ -345,11 +345,10 @@ async function answerProposal(me: Me, id: number, b: Row) {
     x AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM payments y, a WHERE y.project_id = a.project_id AND NOT y.monthly) THEN ': ' || left(a.title, 60) ELSE '' END AS more FROM a),
     owed AS (INSERT INTO payments (project_id, label, amount, due_on, open_days, tax_rate, tax_cents, dual) SELECT a.project_id, $10 || x.more, a.deposit, CASE WHEN NOT h.pay_soon THEN ${TODAY} + 7 END, CASE WHEN h.pay_soon THEN 7 END, $13::numeric, $14::int, a.card_pricing = 'dual' FROM a, x, people h WHERE h.id = a.person_id AND a.deposit > 0 RETURNING id),
     rest AS (INSERT INTO payments (project_id, label, amount, tax_rate, tax_cents, dual) SELECT a.project_id, $11 || x.more, a.one_time - a.deposit, $13::numeric, $15::int, a.card_pricing = 'dual' FROM a, x WHERE a.one_time > a.deposit RETURNING id),
-    won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id),
-    cared AS (INSERT INTO care_consents (person_id, project_id, proposal_id, terms_id, via, email, at, copy) SELECT a.person_id, a.project_id, a.id, ($19::jsonb->'terms'->>'id')::int, 'proposal', $5, a.answered_at, $19::jsonb FROM a WHERE $19::jsonb IS NOT NULL RETURNING id)
+    won AS (UPDATE people h SET stage = 'won', won_at = COALESCE(h.won_at, now()), ended_at = NULL FROM a WHERE h.id = a.person_id RETURNING h.id)
     SELECT a.project_id::int FROM a`, [id, me.id, name, new Date(seen).toISOString(), me.email, kind, JSON.stringify(own), await agreedTo(b.agreement), letter.intro.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, '').replace(/(Thank you for telling me about your project\. )?This is what I would (build|do)( for (you|it))?\./, '').trim().slice(0, 2000), pay.first, pay.second,
     JSON.stringify({ ...(o.tax ? { tax: { ...o.tax, once: t.tax, total: t.total } } : {}), ...(card ? { card_pricing: 'dual', by_card: card, card_means: twoPrices(`$${cash(card.total)} together`, `$${cash(t.total)} together`, others) } : { card_pricing: 'single' }), ...(costs?.all ? { others: `Other companies charge ${costs.all}.` } : {}), ...(split ? { projects: groups.map((g) => g.name), projects_mean: `One project for each. The payments are one set, on "${groups[0].name}".` } : {}), ...(after.care && careWords(o as Proposal, after.line) ? { care_means: careWords(o as Proposal, after.line) } : {}), line_means: o.credit_line ? `Part of the price.${after.care ? ` Leaving it out adds ${dollars(NO_CREDIT)} a month to care, only while on care.` : ''} Without care the site is theirs, line and all.` : o.line_free ? `Left out, as they asked, at no extra charge.${after.care ? ` All of the ${dollars(after.care)} a month is care.` : ''}` : after.line ? `Left out, as they asked: ${dollars(after.line)} a month of the care price, only while on care.` : '' }), payRate(o as Proposal), t.cents.first, t.cents.rest,
-    split ? groups[0].name : null, JSON.stringify(more.map(({ g }, n) => ({ name: g.name, kind: kinds[n + 1], summary: g.items.filter((x) => !isDiscount(x)).map((x) => (x.detail ? `${x.text}: ${x.detail}` : x.text)).join('\n').slice(0, 2000), n }))), JSON.stringify(more.flatMap(({ g, steps }) => sorted(steps).map((x) => ({ ...x, g: g.name })))), careCopy ? JSON.stringify(careCopy) : null]);
+    split ? groups[0].name : null, JSON.stringify(more.map(({ g }, n) => ({ name: g.name, kind: kinds[n + 1], summary: g.items.filter((x) => !isDiscount(x)).map((x) => (x.detail ? `${x.text}: ${x.detail}` : x.text)).join('\n').slice(0, 2000), n }))), JSON.stringify(more.flatMap(({ g, steps }) => sorted(steps).map((x) => ({ ...x, g: g.name }))))]);
   if (!r) throw changed;
   await signedAfterYes(id); // The signed copy (signed.ts), written once from what the yes just stored.
   if (o.monthly) await beforePrice(r.project_id).catch((e: Error) => console.error('plan page:', e.message)); // A page opened before may ask for another price.

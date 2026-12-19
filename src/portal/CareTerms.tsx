@@ -6,19 +6,19 @@ import { thing, type Proj } from './logic';
 import { Dots, Go, Top, usePortal } from './ui';
 
 /*
- * The Care terms on the client's page (server/careterms.ts): the page of their own, the box under them when care starts or a proposal with care is accepted,
- * and Cancel care. Pay.tsx and Offer.tsx only place these; everything about the terms is here.
+ * The Care terms on the client's page (server/careterms.ts): the page of their own, the box under them when care starts, and Cancel care.
+ * Pay.tsx only places these; everything about the terms is here. A proposal never asks for them: care is chosen after launch.
  */
 
-/** The Care terms filled in for one project or proposal. Asked again when a new version is published, or when `dep` (the price) changes. */
-export function useCare(kind: 'project' | 'proposal', id: number, on = true, dep = '') {
+/** The Care terms filled in for one project. Asked again when a new version is published, or when `dep` (the price) changes. */
+export function useCare(id: number, on = true, dep = '') {
   const { home } = usePortal(), version = home.care_terms?.id ?? 0, [s, setS] = useState<CareShown | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0);
   useEffect(() => {
     if (!on || !version) { setS(null); return; }
     let live = true; setErr('');
-    call<CareShown>(`care-terms/${kind}/${id}`).then((x) => live && setS(x), (e: ApiError) => live && setErr(e.message));
+    call<CareShown>(`care-terms/project/${id}`).then((x) => live && setS(x), (e: ApiError) => live && setErr(e.message));
     return () => { live = false; };
-  }, [kind, id, on, version, dep, n]);
+  }, [id, on, version, dep, n]);
   return { s: version ? s : null, err, again: () => setN((x) => x + 1) };
 }
 
@@ -49,7 +49,7 @@ export function CareBox({ s, ok, set, err, at, id }: { s: CareShown; ok: boolean
  * `go` gets what the server needs to know which words were agreed to. Nothing is charged here; Stripe's page comes next.
  */
 export function CareStart({ p, plan, busy, back, go }: { p: Proj; plan: Plan; busy: boolean; back: () => void; go: (yes: { care_terms: number; care_key: string; care_ok: true }) => void }) {
-  const { home } = usePortal(), { s, err: lost, again } = useCare('project', p.id, true, `${plan.amount}:${plan.tax ?? 0}:${plan.first_on ?? ''}`), [ok, setOk] = useState(false), [err, setErr] = useState(''), h = useRef<HTMLHeadingElement>(null);
+  const { home } = usePortal(), { s, err: lost, again } = useCare(p.id, true, `${plan.amount}:${plan.tax ?? 0}:${plan.first_on ?? ''}`), [ok, setOk] = useState(false), [err, setErr] = useState(''), h = useRef<HTMLHeadingElement>(null);
   useEffect(() => { h.current?.focus({ preventScroll: true }); h.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as ScrollBehavior : 'smooth' }); }, []);
   useEffect(() => { setOk(false); }, [s?.key]); // Other words, another yes.
   const first = plan.first_on, sum = money(whole(plan)), card = !!home.cards;
@@ -95,15 +95,15 @@ export function KeepCare({ p }: { p: Proj }) {
   return <button className="calm" aria-disabled={busy || undefined} onClick={() => !busy && choose('keep', 'Care goes on as before.')}>{busy && <Dots />}Keep care</button>;
 }
 
-/** The Care terms on a page of their own: for a project, filled in with its plan; for a proposal, with its care price. */
-export default function CareTermsPage({ kind, id }: { kind: 'project' | 'proposal'; id: number }) {
-  const { home } = usePortal(), { s, err } = useCare(kind, id), p = kind === 'project' ? home.projects.find((x) => x.id === id) : undefined, plan = p?.plan;
-  const back: [string, string] = kind === 'proposal' ? [`#proposal/${id}`, 'Your proposal'] : ['#payments', 'Payments'];
+/** The Care terms on a page of their own, filled in with the project's plan. */
+export default function CareTermsPage({ id }: { id: number }) {
+  const { home } = usePortal(), { s, err } = useCare(id), p = home.projects.find((x) => x.id === id), plan = p?.plan;
+  const back: [string, string] = ['#payments', 'Payments'];
   if (!home.care_terms) return <><Top back={back} title="Care terms" /><article className="wide body narrow"><p>There are no Care terms yet. <a href="#messages">Write to us</a> with any question about care.</p></article></>;
   return <>
     <Top back={back} title="Care terms" sub={s ? `Version ${s.id}, from ${day(s.created_at)}.${s.agreed ? ` You agreed on ${day(s.agreed.at)}${s.agreed.terms !== s.id ? `, to version ${s.agreed.terms}` : ''}.` : ''}` : undefined} />
     <article className="wide body narrow">{s ? <><Terms text={s.text} />
-      <p className="soft meta">Filled in with {kind === 'proposal' ? 'the care price in your proposal' : plan?.what === 'care' && plan.amount ? `your plan as it is today: ${money(plan.amount)}${plusTax(plan.tax)} a month` : 'your plan as it is today'}. A question about them? <a href="#messages">Write to us</a>.</p>
+      <p className="soft meta">Filled in with {plan?.what === 'care' && plan.amount ? `your plan as it is today: ${money(plan.amount)}${plusTax(plan.tax)} a month` : 'your plan as it is today'}. A question about them? <a href="#messages">Write to us</a>.</p>
       <button className="link faint" onClick={() => print()}>Print or save as PDF</button></>
       : err ? <p className="err" role="alert">{err}</p> : <p role="status"><Dots /></p>}</article>
   </>;
