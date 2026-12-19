@@ -28,11 +28,13 @@
 .sm-card>span{display:grid}.sm-card small{font-size:13px;color:var(--soft)}.sm-card b{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sm-card-t{font-weight:700}.sm-card .sm-card-gap{margin-left:auto;font-size:14px;color:var(--bad)}.sm-card>.i{margin-left:auto;flex:none;color:var(--soft)}.sm-card .sm-card-gap+.i{margin-left:0}
 @container view (max-width:640px){
+  /* The three times share the width, so a long month (September) or a narrow phone never pushes them out sideways. */
+  .seg.sm-pick{display:flex;width:100%}.seg.sm-pick button{flex:1 1 0;min-width:0;padding:0 6px}
   .sm-sums tbody td{font-size:16px}.sm-sums :is(th,td){padding-left:8px}
   .sm-card{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:4px 10px;padding:12px 14px}.sm-card-t{grid-column:1/-2;display:flex!important;gap:6px;align-items:baseline}
   .sm-card>.i{grid-column:4;grid-row:1/3;margin:0}.sm-card .sm-card-gap{grid-column:1/-1;margin:0}.sm-card b{font-size:17px}
 }
 /* Very narrow: whole dollars in the sums (the exact one is in the title of each), so three columns still fit. */
-@container view (max-width:380px){.sm-sums .sm-full{display:none}.sm-sums .sm-whole{display:inline}.sm-sums thead th{font-size:13px}.sm-pick{display:grid;grid-template-columns:repeat(3,1fr);width:100%}}
+@container view (max-width:380px){.sm-sums .sm-full{display:none}.sm-sums .sm-whole{display:inline}.sm-sums thead th{font-size:13px}.seg.sm-pick button{padding:0 4px;font-size:14px;white-space:normal;line-height:1.15}.sm-card .sm-full{display:none}.sm-card .sm-whole{display:inline}}
 @container view (max-width:340px){.sm-card b{font-size:15px}.sm-sums tbody td{font-size:15px}}
 @media (forced-colors:active){.sm-tag{border:1px solid CanvasText}}
