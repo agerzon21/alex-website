@@ -5,6 +5,7 @@ import { day, money } from './api';
 import { halfOf } from '../shared/careflow';
 import type { Proj } from './logic';
 import { Icon } from './ui';
+import CareExplain from '../shared/CareExplain';
 
 /** Dollars with cents, as on a bill. */
 const cents = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -35,9 +36,10 @@ export function CarePlan({ p }: { p: Proj }) {
   const offer = plan.state === 'offer' && !plan.agreed, agreed = plan.state === 'offer' && !!plan.agreed, line = plan.line ?? 0, base = baseOf(plan.amount, line), tax = plan.tax ?? 0, total = whole(plan), them = items.reduce((t, x) => t + perMonth(x), 0);
   // Half price (src/shared/careflow.ts) while it lasts: half of the month, its tax half too, as Stripe takes 50% off the whole invoice.
   const half = plan.promo?.kind === 'half' ? plan.promo : null, off = half ? halfOf(base + line) : 0;
+  // What care means, the same as in the proposal (src/shared/CareExplain.tsx), with the reply and the monthly note that only this list names.
   const what = minutes && <>
-    <ul className="cp-dots">{included(minutes).map((x) => <li key={x}>{x}</li>)}</ul>
-    <p className="soft">A small change takes 30 minutes or less and adds no new feature. Anything bigger gets its own price first.</p>
+    <ul className="cp-dots">{included(minutes).filter((x) => !/^(Hosting|Up to)/.test(x)).map((x) => <li key={x}>{x}</li>)}</ul>
+    <CareExplain minutes={minutes} ask="#changes" />
   </>;
   return <>
     <section className="group cp" aria-labelledby="cp-us"><h2 id="cp-us">{offer ? 'If we look after it' : agreed ? 'Your care, as agreed' : 'Paid to gerz.dev'}</h2>

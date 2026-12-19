@@ -4,6 +4,8 @@ import { plusTax, whole } from '../shared/tax';
 import { ApiError, call, day, daysTo, money } from './api';
 import { thing, type Proj } from './logic';
 import { Dots, Go, Top, usePortal } from './ui';
+import CareExplain from '../shared/CareExplain';
+import { minutesOf } from '../shared/carewords';
 
 /*
  * The Care terms on the client's page (server/careterms.ts): the page of their own, the box under them when care starts, and Cancel care.
@@ -71,6 +73,7 @@ export function CareStart({ p, plan, busy, back, go }: { p: Proj; plan: Plan; bu
       <div><dt>Care for {p.name}{!plan.tax && ', every month'}<span>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts, and reply within 24 hours. <a href="#help">What it includes</a></span></dt><dd>{money(plan.amount)}</dd></div>
       {!!plan.tax && <><div><dt>Sales tax<span>Every month, on top</span></dt><dd>{money(plan.tax)}</dd></div><div><dt>Every month, together</dt><dd>{sum}</dd></div></>}
     </dl>
+    <CareExplain minutes={minutesOf(p.care_size)} ask="#changes" fold />
     <ul className="points careplain">
       <li>{first ? <><b>The first charge is on {day(first)}.</b> Nothing today.</> : card ? <><b>The first charge is today</b>, on Stripe's page next.</> : 'We write to you about how to pay. Nothing is charged here.'}</li>
       <li><b>It renews every month until you cancel.</b>{card && ' Your card is charged by itself each month.'}</li>
@@ -125,7 +128,7 @@ export default function CareTermsPage({ id }: { id: number }) {
   if (!home.care_terms) return <><Top back={back} title="Care terms" /><article className="wide body narrow"><p>There are no Care terms yet. <a href="#messages">Write to us</a> with any question about care.</p></article></>;
   return <>
     <Top back={back} title="Care terms" sub={s ? `Version ${s.id}, from ${day(s.created_at)}.${s.agreed ? ` You agreed on ${day(s.agreed.at)}${s.agreed.terms !== s.id ? `, to version ${s.agreed.terms}` : ''}.` : ''}` : undefined} />
-    <article className="wide body narrow">{s ? <><Terms text={s.text} />
+    <article className="wide body narrow">{s ? <><CareExplain minutes={minutesOf(p?.care_size)} ask="#changes" title="In short" /><Terms text={s.text} />
       <p className="soft meta">Filled in with {plan?.what === 'care' && plan.amount ? `your plan as it is today: ${money(plan.amount)}${plusTax(plan.tax)} a month` : 'your plan as it is today'}. A question about them? <a href="#messages">Write to us</a>.</p>
       <button className="link faint" onClick={() => print()}>Print or save as PDF</button></>
       : err ? <p className="err" role="alert">{err}</p> : <p role="status"><Dots /></p>}</article>

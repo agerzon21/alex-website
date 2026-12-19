@@ -1,5 +1,5 @@
-import { CARE } from '../shared/after';
-import { careSized, minutesOf } from '../shared/carewords';
+import { minutesOf } from '../shared/carewords';
+import CareExplain from '../shared/CareExplain';
 import { IN_A_DAY, IN_AN_HOUR } from '../shared/files';
 import { monthly } from '../shared/parts';
 import { careTax, plusTax } from '../shared/tax';
@@ -36,7 +36,7 @@ export default function Help() {
       </div>
       <aside>
         <section className="sheet reach"><Face /><h2>Talk to me</h2><p>I'm Alex. I build your {name}, and I answer every message myself, {soon(home, onCare(home))}.</p><div className="acts"><Go href="#messages">Write a message</Go></div><p className="soft">Or email <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></section>
-        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><ul className="items small">{(minutes ? careSized(minutes) : CARE).map(([t, d]) => <li key={t}><Icon n="check" /><div><h3>{t}</h3><p>{d}</p></div></li>)}</ul><p className="soft">{p?.care ? `${cost && `${cost}. `}Stop any month you like.` : cost ? `${cost}, only if you want it${live ? '' : ', and only once your project is live'}.` : 'Only if you want it. Ask us, and we tell you the price.'}</p></section>
+        <section className="group"><h2>{p?.care ? 'Your care plan' : 'The care plan'}</h2><CareExplain minutes={minutes} ask={p ? '#changes' : undefined} title="" /><p className="soft">{p?.care ? `${cost && `${cost}. `}Stop any month you like.` : cost ? `${cost}, only if you want it${live ? '' : ', and only once your project is live'}.` : 'Only if you want it. Ask us, and we tell you the price.'}</p></section>
       </aside>
     </div>
   </>;

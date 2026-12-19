@@ -6,6 +6,8 @@ import { SAFE } from './cards';
 import { isLive, priceOf, type Pay, type Proj } from './logic';
 import { kept, OverTime, PayButton, PlanPart, receiptOf } from './Pay';
 import { CarePlan } from './CarePlan';
+import CareExplain from '../shared/CareExplain';
+import { minutesOf } from '../shared/carewords';
 import { Empty, Go, Icon, Top, usePortal } from './ui';
 
 /** What happened to a paid one afterwards, in plain words. */
@@ -42,6 +44,8 @@ export default function Payments() {
         {cards && x.due_on ? <div className="how">{x.state === 'failed' && <p className="bad">The payment didn't go through{x.failed_on && ` ${near(x.failed_on)}`}. Nothing was charged.</p>}<PayButton x={x} quiet={x !== now} />{x === now && <OverTime x={x} />}</div> : !cards && !wait && x.due_on && <p className="how"><Icon n="chat" />{home.ways ? 'Send it one of the ways below, or we write to you about it.' : 'We write to you about how to pay.'}</p>}</li>; })}</ul>{cards && soon > 0 && <p className="soft safe">{SAFE}</p>}</section>}
       {open.length > 0 && home.ways && others && <Ways p={p} wait={wait} />}
       <PlanPart p={p} />
+      {/* What care means, folded under the plan (src/shared/CareExplain.tsx): while care is offered, agreed or running. */}
+      {p.plan?.what === 'care' && p.plan.amount > 0 && !['self', 'ended'].includes(p.plan.state) && <CareExplain minutes={minutesOf(p.care_size)} ask="#changes" fold />}
       <CarePlan p={p} />
       {!main && past}{!past && notes}</div>
       {past && <div>{main && past}{notes}</div>}

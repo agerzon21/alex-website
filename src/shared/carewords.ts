@@ -61,3 +61,26 @@ export function itemPrice(x: Pick<CareItem, 'price' | 'every' | 'about'>): strin
   if (!x.price) return '$0';
   return x.every === 'once' ? `${about}${at(x.price)} once` : x.every === 'year' ? `${about}${at(x.price)} a year` : `${about}${at(x.price)} a month`;
 }
+
+/**
+ * What care means, said the same short way wherever a client meets it (Alex #222, December 19, 2026: "how much time a month; not unlimited; colors etc. fine, new portions of the site not"):
+ * the proposal's care part, the accept box, Payments, Help and the Care terms page (src/shared/CareExplain.tsx), and one line of it in the admin's care card (`careGlance`).
+ * In "we", without a price: the client's own price stands beside it where it is shown, and nothing here names a size or the chart.
+ */
+export type CareMark = 'host' | 'update' | 'check' | 'backup';
+/** What we do every month without being asked. */
+export const CARE_EVERY: { mark: CareMark; name: string; what: string }[] = [
+  { mark: 'host', name: 'Hosting', what: 'looked after in your own accounts' }, { mark: 'update', name: 'Updates', what: 'and security fixes' },
+  { mark: 'check', name: 'A daily check', what: 'that your site opens' }, { mark: 'backup', name: 'Backups', what: 'a copy every month' },
+];
+/** Small changes: each takes 30 minutes or less and adds no new kind of page, feature or service (CARE-PLAN.md). */
+export const SMALL_CHANGES = ['Change a text or a price', 'Swap photos', 'Add a team member', 'Change opening hours', 'Tweak a color', 'Add a FAQ'];
+/** Not a small change: we tell you the price first, and start only after your yes. */
+export const QUOTED_FIRST = ['A new page', 'A new feature', 'A redesign', 'A new integration'];
+/** How to ask, and how to stop. */
+export const CARE_ASK = 'Send a change request on your page. We answer within a day.';
+export const CARE_STOP = 'Stop any time. No call or reason needed.';
+/** "45 min of small changes a month", or without a size "Small changes every month". */
+export const minutesSaid = (minutes: number | null | undefined) => (minutes ? `${minutes} min of small changes a month` : 'Small changes every month');
+/** The same in one line, as the admin's care card previews it. */
+export const careGlance = (minutes: number | null | undefined) => `Hosting, updates, a daily check and backups · ${minutes ? `${minutes} min of small changes a month (texts, prices, photos, hours)` : 'small changes (texts, prices, photos, hours)'} · new pages and features quoted first · stop any time`;
