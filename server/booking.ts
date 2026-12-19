@@ -119,7 +119,7 @@ async function byToken(t: unknown): Promise<Row> {
 }
 async function view(r: Row) {
   const { at, end, link } = await current(r), over = +new Date(end) < Date.now(), state = r.cancelled_at ? 'cancelled' : over ? 'over' : 'booked';
-  return { state, at, end, zone: zoneOf(r.tz), name: first(r.name), email: r.email, link: state === 'booked' ? link : null, record: r.record, moves: Math.max(0, MOVES - r.moves), soon: +new Date(at) - Date.now() < HOUR };
+  return { state, at, end, zone: zoneOf(r.tz), name: first(r.name), email: r.email, link: state === 'booked' ? link : null, record: r.record, moves: Math.max(0, MOVES - r.moves), soon: +new Date(at) - Date.now() < HOUR, phone: !!r.phone };
 }
 
 export async function booking(req: Request, path: string): Promise<Response> {

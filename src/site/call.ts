@@ -8,7 +8,7 @@ import { came, did, typing, visitId } from './track';
  * Everything from the server goes on the page as text, never as HTML.
  */
 interface Slots { on: boolean; slots: string[]; zone: string; long: number; ahead: number }
-interface View { state: 'booked' | 'cancelled' | 'over'; at: string; end: string; zone: string; name: string; email: string; link: string | null; record: boolean; moves: number; soon: boolean; ics?: string }
+interface View { state: 'booked' | 'cancelled' | 'over'; at: string; end: string; zone: string; name: string; email: string; link: string | null; record: boolean; moves: number; soon: boolean; ics?: string; /** The number Alex calls, as the email says it; true when the server only says that there is one. */ phone?: string | boolean }
 type Kid = Node | string;
 
 const HUMAN = 2600, STALE = 5 * 60_000, SLOT = 'gerz.call';
@@ -152,7 +152,7 @@ export function booker(root: HTMLElement) {
       write(SLOT, null); write(`${SLOT}.try`, null); did('call:booked');
       if (r.body.token) history.replaceState(history.state, '', `#manage=${r.body.token}`);
       token = r.body.token;
-      return booked({ state: 'booked', at: r.body.at, end: r.body.end ?? new Date(Date.parse(r.body.at) + 30 * 60_000).toISOString(), zone: ours, name: mine.name.split(/\s+/)[0], email: r.body.email ?? mine.email, link: r.body.link ?? null, record: mine.record, moves: 3, soon: false, ics: r.body.ics }, r.body.fake ? true : !!r.body.mailed, true);
+      return booked({ state: 'booked', at: r.body.at, end: r.body.end ?? new Date(Date.parse(r.body.at) + 30 * 60_000).toISOString(), zone: ours, name: mine.name.split(/\s+/)[0], email: r.body.email ?? mine.email, link: r.body.link ?? null, record: mine.record, moves: 3, soon: false, ics: r.body.ics, phone: mine.phone && (phoneOf(mine.phone).phone || mine.phone) }, r.body.fake ? true : !!r.body.mailed, true);
     }
     if (r.status === 409 && r.body.taken) { data = null; await pick('book', true); mark(null, ''); say(r.body.error); head.focus(); head.textContent = `${r.body.error} ${head.textContent}`; return; }
     const f = ({ name, email, phone, idea } as Record<string, HTMLInputElement>)[r.body.field];
@@ -177,7 +177,8 @@ export function booker(root: HTMLElement) {
   function booked(v: View, mailed: boolean, fresh = false) {
     const when = kids('p', [make('b', whenIn(v.at, ours))], { className: 'bk-when' });
     if (differs(+new Date(v.at))) when.append(make('small', `${whenIn(v.at, ZONE)} in New York`));
-    const how = make('p', v.link ? 'Join with the link below, or from our email.' : 'We send the link to join before the call. If you gave a phone number and prefer a phone call, just reply to our email.', { className: 'bk-soft' });
+    // As the email says it (server/letters.ts): with a number, Alex calls it.
+    const how = make('p', v.link ? 'Join with the link below, or from our email.' : v.phone ? `Alex calls you at ${typeof v.phone === 'string' ? v.phone : 'the number you gave'}. If you'd rather meet on video, reply to our email and we send a link.` : "We send the link to join before the call. If you'd rather talk on the phone, reply to our email with your number.", { className: 'bk-soft' });
     const list: Kid[] = [make('h2', fresh ? `You're booked${v.name ? `, ${v.name}` : ''}.` : `Your call${v.name ? `, ${v.name}` : ''}`, { tabIndex: -1 }), when, how];
     if (v.link) list.push(kids('p', [make('a', 'Join the call', { href: v.link, target: '_blank', rel: 'noopener', className: 'cta' })]));
     if (fresh) list.push(kids('p', mailed ? ['We sent the details to ', make('b', v.email), '. If it is in spam, please tap Not spam.'] : ['Our email to ', make('b', v.email), " didn't go out, so keep this page. Your time is saved either way."], { className: 'bk-soft' }));
