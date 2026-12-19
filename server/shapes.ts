@@ -26,6 +26,13 @@ export const NOTE = `id::int, who, text, visible, draft, is_update AS update, ur
 export const requests = (where: string, params: unknown[], limit = 300) => q(`SELECT ${REQUEST} FROM requests r JOIN projects p ON p.id = r.project_id JOIN people h ON h.id = p.person_id WHERE ${where} ORDER BY (r.status IN ('new','working','ready')) DESC, r.created_at DESC LIMIT ${limit}`, params);
 
 export const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;
+/**
+ * The messages a client sees under Messages on their page (portal.ts) and hears about in their app (client-push.ts), with `m` a message and `t` its thread:
+ * their conversation on the page, and from their email conversations only what carries their own number under `portal`: what Alex sent them from the admin
+ * while they had a page (mail.ts `prepared`), and what they wrote on their page that went into such a conversation (portal.ts `message`). Never one in Unrelated,
+ * never one that didn't go out, never an email from another address, and never one whose conversation now belongs to somebody else.
+ */
+export const ON_PAGE = (m = 'm', t = 't') => `((${t}.channel = 'portal' OR (${m}.headers->>'portal' = ${t}.person_id::text AND ${t}.folder <> 'junk')) AND ${m}.status <> 'failed' AND NOT ${m}.headers ? 'other')`;
 const start = (c: string) => `(${c}::timestamp AT TIME ZONE '${TZ}')`;
 /** The calendar: its own events, and the dates that live in projects, steps, proposals and payments. Those are changed where they live, hence `from`. */
 export async function calendar(from: string, to: string, only: { person?: number; project?: number } = {}): Promise<Row[]> {

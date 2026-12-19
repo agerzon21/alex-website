@@ -9,6 +9,7 @@ import { named } from './next.js';
 import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
 import { values, verified } from './sender.js';
+import { MAY } from './door.js';
 import { honest } from './shapes.js';
 import { shownPhone } from '../src/shared/typed.js';
 import { adSource } from './stats.js';
@@ -143,9 +144,12 @@ async function prepared(threadId: number, text: string) {
   const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
   const before = robot ?? (await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND status <> 'failed' AND (direction = 'out' OR message_id IS NOT NULL) LIMIT 1`, [threadId]));
   // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had. "Re:" only when an email went before: without one it looks like a trick, to people and to spam filters.
-  const subject = t.channel === 'portal' ? 'Alex answered your message' : t.channel === 'care' && !refs.length ? topic : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : before ? `Re: ${topic || 'your idea'}` : cap(topic || 'your idea'), mail = reply(text, last, t.channel === 'portal'), html = mail.html;
+  // Somebody with a page (portal.ts) finds this email under Messages there too, as Alex wrote it, and can answer it there (shapes.ts ON_PAGE): the email itself stays the only one.
+  // Marked with their own number, so it shows to nobody else, also if the conversation ever moves. Never from Unrelated.
+  const page = t.channel !== 'portal' && t.folder !== 'junk' && !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND ${MAY}`, [t.person]));
+  const subject = t.channel === 'portal' ? 'Alex answered your message' : t.channel === 'care' && !refs.length ? topic : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : before ? `Re: ${topic || 'your idea'}` : cap(topic || 'your idea'), mail = reply(text, last, t.channel === 'portal' || page), html = mail.html;
   // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
-  const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending') RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null]))!;
+  const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status, headers) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending',$8) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null, JSON.stringify(page ? { portal: String(t.person) } : {})]))!;
   return { t, m, mail, subject, html, refs: refs as string[] };
 }
 

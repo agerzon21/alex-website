@@ -22,7 +22,7 @@ import { sendCodeMail, tellAlex, tellClient } from './mail.js';
 import { dayOf, inDays, named } from './next.js';
 import { backOn, follows, onlyOpen, syncMoney } from './platform.js';
 import { awaySoon } from './clocks.js';
-import { CARE_ITEM, DELIVERABLE, FILE, given, idOf, MAX_BODY, no, PAYMENT, projectFile, PROPOSAL, program, saveFile, TODAY, WHOLE } from './shapes.js';
+import { CARE_ITEM, DELIVERABLE, FILE, given, idOf, MAX_BODY, no, ON_PAGE, PAYMENT, projectFile, PROPOSAL, program, saveFile, TODAY, WHOLE } from './shapes.js';
 import { beforePrice, cards, plansOf, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
 import { autoStart } from './worker.js';
@@ -103,8 +103,8 @@ async function home(me: Me, look = false) {
     // A call that isn't about one project shows with the newest one that is still going on.
     q(`SELECT COALESCE(e.project_id, (SELECT id FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC LIMIT 1))::int AS project_id, e.id::int, e.kind, e.title, e.starts_at, e.ends_at, e.all_day, e.link FROM events e LEFT JOIN projects p ON p.id = e.project_id WHERE e.visible AND e.person_id = $1 AND (e.project_id IS NULL OR p.person_id = $1) ORDER BY e.starts_at`, mine),
     q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 AND o.status <> 'draft' ORDER BY o.id DESC`, mine),
-    // An email from another address can end up in the same conversation. It isn't theirs, so it isn't shown as theirs.
-    q(`SELECT m.id::int, CASE WHEN m.direction = 'in' THEN 'me' ELSE 'alex' END AS "from", m.body AS text, m.created_at, m.headers->>'key' AS key FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.channel = 'portal' AND m.status <> 'failed' AND NOT m.headers ? 'other' ORDER BY m.created_at, m.id`, mine),
+    // An email from another address can end up in the same conversation. It isn't theirs, so it isn't shown as theirs. What Alex emailed them from the admin shows here too (shapes.ts ON_PAGE).
+    q(`SELECT m.id::int, CASE WHEN m.direction = 'in' THEN 'me' ELSE 'alex' END AS "from", m.body AS text, m.created_at, m.headers->>'key' AS key FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND ${ON_PAGE()} ORDER BY m.created_at, m.id`, mine),
   ]);
   // The services they pay directly, for "Your care plan" under Payments (src/shared/careplan.ts).
   const items = projects.length ? await q(`SELECT ${CARE_ITEM} FROM plan_items i WHERE i.project_id = ANY($1::bigint[]) AND i.paid_to = 'them' ORDER BY i.sort, i.id`, [projects.map((p) => p.id)]) : [];
@@ -147,7 +147,7 @@ async function careShown(me: Me, kind: string, id: number) {
 /** How far they have read, so it isn't new again on their other device. It only moves forward, and never past what is there. */
 async function seen(me: Me, request: number | null, upTo: number | null) {
   if (request) await q(`UPDATE requests r SET read_note = x.id FROM (SELECT n.request_id, max(n.id) AS id FROM request_notes n WHERE n.visible AND n.id <= $3 GROUP BY 1) x, projects p WHERE x.request_id = r.id AND p.id = r.project_id AND r.id = $1 AND p.person_id = $2 AND r."by" = 'client' AND x.id > r.read_note`, [request, me.id, upTo]);
-  else await q(`UPDATE people h SET read_message = x.id FROM (SELECT max(m.id) AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND t.channel = 'portal' AND m.id <= $2) x WHERE h.id = $1 AND x.id > h.read_message`, [me.id, upTo]);
+  else await q(`UPDATE people h SET read_message = x.id FROM (SELECT max(m.id) AS id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND ${ON_PAGE()} AND m.id <= $2) x WHERE h.id = $1 AND x.id > h.read_message`, [me.id, upTo]);
   return { ok: true };
 }
 const tell = (me: Me, subject: string, title: string, text: string, url: string, always = false, answer = false) => later(tellAlex(alert({ subject, title, name: called(me), email: me.email, text, url, answer }), me.email, always ? 'always' : 'clients', me.id), 4000);
@@ -186,12 +186,14 @@ async function message(me: Me, b: Row) {
   await pace(me, 'message', 30, 100);
   const step = await forStep(me, b.step), key = keyOf(b);
   const { m, thread } = await inTurn(me, async () => {
-    const old = key && (await one(`SELECT m.id::int, m.body AS text, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.headers ? 'key' AND m.headers->>'key' = $1 AND t.person_id = $2 AND t.channel = 'portal'`, [key, me.id]));
+    const old = key && (await one(`SELECT m.id::int, m.body AS text, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.headers ? 'key' AND m.headers->>'key' = $1 AND t.person_id = $2 AND m.direction = 'in' AND ${ON_PAGE()}`, [key, me.id]));
     if (old) return { m: old, thread: null };
-    const t = (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
+    // Their answer goes where the newest message on their page is: after Alex emailed them from an email conversation, into that one, so Alex reads it there (shapes.ts ON_PAGE).
+    const t = (await one(`SELECT t.id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = $1 AND ${ON_PAGE()} ORDER BY m.created_at DESC, m.id DESC LIMIT 1`, [me.id]))
+      ?? (await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'portal' ORDER BY last_at DESC LIMIT 1`, [me.id])) ?? (await one(`INSERT INTO threads (person_id, subject, channel) VALUES ($1, 'Messages in the portal', 'portal') RETURNING id`, [me.id]))!;
     const was = key ? undefined : await one(`SELECT id::int, body AS text, direction, created_at, created_at > ${AGAIN} AS fresh FROM messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 1`, [t.id]);
     if (was?.fresh && was.direction === 'in' && was.text === text) return { m: was, thread: null };
-    const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers) VALUES ($1,'in',$2,$3,'From the portal',$4,$5) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text, JSON.stringify({ ...(step ? { step } : {}), ...(key ? { key } : {}) })]))!;
+    const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, subject, body, headers) VALUES ($1,'in',$2,$3,'From the portal',$4,$5) RETURNING id::int, body AS text, created_at`, [t.id, me.name, me.email, text, JSON.stringify({ portal: String(me.id), ...(step ? { step } : {}), ...(key ? { key } : {}) })]))!;
     await q(`UPDATE threads SET last_at = now(), unread = true, folder = 'inbox' WHERE id = $1`, [t.id]);
     return { m, thread: t.id };
   });
