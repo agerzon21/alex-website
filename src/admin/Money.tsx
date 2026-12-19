@@ -33,7 +33,7 @@ export default function Money() {
       {/* What we spend against what we make, always first (Alex, December 19, 2026). */}
       <SpendMake />
       <OwedBlock o={v.owed} />
-      <div className="two"><Block title="In" act={<em className="sum">{usd(came)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
+      <div className="two"><Block title="In" act={<em className="sum">{usd(came)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}{v.left_out?.cents > 0 && <p className="soft" style={{ marginTop: 10 }}>Not counted: {usd(v.left_out.cents)} paid by {v.left_out.who.join(', ')}, a test client. If that is a real client, turn off “Test client” on their page.</p>}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>
         <Field label="Which way?" group><Seg className="full" label="Which way?" value={f.kind} items={[['out', 'I paid'], ['in', 'I received']]} set={(kind) => setF({ ...f, kind })} /></Field>
         <Field label="Amount"><span className="dollars"><i aria-hidden>$</i><input ref={amount} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="0" required /></span></Field>
