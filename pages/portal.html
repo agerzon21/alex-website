@@ -8,7 +8,13 @@
     <meta name="format-detection" content="telephone=no" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icon-192.png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <!-- On the Home Screen it opens like an app, "gerz.dev", with the dark frame under the status bar (portal.css keeps everything below it and above the home bar). -->
+    <link rel="manifest" href="/portal.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="gerz.dev" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Your project · gerz.dev</title>
     <script defer src="/again.js"></script>
   </head>

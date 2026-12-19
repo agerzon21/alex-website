@@ -9,6 +9,7 @@ import { TurnCard, turnDue, turnName } from './cards';
 import { first, isLive, isOpen, late, newMessages, said, onCare, soon, STATUS, thing, turns, type Proj } from './logic';
 import { Empty, Face, Go, Icon, Line, Row, Top, toTop, usePortal } from './ui';
 import Review from './Review';
+import { AppHint } from './AppHint';
 
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
@@ -28,6 +29,7 @@ export default function Home() {
           : p ? <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try">{fix && p.phase !== 'paused' && p.phase !== 'ended' ? <><h2>We're changing it: {fix.title}</h2>{fix.answer && <p>You wrote: {fix.answer}</p>}<p>We'll email you when you can look at it again.</p></> : <><h2>{p.phase === 'paused' ? "We're taking a break." : p.phase === 'ended' ? 'This project is over.' : passed ? 'You said yes. Now we put it live.' : "We're on it."}</h2>{p.phase === 'paused' || p.phase === 'ended' ? <p>Write to us any time.</p> : passed ? <p>We'll email you the moment it's out.</p> : <><p>We'll email you as soon as we need you or there is something to see.</p>{next[0] && <p><b>Next:</b> {next[0].title}.{next[0].due_on && daysTo(next[0].due_on) >= 0 && ` Planned for ${near(next[0].due_on)}.`}</p>}</>}</>}</div></section>
           : <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try"><h2>{agreed ? `Next: ${agreed.title}` : 'We are just getting started.'}</h2><p>{agreed ? "You'll see every step here, and we'll email you when it's your turn." : "Once we agree on what to build, you'll follow every step here: how it looks, what's ready to try, and what comes next."}</p></div></section>}
         {p && (main || !access?.ask) && !(main?.kind === 'step' && access?.ask && /\binvit/i.test(`${main.step.title} ${main.step.detail}`)) && <AccessRow n={access} wrap />}
+        <AppHint />
         {main && live && <div className="rows"><Row href="#changes" icon="pen" title="Want something changed?" text="Tell us in your own words" /></div>}
         {p && <Review p={p} />}
         {rest.length > 0 && <section className="group"><h2>{main ? 'After that' : 'Also open'}</h2><div className="rows">{rest.map((t) => <Row key={t.key} icon={t.kind === 'answer' || t.kind === 'message' ? 'chat' : t.kind === 'offer' ? 'offer' : t.kind === 'payment' ? 'card' : t.kind === 'step' ? 'check' : 'window'} title={turnName(t)} text={turnDue(t)} href={t.kind === 'payment' ? '#payments' : t.kind === 'message' ? '#messages' : t.kind === 'answer' ? `#changes/${t.request.id}` : undefined} onClick={() => { setBig(t.key); toTop(); }} />)}</div></section>}

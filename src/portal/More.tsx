@@ -2,6 +2,7 @@ import { AccessMore } from './Access';
 import { priceOf } from './logic';
 import { stateOf } from './Offer';
 import { Row, Top, usePortal } from './ui';
+import { Notify } from './AppHint';
 
 export default function More() {
   const { home, project: p, signOut } = usePortal(), open = p?.payments.filter((x) => !x.paid_on) ?? [], left = open.filter((x) => !x.confirming);
@@ -15,7 +16,7 @@ export default function More() {
         <AccessMore />
         <Row href="#help" icon="help" title="Help" text="Questions, the care plan, and how to reach me" />
       </div></div>
-      <div><div className="rows"><Row onClick={signOut} icon="door" title="Sign out" text="You'll get a new code when you come back" /></div></div>
+      <div className="side"><Notify /><div className="rows"><Row onClick={signOut} icon="door" title="Sign out" text="You'll get a new code when you come back" /></div></div>
     </div>
   </>;
 }

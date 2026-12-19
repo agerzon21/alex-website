@@ -21,6 +21,7 @@ import { Paid, PlanStarted } from './Pay';
 import Payments from './Payments';
 import SignIn from './SignIn';
 import Yours from './Yours';
+import { deviceId, pushPage, quiet, stayOn, STANDALONE } from './push';
 
 const SignedHere = lazy(() => import('./Signed'));
 
@@ -63,6 +64,7 @@ export default function App() {
     if (!signedIn) return;
     if (!AS && location.pathname !== '/portal') history.replaceState({ seen: true }, '', `/portal${location.hash}`);
     pickUp(homeRef.current!, { reload, say });
+    pushPage().then(stayOn).catch(() => {}); // A browser that changed its push address tells the server, without asking anything.
     // Back from Stripe's page: what was done there arrives a moment later.
     const left = Number(recall('left')), soon = Date.now() - left < 36e5 ? [1500, 5000, 12_000].map((ms) => setTimeout(reload, ms)) : []; remember('left', '');
     // News shows up by itself: when somebody comes back to the page, and every minute while they look at it.
@@ -101,8 +103,11 @@ export default function App() {
     const open = uploading() ? 'Your files are still on their way.' : unsent() ? "A message of yours isn't sent yet." : typed() ? "Something you typed isn't sent yet." : '';
     if (open && Date.now() - sure.current > 60_000) { sure.current = Date.now(); return say(`${open} Press Sign out again if you don't need it.`, true); }
     await settle();
-    try { await call('sign-out', {}); } catch (e) { if ((e as ApiError).status !== 401) return say((e as ApiError).message, true); }
-    forget(); setHome(null); setOut('new'); setToast(null); history.replaceState(null, '', '/login'); setAt(where()); scrollTo(0, 0);
+    // Notifications stop on this device too, as the device may be shared: here, and on the server as the session ends (client-push.ts).
+    try { await call('sign-out', { device: deviceId() }); } catch (e) { if ((e as ApiError).status !== 401) return say((e as ApiError).message, true); }
+    await quiet();
+    // The app on the Home Screen stays at its own address, so it never leaves its frame.
+    forget(); setHome(null); setOut('new'); setToast(null); history.replaceState(null, '', STANDALONE ? '/portal' : '/login'); setAt(where()); scrollTo(0, 0);
   }, [settle, say]);
   const portal = useMemo<Portal | null>(() => seen && { home: seen, project, pick, reload, later, settle, say, signOut }, [seen, project, pick, reload, later, settle, say, signOut]);
 
