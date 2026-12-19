@@ -7,11 +7,11 @@ import { careBy, careCents, plusTax, rateFor } from '../src/shared/tax.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, tx, type Row } from './db.js';
 import { asked, careEnding, careStarted, keepYes, planFacts } from './careterms.js';
-import { charged, firstCharge, handoverOn, yearlyOf, type CarePlan } from '../src/shared/careflow.js';
+import { charged, firstCharge, handoverOn, NOTICE_DAYS, yearlyOf, type CarePlan } from '../src/shared/careflow.js';
 import { later } from './later.js';
 import { alert } from './letters.js';
 import { tellAlex } from './mail.js';
-import { dayOf, named } from './next.js';
+import { dayOf, inDays, named, TZ } from './next.js';
 import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
 import { CARD_TAX, CARD_TOTAL, GOT, setting, taxOn, TOTAL } from './tax.js';
@@ -93,7 +93,8 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
   const out = new Map<number, Plan>(), rows = projects.length ? await q(`SELECT p.id::int, p.monthly, (p.phase = 'live' OR (p.live_on <= ${TODAY} AND p.phase NOT IN ('paused','ended'))) AS launched, p.self_at, p.line_at, p.care,
       ${BY_HAND('p')} AS hand, ${COVERED} AS covered, (SELECT CASE WHEN NOT o.credit_line AND o.line_free THEN NULL ELSE NOT o.credit_line AND o.monthly >= ${NO_CREDIT} END FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' ORDER BY o.answered_at DESC LIMIT 1) AS bare, COALESCE((SELECT NOT o.credit_line AND o.line_free FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' ORDER BY o.answered_at DESC LIMIT 1), false) AS free,
       (SELECT jsonb_build_object('tax', o.tax) FROM proposals o WHERE o.project_id = p.id AND o.status = 'accepted' AND o.monthly > 0 ORDER BY o.answered_at DESC LIMIT 1) AS agreed, (SELECT y.tax_cents FROM payments y WHERE y.project_id = p.id AND y.monthly AND y.stripe_invoice IS NULL ORDER BY y.id DESC LIMIT 1) AS hand_tax, (SELECT y.tax_rate::float8 FROM payments y WHERE y.project_id = p.id AND y.monthly AND y.stripe_invoice IS NULL ORDER BY y.id DESC LIMIT 1) AS hand_rate, h.tax_rate::float8,
-      s.status, s.what, s.cents, s.tax_cents, s.renews_at, s.ends_at, s.ended_at, s.failed_at, s.every, p.care_plan, p.care_since::text, p.live_on::text AS live_day, EXISTS (SELECT 1 FROM care_consents k WHERE k.project_id = p.id AND k.person_id = p.person_id AND k.via = 'proposal') AS consent
+      s.status, s.what, s.cents, s.tax_cents, s.renews_at, s.ends_at, s.ended_at, s.failed_at, s.every, p.care_plan, p.care_since::text, p.live_on::text AS live_day, EXISTS (SELECT 1 FROM care_consents k WHERE k.project_id = p.id AND k.person_id = p.person_id AND k.via = 'proposal') AS consent,
+      (SELECT min(k.at) FROM care_notices k WHERE k.project_id = p.id AND k.kind = 'soon' AND (k.at AT TIME ZONE '${TZ}')::date >= p.care_since) AS soon_at
     FROM projects p JOIN people h ON h.id = p.person_id LEFT JOIN LATERAL (SELECT * FROM plans WHERE project_id = p.id AND status NOT IN ('incomplete','incomplete_expired') ORDER BY status = 'canceled', created_at DESC LIMIT 1) s ON true WHERE p.id = ANY($1::bigint[])`, [projects]) : [], tax = rows.length ? await setting() : null;
   const day = (t: unknown) => (t ? dayOf(t as Date) : null), taxed = (cents: number): Partial<Plan> => (cents ? { tax: cents / 100 } : {});
   for (const r of rows) {
@@ -103,7 +104,10 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
     else if (r.care_plan && r.care_since && (!r.status || (r.status === 'canceled' && !!r.ended_at && day(r.ended_at)! < r.care_since))) { // A plan that ended before this yes says nothing about it.
       // Care agreed with the proposal (src/shared/careflow.ts), shown from the yes on, before launch too. Nothing is charged before the site is live, and only by the card plan the client starts:
       // its first charge is the later of 30 days after the yes or a week after launch. Without care, or cancelled before it began, `starts` is the day of the handover.
-      const live = r.launched ? r.live_day ?? dayOf() : null, off = r.care_plan === 'none' || !!r.self_at, plan: CarePlan = off ? 'none' : r.care_plan, at = off ? handoverOn(r.care_since, live) : firstCharge(r.care_since, live);
+      // The first charge also comes at least NOTICE_DAYS after the reminder (careflow.ts), or from today while it hasn't gone out: a launch day written in the past, or a missed check,
+      // never brings the charge closer than a week after the email that announces it.
+      const live = r.launched ? r.live_day ?? dayOf() : null, off = r.care_plan === 'none' || !!r.self_at, plan: CarePlan = off ? 'none' : r.care_plan, due = off ? null : firstCharge(r.care_since, live), notice = due && inDays(NOTICE_DAYS, r.soon_at ?? new Date());
+      const at = off ? handoverOn(r.care_since, live) : due && notice && notice > due ? notice : due;
       out.set(r.id, { ...none, amount: r.care_plan === 'none' ? 0 : care, state: off ? 'self' : 'offer', agreed: { plan, since: r.care_since, starts: at, consent: !!r.consent }, ...(!off && live && cards() ? { first_on: agreedWait(at) } : {}), ...(r.care_plan === 'none' ? {} : taxed(on(care))), ...extra });
     }
     else if (!r.launched) continue;
