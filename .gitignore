@@ -74,3 +74,4 @@ yarn-error.log*
 # The server for a container host (start-server.mjs with SERVER_OUT) and recover.sh's work folder
 /.server/
 /.recovery/
+*.tsbuildinfo
