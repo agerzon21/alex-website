@@ -18,6 +18,8 @@ const STATE = (d: AdminDoc) => (d.status === 'draft' ? 'Draft' : d.status === 'd
 const asB64 = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(new Error(`${f.name} could not be read.`)); r.readAsDataURL(f); });
 /** A file's name as the document names pictures: plain letters, digits, dots and dashes. */
 const plainName = (s: string) => s.replace(/\s+/g, '-').replace(/[^\w.-]/g, '').replace(/^[^A-Za-z0-9]+/, '');
+/** "1 question", "7 questions". */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const copy = (s: string, said = 'Copied') => navigator.clipboard.writeText(s).then(() => note(said), () => note('Copying is blocked in this browser.', { bad: true }));
 
 export function InputDocs({ id, name }: { id: number; name: string }) {
@@ -31,7 +33,7 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
       : <>{(d.person.drafts ?? 0) >= 2 && d.docs.some((x) => x.status === 'draft') && <p className="id-together">{name} has {d.person.drafts} check-in drafts on their projects. <button className="go small" disabled={busy === -1} onClick={together}>Send {d.person.drafts} check-ins in one email</button></p>}
       <ul className="id-list">{d.docs.map((x) => <li key={x.id} className={`id-${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>
         <div className="id-top"><button className="id-title" onClick={() => (x.status === 'draft' ? setEdit(x) : open(x))}><b>{x.title}{x.version > 1 && <small> v{x.version}</small>}</b>
-          <small>{x.status === 'done' ? `Sent ${when(x.sent_at!)}${x.sends.at(-1)?.name ? ` by ${x.sends.at(-1)!.name}` : ''}` : x.status === 'open' ? `Emailed ${when(x.emailed_at!)}${x.reminded_at ? `, reminded ${when(x.reminded_at)}` : ''}${x.opened_at ? `, opened ${when(x.opened_at)}` : ', not opened yet'}` : `${x.total} questions, about ${minutesOf(x.doc)} min`}</small></button>
+          <small>{x.status === 'done' ? `Sent ${when(x.sent_at!)}${x.sends.at(-1)?.name ? ` by ${x.sends.at(-1)!.name}` : ''}` : x.status === 'open' ? `Emailed ${when(x.emailed_at!)}${x.reminded_at ? `, reminded ${when(x.reminded_at)}` : ''}${x.opened_at ? `, opened ${when(x.opened_at)}` : ', not opened yet'}` : `${count(x.total, 'question')}, about ${minutesOf(x.doc)} min`}</small></button>
           <span className={`id-state ${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>{STATE(x)}</span></div>
         {x.status !== 'draft' && <span className="id-bar" role="img" aria-label={`${x.done} of ${x.total} answered`}><i style={{ transform: `scaleX(${x.total ? x.done / x.total : 0})` }} /></span>}
         {x.missing.length > 0 && x.status !== 'done' && <p className="id-warn"><Icon n="alert" s={16} />Pictures to upload: {x.missing.join(', ')}</p>}
@@ -88,7 +90,7 @@ function Editor({ doc, project, close }: { doc: AdminDoc | null; project: number
   return <Sheet title={doc ? `Edit: ${doc.title}` : `New ${CHECKIN.toLowerCase()}`} close={close} wide><form className="form id-edit" onSubmit={save}>
     <p className="said wide">Paste the JSON a Claude agent wrote (format: docs/redesign/INPUT-DOCS.md), or <button type="button" className="txt" onClick={() => setText(BLANK)}>start from an example</button>.{doc?.status === 'open' && ' They see the change the next time they open it; answers to questions you keep stay.'}</p>
     <label className="f wide"><span>JSON</span><textarea className="id-json" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} autoCapitalize="off" autoComplete="off" rows={16} aria-invalid={!!check.err} data-first /></label>
-    {check.err ? <p className="id-err wide" role="alert">{check.err}</p> : check.doc && <p className="id-ok wide"><Icon n="check" s={16} />{check.doc.questions.length} questions ({check.doc.questions.filter((x) => x.kind === 'choice').length} choices, {check.doc.questions.filter((x) => x.kind === 'need').length} needs), about {minutesOf(check.doc)} min.</p>}
+    {check.err ? <p className="id-err wide" role="alert">{check.err}</p> : check.doc && <p className="id-ok wide"><Icon n="check" s={16} />{count(check.doc.questions.length, 'question')} ({count(check.doc.questions.filter((x) => x.kind === 'choice').length, 'choice')}, {count(check.doc.questions.filter((x) => x.kind === 'need').length, 'need')}), about {minutesOf(check.doc)} min.</p>}
     <div className="f wide"><span>Pictures<small>Named as in the JSON. PNG, JPG, WebP or GIF, up to 3 MB each. Never links to other sites.</small></span>
       <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setFiles([...files, ...[...(e.target.files ?? [])]])} />
       {(need.length > 0 || files.length > 0) && <ul className="id-pics">{[...new Set([...need, ...files.map((f) => plainName(f.name))])].map((n) => <li key={n} className={named.has(n) ? 'ok' : 'lack'}><Icon n={named.has(n) ? 'check' : 'alert'} s={15} />{n}{!need.includes(n) && <small> not used</small>}</li>)}</ul>}
