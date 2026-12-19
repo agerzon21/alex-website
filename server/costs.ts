@@ -172,7 +172,9 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
   const price = (v: unknown) => { const d = Number(String(v ?? '').replace(/[$,\s]/g, '')); return String(v ?? '').trim() !== '' && Number.isFinite(d) ? Math.round(d * 100) : NaN; };
   const has = (k: string) => Object.hasOwn(b, k), ends = day(b.ends), starts = day(b.starts);
   if (ends !== null && (!real(ends) || ends < shift(thisMonth(), -36) || ends > shift(thisMonth(), 120))) throw new Fail(400, 'Choose the day it ends, or no end.');
-  if (starts !== null && (!real(starts) || starts < `${shift(thisMonth(), -36)}-01` || starts > `${shift(thisMonth(), 12)}-01`)) throw new Fail(400, 'Choose the day it starts.');
+  const badStart = (d: string | null) => d !== null && (!real(d) || d < `${shift(thisMonth(), -36)}-01` || d > `${shift(thisMonth(), 12)}-01`);
+  // A line's own start, sent back unchanged by the Change form, is never refused: else a line older than three years could no longer be ended.
+  if (!id && badStart(starts)) throw new Fail(400, 'Choose the day it starts.');
   if (has('category') && b.category != null && b.category !== '' && !isCat(b.category)) throw new Fail(400, 'Choose one of the groups.');
   const share = b.shared === true ? (b.share == null || b.share === '' ? 50 : Number(b.share)) : 100;
   if (b.shared === true && (!Number.isInteger(share) || share < 1 || share > 99)) throw new Fail(400, 'Write gerz.dev\'s part in percent, 1 to 99.');
@@ -183,6 +185,7 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
     const l = (await q(`SELECT id::int, label, service, starts::text, ends::text, repeats FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
     if (!l || ownerOf(l, inUse())) throw new Fail(404, 'That cost is gone.');
     if (b.remove === true) { await q(`DELETE FROM money WHERE id = $1`, [id]); return { ok: true }; }
+    if (starts !== l.starts && badStart(starts)) throw new Fail(400, 'Choose the day it starts.');
     if (has('label') && !label) throw new Fail(400, 'Name what it is.');
     if (has('amount') && (!(cents > 0) || cents > 1e8)) throw new Fail(400, 'Type what it costs.');
     const from = starts ?? l.starts, to = has('ends') ? ends : l.ends;
@@ -190,7 +193,7 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
     // Only what was sent changes: the End form sends the day alone, the Change form all of it.
     const set: [string, unknown][] = [];
     if (has('ends')) set.push(['ends', ends]);
-    if (starts !== null) set.push(['starts', starts]);
+    if (starts !== null && starts !== l.starts) set.push(['starts', starts]);
     if (has('label')) set.push(['label', label]);
     if (has('amount')) set.push(['cents', cents]);
     if (has('first')) set.push(['first_cents', has('amount') && first === cents ? null : first]);
