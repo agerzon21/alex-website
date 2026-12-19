@@ -97,7 +97,7 @@ ${mails.some((m) => m.warning) ? 'Somebody else can have written what is marked 
 /** How things stand with everybody. Names, states, dates and sums; not a word of what clients wrote, so subjects, ideas and requests are only counted. */
 async function overview(): Promise<string> {
   const now = Date.now(), [people, projects, steps, events, money, seen] = await Promise.all([
-    q(`SELECT h.id::int, h.name, h.email, h.company, h.stage, h.one_time, h.monthly, h.created_at, l.direction, l.created_at AS last_at,
+    q(`SELECT h.id::int, h.name, h.email, h.company, h.stage, h.is_test, h.one_time, h.monthly, h.created_at, l.direction, l.created_at AS last_at,
         (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
         (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS requests,
         (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status = 'ready' AND r.approved_at IS NULL)::int AS previews,
@@ -112,7 +112,7 @@ async function overview(): Promise<string> {
   ]);
   const days = (d: string) => { const n = Math.floor((now - +new Date(d)) / DAY); return n < 1 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
   return `# Clients and leads
-${list(people.map((h) => `- client ${h.id}: ${sure(callName(h), 60)}${h.company ? ` (${sure(h.company, 60)})` : ''}. Stage ${h.stage}. ${h.last_at ? `Last message ${days(h.last_at)}, ${h.direction === 'in' ? 'from them, so it is not answered' : 'from Alex'}.` : `No messages. Added ${days(h.created_at)}.`}${h.unread ? ` ${h.unread} unread.` : ''}${projects.filter((p) => p.person_id === h.id).map((p) => ` Project ${sure(p.name, 80)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, due ${p.due_on}` : ''}.`).join('')}${h.proposals ? ` Proposals: ${h.proposals}.` : ''}${h.requests ? ` ${h.requests} open requests${h.previews ? `, ${h.previews} waiting for Alex's approval` : ''}.` : ''}${h.overdue ? ` ${usd(h.overdue)} overdue.` : ''}${h.one_time || h.monthly ? ` Worth ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}`))}
+${list(people.map((h) => `- client ${h.id}: ${sure(callName(h), 60)}${h.company ? ` (${sure(h.company, 60)})` : ''}. Stage ${h.stage}.${h.is_test ? ' A test client Alex made to see the client side: in no money sum or count.' : ''} ${h.last_at ? `Last message ${days(h.last_at)}, ${h.direction === 'in' ? 'from them, so it is not answered' : 'from Alex'}.` : `No messages. Added ${days(h.created_at)}.`}${h.unread ? ` ${h.unread} unread.` : ''}${projects.filter((p) => p.person_id === h.id).map((p) => ` Project ${sure(p.name, 80)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, due ${p.due_on}` : ''}.`).join('')}${h.proposals ? ` Proposals: ${h.proposals}.` : ''}${h.requests ? ` ${h.requests} open requests${h.previews ? `, ${h.previews} waiting for Alex's approval` : ''}.` : ''}${h.overdue ? ` ${usd(h.overdue)} overdue.` : ''}${h.one_time || h.monthly ? ` Worth ${usd(h.one_time)} once, ${usd(h.monthly)} a month.` : ''}`))}
 
 # Alex's own steps with a date
 ${list(steps.map((s) => `- ${s.due_on}, ${sure(s.project, 80)} (client ${s.person_id}): ${sure(s.title, 160)}`))}

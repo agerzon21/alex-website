@@ -116,7 +116,7 @@ export const open = async (now = new Date()) => things(await matters(null), now)
 function SEEN(h: string) { return `(${h}.by_hand OR EXISTS (SELECT 1 FROM threads WHERE person_id = ${h}.id AND folder <> 'junk') OR EXISTS (SELECT 1 FROM projects WHERE person_id = ${h}.id) OR EXISTS (SELECT 1 FROM proposals WHERE person_id = ${h}.id))`; }
 
 async function people(where: string, params: unknown[]): Promise<Row[]> {
-  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.pay_open_told_at, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
+  const rows = await q(`SELECT h.id::int, h.email, h.name, h.phone, h.company, h.stage, h.note, h.created_at, h.one_time, h.monthly, h.tax_rate::float8, h.tax_why, h.pay_soon, h.is_test, h.pay_open_told_at, h.mail_bad, h.mail_bad_at, v.source, v.campaign,
       GREATEST((SELECT max(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND ${REAL}), (SELECT max(starts_at) FROM events WHERE person_id = h.id AND kind = 'call' AND starts_at < now())) AS last_at,
       (SELECT id FROM threads WHERE person_id = h.id ORDER BY last_at DESC LIMIT 1)::int AS thread, ARRAY(SELECT x.c FROM (SELECT ${CHANNEL('t')} AS c, max(t.last_at) AS at FROM threads t WHERE t.person_id = h.id GROUP BY 1 ORDER BY 2 DESC) x) AS channels, (SELECT count(*) FROM threads WHERE person_id = h.id AND unread AND folder = 'inbox')::int AS unread,
       (SELECT count(*) FROM projects WHERE person_id = h.id)::int AS projects, (SELECT count(*) FROM requests r JOIN projects p ON p.id = r.project_id WHERE p.person_id = h.id AND r.status IN ('new','working','ready'))::int AS open_requests,
@@ -163,8 +163,8 @@ export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
   const [open, names, events, counts, news, deadlines, clocks, away] = await Promise.all([
     matters(null), q(`SELECT id::int, name, email FROM people`), calendar(midnight, week),
-    one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
-      (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
+    one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')} AND NOT h.is_test)::int AS leads, count(*) FILTER (WHERE h.stage = 'won' AND NOT h.is_test)::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won' AND NOT h.is_test), 0)::int AS monthly,
+      (SELECT count(*) FROM projects p WHERE phase IN ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM people x WHERE x.id = p.person_id AND x.is_test))::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
     q(`SELECT x."when", x.text, x."where", x.id, x.person_id::int AS person FROM (
         SELECT m.created_at AS "when", CASE WHEN ${UNREF('m.body')} = '' AND t.channel = 'whatsapp' THEN 'wrote on WhatsApp' WHEN ${UNREF('m.body')} = '' AND t.channel = 'instagram' THEN 'wrote on Instagram' WHEN m.body = '' AND m.headers->>'note' LIKE '%Book your free consultation%' THEN 'asked for a free consultation' WHEN m.body = '' THEN 'asked what it would cost' ELSE 'wrote: ' || left(regexp_replace(${UNREF('m.body')}, '\\s+', ' ', 'g'), 90) END AS text, 'thread' AS "where", t.id::int, t.person_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE m.direction = 'in' AND t.folder <> 'junk' AND ${REAL}
         UNION ALL SELECT r.created_at, 'asked for a change: ' || r.title, 'request', r.id::int, p.person_id FROM requests r JOIN projects p ON p.id = r.project_id WHERE r."by" = 'client' AND r.message_id IS NULL -- Their message is there already.
@@ -203,7 +203,7 @@ export async function syncMoney(personId: number) {
       COALESCE(sum(${MONTHLY()}), 0)::int AS monthly FROM projects WHERE person_id = $1) s WHERE h.id = $1 AND s.n > 0`, [personId]);
 }
 async function savePerson(id: number, b: Row) {
-  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars, tax_rate: (v) => (v == null ? null : Number(v) === 0 ? 0 : percent(v)), tax_why: text(200), pay_soon: flag });
+  const old = await person(id), set = pick(b, { name: maybe(100), phone: maybe(40), company: maybe(120), note: text(4000), one_time: dollars, monthly: dollars, tax_rate: (v) => (v == null ? null : Number(v) === 0 ? 0 : percent(v)), tax_why: text(200), pay_soon: flag, is_test: flag });
   if (set.tax_rate === 0 && !(set.tax_why ?? old.tax_why)) no('Say why they pay no sales tax. You need the reason if the state ever asks.');
   if ('tax_rate' in set && set.tax_rate !== 0) set.tax_why = '';
   for (const k of ['one_time', 'monthly']) if (k in set && old.projects > 0) { if (set[k] !== old[k]) throw new Fail(409, 'This amount comes from the projects now. Change it there.'); delete set[k]; }

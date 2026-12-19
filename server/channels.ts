@@ -91,7 +91,7 @@ export async function channels(days: Period, touch: Touch, o: { tests?: boolean 
  */
 async function dms(plan: Test): Promise<number> {
   const r = await one(`SELECT count(*)::int AS n FROM people h JOIN LATERAL (SELECT t.channel, m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) f ON true
-    WHERE f.channel = 'instagram' AND h.visit_id IS NULL AND f.created_at >= ($1::date::timestamp AT TIME ZONE ${TZ}) AND f.created_at < (($2::date + 1)::timestamp AT TIME ZONE ${TZ})
+    WHERE f.channel = 'instagram' AND h.visit_id IS NULL AND NOT h.is_test AND f.created_at >= ($1::date::timestamp AT TIME ZONE ${TZ}) AND f.created_at < (($2::date + 1)::timestamp AT TIME ZONE ${TZ})
       AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND strpos(m.body, '(ref ') > 0)`, [plan.from, plan.to]);
   return r?.n ?? 0;
 }
@@ -101,10 +101,10 @@ async function count(days: Period, touch: Touch) {
   const month = days === 'month', n = typeof days === 'number' && DAYS.includes(days) ? days : 0;
   const first = `date_trunc('month', now() AT TIME ZONE ${TZ})`, from = month ? `(${first} AT TIME ZONE ${TZ})` : n ? start(n - 1) : `'-infinity'::timestamptz`, day = month ? `${first}::date` : n ? `((now() AT TIME ZONE ${TZ})::date - ${n - 1})` : `'-infinity'::date`;
   const [people, links, seen, google, weeks] = await Promise.all([
-    // Everybody who first wrote in this period, or was added by hand, and what came of them.
+    // Everybody who first wrote in this period, or was added by hand, and what came of them. A test client (people.is_test) is nobody here.
     q(`WITH h AS (SELECT h.id, h.email, h.name, h.by_hand, h.created_at, h.won_at IS NOT NULL OR h.stage = 'won' AS won,
         (SELECT m.created_at FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_in,
-        (SELECT t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_way FROM people h)
+        (SELECT t.channel FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'in' AND t.folder <> 'junk' ORDER BY m.created_at, m.id LIMIT 1) AS first_way FROM people h WHERE NOT h.is_test)
       SELECT h.id::int, h.email, h.name, h.by_hand, h.won, h.first_way, COALESCE(h.first_in, h.created_at) AS at,
         EXISTS (SELECT 1 FROM events WHERE person_id = h.id AND kind = 'call') AS call, EXISTS (SELECT 1 FROM proposals WHERE person_id = h.id AND status <> 'draft') AS proposal,
         COALESCE((SELECT sum(CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${GOT} - y.refunded_cents - (${KEPT_TAX}) END) FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = h.id AND y.paid_on IS NOT NULL), 0)::int AS cents

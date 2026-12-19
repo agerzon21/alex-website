@@ -91,6 +91,7 @@ ALTER TABLE people ADD COLUMN IF NOT EXISTS invited_at timestamptz;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS portal_seen timestamptz;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS by_hand boolean NOT NULL DEFAULT false;
 ALTER TABLE people ADD COLUMN IF NOT EXISTS access_ended_at timestamptz;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false /* a test client Alex made to walk the client side: left out of Money, the Clients counts, reports, conversion uploads and booking counts; emails and the portal work as for anybody */;
 CREATE INDEX IF NOT EXISTS threads_person ON threads (person_id);
 CREATE TABLE IF NOT EXISTS facts (
   person_id bigint NOT NULL REFERENCES people ON DELETE CASCADE, key text NOT NULL, value text NOT NULL, "by" text NOT NULL DEFAULT 'me' CHECK ("by" IN ('client','me','assistant')),

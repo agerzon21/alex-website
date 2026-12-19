@@ -153,6 +153,8 @@ export const Nothing = ({ title, children, act }: { title: string; children?: Re
 export const Trouble = ({ text, again }: { text: string; again: () => void }) => <main className="pg"><Nothing title="This didn't load" act={<button className="btn" onClick={again}>Try again</button>}>{text}</Nothing></main>;
 export const Bones = ({ n = 4, h = 64, style }: { n?: number; h?: number; style?: CSSProperties }) => <div className="bones" style={style} aria-hidden>{Array.from({ length: n }, (_, i) => <i key={i} style={{ height: h }} />)}</div>;
 export const Loading = ({ children }: { children: ReactNode }) => <main className="pg" aria-busy="true"><p className="hush" role="status">Loading</p>{children}</main>;
+/** A test client (Person.is_test): in no money sum or count, but everything else works for them. Shown beside their name wherever it stands. */
+export const TestTag = ({ p }: { p?: { is_test?: boolean } | null }) => (p?.is_test ? <small className="test-tag" title="Test client: not counted">Test</small> : null);
 export const STAGE_DOT: Record<string, string> = { new: 'blue', talking: 'violet', quoted: 'amber', won: 'green', lost: 'gray' };
 
 /** An address that may break only after its @, so a narrow line never cuts a name in two. */

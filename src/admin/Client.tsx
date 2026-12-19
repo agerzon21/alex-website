@@ -26,7 +26,7 @@ import { Unreached } from './Unreached';
 import { Lead, RequestRow } from './Requests';
 import { change, create, forget, note, oops, patch, peek, refresh, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
-import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Trouble } from './ui';
+import { Area, Block, Bones, Icon, Loading, Seg, Select, Sheet, STAGE_DOT, Switch, TestTag, Trouble } from './ui';
 import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { go, step } from './where';
@@ -100,7 +100,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   return (
     <main className="pg">
       <a className="backlink" href="#clients"><Icon n="left" s={16} />Clients</a>
-      <header className="head person-head"><div><h1>{called(p)}</h1><p className="reach">{p.company && <span>{p.company}</span>}{p.email && <a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>}{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{shownPhone(p.phone)}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button>{!p.email && <button className="addmail" onClick={() => openAdd({ what: 'client', person: p })}><Icon n="mail" s={17} />Add their email</button>}</p></div>
+      <header className="head person-head"><div><h1>{called(p)}<TestTag p={p} /></h1><p className="reach">{p.company && <span>{p.company}</span>}{p.email && <a href={`mailto:${p.email}`}><Icon n="mail" s={17} />{p.email}</a>}{p.phone && <a href={`tel:${p.phone}`}><Icon n="phone" s={17} />{shownPhone(p.phone)}</a>}<button className="txt" onClick={() => openAdd({ what: 'client', person: p })}>Edit</button>{!p.email && <button className="addmail" onClick={() => openAdd({ what: 'client', person: p })}><Icon n="mail" s={17} />Add their email</button>}</p></div>
         <div className="where"><Seg label="Stage" className="stages" value={p.stage} items={STAGES.map(([k, l]) => [k as Stage, <><i className={`dot ${STAGE_DOT[k]}`} />{l}</>] as const)} set={(s) => moveTo(p, s)} />{worth(p) && <p>{worth(p)}</p>}<AskButton className="go askmate" /></div></header>
       <Lead text={what} urgent={n?.urgent} due={n?.where === 'project' ? n.due : null}>{act && !quiet ? act.to ? <a className="go" href={act.to} onClick={() => n?.draft && offer(n.id, n.draft)}>{act.text}</a> : <button className="go" disabled={!!busy} onClick={act.run}>{act.text}</button> : sent ? <a className="btn" href={`#client/${p.id}/proposal/${sent.id}`}>Open the proposal</a> : <button className="btn" onClick={() => openAdd({ what: 'event', person_id: p.id, ...callAt(d.times) })}>{quiet ? 'Plan a call' : 'Plan something'}</button>}{!(n?.go && n.where === 'event') && p.stage !== 'lost' && (callOf(d.events) || p.phone) && <a className="btn" href={`#client/${p.id}/call`}>{callOf(d.events) ? 'Open the call' : 'Call now'}</a>}{p.stage !== 'lost' && <a className="btn" href={`#client/${p.id}/estimate`} title="The worksheet with packages, add-ons and prices, to share on screen. In it, D adds a discount on the whole project and N shows what only you see.">I'm on a call now</a>}</Lead>
       <Unreached d={d} />
@@ -132,6 +132,8 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
           <ClientTax d={d} />
           <CareConsents list={d.care_consents} />
           <Block title="Where they came from">{d.visit?.landing === GOOGLE_FORM ? <p>{fromGoogleForm(d.visit.campaign && campaign(d.visit.campaign))}</p> : d.visit ? <><p><b>{d.visit.source}</b>{d.visit.campaign && `, campaign ${campaign(d.visit.campaign)}`}. {d.visit.seconds < 90 ? 'About a minute' : `${Math.round(d.visit.seconds / 60)} minutes`} on the site{d.visit.device && `, on a ${d.visit.device.toLowerCase()}`}.</p>{d.visit.projects.length > 0 && <p className="soft">Looked at {d.visit.projects.map((x) => PRODUCT[x] ?? x).join(', ')}.</p>}</> : <p>{p.source ? <b>{p.source}</b> : chatName(d.threads.at(-1)?.channel) ? `They wrote on ${chatName(d.threads.at(-1)?.channel)}.` : 'Not known. Their visit was not counted, or you added them yourself.'}</p>}<p className="soft">First contact {shortDay(dayOf(p.created_at))}{between(dayOf(p.created_at), today()) > 30 ? `, ${Math.round(between(dayOf(p.created_at), today()) / 30)} months ago` : ''}.</p></Block>
+          {/* A client Alex made to walk the client side: in no money sum or count, but emails and the portal work as for anybody (server/schema.ts people.is_test). */}
+          <div className="testswitch"><Switch on={!!p.is_test} set={(v) => change('people', p, { is_test: v }, v ? `${called(p)} is a test client now, not counted` : `${called(p)} counts again`)}>Test client: not counted</Switch>{p.is_test && <p className="soft">Left out of Money, the counts on Clients, reports and ad conversions. Emails and their page work as usual.</p>}</div>
           <button className="txt away" onClick={() => setBye(true)}>Delete {first(p)}…</button>
         </div>
       </div>

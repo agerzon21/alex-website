@@ -41,6 +41,6 @@ export async function tax(b: Row | null) {
     await q(`INSERT INTO settings (key, value) VALUES ('sales_tax', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
   }
   const quarters = await q(`SELECT s.a::date::text AS "from", (s.a + interval '3 months')::date::text AS until, COALESCE(sum(${KEPT_TAX}), 0)::int AS cents FROM (SELECT date_trunc('quarter', now() AT TIME ZONE 'America/New_York') - n * interval '3 months' AS a FROM generate_series(0, 1) n) s
-    LEFT JOIN payments y ON y.paid_on >= s.a AND y.paid_on < s.a + interval '3 months' GROUP BY s.a ORDER BY s.a DESC`);
+    LEFT JOIN payments y ON y.paid_on >= s.a AND y.paid_on < s.a + interval '3 months' AND NOT EXISTS (SELECT 1 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = y.project_id AND h.is_test) GROUP BY s.a ORDER BY s.a DESC`);
   return { tax: b ? await setting() : now, quarters };
 }

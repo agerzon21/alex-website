@@ -99,7 +99,7 @@ async function build() {
   const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
   const [due, plans, credit] = await Promise.all([
     q(`SELECT COALESCE(NULLIF(h.name, ''), h.email) || ', ' || y.label AS name, round(y.amount * 100)::int AS cents, y.due_on::text AS day FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
-       WHERE y.paid_on IS NULL AND y.due_on >= $1::date AND y.due_on <= $2::date AND p.phase NOT IN ('paused', 'ended') AND h.ended_at IS NULL ORDER BY y.due_on, y.id`, [`${now}-01`, end]),
+       WHERE y.paid_on IS NULL AND y.due_on >= $1::date AND y.due_on <= $2::date AND p.phase NOT IN ('paused', 'ended') AND h.ended_at IS NULL AND NOT h.is_test ORDER BY y.due_on, y.id`, [`${now}-01`, end]),
     left > 0 ? q(`SELECT net, sum(daily * (LEAST(ends, $2::date) - GREATEST(starts, $1::date) + 1))::int AS cents FROM ad_plans WHERE state = 'on' AND starts IS NOT NULL AND ends IS NOT NULL AND LEAST(ends, $2::date) >= GREATEST(starts, $1::date) GROUP BY net`, [tomorrow, end]).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
     // What a free credit already in the account pays of those days (adbudget.ts): that part goes out of nobody's pocket.
     left > 0 ? creditPays(today, tomorrow, end).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),

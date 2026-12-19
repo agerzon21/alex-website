@@ -24,7 +24,7 @@ import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
 import { change, create, hold, mailed, note, oops, refresh, remove, settled, useData } from './store';
 import { addDays, between, dayOf, due, shortDay, since, today } from './time';
-import { Area, Block, Bones, DateField, Dollars, Field, Icon, Loading, Menu, Seg, Select, Sheet, Switch, Tick, Trouble } from './ui';
+import { Area, Block, Bones, DateField, Dollars, Field, Icon, Loading, Menu, Seg, Select, Sheet, Switch, TestTag, Tick, Trouble } from './ui';
 import { waits } from './where';
 
 /** The client reads "Your review"; on this side it is theirs. */
@@ -73,7 +73,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
   return (
     <main className="pg">
       <a className="backlink" href={`#client/${who.id}`}><Icon n="left" s={16} />{called(who)}</a>
-      <header className="head tight"><div><h1>{p.name}</h1>{p.summary && <p className="lead">{p.summary}</p>}</div><div className="actions"><button className="btn" onClick={() => openAdd({ what: 'project', project: p })}><Icon n="edit" s={18} />Edit</button><Menu label="More" items={p.phase === 'paused' ? [{ v: 'ended', label: 'End the project' }] : p.phase === 'ended' ? [{ v: 'paused', label: 'Pause the project' }] : [{ v: 'paused', label: 'Pause the project' }, { v: 'ended', label: 'End the project' }]} choose={(v) => phase(v as Phase)}><Icon n="more" /></Menu></div></header>
+      <header className="head tight"><div><h1>{p.name}<TestTag p={who} /></h1>{p.summary && <p className="lead">{p.summary}</p>}</div><div className="actions"><button className="btn" onClick={() => openAdd({ what: 'project', project: p })}><Icon n="edit" s={18} />Edit</button><Menu label="More" items={p.phase === 'paused' ? [{ v: 'ended', label: 'End the project' }] : p.phase === 'ended' ? [{ v: 'paused', label: 'Pause the project' }] : [{ v: 'paused', label: 'Pause the project' }, { v: 'ended', label: 'End the project' }]} choose={(v) => phase(v as Phase)}><Icon n="more" /></Menu></div></header>
       <nav className="links" aria-label="Links">{links.filter(([, , u]) => u).map(([l, i, u]) => <a key={l} className="btn" href={u!} target="_blank" rel="noreferrer"><Icon n={i} s={17} />{l}</a>)}{!links.some(([, , u]) => u) && <button className="txt" onClick={() => openAdd({ what: 'project', project: p })}>Add the links to the site and its preview</button>}</nav>
       {(payer || sibs.length > 0) && <p className="sibs">{payer ? <>Paid with proposal {payer.number}{money1 && <>, together with <a href={`#project/${money1.id}`}>{money1.name}</a>, which has the payments</>}.</> : <>The same yes made {sibs.map((x, k) => <span key={x.id}>{k > 0 && (k === sibs.length - 1 ? ' and ' : ', ')}<a href={`#project/${x.id}`}>{x.name}</a></span>)} too. The payments for {sibs.length > 1 ? 'all' : 'both'} are here.</>}</p>}
       <PhaseLine phase={p.phase} set={phase} />

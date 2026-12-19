@@ -33,11 +33,11 @@ export const test = (email: string) => owners().map(mailbox).includes(mailbox(em
  * A made-up one like "test-gclid-0000000000" or "xxxxxxxxxxxxxxxxxxxx" fails; a real one does not. Google can't read the rest and counts each as a failed row in Data Manager.
  */
 export const plausible = (id: unknown) => typeof id === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(id) && id.length % 4 !== 1 && new Set(id).size >= 8;
-/** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it.
+/** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it, and neither is a test client (people.is_test).
  * The order ID is a hash: the same for the same person and click, even when their first idea is deleted and the time moves, and nobody can read anything from it (support.google.com/google-ads/answer/14274408). */
 async function lines(): Promise<string[]> {
   const rows = await q(`SELECT h.id, h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
-    WHERE c.clicked_at > now() - interval '${BACK} days' AND c.kind = ANY($1) GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`, [KINDS]);
+    WHERE c.clicked_at > now() - interval '${BACK} days' AND c.kind = ANY($1) AND NOT h.is_test GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`, [KINDS]);
   return rows.filter((r) => (!r.email || !test(r.email)) && (r.kind !== 'gclid' || plausible(r.click))).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 

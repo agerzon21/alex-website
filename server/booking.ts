@@ -289,7 +289,7 @@ export async function bookingAdmin(a: string, id: string | undefined, rest: stri
   if (a === 'booking' && id === 'slots' && !post) return slotsNow();
   if (a === 'booking' && !id) {
     if (post) { let h: BookHours; try { h = hoursFrom(b, await hours()); } catch (e) { throw new Fail(400, (e as Error).message); } await setting('booking', h); }
-    const upcoming = (await one(`SELECT count(*)::int AS n FROM call_bookings WHERE cancelled_at IS NULL AND starts_at > now()`))!.n;
+    const upcoming = (await one(`SELECT count(*)::int AS n FROM call_bookings b WHERE cancelled_at IS NULL AND starts_at > now() AND NOT EXISTS (SELECT 1 FROM people h WHERE h.id = b.person_id AND h.is_test)`))!.n;
     return { hours: await hours(), week: await week(), page: PAGE, upcoming, meet: meetState() };
   }
   if (a === 'busy' && !id && !post) return { busy: await busyTimes() };
