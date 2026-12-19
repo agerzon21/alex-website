@@ -24,11 +24,11 @@ export function PayButton({ x, quiet }: { x: Pay; quiet?: boolean }) {
   return quiet ? <button className="calm" aria-disabled={!!busy || undefined} onClick={() => !busy && go()}>{busy ? <Dots /> : <Icon n="card" />}Pay {money(byCard(x))} {x.dual ? 'by card' : 'now'}</button> : <Go busy={!!busy} onClick={go}>Pay {money(byCard(x))} by card</Go>;
 }
 /**
- * One quiet line under the card button, only when Stripe's page will offer it too: a single payment, from the lenders' smallest sum, with cards open and the lender switched on (src/shared/pay.ts `laterFor`).
+ * One quiet line under the card button, only when Stripe's page will offer it too: a client without a company (both lenders are for consumers only), a single payment, from the lenders' smallest sum, with cards open and the lender switched on (src/shared/pay.ts `laterFor`).
  * Never terms, months, interest or "0%": the lender sets them, not us.
  */
 export function OverTime({ x }: { x: Pay }) {
-  const { home } = usePortal(), t = home.cards && !home.soon && !x.monthly && !x.paid_on && !x.confirming && !x.check ? overTime(laterFor(home.later, Math.round(byCard(x) * 100), !!x.dual && !!home.others && Math.round(byCard(x) * 100) !== Math.round(whole(x) * 100))) : '';
+  const { home } = usePortal(), t = home.cards && !home.soon && !home.me.company?.trim() && !x.monthly && !x.paid_on && !x.confirming && !x.check ? overTime(laterFor(home.later, Math.round(byCard(x) * 100), !!x.dual && !!home.others && Math.round(byCard(x) * 100) !== Math.round(whole(x) * 100))) : '';
   return t ? <p className="soft later">{t}</p> : null;
 }
 /** In place of the Pay button while a card payment is being confirmed, wherever that button would be. */

@@ -213,12 +213,12 @@ async function happened(since: Date): Promise<Thing[]> {
     const t = d.status === 'accepted' ? `${d.name} approved it` : `${d.name} asked for changes`;
     out.push({ key: `d:${d.id}:${d.status}:${+new Date(d.at)}`, kind: 'deals', tag: `project-${d.project}`, go: `#project/${d.project}`, at: d.at, title: t, body: short(d.title), bare: t, first: firstOf(d) });
   }
-  // Paid on Stripe's page, by card, Affirm or Klarna (a payment Alex notes himself needs no notice), or a card that was declined.
-  for (const y of await q(`SELECT y.id::int, y.project_id::int AS project, y.label, (y.amount + y.tax_cents / 100.0)::float8 AS total, y.paid_at, y.failed_at, y.paid_on, y.method, ${NAME} AS name, NULLIF(h.name, '') AS real FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
+  // Paid on Stripe's page, by card, Affirm or Klarna (a payment Alex notes himself needs no notice), or a payment that was declined (by a card, or by Klarna or Affirm: `failed_by`).
+  for (const y of await q(`SELECT y.id::int, y.project_id::int AS project, y.label, (y.amount + y.tax_cents / 100.0)::float8 AS total, y.paid_at, y.failed_at, y.paid_on, y.method, y.failed_by, ${NAME} AS name, NULLIF(h.name, '') AS real FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
       WHERE (y.paid_at > $1 AND y.method IN ('Card','Affirm','Klarna')) OR (y.failed_at > $1 AND y.paid_on IS NULL) ORDER BY y.id DESC LIMIT 50`, [at])) {
     const base = { kind: 'money' as const, tag: `pay-${y.id}`, go: `#project/${y.project}`, first: firstOf(y), amount: y.total, label: short(y.label, 80) };
     if (y.paid_on && y.paid_at && +new Date(y.paid_at) > +since) out.push({ ...base, key: `y:${y.id}:paid`, at: y.paid_at, title: `${y.name} paid`, body: '', bare: `${y.name} paid` });
-    else if (y.failed_at && !y.paid_on) out.push({ ...base, key: `y:${y.id}:failed:${+new Date(y.failed_at)}`, at: y.failed_at, title: `A card payment of ${y.name} didn't go through`, body: '', bare: `A card payment of ${y.name} didn't go through` });
+    else if (y.failed_at && !y.paid_on) out.push({ ...base, key: `y:${y.id}:failed:${+new Date(y.failed_at)}`, at: y.failed_at, title: `The payment of ${y.name} was declined${y.failed_by ? ` by ${y.failed_by}` : ''}`, body: '', bare: `The payment of ${y.name} was declined${y.failed_by ? ` by ${y.failed_by}` : ''}` });
   }
   for (const l of await q(`SELECT l.id, l.project_id::int AS project, l.cents, l.failed_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM plans l JOIN projects p ON p.id = l.project_id JOIN people h ON h.id = p.person_id WHERE l.failed_at > $1 ORDER BY l.failed_at DESC LIMIT 50`, [at])) {
     out.push({ key: `pl:${sha(String(l.id)).slice(0, 16)}:${+new Date(l.at)}`, kind: 'money', tag: `plan-${l.project}`, go: `#project/${l.project}`, at: l.at, title: `The monthly payment of ${l.name} didn't go through`, body: '', bare: `The monthly payment of ${l.name} didn't go through`, first: firstOf(l), amount: l.cents / 100, label: 'Monthly payment' });

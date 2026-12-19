@@ -183,7 +183,7 @@ async function soonAfter(d: Due, page: Row): Promise<void> {
   throw new Fail(409, SOON);
 }
 /** One open payment, by its number and owner, or by its link. */
-const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${CARD_TOTAL} AS cents, ${CARD_TAX} AS card_tax, ${TOTAL} AS kept, ${GOT} AS got, y.dual AND NOT y.monthly AS dual, h.pay_soon AS soon, y.due_on::text, y.paid_on, y.monthly, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
+const BILL = `SELECT y.id::int, y.label, y.amount, y.tax_cents, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, ${CARD_TOTAL} AS cents, ${CARD_TAX} AS card_tax, ${TOTAL} AS kept, ${GOT} AS got, y.dual AND NOT y.monthly AS dual, h.pay_soon AS soon, y.due_on::text, y.paid_on, y.monthly, y.stripe_invoice, y.stripe_pi, p.id::int AS project_id, p.name AS project, h.id::int AS person, h.email, h.name, NULLIF(btrim(COALESCE(h.company, '')), '') IS NOT NULL AS company FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id`;
 /**
  * The rate a payment's rate stands for, when it is the rate of a taxed share: a proposal for several projects where only some are taxed (src/shared/tax.ts, `part`)
  * gives its payments 6% of that share as their rate, such as 3%. Stripe's receipt then names 6% and what it is on, never a rate that doesn't exist. Null: the rate is real.
@@ -198,7 +198,7 @@ async function payPage(req: Request, y: Row, via: Due['via'], link = ''): Promis
   if (!(y.amount > 0)) throw new Fail(409, 'There is nothing to pay here.');
   if (y.monthly && !(y.due_on <= dayOf())) await beforePrice(y.project_id).catch((e) => { throw e.status === 409 ? new Fail(409, 'Your monthly plan by card started a moment ago. Reload the page to see it.') : new StripeFail(e.message, 0); }); // A month ahead and a plan that begins with it must not both be open.
   const at = home(req), back = via === 'link' ? `${at}/api/pay/${link}` : `${at}/portal#payments`;
-  const others = y.dual ? waysNamed(await ways()) : '', kinds = y.monthly ? [] : laterFor(await lenders(), y.cents, !!others && y.kept !== y.cents);
+  const others = y.dual ? waysNamed(await ways()) : '', kinds = y.monthly || y.company ? [] : laterFor(await lenders(), y.cents, !!others && y.kept !== y.cents); // Both lenders are for consumers only: nobody who pays as a company is offered them.
   return checkout({ target: `pay:${y.id}`, what: 'pay', cents: y.cents, ...(kinds.length ? { later: kinds } : {}), ...(y.dual ? { kept: y.kept, keptTax: y.tax_cents, others } : {}), ...(y.card_tax ? { tax: { cents: y.card_tax, rate: y.tax_rate, line: taxLine(y.cents - y.card_tax, y.card_tax, y.tax_rate, await realRate(y)) } } : {}), name: `${y.project}: ${y.label}`.slice(0, 200), payment: y.id, project: y.project_id, person: { id: y.person, email: y.email, name: y.name }, via, ok: via === 'link' ? `${back}?back=1` : `${at}/portal#paid/${y.id}`, no: back });
 }
 /** Open pages for months by hand that haven't begun yet. */
@@ -355,7 +355,7 @@ export async function openCards(req: Request, path: string, url: URL): Promise<R
   if (y.soon) return paper('Payment opens here soon.', `${bill}<p>Nothing to pay yet. We'll write to you when it opens.</p>${page}`);
   if (!cards()) return paper("Paying by card isn't possible right now.", `${bill}<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we'll send you the details.</p>`);
   const costs = y.monthly ? undefined : await unsaid(y.project_id);
-  const over = y.monthly ? '' : overTime(laterFor(await lenders(), y.cents, two)); // Pay over time, as on their own page: only when Stripe's page will offer it.
+  const over = y.monthly || y.company ? '' : overTime(laterFor(await lenders(), y.cents, two)); // Pay over time, as on their own page: only when Stripe's page will offer it.
   return paper(`${sum} for gerz.dev`, `${bill}${y.due_on ? `<p>${y.due_on < dayOf() ? 'Was due on' : 'Due by'} ${named(y.due_on)}</p>` : ''}${costs ? `<p class="soft">${esc(costs)}</p>` : ''}${two ? `<p>${twoPrices(sum, `${usd(y.kept)}${lower && ` (${lower})`}`, others)}</p>` : ''}<form method="post" action="/api/pay/${link}"><button class="gold glows"><span>Pay ${sum} by card</span><i class="tip" aria-hidden="true"><svg viewBox="-8.7 -8.7 41.4 41.4"><path d="M4 12h15M13 6l6 6-6 6"/></svg></i></button></form>${over ? `<p class="soft">${esc(over)}</p>` : ''}<p class="soft">You type your card on Stripe's page. We never see it.</p>`);
 }
 const goneLink = () => paper('This link no longer works.', '<p>Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a>, and we will send you a new one.</p>', 404);
@@ -418,7 +418,7 @@ async function finished(s: Row, created: number) {
   if (!c) { if (s.metadata?.payment_id) await tell(null, "A card payment I can't place", 'Please look in Stripe.', `${usd(s.amount_total)} arrived for payment ${str(s.metadata.payment_id, 20)}, but it wasn't started here. Nothing was marked as paid.`); return; }
   const fits = c.pay && pi && s.currency === 'usd' && s.amount_total === c.cents, method = fits && (await one(`SELECT 1 FROM payments WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL`, [c.pay])) ? await methodOf(s, pi) : 'Card';
   // The card price is checked again here, from the payment as it is now: whatever the page asked for, only the price shown on their page counts. Affirm and Klarna pay the same card price.
-  const y = fits ? await one(`UPDATE payments y SET paid_on = $2, method = $5, stripe_pi = $3, failed_at = NULL, card_cents = $4, card_tax_cents = ${CARD_TAX} WHERE y.id = $1 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND ${CARD_TOTAL} = $4 RETURNING y.label, y.project_id::int, y.card_tax_cents AS tax, y.amount * 100 AS price, ${TOTAL} AS kept`, [c.pay, dayOf(created * 1000), pi, c.cents, method]) : undefined;
+  const y = fits ? await one(`UPDATE payments y SET paid_on = $2, method = $5, stripe_pi = $3, failed_at = NULL, failed_by = NULL, card_cents = $4, card_tax_cents = ${CARD_TAX} WHERE y.id = $1 AND y.paid_on IS NULL AND y.stripe_pi IS NULL AND ${CARD_TOTAL} = $4 RETURNING y.label, y.project_id::int, y.card_tax_cents AS tax, y.amount * 100 AS price, ${TOTAL} AS kept`, [c.pay, dayOf(created * 1000), pi, c.cents, method]) : undefined;
   if (y) {
     await q(`UPDATE checkouts SET status = 'paid', pi = $2 WHERE id = $1`, [c.id, pi]);
     const name = await nameOf(y.project_id);
@@ -489,8 +489,9 @@ async function declined(pi: Row) {
   // A payment that was being taken and then failed is no longer on its way: its page asks Stripe again (`busy`) before it says "Confirming", and a tap can pay on the same page again.
   await q(`UPDATE checkouts SET waiting_since = NULL WHERE payment_id = $1 AND status = 'open' AND waiting_since IS NOT NULL`, [id]);
   await stalled(id, str(pi.id, 100));
-  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${CARD_TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
   const lender = STRIPE_KINDS[str(pi.last_payment_error?.payment_method?.type, 20)], by = lender && lender !== 'Card' ? lender : ''; // Affirm or Klarna said no, not a bank.
+  // `failed_by`: who said no, when it was a lender, so Today and the phone name it (server/next.ts, push.ts). A card's no, or backing out of Klarna's page with a card, clears it.
+  const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now(), failed_by = $2 FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${CARD_TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id, by || null]);
   if (y?.news) await tell(y.project_id, by ? `${by} said no: ${y.label}` : `A card didn't go through: ${y.label}`, by ? `${by} said no.` : 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${pi.last_payment_error?.message ? `They read: "${str(pi.last_payment_error.message, 200)}"` : by ? `${by} didn't approve it.` : 'The bank said no.'} Nothing was charged. They can try again by themselves${by ? ', or pay by card' : ''}.`);
 }
 

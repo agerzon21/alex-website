@@ -31,6 +31,6 @@ export function Later() {
   const l = d.later, set = async (k: keyof Lenders, on: boolean) => { setBusy(true); try { await api('admin/ways', { later: { [k]: on } }); note(on ? `${LATER_NAMES.find(([x]) => x === k)![1]} is on for single payments from $${LATER_FROM / 100}` : 'Off. Clients pay by card'); refresh(); } catch (e) { oops(e); } setBusy(false); };
   return <Block title="Pay over time (Affirm, Klarna)">
     <div className="form" aria-busy={busy || undefined}>{LATER_NAMES.map(([k, name]) => <div key={k} className="f wide"><Switch on={l[k]} set={(on) => !busy && set(k, on)}>{name}</Switch></div>)}</div>
-    <p className="soft" style={{ marginTop: 10 }}>Needs switching on in Stripe first, under Settings, Payment methods. Then clients can choose it on Stripe's page for a single payment from ${LATER_FROM / 100}, never for care. They pay the card price, and the lender pays us all of it at once.</p>
+    <p className="soft" style={{ marginTop: 10 }}>Needs switching on in Stripe first, under Settings, Payment methods. Affirm likely refuses this kind of business, so switch it on here only once Stripe shows it approved. Then clients can choose it on Stripe's page for a single payment from ${LATER_FROM / 100}, never for care, and never a client with a company: both lenders are for consumers only. They pay the card price, and the lender pays us all of it at once.</p>
   </Block>;
 }

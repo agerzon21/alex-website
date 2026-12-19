@@ -43,8 +43,9 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     const write = (what = '') => { out.at(-1)!.go = { text: what ? 'See the draft' : 'Write', to: `#client/${m.person_id}/write${what && `/${what}`}` }; };
     const vague = EMPTY.test(m.title.trim()), said = start(point(m.words ?? ''));
     if (m.kind === 'unread' || m.kind === 'unanswered') { add(m.kind === 'unread' ? 1 : 2, `${!vague ? `${m.kind === 'unread' ? 'Read and answer' : 'Answer'} ${t}` : said ? `Answer: "${said}"` : 'Answer them. They only asked what it would cost'}${age > 1 ? `${vague && said ? '' : '.'} They have waited ${age} days` : ''}`, 'thread', true, true); if (list.some((x) => x.kind === 'address' && x.person_id === m.person_id)) out.at(-1)!.back = true; }
-    // Money that doesn't come. Here `due` is empty: it is about the card, not about a day.
-    else if (m.kind === 'card') { add(2.5, `Their card was declined: ${m.title}`, 'project', true, false, null); out.at(-1)!.card = true; }
+    // Money that doesn't come. Here `due` is empty: it is about the payment, not about a day. A monthly plan is only ever a card's; a single payment may be Klarna's or Affirm's,
+    // and then `words` names the lender that said no (platform.ts), or is empty for a card.
+    else if (m.kind === 'card') { add(2.5, m.words == null ? `Their card was declined: ${m.title}` : `The payment was declined${m.words ? ` by ${m.words}` : ''}: ${m.title}`, 'project', true, false, null); out.at(-1)!.card = true; }
     else if (m.kind === 'failed') add(2, `Your last email${vague ? '' : ` in ${t}`} did not arrive. Check the address`, 'thread', true);
     else if (m.kind === 'lost') add(2, 'Your last message to them did not arrive. See why', 'thread', true);
     else if (m.kind === 'address') add(2, 'Emails to them come back. Check the address', 'person', true);

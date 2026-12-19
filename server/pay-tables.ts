@@ -7,6 +7,7 @@
  * payments.open_days: a payment that would have got a due date while payments were closed is due this many days after they open, and gets its date then (platform.ts `opened`). Nobody is late for what they couldn't pay.
  * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
  * checkouts.later: the lenders its page offered besides the card, such as 'affirm,klarna' (src/shared/pay.ts `laterFor`), so a page made before Alex switched them on or off is never shown again.
+ * payments.failed_by: Affirm or Klarna, when the last no came from that lender and not from a card; empty otherwise (stripe.ts `declined`).
  * checkouts.delayed_at: Stripe said the page was finished but its money is still on its way (payment_status 'unpaid'); the end comes as async_payment_succeeded or _failed.
  * dispute_fees: what Stripe charged for a dispute (positive) or gave back after one was won (negative), one row per balance transaction of the dispute, on the day Stripe made it (stripe.ts).
  */
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS checkouts (
 ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS first_on date;
 ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS later text NOT NULL DEFAULT '';
 ALTER TABLE checkouts ADD COLUMN IF NOT EXISTS delayed_at timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS failed_by text CHECK (failed_by IN ('Affirm','Klarna'));
 CREATE UNIQUE INDEX IF NOT EXISTS checkouts_open ON checkouts (target) WHERE status = 'open';
 CREATE TABLE IF NOT EXISTS plans (
   id text PRIMARY KEY, project_id bigint REFERENCES projects ON DELETE SET NULL, what text NOT NULL CHECK (what IN ('care','line')), cents int NOT NULL, status text NOT NULL,
