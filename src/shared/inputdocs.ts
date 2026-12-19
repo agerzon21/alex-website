@@ -40,8 +40,8 @@ export interface ClientDocs { docs: (Omit<ClientDoc, 'doc' | 'answers'> & { on?:
 export interface Said { value: Answer; at: string; by: string }
 export interface Sent { id: number; at: string; name: string | null; email: string | null; answers: Answers }
 export interface AdminDoc extends Omit<ClientDoc, 'answers' | 'project'> { answers: Record<string, Said>; images: { name: string; size: number }[]; missing: string[]; created_at: string; updated_at: string; emailed_at: string | null; reminded_at: string | null; seen_at: string | null; parent_id: number | null; sends: Sent[] }
-/** person.drafts: their drafts on all their projects, to send together (Alex #254). */
-export interface AdminDocs { docs: AdminDoc[]; person: { id: number; name: string | null; email: string | null; drafts?: number } }
+/** person.drafts: their drafts on all their projects, to send together (Alex #254); draft_ids: which ones, so Send together sends only those. */
+export interface AdminDocs { docs: AdminDoc[]; person: { id: number; name: string | null; email: string | null; drafts?: number; draft_ids?: number[] } }
 /** One check-in on the client's page (admin/inputdocs/person/<id>). */
 export interface PersonDoc { id: number; project_id: number; project: string; on: string; title: string; minutes: number; total: number; missing: string[] }
 export interface PersonDocs { person: { id: number; name: string | null; email: string | null }; drafts: PersonDoc[]; open: PersonDoc[] }

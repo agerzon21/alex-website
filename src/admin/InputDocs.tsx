@@ -24,7 +24,7 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
   const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0);
   if (!d) return null;
   const act = async (doc: AdminDoc, what: string, said: string) => { setBusy(doc.id); try { await api(`admin/inputdocs/${doc.id}/${what}`, {}); refresh(); note(said); } catch (e) { oops(e); } finally { setBusy(0); } };
-  const together = async () => { setBusy(-1); try { await api(`admin/inputdocs/person/${d.person.id}/send`, {}); refresh(); note(`${name} got one email with ${d.person.drafts} check-ins`); } catch (e) { oops(e); } finally { setBusy(0); } };
+  const together = async () => { setBusy(-1); try { await api(`admin/inputdocs/person/${d.person.id}/send`, { ids: d.person.draft_ids ?? [] }); refresh(); note(`${name} got one email with ${d.person.drafts} check-ins`); } catch (e) { oops(e); } finally { setBusy(0); } };
   const open = (doc: AdminDoc) => { setRead(doc); if (doc.status === 'done' && !doc.seen_at) api(`admin/inputdocs/${doc.id}/seen`, {}).then(refresh, () => {}); };
   return <Block title="Check-ins" count={d.docs.length} className="indocs" act={<button className="txt" onClick={() => setEdit('new')}>New</button>}>
     {!d.docs.length ? <p className="quiet-line">When you need answers or things from {name}, make a check-in: one question per screen, they press Send, you get everything here. Paste a JSON check-in, or start from an example.</p>

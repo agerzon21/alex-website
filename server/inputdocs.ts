@@ -51,9 +51,9 @@ const where = (p: Row) => (p.url ? String(p.url).replace(/^https?:\/\/(www\.)?/,
 /** A client's check-ins not sent back yet, on all their projects, oldest first, with where each one is ("neptolab.com", or the project's name). */
 const pending = (person: number, status: 'draft' | 'open' | 'both') => q(`SELECT ${COLS}, p.name, p.url FROM input_docs d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND ${status === 'both' ? `d.status IN ('draft', 'open')` : 'd.status = $2'} ORDER BY d.id`, status === 'both' ? [person] : [person, status]);
 const page = async (project: number) => {
-  const p = await projectOf(project), drafts = (await pending(p.person_id, 'draft')).length;
-  // drafts: on all their projects, so the project's page can offer to send them together in one email.
-  return { docs: await adminDocs(project), person: { id: p.person_id, name: p.person, email: p.email, drafts } };
+  const p = await projectOf(project), ids = (await pending(p.person_id, 'draft')).map((d) => d.id as number);
+  // drafts: on all their projects, so the project's page can offer to send them together in one email. draft_ids: exactly those go, never one added since the page loaded.
+  return { docs: await adminDocs(project), person: { id: p.person_id, name: p.person, email: p.email, drafts: ids.length, draft_ids: ids } };
 };
 
 async function mail(d: Row, again: boolean) {
