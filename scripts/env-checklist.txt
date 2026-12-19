@@ -50,10 +50,10 @@ STRIPE_BALANCE_KEY      opt    Money: Stripe's fees
 DB_LIMIT_MB             opt    the database's size limit in MB (Neon free: 512; leave out for 1024)
 WATCH_SITE              drill  the site the daily check looks at (a drill: its own address, so nothing reaches www.gerz.dev)
 SITE_ENV                host   "production" on the real site of a container host
-TRUSTED_IP_HEADER       host   the header the host's proxy sets and overwrites with the caller's address
+TRUSTED_IP_HEADER       host   the header the host's proxy sets and overwrites with the caller's address (none: the connection's own); the real site doesn't start without it
 TRUSTED_IP_HOPS         host   which entry from the end of that header counts (1)
 DATABASE_CA             host   PEM of the database's own certificate (Cloady's Postgres)
-TIMER                   host   off for a rehearsal app
+TIMER                   host   the crons and the backup: on by itself with SITE_ENV=production; on runs it elsewhere, off stops it
 RELEASE_ID              host   the commit, set at build
 GEO_COUNTRY_HEADER      host   a header with the visitor's country, if the host ever sends one
 GEO_REGION_HEADER       host   a header with the visitor's US state code

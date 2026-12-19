@@ -8,6 +8,7 @@ services:
       args:
         KEEP_FROM: ${KEEP_FROM:-https://www.gerz.dev}
         RELEASE_ID: ${RELEASE_ID:-}
+    # The only port. Only the host's proxy may reach it: whoever reaches it directly can write TRUSTED_IP_HEADER themselves (ask Georgii how Cloady exposes it).
     ports: ["3000:3000"]
     environment:
       # Switch A: Neon's address. Switch B: the Postgres below (a hex password needs no escaping in the address).
@@ -59,7 +60,7 @@ services:
       TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-}
       TRUSTED_IP_HOPS: ${TRUSTED_IP_HOPS:-1}
       DATABASE_CA: ${DATABASE_CA:-}
-      TIMER: ${TIMER:-on}                           # the crons and the 15-minute backup (server/timer.ts); "off" for a rehearsal
+      TIMER: ${TIMER:-}                             # the crons and the backup (server/timer.ts): on by itself with SITE_ENV=production, off elsewhere unless "on"
       GEO_COUNTRY_HEADER: ${GEO_COUNTRY_HEADER:-}
       GEO_REGION_HEADER: ${GEO_REGION_HEADER:-}
       OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}

@@ -1,5 +1,6 @@
 import { tick } from './booking.js';
-import { offsite, offsiteOn } from './offsite.js';
+import { abortOffsite, offsite, offsiteOn } from './offsite.js';
+import { production } from './host.js';
 import { claim } from './util.js';
 import { noticed, watch } from './watch.js';
 
@@ -7,7 +8,8 @@ import { noticed, watch } from './watch.js';
  * The clock on a host without crons (Cloady): what vercel.json's crons call on Vercel, by the same functions, plus the backup outside the host.
  * Started only by main.ts, never on Vercel, where the crons stay. Each run first claims its slot in the database (util.ts `claim`): however many servers run,
  * and however often one restarts, a slot runs once. A daily run that was missed (a restart at 11:00) still runs once within 6 hours.
- * TIMER=off turns it off (a rehearsal app); TIMER_JOBS=offsite,watch runs only those.
+ * It runs on the real site (SITE_ENV=production) unless TIMER=off, and elsewhere (a rehearsal on the real data) only with TIMER=on. TIMER_JOBS=offsite,watch runs only those.
+ * A job that claimed its slot and then broke off runs again only in its next slot: the daily check tomorrow (and watching() notices a missed day), the backup in 15 minutes.
  */
 type Job = { name: string; /** The slot `now` belongs to, or null when nothing is due. */ slot: (now: Date) => string | null; run: () => Promise<unknown> };
 const day = (d: Date) => d.toISOString().slice(0, 10), HOUR = 3_600_000, LATE = 6 * HOUR;
@@ -26,7 +28,7 @@ export const JOBS: Job[] = [
   { name: 'offsite', slot: (now) => (offsiteOn() ? String(Math.floor(+now / (every() * 60_000))) : null), run: () => offsite() },
 ];
 
-const done = new Map<string, string>(), running = new Set<string>();
+const done = new Map<string, string>(), running = new Set<string>(), inflight = new Set<Promise<unknown>>();
 /** One look: every job whose slot is due and not yet taken here runs, if this server claims it first. */
 export async function look(now = new Date(), jobs = JOBS) {
   const only = (process.env.TIMER_JOBS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -37,17 +39,19 @@ export async function look(now = new Date(), jobs = JOBS) {
     try {
       const mine = await claim(`${j.name}:${slot}`);
       done.set(j.name, slot);
-      if (mine) { console.log(`timer: ${j.name} for ${slot}`); await j.run(); }
+      if (mine) { console.log(`timer: ${j.name} for ${slot}`); const p = j.run(); inflight.add(p); try { await p; } finally { inflight.delete(p); } }
     } catch (e) { console.error(`timer: ${j.name} failed:`, (e as Error)?.message ?? e); } // No slot taken: the next look tries again.
     finally { running.delete(j.name); }
   }));
 }
 let handle: ReturnType<typeof setInterval> | null = null;
 export function startTimer() {
-  if (handle || /^(off|0|false|no)$/i.test(process.env.TIMER ?? '')) return false;
+  const t = (process.env.TIMER ?? '').trim();
+  if (handle || /^(off|0|false|no)$/i.test(t) || (!production() && !/^(on|1|true|yes)$/i.test(t))) return false;
   const ms = Math.max(100, Number(process.env.TIMER_EVERY_MS) || 60_000);
   handle = setInterval(() => void look(), ms);
   setTimeout(() => void look(), Math.min(ms, 5000));
   return true;
 }
-export function stopTimer() { if (handle) clearInterval(handle); handle = null; }
+/** No new runs; a backup under way stops at once. Resolves when the job that runs now is over. */
+export function stopTimer(): Promise<unknown> { if (handle) clearInterval(handle); handle = null; abortOffsite(); return Promise.allSettled([...inflight]); }

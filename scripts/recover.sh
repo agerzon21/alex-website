@@ -36,7 +36,7 @@ mins() { local s=$(( $(date +%s) - $1 )); printf '%dm%02ds' $((s / 60)) $((s % 6
 step() { TS=$(date +%s); log ""; log "== Step $1: $2 (total so far $(mins "$T0"))"; }
 done_step() { log "   done in $(mins "$TS")"; }
 die() { log "STOPPED: $*"; log "Nothing after this step ran. Fix it, then: bash scripts/recover.sh $([ "$DRILL" = 1 ] && echo '--drill ')--from <step>"; exit 1; }
-cleanup() { rm -f "$WORK/db.dump" "$WORK/jar" "$WORK/event.json" 2>/dev/null; }
+cleanup() { rm -f "$WORK/db.dump" "$WORK/jar" "$WORK/event.json" "$WORK/restore.txt" 2>/dev/null; } # restore.txt: pg_restore's errors can quote rows
 trap cleanup EXIT
 save() { grep -v "^$1=" "$STATE" 2>/dev/null > "$STATE.new"; printf '%s=%s\n' "$1" "$2" >> "$STATE.new"; mv "$STATE.new" "$STATE"; chmod 600 "$STATE"; }
 load() { sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -1; }
@@ -137,7 +137,7 @@ if [ "$FROM" -le 3 ]; then
     psql -q -v ON_ERROR_STOP=1 -v keep="$(printf '%s' "$DRILL_ADMIN" | tr 'A-Z' 'a-z')" > /dev/null <<'SQL' || die "the drill copy could not be made safe"
 SELECT set_config('drill.keep', :'keep', false);
 DO $$ DECLARE r record; keep text := current_setting('drill.keep'); BEGIN
-  FOR r IN SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND column_name ILIKE '%email%' AND data_type IN ('text', 'character varying', 'ARRAY') LOOP
+  FOR r IN SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND column_name ~* '(email|sent_to|recipient)' AND data_type IN ('text', 'character varying', 'ARRAY') LOOP
     IF r.data_type = 'ARRAY' THEN
       EXECUTE format('UPDATE %I SET %I = ARRAY(SELECT CASE WHEN lower(x) = %L THEN x ELSE ''drill+'' || md5(x) || ''@example.invalid'' END FROM unnest(%I) x) WHERE %I IS NOT NULL', r.table_name, r.column_name, keep, r.column_name, r.column_name);
     ELSE
@@ -146,7 +146,7 @@ DO $$ DECLARE r record; keep text := current_setting('drill.keep'); BEGIN
   END LOOP;
 END $$;
 SQL
-    log "   drill copy made safe: every email address but $DRILL_ADMIN now ends in @example.invalid"
+    log "   drill copy made safe: every address column but $DRILL_ADMIN's (email, sent_to, recipients) now ends in @example.invalid"
   fi
   rm -f "$WORK/db.dump"
   done_step

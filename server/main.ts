@@ -16,10 +16,13 @@ import { startTimer, stopTimer } from './timer.js';
 // compose.yml passes every setting, the unset ones as empty text. Empty counts as unset, as on Vercel: `ADMIN_EMAIL ?? ...` must not read ''.
 for (const [k, v] of Object.entries(process.env)) if (v === '') delete process.env[k];
 process.env.GERZ_HOSTED ||= '1'; // host.ts: a real host, with __Host- cookies, the long quiet answers and no database of its own.
-const ROOT = resolve(process.env.SITE_ROOT ?? process.cwd()), DIST = join(ROOT, 'dist'), PORT = Number(process.env.PORT) || 3000, MAX_BODY = 4_500_000;
+const ROOT = resolve(process.env.SITE_ROOT ?? process.cwd()), DIST = join(ROOT, 'dist'), PORT = Number(process.env.PORT) || 3000, MAX_BODY = 4_500_000, MAX_HELD = 64_000_000;
+let held = 0; // Bytes of request bodies read and not yet answered, in all requests together: Vercel gave each request its own memory, this server shares 512 MB.
 if (!(process.env.DATABASE_URL ?? '').trim()) { console.error('main: DATABASE_URL is not set. Stopping, instead of keeping data on a disk that goes away.'); process.exit(1); }
 if (process.env.CLOADY_SVCID && !process.env.SITE_ENV) console.warn('main: SITE_ENV is not set, so this is no production: card payments take test keys only, and the daily check writes to nobody.');
-if (!process.env.TRUSTED_IP_HEADER) console.warn("main: TRUSTED_IP_HEADER is not set, so every caller counts as the proxy's address and shares one limit. Set it to the header the host's proxy overwrites.");
+// Without it every caller counts as the proxy's address, and one stranger could use up everybody's sign-in and form limits. The real site doesn't start so;
+// TRUSTED_IP_HEADER=none says on purpose that the connection's address is the caller's (a host without a proxy in front).
+if (!process.env.TRUSTED_IP_HEADER) { if (process.env.SITE_ENV === 'production') { console.error('main: TRUSTED_IP_HEADER is not set. Set it to the header the host\'s proxy sets and overwrites (or none). Stopping.'); process.exit(1); } console.warn("main: TRUSTED_IP_HEADER is not set, so every caller counts as the proxy's address and shares one limit."); }
 
 type Rule = { re: RegExp; has?: { key: string; value?: string }[]; to?: string; headers?: { key: string; value: string }[]; permanent?: boolean };
 /** vercel.json's sources (path-to-regexp): `:name`, `:name*` and regex groups in brackets. */
@@ -99,7 +102,17 @@ async function toApi(req: IncomingMessage, res: ServerResponse, url: URL, path: 
   const method = req.method ?? 'GET', handler = (api as Record<string, unknown>)[method] as ((r: Request) => Promise<Response>) | undefined;
   if (!handler) { plain(res, 405, 'Method Not Allowed'); return; }
   const chunks: Buffer[] = []; let size = 0;
-  if (method !== 'GET' && method !== 'HEAD') for await (const c of req) { size += (c as Buffer).length; if (size > MAX_BODY) { plain(res, 413, 'Request Entity Too Large'); req.destroy(); return; } chunks.push(c as Buffer); }
+  try {
+    if (method !== 'GET' && method !== 'HEAD') for await (const c of req) {
+      size += (c as Buffer).length; held += (c as Buffer).length;
+      if (size > MAX_BODY) { plain(res, 413, 'Request Entity Too Large'); req.destroy(); return; }
+      if (held > MAX_HELD) { plain(res, 503, 'Busy, try again in a moment', { 'retry-after': '5' }); req.destroy(); return; }
+      chunks.push(c as Buffer);
+    }
+    await answerApi(req, res, url, path, method, handler, chunks);
+  } finally { held -= size; }
+}
+async function answerApi(req: IncomingMessage, res: ServerResponse, url: URL, path: string, method: string, handler: (r: Request) => Promise<Response>, chunks: Buffer[]) {
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) if (v !== undefined && k !== PEER && !k.startsWith(':')) for (const x of Array.isArray(v) ? v : [v]) headers.append(k, x);
   headers.set(PEER, (req.socket.remoteAddress ?? 'unknown').replace(/^::ffff:/, '')); // Never what a visitor sent under that name (host.ts `clientIp`).
@@ -117,9 +130,11 @@ async function toApi(req: IncomingMessage, res: ServerResponse, url: URL, path: 
 }
 
 async function route(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? '/', `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}`), path = url.pathname;
+  // Glued on, never resolved against a base: a request for //evil.com must stay a path on this site.
+  let url: URL; try { url = new URL(`${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${String(req.headers.host ?? 'localhost').replace(/[^\w.:[\]-]/g, '') || 'localhost'}/${(req.url ?? '/').replace(/^\/+/, '')}`); } catch { plain(res, 400, 'Bad Request'); return; }
+  const path = url.pathname;
   res.setHeader('strict-transport-security', 'max-age=63072000');
-  if (config.trailingSlash === false && path.length > 1 && path.endsWith('/')) { plain(res, 308, 'Redirecting...', { location: path.replace(/\/+$/, '') + url.search }); return; }
+  if (config.trailingSlash === false && path.length > 1 && path.endsWith('/')) { plain(res, 308, 'Redirecting...', { location: `/${path.replace(/^\/+|\/+$/g, '')}${url.search}` }); return; } // One slash in front, always: //evil.com/ must never become a redirect to evil.com.
   for (const r of redirects) if (r.re.test(path)) { plain(res, r.permanent ? 308 : 307, 'Redirecting...', { location: r.to! }); return; }
   const isApi = path === '/api' || path.startsWith('/api/');
   if (!isApi) { const f = file(path); if (f) { if (req.method !== 'GET' && req.method !== 'HEAD') plain(res, 405, 'Method Not Allowed'); else serve(req, res, path, f); return; } }
@@ -143,9 +158,10 @@ server.listen(PORT, () => { console.log(`main: gerz.dev on port ${PORT}${startTi
 let leaving = false;
 async function leave(signal: string) {
   if (leaving) return; leaving = true;
-  console.log(`main: ${signal}, finishing what was started`); stopTimer();
-  server.close(); server.closeIdleConnections();
-  await Promise.race([Promise.allSettled([...pending]), new Promise((ok) => setTimeout(ok, 30_000))]);
+  console.log(`main: ${signal}, finishing what was started`);
+  const closed = new Promise((ok) => server.close(() => ok(null))); server.closeIdleConnections();
+  // Requests under way, work they started, and the timer's job; a backup in the middle stops at once (its locks would hold up the next release's tables), the next slot makes it.
+  await Promise.race([Promise.allSettled([closed, stopTimer(), ...pending]), new Promise((ok) => setTimeout(ok, 30_000))]);
   process.exit(0);
 }
 process.on('SIGTERM', () => void leave('SIGTERM')); process.on('SIGINT', () => void leave('SIGINT'));

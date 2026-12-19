@@ -18,7 +18,10 @@ import { offsiteProblem } from './watch.js';
  * says comes back with every secret taken out. When no copy worked for 40 minutes, Alex hears it like every other problem (watch.ts: email once a day, and on their devices).
  */
 const env = (k: string) => (process.env[k] ?? '').trim(), PART = 8 * 1024 * 1024, PREFIX = () => `${env('OFFSITE_PREFIX').replace(/[^\w/-]/g, '') || 'gerz/'}db/`;
-const keepDays = () => Math.min(365, Math.max(1, Number(env('OFFSITE_KEEP_DAYS')) || 30)), QUIET = 40 * 60_000;
+const keepDays = () => Math.min(365, Math.max(1, Number(env('OFFSITE_KEEP_DAYS')) || 30)), QUIET = 40 * 60_000, LONGEST = 10 * 60_000;
+let current: { kill: () => void } | null = null;
+/** On SIGTERM (main.ts): pg_dump holds a lock on every table, which would make the next release's schema change wait. */
+export const abortOffsite = () => current?.kill();
 export const offsiteOn = () => !!(env('OFFSITE_ENDPOINT') && env('OFFSITE_BUCKET') && env('OFFSITE_KEY_ID') && env('OFFSITE_SECRET') && env('OFFSITE_PASSPHRASE'));
 
 /** Every secret this job knows, so none of them can reach a log or an email. */
@@ -44,21 +47,28 @@ function dumpEnv(dir: string): Record<string, string> {
 /** One copy: dump, lock, upload, then forget what is too old. Returns the name and size; throws with words that hold no secret. */
 async function once(store: Store, now = new Date()): Promise<{ key: string; bytes: number; removed: number }> {
   const key = `${PREFIX()}${now.toISOString().slice(0, 10)}/${now.toISOString().replace(/[:.]/g, '-')}.dump.enc`, dir = mkdtempSync(join(tmpdir(), 'gerz-offsite-'));
-  let upload: Awaited<ReturnType<typeof multipart>> | null = null, child: ReturnType<typeof spawn> | null = null;
+  let upload = null as Awaited<ReturnType<typeof multipart>> | null, child: ReturnType<typeof spawn> | null = null;
   try {
     const lock = locker(env('OFFSITE_PASSPHRASE'));
-    child = spawn(env('PG_DUMP') || 'pg_dump', ['--format=custom', '--compress=6', '--no-owner', '--no-privileges'], { env: dumpEnv(dir), stdio: ['ignore', 'pipe', 'pipe'] });
+    // --lock-wait-timeout: never wait behind a schema change; that copy fails, the next one comes in 15 minutes.
+    child = spawn(env('PG_DUMP') || 'pg_dump', ['--format=custom', '--compress=6', '--no-owner', '--no-privileges', '--lock-wait-timeout=10000'], { env: dumpEnv(dir), stdio: ['ignore', 'pipe', 'pipe'] });
     if (!child.stdout || !child.stderr) throw new Error('pg_dump did not start');
+    let why = ''; const c0 = child, stop = (w: string) => { why ||= w; c0.kill(); };
+    current = { kill: () => stop('the server is stopping') }; const timer = setTimeout(() => stop(`it took longer than ${LONGEST / 60_000} minutes`), LONGEST); child.on('close', () => clearTimeout(timer));
     let said = ''; child.stderr.on('data', (b: Buffer) => { said = (said + b.toString()).slice(-2000); });
     const c = child, ended = new Promise<number>((ok) => { c.on('error', (e: NodeJS.ErrnoException) => { said = e.code === 'ENOENT' ? 'pg_dump is not installed' : e.message; ok(-1); }); c.on('close', (n) => ok(n ?? -1)); });
+    // Parts of exactly PART bytes, the rest carried on: R2 refuses a multipart upload whose parts (but the last) differ in size.
     let held: Buffer[] = [lock.head], size = lock.head.length, bytes = 0;
-    for await (const chunk of child.stdout) {
-      const b = lock.update(chunk as Buffer); held.push(b); size += b.length;
-      if (size >= PART) { upload ??= await multipart(store, key); await upload.part(Buffer.concat(held)); bytes += size; held = []; size = 0; }
-    }
+    const slice = async (keepLast: boolean) => {
+      while (size > PART || (!keepLast && size === PART)) {
+        const all = Buffer.concat(held), part = all.subarray(0, PART); held = [all.subarray(PART)]; size -= PART;
+        upload ??= await multipart(store, key); await upload.part(part); bytes += PART;
+      }
+    };
+    for await (const chunk of child.stdout) { const b = lock.update(chunk as Buffer); held.push(b); size += b.length; if (size >= PART) await slice(false); }
     const code = await ended;
-    if (code !== 0) throw new Error(`pg_dump stopped (${code}): ${scrub(said.trim().split('\n').slice(-2).join(' ')) || 'no reason given'}`);
-    held.push(lock.end()); const last = Buffer.concat(held); bytes += last.length;
+    if (code !== 0) throw new Error(`pg_dump stopped (${code})${why ? `: ${why}` : ''}: ${scrub(said.trim().split('\n').slice(-2).join(' ')) || 'no reason given'}`);
+    held.push(lock.end()); size = held.reduce((n, b) => n + b.length, 0); await slice(true); const last = Buffer.concat(held); bytes += last.length;
     if (bytes < 64 + 100) throw new Error('pg_dump wrote nothing');
     if (upload) { await upload.part(last); await upload.done(); } else await put(store, key, last);
     upload = null;
@@ -68,6 +78,7 @@ async function once(store: Store, now = new Date()): Promise<{ key: string; byte
     for (const o of old) await remove(store, o.key);
     return { key, bytes, removed: old.length };
   } finally {
+    current = null;
     if (child && child.exitCode === null) child.kill(); // A failed upload leaves pg_dump waiting to be read.
     if (upload) await upload.abort();
     rmSync(dir, { recursive: true, force: true });
@@ -75,10 +86,15 @@ async function once(store: Store, now = new Date()): Promise<{ key: string; byte
 }
 
 let busy: Promise<unknown> | null = null;
+/** One bad moment is no problem yet: the next copy comes in 15 minutes. Without any good copy for 40 minutes, Alex hears it. */
+async function quiet(error: string) {
+  const last = await one(`SELECT value FROM settings WHERE key = 'offsite'`).catch(() => null), at = Date.parse(last?.value?.at ?? '');
+  if (!Number.isFinite(at) || Date.now() - at > QUIET) await offsiteProblem(error).catch((x) => console.error('offsite backup: Alex could not be told:', scrub(x?.message ?? '')));
+}
 /** The timer's job. Never throws, and never runs twice at the same time in one server; the slot in timer.ts keeps two servers apart. */
 export async function offsite(): Promise<{ ok: boolean; key?: string; bytes?: number; removed?: number; error?: string; skipped?: string }> {
   if (!offsiteOn()) return { ok: true, skipped: 'not set up' };
-  if (busy) return { ok: false, skipped: 'still busy' };
+  if (busy) { await quiet('a copy has been running since the last one'); return { ok: false, skipped: 'still busy' }; }
   const run = (async () => {
     const started = Date.now();
     try {
@@ -91,9 +107,7 @@ export async function offsite(): Promise<{ ok: boolean; key?: string; bytes?: nu
     } catch (e) {
       const error = scrub((e as Error)?.message ?? String(e));
       console.error(`offsite backup failed: ${error}`);
-      const last = await one(`SELECT value FROM settings WHERE key = 'offsite'`).catch(() => null), at = Date.parse(last?.value?.at ?? '');
-      // One bad moment is no problem yet: the next copy comes in 15 minutes. Without any copy for 40 minutes, Alex hears it.
-      if (!Number.isFinite(at) || Date.now() - at > QUIET) await offsiteProblem(error).catch((x) => console.error('offsite backup: Alex could not be told:', scrub(x?.message ?? '')));
+      await quiet(error);
       return { ok: false, error };
     }
   })();
