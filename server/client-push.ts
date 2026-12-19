@@ -12,10 +12,10 @@ import { Fail, str } from './util.js';
  * Quiet hours: nothing rings between 9 pm and 8 am where the device is. What came then rings in the morning.
  */
 
-/** A few words each. The client's portal says the rest. */
+/** A few words each. The client's portal says the rest. `ready` is what the portal calls it ("Being checked"): the worker sets it before Alex has looked, so it never says there is something to look at yet. */
 export const SAYS = {
   message: 'New message from us', reply: 'New reply from us', update: 'An update is ready to try',
-  working: 'We started on your request', ready: 'Your change is ready to look at', live: 'Your change is live', answered: 'We answered your request', declined: 'News about your request',
+  working: 'We started on your request', ready: 'Your change is being checked', live: 'Your change is live', answered: 'We answered your request', declined: 'News about your request',
   proposal: 'A proposal is ready for you', open: 'You can pay now', payment: 'A new payment is open', soon: 'A payment is due soon', today: 'A payment is due today',
   thing: 'Something new is ready for you', file: 'A new file from us', launch: 'Your project is live', many: 'News in your project',
 } as const;
