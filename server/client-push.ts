@@ -15,7 +15,7 @@ import { Fail, limit, str } from './util.js';
 /** A few words each. The client's portal says the rest. `ready` is what the portal calls it ("Being checked"): the worker sets it before Alex has looked, so it never says there is something to look at yet. */
 export const SAYS = {
   message: 'New message from us', reply: 'New reply from us', update: 'An update is ready to try',
-  working: 'We started on your request', ready: 'Your change is being checked', live: 'Your change is live', answered: 'We answered your request', declined: 'News about your request',
+  working: 'We started on your request', ready: 'Your change is being checked', live: 'Your change is live', done: 'Your change is done', answered: 'We answered your request', declined: 'News about your request',
   proposal: 'A proposal is ready for you', open: 'You can pay now', payment: 'A new payment is open', soon: 'A payment is due soon', today: 'A payment is due today',
   thing: 'Something new is ready for you', file: 'A new file from us', launch: 'Your project is live', many: 'News in your project',
 } as const;
@@ -27,8 +27,8 @@ const STATUS: Record<string, keyof typeof SAYS> = { working: 'working', ready: '
 /** What happened for these people since then. Every query names the people, so nobody's news goes to anybody else. Within one tag, what comes last wins: so a reply beats the status it came with. */
 async function happened(people: number[], since: Date): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(), mine = `p.person_id = ANY($1)`;
-  for (const r of await q(`SELECT p.person_id::int AS person, r.id::int, r.status FROM requests r JOIN projects p ON p.id = r.project_id WHERE ${mine} AND r."by" = 'client' AND r.status <> 'new' AND r.updated_at > $2 ORDER BY r.id`, [people, at]))
-    if (STATUS[r.status]) out.push({ person: r.person, key: `r:${r.id}:${r.status}`, tag: `request-${r.id}`, go: `#changes/${r.id}`, title: SAYS[STATUS[r.status]] });
+  for (const r of await q(`SELECT p.person_id::int AS person, r.id::int, r.status, p.phase FROM requests r JOIN projects p ON p.id = r.project_id WHERE ${mine} AND r."by" = 'client' AND r.status <> 'new' AND r.updated_at > $2 ORDER BY r.id`, [people, at]))
+    if (STATUS[r.status]) out.push({ person: r.person, key: `r:${r.id}:${r.status}`, tag: `request-${r.id}`, go: `#changes/${r.id}`, title: SAYS[r.status === 'live' && r.phase !== 'live' ? 'done' : STATUS[r.status]] }); // Before the site itself is live, the email says "Your change is done. You'll see it when the site goes live": so does the push.
   for (const n of await q(`SELECT p.person_id::int AS person, n.id::int, n.request_id::int AS request, n.is_update FROM request_notes n JOIN requests r ON r.id = n.request_id JOIN projects p ON p.id = r.project_id
       WHERE ${mine} AND r."by" = 'client' AND n.visible AND NOT n.draft AND n.who IN ('me','agent') AND n.created_at > $2 ORDER BY n.id`, [people, at]))
     out.push({ person: n.person, key: `n:${n.id}`, tag: `request-${n.request}`, go: `#changes/${n.request}`, title: n.is_update ? SAYS.update : SAYS.reply });
