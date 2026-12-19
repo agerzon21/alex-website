@@ -48,7 +48,7 @@ import { adsReport, yesterday } from './adsreport.js';
 import { spend } from './spend.js';
 import { beforePayment, beforeTax, cardState, openCards } from './stripe.js';
 import { payWays } from './ways.js';
-import { Fail, isCheck, isEmail, json, limit, readJson, str, UNREF, who } from './util.js';
+import { Fail, isCheck, isEmail, json, limit, readJson, str, tally, UNREF, who } from './util.js';
 import { emailProblem, phoneOf } from '../src/shared/typed.js';
 import { byGoogle, hourly, light, noticed, trouble, waiting, wasDark, watch, watching } from './watch.js';
 import { KINDS, ORIGINS } from '../src/shared/inbox.js';
@@ -60,9 +60,9 @@ import { chatOf, sendChat, type Channel } from './chat.js';
 import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
-import { pushAdmin, pushAfter } from './push.js';
+import { pushAdmin, pushAfter, pushes } from './push.js';
 import { answered } from './clocks.js';
-import { clientPushAfter } from './client-push.js';
+import { clientPushAfter, clientPushes } from './client-push.js';
 import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
@@ -84,6 +84,9 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   // Booking a free call (booking.ts): the free times for anybody, and the reminders for Vercel's cron and anybody else, which say nothing.
   if (path === 'book/slots' && req.method === 'GET') return booking(req, path);
   if (path === 'tick' && req.method === 'GET') { await later(tick().catch((e) => noticed(e, path)), 50_000); return json({ ok: true }); }
+  // Vercel's cron at 13:00 UTC, 8 am in New York in winter and 9 in summer: what quiet hours held overnight rings now, on a client's phone (client-push.ts) and Alex's (push.ts),
+  // also on a morning with no visits, no ads and no presses in the admin. Not through the ten-minute pause of the looks after a visit: one at 7:55 found everybody asleep. Says nothing, at most once a minute.
+  if (path === 'morning' && req.method === 'GET') { if ((await tally('morning', 60)) === 1) await Promise.all([clientPushes(), pushes()]); return json({ ok: true }); }
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 'book' || path.startsWith('book/')) return booking(req, path);
