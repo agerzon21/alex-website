@@ -1,0 +1,6 @@
+/* A client on care past their 24 hours (Clock.tsx): a red frame like the site alarm's (watch.css), with a class of its own, so nothing mistakes it for a broken site. */
+.clock24{border-radius:14px;background:#fff;box-shadow:inset 0 0 0 2px var(--bad);padding:18px 22px 20px}.clock24 h2{color:var(--bad)}
+.clock24 li{padding:14px 0 0}.clock24 li+li{margin-top:14px;border-top:1px solid var(--hair)}
+.clock24 li b{display:block;font-size:18px;font-weight:680;line-height:1.35;overflow-wrap:anywhere;text-wrap:pretty}.clock24 li p{margin-top:4px;max-width:80ch;color:var(--soft);overflow-wrap:anywhere;text-wrap:pretty}
+.clock24 li p.words{color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.ck-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}
+@media (max-width:600px){.ck-acts .go{flex:1 1 auto}}

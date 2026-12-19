@@ -3,7 +3,7 @@ import { api } from './api';
 import { note, oops, refresh } from './store';
 import { between, clock, local, longDay, shortDay, today } from './time';
 import { linkTo } from './where';
-import './watch.css';
+import './clock.css';
 
 /**
  * The 24-hour clocks of clients on care (server/clocks.ts) on Today. A client whose time is up stands on top in red, above everything else; the others are lines in "Needs you" that say
@@ -21,7 +21,7 @@ export function answered(c: Pick<ReplyClock, 'where' | 'id' | 'person'>) {
 export function LateClocks({ list }: { list: ReplyClock[] }) {
   const late = list.filter((c) => c.late);
   if (!late.length) return null;
-  return <section className="alarm clock24" role="alert" aria-label="Past 24 hours"><header><h2>{late.length === 1 ? `${late[0].person} waits past 24 hours` : `${late.length} clients wait past 24 hours`}</h2></header>
+  return <section className="clock24" role="alert" aria-label="Past 24 hours"><header><h2>{late.length === 1 ? `${late[0].person} waits past 24 hours` : `${late.length} clients wait past 24 hours`}</h2></header>
     <ul>{late.map((c) => <li key={`${c.where}${c.id}`}><b>{c.person}</b>{c.words && <p className="words">“{c.words}”</p>}<p>{c.note ? 'A note on a change, ' : c.where === 'request' ? 'A change, ' : ''}{c.note || c.where === 'request' ? 'sent' : 'Sent'} {at(c.arrived)}. The answer was due {at(c.by)}.</p>
       <div className="ck-acts"><a className="go" href={linkTo(c.where, c.id)}>{c.where === 'thread' ? 'Reply' : 'Review'}</a><button type="button" className="txt" onClick={() => answered(c)}>Answered</button></div></li>)}</ul></section>;
 }
