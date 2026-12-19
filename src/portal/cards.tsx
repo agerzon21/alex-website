@@ -10,7 +10,7 @@ import { PayButton } from './Pay';
 import { Fits, Go, Grow, Icon, Pick, toTop, Uploads, Words, usePortal, useUploads } from './ui';
 
 const now = () => new Date().toISOString();
-export const SAFE = "You pay on a secure page by Stripe. I never see your card.";
+export const SAFE = "You pay on a secure page by Stripe. We never see your card.";
 /** Changes one project inside the home answer. */
 const inside = (id: number, f: (p: Proj) => Proj) => (h: PortalHome): PortalHome => ({ ...h, projects: h.projects.map((p) => (p.id === id ? f(p) : p)) });
 export const linkOf = (d: Deliv) => (d.file_id ? fileUrl(d.file_id) : web(d.url));
