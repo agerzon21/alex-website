@@ -60,7 +60,7 @@ async function record(id: number, later: boolean) {
         needs: list(of('needs')), steps: list(of('steps')), without: list(of('without')), after: of<string>('after') ?? '', weeks: of('weeks') ?? null, valid_until: of<string | null>('valid_until') ?? null,
         sent_at: iso(of('sent_at')), credit_line: !!of('credit_line'), monthly: Number(of('monthly')) || 0,
         // Care as agreed on the call (src/shared/careflow.ts), only on proposals that had it. `terms.monthly_means` says it in words.
-        ...(c.care_plan ? { care_plan: c.care_plan, ...(c.care_normal ? { care_normal: Number(c.care_normal) } : {}), ...(c.care_why ? { care_why: String(c.care_why) } : {}) } : {}),
+        ...(c.care_plan ? { care_plan: c.care_plan, ...(c.care_normal ? { care_normal: Number(c.care_normal) } : {}), ...(c.care_why ? { care_why: String(c.care_why) } : {}), ...(c.care_promo ? { care_promo: c.care_promo } : {}) } : {}),
       },
       price: { one_time: p.one_time, sales_tax: t.tax > 0 ? { rate: t.rate, on: tax?.on ?? null, amount: t.tax } : null, total: t.total, by_card: card ? { total: card.total, sales_tax: card.tax.total } : null },
       payments, terms, projects,
