@@ -37,7 +37,7 @@ export default function AdBudget() {
     {nets.map((n) => { const l = d.plans.filter((p) => p.net === n.net), o = d.other.find((x) => x.net === n.net), sum = (k: 'planned' | 'spent') => l.reduce((a, p) => a + p[k], 0) + (k === 'spent' ? o?.cents ?? 0 : 0);
       return <section key={n.net} className="ab-net" aria-label={n.name}><h4>{n.name}<small>{usd(sum('planned'))} planned, {usd(sum('spent'))} spent</small></h4>
         <ul className="ab-list">{l.map((p) => <li key={p.id}><PlanLine p={p} open={open === `p${p.id}`} set={(v) => setOpen(v ? `p${p.id}` : '')} nets={d.nets} /></li>)}
-          {o && <li><div className="ab-line"><span className="ab-name"><b>Other campaigns</b><small>Spent, but in no plan here</small></span><Nums l={[['Planned', '–'], ['Spent', usd(o.cents)], ['Left', '–']]} /></div></li>}</ul></section>; })}
+          {o && <li><div className="ab-line"><span className="ab-name"><b>Other campaigns</b><small>Spent in no plan here, or outside a plan's days</small></span><Nums l={[['Planned', '–'], ['Spent', usd(o.cents)], ['Left', '–']]} /></div></li>}</ul></section>; })}
     {open === 'p' ? <PlanForm nets={d.nets} done={() => setOpen('')} /> : <button type="button" className="btn small ab-add" onClick={() => setOpen('p')}><Icon n="plus" s={17} />Add a campaign</button>}
 
     <h3 className="ab-h">Free credits</h3>

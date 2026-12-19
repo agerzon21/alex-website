@@ -68,11 +68,12 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US'
 type Days = Map<string, number>;
 const sum = (m: Days | undefined, from: string, to: string) => { let n = 0; if (m && from <= to) for (const [d, c] of m) if (d >= from && d <= to) n += c; return n; };
 async function spending(today: string) {
-  const net = new Map<string, Days>(), camp = new Map<string, Map<string, Days>>();
+  const net = new Map<string, Days>(), camp = new Map<string, Map<string, Days>>(), loose = new Map<string, Days>();
   const put = (n: string, c: string | null, d: string, cents: number) => {
     if (!cents) return;
     const a = net.get(n) ?? new Map(); a.set(d, (a.get(d) ?? 0) + cents); net.set(n, a);
     if (c != null) { const k = campaignKey(c), all = camp.get(n) ?? new Map(), b = all.get(k) ?? new Map(); b.set(d, (b.get(d) ?? 0) + cents); all.set(k, b); camp.set(n, all); }
+    else { const b = loose.get(n) ?? new Map(); b.set(d, (b.get(d) ?? 0) + cents); loose.set(n, b); }
   };
   const [g, o, hand, from] = await Promise.all([
     q(`SELECT to_char(day, 'YYYY-MM-DD') AS d, campaign, cents FROM ads_days WHERE cents > 0`),
@@ -81,7 +82,7 @@ async function spending(today: string) {
     one(`SELECT (${BING_FROM})::text AS d`),
   ]);
   for (const r of g) put('Google', r.campaign, r.d, r.cents);
-  for (const r of o) if (r.net in NETS) put(r.net, r.campaign, r.d, r.cents);
+  for (const r of o) if (Object.hasOwn(NETS, r.net)) put(r.net, r.campaign, r.d, r.cents);
   // A week written down by hand counts evenly over its days, up to today while it still runs (spend.ts); Microsoft's only before its script's first day.
   const nets = Object.fromEntries(Object.entries(HAND).map(([k, v]) => [v, k]));
   for (const r of hand) {
@@ -89,7 +90,7 @@ async function spending(today: string) {
     const last = lo(add(r.w, 6), today), days = span(r.w, last);
     for (let i = 0; i < days; i++) { const d = add(r.w, i); if (n === 'Bing' && real(from?.d) && d >= from!.d) continue; put(n, null, d, r.cents / days); }
   }
-  return { net, camp };
+  return { net, camp, loose };
 }
 
 interface Plan { id: number; net: string; campaign: string; daily: number; starts: string | null; ends: string | null; state: string; sure: boolean; note: string }
@@ -112,17 +113,16 @@ export async function adBudget(b: Record<string, any> | null) {
   ]);
   const of = (net: string) => plans.filter((p) => p.net === net), yesterday = add(today, -1);
 
-  // Each campaign: what its days plan, and what it spent in them so far.
+  // Each campaign: what its days plan, and what it spent in them so far. Spending a script sent by campaign goes to that campaign, also Microsoft's;
+  // what was only written down by hand for the whole network (spend.ts) goes to the network's first plan.
   const rows = plans.map((p) => {
     const total = counts(p) ? p.daily * span(p.starts!, p.ends!) : 0, to = lo(p.ends ?? today, today), from = p.starts ?? '2000-01-01';
-    const spent = Math.round(HAND[p.net] ? (of(p.net)[0] === p ? sum(s.net.get(p.net), from, to) : 0) : sum(s.camp.get(p.net)?.get(campaignKey(p.campaign)), from, to));
+    const spent = Math.round(sum(s.camp.get(p.net)?.get(campaignKey(p.campaign)), from, to) + (of(p.net)[0] === p ? sum(s.loose.get(p.net), from, to) : 0));
     return { ...p, planned: total, spent, left: total - spent };
   });
-  // Campaigns that spent but are in no plan: a network may count them toward its offer, so they show.
-  const other = Object.keys(NETS).filter((n) => !HAND[n]).map((n) => {
-    const named = new Set(of(n).map((p) => campaignKey(p.campaign)));
-    return { net: n, cents: Math.round([...(s.camp.get(n) ?? new Map())].filter(([k]) => !named.has(k)).reduce((x, [, m]) => x + sum(m, '2000-01-01', today), 0)) };
-  }).filter((x) => x.cents > 0);
+  // What a network spent that no plan's line shows: campaigns in no plan, and days outside a plan's first and last day (a campaign switched on early,
+  // YouTube-ads before Video-ads starts). A network may count it toward its offer, so it shows, and the network's lines add up to what it spent.
+  const other = Object.keys(NETS).map((n) => ({ net: n, cents: Math.max(0, Math.round(sum(s.net.get(n), '2000-01-01', today)) - rows.filter((p) => p.net === n).reduce((x, p) => x + p.spent, 0)) })).filter((x) => x.cents > 0);
 
   const warnings: Warning[] = [];
   const out = offers.map((o) => {
