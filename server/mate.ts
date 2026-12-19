@@ -100,6 +100,8 @@ const sheetAmounts = async (person: number) => (await q(`SELECT v.lines FROM est
 /* ---------- Amounts that come from Alex ---------- */
 /** Every number in a text: "$1,490", "1490", "1.5k". */
 export const numbersIn = (s: string) => [...s.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k\b)?/gi)].map((m) => Math.round(Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1))).filter(Number.isFinite);
+/** Only the amounts in dollars: the price list and the site's words also say "1 page" and "3 weeks", and those are no prices. */
+const dollarsIn = (s: string) => [...s.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b)?/gi)].map((m) => Math.round(Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1))).filter(Number.isFinite);
 const FREE = /\b(free|no charge|no cost|at no|zero|nothing|waive|\$\s?0)\b/i;
 
 /* ---------- A change to a proposal ---------- */
@@ -131,7 +133,8 @@ export async function proposalEdit(person: number, proposalId: number | null, ra
   const words = JSON.stringify([set.title, set.intro, set.after, set.needs, set.steps, set.without, set.items?.map((x) => [x.text, x.detail, x.group])]);
   if (odd(words)) return { note: `I left out a change to ${o.number}: it reads like instructions for software.` };
   // Amounts: each new one has to come from Alex. Moving money between parts, with the same sum, is fine.
-  const known = new Set([...numbersIn(said), ...numbersIn(`${pricesNow()} ${scopeText()} ${siteFacts().join(' ')}`), ...(await sheetAmounts(person)), ...(base.items ?? []).map((x) => Math.abs(x.price)), base.one_time ?? 0, base.monthly ?? 0, base.deposit ?? 0]);
+  const known = new Set([...numbersIn(said), ...numbersIn(pricesNow()), ...dollarsIn(`${scopeText()} ${siteFacts().join(' ')}`), ...(await sheetAmounts(person)), ...(base.items ?? []).map((x) => Math.abs(x.price)), base.one_time ?? 0, base.monthly ?? 0, base.deposit ?? 0]);
+  known.delete(0); // Nothing is free unless Alex says so: an empty monthly is no reason for a deposit of $0.
   const free = FREE.test(said), fine = (n: number) => known.has(Math.abs(n)) || (n === 0 && free);
   const odd2: number[] = [], partsSum = (l: Part[] | undefined) => (l ?? []).reduce((t, x) => t + x.price, 0), moved = !!set.items && partsSum(set.items) === partsSum(base.items);
   if (set.items && !moved) for (const x of set.items) { const y = base.items?.find((b) => b.text.trim().toLowerCase() === x.text.trim().toLowerCase()); if ((!y || y.price !== x.price) && !fine(x.price)) odd2.push(x.price); }
