@@ -33,12 +33,12 @@ export async function leaveReview(me: Client, project: number, b: Row) {
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new Fail(400, 'Choose from one to five stars.');
   if (!text) throw new Fail(400, 'Write a few words first.');
   if (text.length > REVIEW_MOST) throw new Fail(400, `That has ${text.length.toLocaleString('en-US')} characters, and ${REVIEW_MOST.toLocaleString('en-US')} fit here. A few sentences are plenty.`);
-  try { await limit(`portal:review:${me.id}`, 10, 3600); await limit(`portal:review-day:${me.id}`, 20, 86_400); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to me at alex@gerz.dev.') : e; }
+  try { await limit(`portal:review:${me.id}`, 10, 3600); await limit(`portal:review-day:${me.id}`, 20, 86_400); } catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to us at alex@gerz.dev.') : e; }
   const may = b.may_show === true;
   const saved = await tx(async () => {
     await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`review:${project}`]);
     const was = await one(`SELECT ${MINE}, r.key FROM reviews r WHERE r.project_id = $1`, [project]);
-    if (was) { if (key && was.key === key) return { r: was, fresh: false }; throw new Fail(409, 'You already sent a review of this project. Thank you! If you want to add something, write to me.'); }
+    if (was) { if (key && was.key === key) return { r: was, fresh: false }; throw new Fail(409, 'You already sent a review of this project. Thank you! If you want to add something, write to us.'); }
     return { r: (await one(`INSERT INTO reviews AS r (project_id, person_id, stars, text, may_show, shown_name, key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${MINE}, r.key`, [project, me.id, stars, text, may, may ? nameFor(me.name, me.company) : '', key]))!, fresh: true };
   });
   if (saved.fresh) {

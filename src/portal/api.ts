@@ -42,7 +42,7 @@ export async function call<T = any>(path: string, body?: unknown, last = false):
   return check(r.status, data);
 }
 
-const asBase64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => no(new ApiError(415, "I can't open that file. Is it still there?")); r.readAsDataURL(b); });
+const asBase64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => no(new ApiError(415, "This file can't be opened. Is it still there?")); r.readAsDataURL(b); });
 /**
  * Phone pictures are often 5 to 12 MB. They are made just small enough for one piece, and stay sharp on any website. An iPhone's own kind (HEIC) becomes a JPG where the browser can read it, because most others can't.
  * Everything else goes as it is, and so does a picture that this browser can't open.
@@ -64,7 +64,7 @@ async function shrink(file: File): Promise<{ name: string; blob: Blob }> {
     } catch { /* goes as it is */ } finally { URL.revokeObjectURL(src); }
   }
   if (fits) return same;
-  throw new ApiError(413, `It has ${bytes(file.size)}, and up to ${LARGEST / 1e6}\u00a0MB fit here. ${/^video\//.test(file.type) ? 'Send a shorter piece of the film, or' : 'Please'} put it into iCloud, Google Drive or Dropbox and send me the link in a message.`);
+  throw new ApiError(413, `It has ${bytes(file.size)}, and up to ${LARGEST / 1e6}\u00a0MB fit here. ${/^video\//.test(file.type) ? 'Send a shorter piece of the film, or' : 'Please'} put it into iCloud, Google Drive or Dropbox and send us the link in a message.`);
 }
 /** Until there is a connection again and somebody looks at the page: a phone stops everything when its screen goes dark. At least so long. */
 const rest = (ms: number) => new Promise<void>((ok) => setTimeout(() => { const look = () => { if (navigator.onLine === false || document.hidden) return; removeEventListener('online', look); document.removeEventListener('visibilitychange', look); ok(); }; addEventListener('online', look); document.addEventListener('visibilitychange', look); look(); }, ms));

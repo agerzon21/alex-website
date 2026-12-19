@@ -20,7 +20,7 @@ export default function Change({ r, p, ask }: { r: Proj['requests'][number]; p: 
   return <>
     <Top back={['#changes', 'All changes']} title={r.title} />
     <div className="wide body two even">
-      <div><section className="sheet"><Track status={r.status} p={p} /><h2 className="state">{waits ? 'I have a question' : s.name}</h2><p>{waits ? 'I go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} We'll answer ${soon(home, onCare(home))}.` : s.text}</p>{r.status === 'live' && url && !unseen(p) && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} waiting={!!waiting} />}</div>
+      <div><section className="sheet"><Track status={r.status} p={p} /><h2 className="state">{waits ? 'We have a question' : s.name}</h2><p>{waits ? 'We go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} We'll answer ${soon(home, onCare(home))}.` : s.text}</p>{r.status === 'live' && url && !unseen(p) && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} waiting={!!waiting} />}</div>
       <div className="first"><section className="talk" aria-label="Conversation">
         <div className="say mine"><span>You, {near(r.created_at)}</span><div><Words text={body || r.title} />{names.length > 0 && <ul className="pics">{names.map((n) => { const f = p.files.find((x) => x.name === n && x.by === 'client'); return <li key={n}>{f ? <a href={fileUrl(f.id)}><img src={fileUrl(f.id)} alt={n} /></a> : <span>{n}</span>}</li>; })}</ul>}</div></div>
         {r.notes.map((n) => n.who === 'system' ? <p className="event" key={n.id}>{n.text.replace(/[.]$/, '')}, {near(n.created_at)}</p>
@@ -46,7 +46,7 @@ function Again({ r, p, ask, waiting }: { r: Proj['requests'][number]; p: Proj; a
   const send = async () => {
     if (busy) return;
     const words = text.trim();
-    if (!words) { setErr('Tell me in a few words what should be different.'); return document.getElementById(id)?.focus(); }
+    if (!words) { setErr('Tell us in a few words what should be different.'); return document.getElementById(id)?.focus(); }
     const long = tooLong(text, 6000); if (long) return setErr(long);
     setBusy(true); setErr('');
     try {
@@ -54,7 +54,7 @@ function Again({ r, p, ask, waiting }: { r: Proj['requests'][number]; p: Proj; a
       const lost = x.again && x.request.body.trim() !== words;
       if (lost && !draftOf(`note${x.request.id}`).trim()) setDraft(`note${x.request.id}`, words);
       arrived(id, text); await reload();
-      say(lost ? 'A change to this was on its way already. What you wrote waits there: press Send to add it.' : "Got it. It's a new change now, and I'll answer soon.");
+      say(lost ? 'A change to this was on its way already. What you wrote waits there: press Send to add it.' : "Got it. It's a new change now, and we'll answer soon.");
       location.hash = `#changes/${x.request.id}`;
     } catch (e) { setErr(`${(e as ApiError).message} What you wrote is still here.`); } finally { setBusy(false); }
   };
@@ -63,7 +63,7 @@ function Again({ r, p, ask, waiting }: { r: Proj['requests'][number]; p: Proj; a
       <label htmlFor={id}>What should be different now?</label>
       <Grow id={id} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder="For example: the opening hours changed again." aria-invalid={!!err} aria-describedby={`${id}-err`} />
       <p className="err" id={`${id}-err`} role="alert">{err}</p>
-      <div className="acts"><Go type="submit" busy={busy}>Send it to me</Go><button type="button" className="calm" onClick={() => { setAsking(false); setErr(''); }}>Never mind</button></div>
+      <div className="acts"><Go type="submit" busy={busy}>Send it</Go><button type="button" className="calm" onClick={() => { setAsking(false); setErr(''); }}>Never mind</button></div>
     </form>
     : <><p>Something about it should be different?</p><div className="acts"><button type="button" className="calm" onClick={() => { setAsking(true); requestAnimationFrame(() => document.getElementById(id)?.focus()); }}><Icon n="pen" />I'd like a change</button></div></>}
   </section>;
@@ -79,13 +79,13 @@ function Update({ r, n, ask }: { r: Proj['requests'][number]; n: Note; ask?: boo
   const { reload, say } = usePortal(), link = web(n.url), [opened, setOpened] = useState(!link), [text, setText] = useDraft(`u${n.id}`), [asking, setAsking] = useState(!!ask || !!text.trim()), [busy, setBusy] = useState(''), [err, setErr] = useState('');
   const send = async (answer: 'good' | 'change') => {
     if (busy) return;
-    if (answer === 'change' && !text.trim()) { setErr('Tell me in a few words what should be different.'); return document.getElementById(`u${n.id}`)?.focus(); }
+    if (answer === 'change' && !text.trim()) { setErr('Tell us in a few words what should be different.'); return document.getElementById(`u${n.id}`)?.focus(); }
     const long = answer === 'change' && tooLong(text, 6000); if (long) return setErr(long);
     setBusy(answer); setErr('');
     try {
       const x = await call<{ request: { id: number } | null; added?: boolean }>(`requests/${r.id}/answer`, { update: n.id, answer, note: answer === 'change' ? text.trim() : '' });
       if (answer === 'change') arrived(`u${n.id}`, text);
-      await reload(); say(answer === 'good' ? "Great, thank you. I'll put it live and tell you." : x.added ? 'A change to this was on its way already. I added what you wrote to it.' : "Got it. It's a new change now, and I'll answer soon.");
+      await reload(); say(answer === 'good' ? "Great, thank you. We'll put it live and tell you." : x.added ? 'A change to this was on its way already. We added what you wrote to it.' : "Got it. It's a new change now, and we'll answer soon.");
       if (x.request) location.hash = `#changes/${x.request.id}`;
     } catch (e) { setErr(`${(e as ApiError).message}${answer === 'change' ? ' What you wrote is still here.' : ''}`); } finally { setBusy(''); }
   };
@@ -98,7 +98,7 @@ function Update({ r, n, ask }: { r: Proj['requests'][number]; n: Note; ask?: boo
             <label htmlFor={`u${n.id}`}>What should be different?</label>
             <Grow id={`u${n.id}`} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={() => send('change')} placeholder="For example: the photo at the top should be brighter." autoFocus aria-invalid={!!err} aria-describedby={`ue${n.id}`} />
             <p className="err" id={`ue${n.id}`} role="alert">{err}</p>
-            <div className="acts"><Go type="submit" busy={busy === 'change'}>Send it to me</Go><button type="button" className="calm" onClick={() => setAsking(false)}>Never mind</button></div>
+            <div className="acts"><Go type="submit" busy={busy === 'change'}>Send it</Go><button type="button" className="calm" onClick={() => setAsking(false)}>Never mind</button></div>
           </form>
           : <><div className="acts">
             {link && (opened ? <a className="calm" href={link} target="_blank" rel="noreferrer"><Icon n="out" />Open it again</a> : <Go href={link} icon="out" onClick={() => setOpened(true)}>Open and try it</Go>)}

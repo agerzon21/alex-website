@@ -24,7 +24,7 @@ export default function Changes() {
   };
   const send = async () => {
     if (now().busy) return;
-    if (!text.trim()) { setErr('Tell me what to change first. A few words are enough.'); return document.getElementById('change')?.focus(); }
+    if (!text.trim()) { setErr('Tell us what to change first. A few words are enough.'); return document.getElementById('change')?.focus(); }
     const long = tooLong(text, 6000); if (long) return setErr(long);
     put({ err: '', busy: 'Sending' }); let at = '';
     try {
@@ -42,14 +42,14 @@ export default function Changes() {
     } catch (e) { setErr(`${at}${(e as ApiError).message} What you wrote is still here.`); if (!document.getElementById('change')) say("Your change wasn't sent. You find it under Changes.", true); } finally { setBusy(''); }
   };
   return <>
-    <Top title="What should I change?" sub={live ? `Write it the way you would say it. ${p.care ? 'Small changes are included. If it is a bigger one, I tell you the price first.' : 'If it costs something, I tell you the price first.'}` : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. I read every one myself.'}>{awayNote(home) && <p className="sub away">{awayNote(home)}</p>}</Top>
+    <Top title="What should we change?" sub={live ? `Write it the way you would say it. ${p.care ? 'Small changes are included. If it is a bigger one, we tell you the price first.' : 'If it costs something, we tell you the price first.'}` : early ? "It isn't built yet, so this is the best time for wishes." : 'Write it the way you would say it. Alex reads every one.'}>{awayNote(home) && <p className="sub away">{awayNote(home)}</p>}</Top>
     <div className="wide body two even">
       <div><form className="sheet box" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <label htmlFor="change" className="sr">What should I change on {p.name}?</label>
+        <label htmlFor="change" className="sr">What should we change on {p.name}?</label>
         <Grow id="change" rows={3} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={send} placeholder={p.kind === 'app' || early ? 'Please add\u00a0...' : 'Change the opening hours to\u00a0...'} aria-invalid={!!err} aria-describedby="change-err" />
         {pics.length > 0 && <ul className="pics">{pics.map((x) => <li key={x.url}><img src={x.url} alt={x.file.name} onError={(e) => { e.currentTarget.hidden = true; }} /><span>{x.file.name}</span><button type="button" className="ic" disabled={!!busy} aria-label={`Remove ${x.file.name}`} onClick={() => { URL.revokeObjectURL(x.url); put({ pics: pics.filter((y) => y !== x), err: '' }); }}><Icon n="x" /></button></li>)}</ul>}
         <p className="err" id="change-err" role="alert">{err}</p>
-        <div className="acts"><Pick images icon="image" onFiles={(f) => { put({ err: pics.length + f.length > 10 ? 'Ten pictures fit with one change, so I kept the first ten.' : '', pics: [...pics, ...f.slice(0, 10 - pics.length).map((file) => ({ file, url: URL.createObjectURL(file) }))] }); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it to me'}</Go></div>
+        <div className="acts"><Pick images icon="image" onFiles={(f) => { put({ err: pics.length + f.length > 10 ? 'Ten pictures fit with one change, so we kept the first ten.' : '', pics: [...pics, ...f.slice(0, 10 - pics.length).map((file) => ({ file, url: URL.createObjectURL(file) }))] }); }}>Add a picture</Pick><Go type="submit" busy={!!busy}>{busy || 'Send it'}</Go></div>
       </form>
       <div className="chips" role="group" aria-label="Examples to start from"><span>For example</span>{EXAMPLES.slice(p.kind === 'app' ? 1 : 0).map(([n, s]) => <button key={n} type="button" onClick={() => use(s)}>{n}</button>)}</div></div>
       <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}

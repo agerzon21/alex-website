@@ -5,9 +5,9 @@ import { Go, Icon } from './ui';
 
 const AGAIN = 30, TEN = 600_000;
 /** What an email's button was about, so the page they land on says the same. */
-const FOR: Record<string, string> = { checkin: 'Your check-in', proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read my answer', payments: 'See your payments' };
+const FOR: Record<string, string> = { checkin: 'Your check-in', proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read our answer', payments: 'See your payments' };
 /** From the Help page of a client's own admin ('#changes/new'): they come to write, not to read. */
-const NEW: Record<string, string> = { changes: 'Ask for a change', messages: 'Write to me' };
+const NEW: Record<string, string> = { changes: 'Ask for a change', messages: 'Write to us' };
 const heading = () => { const [page = '', id] = location.hash.slice(1).split('/'); return (id === 'new' ? NEW[page] : FOR[page]) ?? 'Sign in'; };
 /** Opening the mail app and coming back must not start over: for as long as a code works, this page remembers where the sign-in was. */
 const asked = () => { const [to, at] = recall('asked').split('|'); return to && Date.now() - Number(at) < TEN ? to : ''; }, LONG = 12;
@@ -25,7 +25,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
     setBusy(true); setErr(''); setNote('');
     try {
       const r = await call<{ code?: string; long?: boolean }>('code', { email: to });
-      setSent(true); remember('asked', `${to}|${Date.now()}${r.long ? '|long' : ''}`); setLong(!!r.long); setCode(''); setWait(AGAIN); if (again) setNote(r.long ? 'The code in my last email still works. Only if it is older than two hours, a new one is on its way.' : 'I sent a new code.');
+      setSent(true); remember('asked', `${to}|${Date.now()}${r.long ? '|long' : ''}`); setLong(!!r.long); setCode(''); setWait(AGAIN); if (again) setNote(r.long ? 'The code in our last email still works. Only if it is older than two hours, a new one is on its way.' : 'We sent a new code.');
       // On Alex's own computer, without email, the server hands the code over.
       if (r.code) { setCode(r.code); if (!r.long) return enter(r.code); }
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
@@ -57,16 +57,16 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
       <main><div className="in" key={String(sent)} ref={form}>
         {!sent ? <form noValidate onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <h1>{expired ? 'Please sign in again' : heading()}</h1>
-          <p>{expired ? 'You were away for a while. Anything you were typing is still here.' : "Type the email address I write to you at. I'll send a code there, so there is no password."}</p>
+          <p>{expired ? 'You were away for a while. Anything you were typing is still here.' : "Type the email address we write to you at. We'll send a code there, so there is no password."}</p>
           <label htmlFor="email">Your email</label>
           <input ref={mail} id="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby="sign-err" autoFocus />
           <p className="err" id="sign-err" role="alert">{err}</p>
           <Go type="submit" busy={busy}>Send me a code</Go>
-          <p className="fine">Not a client yet? <a href="/#start">Tell me your idea</a></p>
+          <p className="fine">Not a client yet? <a href="/#start">Tell us your idea</a></p>
         </form> : <form noValidate onSubmit={(e) => { e.preventDefault(); enter(code); }}>
           <button type="button" className="back" onClick={() => { remember('asked', ''); setSent(false); setLong(false); setErr(''); setCode(''); }}><Icon n="back" />Use another address</button>
           <h1>Check your email</h1>
-          <p id="code-help">{long ? <>If I know <b>{email.trim()}</b>, my last email there has a longer code, with letters. It works once, for two hours.</> : <>If I know <b>{email.trim()}</b>, a code with six digits is on its way there.</>}</p>
+          <p id="code-help">{long ? <>If we know <b>{email.trim()}</b>, our last email there has a longer code, with letters. It works once, for two hours.</> : <>If we know <b>{email.trim()}</b>, a code with six digits is on its way there.</>}</p>
           <label htmlFor={long ? 'code-long' : 'code'}>Your code</label>
           {long ? <input ref={box} id="code-long" autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={20} value={code} aria-describedby="code-help code-err" aria-invalid={!!err} readOnly={busy}
             onChange={(e) => { const c = e.target.value.toUpperCase(); setCode(c); setErr(''); if (c.replace(/[^A-Z0-9]/g, '').length === LONG) enter(c); }} /> :
@@ -75,7 +75,7 @@ export default function SignIn({ expired, email: known, done }: { expired: boole
             <div aria-hidden>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i === Math.min(code.length, 5) ? 'on' : ''}>{code[i] ?? ''}</i>)}</div></div>}
           <p className="err" id="code-err" role="alert">{err}</p>
           <Go type="submit" busy={busy}>Sign in</Go>
-          <div className="spam"><p><b>Nothing after a minute?</b> Look in your spam folder. And check the address: it has to be the one I write to you at.</p>
+          <div className="spam"><p><b>Nothing after a minute?</b> Look in your spam folder. And check the address: it has to be the one we write to you at.</p>
             {wait ? <p>You can get a new code in {wait} s.</p> : <button type="button" className="link" onClick={() => ask(true)}>Send a new code</button>}<button type="button" className="link" onClick={() => { setLong(!long); setCode(''); setErr(''); }}>{long ? 'I have six digits' : 'I have a longer code'}</button><p className="ok" role="status">{note}</p></div>
         </form>}
       </div><p className="fine foot">Trouble signing in? Write to <a href="mailto:alex@gerz.dev">alex@gerz.dev</a></p></main>

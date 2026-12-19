@@ -13,7 +13,7 @@ export async function later(work: Promise<unknown>, patience = 0): Promise<void>
 /** Sends a code. A browser that was signed in before already knows that it belongs to somebody, so it hears the truth when the email can't go out. */
 export async function codeOut(known: boolean, send: () => Promise<unknown>) {
   if (!known) { await quietly(send); return; }
-  await send().catch((e) => { console.error('code not sent:', e?.message); throw new Fail(502, "I couldn't send the code. Email isn't working right now. Try again in a few minutes."); });
+  await send().catch((e) => { console.error('code not sent:', e?.message); throw new Fail(502, "We couldn't send the code. Email isn't working right now. Try again in a few minutes."); });
 }
 /** For answers that must not give away, by their words or their speed, whether anything happened. */
 export const quietly = (work: () => Promise<unknown>) => Promise.all([later(Promise.resolve().then(work), 1200), new Promise((ok) => setTimeout(ok, process.env.VERCEL ? 1200 : 150))]);

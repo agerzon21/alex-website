@@ -411,7 +411,7 @@ async function upload(me: Me, id: number, b: Row) {
   const key = /^[\w-]{16,64}$/.test(b.key ?? '') ? String(b.key) : null, count = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most ? (v as number) : no('That file could not be read. Try again.'));
   const of = key && b.of !== undefined ? Math.max(1, count(b.of, Math.ceil(LARGEST / PIECE))) : 1, n = of > 1 ? count(b.n, of - 1) : 0, f = given(b, !n), big = f.data.length, kept = () => one(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 AND f.key = $2`, [id, key]);
   if (n < of - 1 && big !== PIECE) no('That file could not be read. Try again.');
-  if (program(f.name, n ? null : f.data)) throw new Fail(415, `${f.name.length > 60 ? 'That file' : f.name} is a program, and I can't take those. Pictures, texts, PDFs and films are fine.`);
+  if (program(f.name, n ? null : f.data)) throw new Fail(415, `${f.name.length > 60 ? 'That file' : f.name} is a program, and we can't take those. Pictures, texts, PDFs and films are fine.`);
   const was = key ? await kept() : undefined; if (was) return was;
   if (!n) {
     await pace(me, 'file', IN_AN_HOUR, IN_A_DAY);

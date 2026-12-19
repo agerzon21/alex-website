@@ -18,6 +18,6 @@ export default function Agreement({ id }: { id: number }) {
   const o = home.proposals.find((x) => x.agreement === id) ?? home.proposals.find((x) => x.status === 'sent'), yes = o?.agreement === id;
   return <>
     <Top back={o ? [`#proposal/${o.id}`, yes ? 'Your proposal' : 'Back to the proposal'] : ['#', 'Home']} title="Our agreement" sub={a ? `Version ${a.id}, from ${day(a.created_at)}.${yes && o.answered_at ? ` You accepted it on ${day(o.answered_at)}.` : ''}` : undefined} />
-    <article className="wide body narrow">{a ? <><Paper text={a.text.replace(/^# .+\n+/, '')} /><p className="soft meta">A word you don't understand, or something you'd like to change? <a href="#messages">Ask me before you accept</a>.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></> : err ? <p className="err" role="alert">{err}</p> : <p role="status"><Dots /></p>}</article>
+    <article className="wide body narrow">{a ? <><Paper text={a.text.replace(/^# .+\n+/, '')} /><p className="soft meta">A word you don't understand, or something you'd like to change? <a href="#messages">Ask us before you accept</a>.</p><button className="link faint" onClick={() => print()}>Print or save as PDF</button></> : err ? <p className="err" role="alert">{err}</p> : <p role="status"><Dots /></p>}</article>
   </>;
 }

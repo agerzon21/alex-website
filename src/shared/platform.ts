@@ -14,7 +14,7 @@ export type Stage = 'new' | 'talking' | 'quoted' | 'won' | 'lost';
 export type Phase = 'planning' | 'design' | 'building' | 'review' | 'live' | 'paused' | 'ended';
 export const PHASES: { key: Phase; name: string; client: string }[] = [
   { key: 'planning', name: 'Planning', client: 'We agree on what it does.' }, { key: 'design', name: 'Design', client: 'You see how it will look.' }, { key: 'building', name: 'Building', client: 'It gets built and tested.' },
-  { key: 'review', name: 'Your review', client: 'You try everything and tell me what to change.' }, { key: 'live', name: 'Live', client: 'It is out in the world.' },
+  { key: 'review', name: 'Your review', client: 'You try everything and tell us what to change.' }, { key: 'live', name: 'Live', client: 'It is out in the world.' },
 ];
 export type Kind = 'website' | 'business' | 'app' | 'other';
 

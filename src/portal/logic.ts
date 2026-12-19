@@ -69,11 +69,11 @@ export const wantsFile = (s: StepT) => { const t = `${s.title} ${s.detail}`; ret
 
 export const STATUS: Record<PortalRequest['status'], { name: string; step: number; text: string }> = {
   new: { name: 'Received', step: 0, text: "It's with us." },
-  working: { name: 'Being worked on', step: 1, text: "I'm on it." },
-  ready: { name: 'Being checked', step: 2, text: "It's done, and I'm checking it before it goes live." },
+  working: { name: 'Being worked on', step: 1, text: "We're on it." },
+  ready: { name: 'Being checked', step: 2, text: "It's done, and we're checking it before it goes live." },
   live: { name: 'Live', step: 3, text: "It's done, and everybody can see it." },
-  answered: { name: 'Answered', step: -1, text: 'My answer is below.' },
-  declined: { name: 'Not possible', step: -1, text: "I can't do this one. The reason is below." },
+  answered: { name: 'Answered', step: -1, text: 'Our answer is below.' },
+  declined: { name: 'Not possible', step: -1, text: "We can't do this one. The reason is below." },
 };
 export const TRACK = (['new', 'working', 'ready', 'live'] as const).map((k) => STATUS[k].name);
 /** A project nobody can see yet: not live, and never was. A change in it can be done, but not live (the rehearsal of December 18, 2026). */
