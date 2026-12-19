@@ -6,7 +6,7 @@ import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
 import { AccessRow, AccessTurn, useAccessToDo } from './Access';
 import { TurnCard, turnDue, turnName } from './cards';
-import { first, isLive, isOpen, late, newMessages, said, soon, STATUS, thing, turns, type Proj } from './logic';
+import { first, isLive, isOpen, late, newMessages, said, onCare, soon, STATUS, thing, turns, type Proj } from './logic';
 import { Empty, Face, Go, Icon, Line, Row, Top, toTop, usePortal } from './ui';
 import Review from './Review';
 
@@ -47,7 +47,7 @@ const whatNext = (x: Proj) => { const s = x.steps.find((y) => !y.done_at); retur
 /** The latest word from Alex, with a face to it. */
 function Latest() {
   const { home } = usePortal(), m = [...home.messages].reverse().find((x) => x.from === 'alex'), n = newMessages(home);
-  return <section className="note"><div className="by"><Face /><div><b>Alex</b><span>{m ? up(near(m.created_at)) : `I answer ${soon(home)}`}</span></div>{n > 0 && <i className="n">{n} new</i>}</div>
+  return <section className="note"><div className="by"><Face /><div><b>Alex</b><span>{m ? up(near(m.created_at)) : `I answer ${soon(home, onCare(home))}`}</span></div>{n > 0 && <i className="n">{n} new</i>}</div>
     <p>{m ? (flat(m.text).length > 180 ? `${flat(m.text).slice(0, 180).replace(/\s+\S*$/, '')}...` : flat(m.text)) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
 }
 function Dates({ p }: { p: Proj }) {

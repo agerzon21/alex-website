@@ -20,6 +20,7 @@ import { titleOf } from '../src/shared/change.js';
 import { sendCodeMail, tellAlex, tellClient } from './mail.js';
 import { dayOf, inDays, named } from './next.js';
 import { backOn, follows, onlyOpen, syncMoney } from './platform.js';
+import { awaySoon } from './clocks.js';
 import { CARE_ITEM, DELIVERABLE, FILE, given, idOf, MAX_BODY, no, PAYMENT, projectFile, PROPOSAL, program, saveFile, TODAY, WHOLE } from './shapes.js';
 import { beforePrice, cards, plansOf, portalCards, withCards } from './stripe.js';
 import { Fail, isEmail, json, limit, readJson, sha, str, tally, token } from './util.js';
@@ -94,7 +95,7 @@ async function home(me: Me, look = false) {
   ]);
   // The services they pay directly, for "Your care plan" under Payments (src/shared/careplan.ts).
   const items = projects.length ? await q(`SELECT ${CARE_ITEM} FROM plan_items i WHERE i.project_id = ANY($1::bigint[]) AND i.paid_to = 'them' ORDER BY i.sort, i.id`, [projects.map((p) => p.id)]) : [];
-  const back = await backOn(), rv = await reviewsOf(me.id), google = rv.open.size ? googleReview() : null;
+  const [back, away] = await Promise.all([backOn(), awaySoon()]), rv = await reviewsOf(me.id), google = rv.open.size ? googleReview() : null;
   // Once a project is live: their review of it, or null while they can still write one (reviews.ts).
   const reviewed = (id: number) => (rv.open.has(id) ? { review: rv.mine.get(id) ?? null } : {});
   if (!look) {
@@ -105,7 +106,7 @@ async function home(me: Me, look = false) {
   // Where else they can send money: only once they have a project, so a stranger with a proposal doesn't get the handles yet.
   const all = await ways(), w = projects.length ? all : null, other = w && WAY_NAMES.some(([k]) => w[k]) ? w : null, others = waysNamed(all); // Names only, for the two prices: those may show before a project.
   return {
-    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(me.pay_soon ? { soon: true } : me.opened ? { opened: new Date(me.opened).toISOString() } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
+    me: { name: me.name, email: me.email, company: me.company }, proposals, messages, read: me.read, ...(google ? { google_review: google } : {}), ...(back ? { back } : {}), ...(away ? { away } : {}), ...(me.pay_soon ? { soon: true } : me.opened ? { opened: new Date(me.opened).toISOString() } : {}), ...(other ? { ways: other } : {}), ...(others ? { others } : {}),
     // Only a project made by a proposal for several says which group it is, and which proposal pays for it.
     projects: projects.map(({ paid_with, offer_group, care_size, ...p }) => ({ ...p, ...(paid_with ? { paid_with } : {}), ...(offer_group ? { offer_group } : {}), ...(care_size ? { care_size } : {}), ...(of(items, p.id).length ? { care_items: of(items, p.id) } : {}), steps: bare(of(steps, p.id)), deliverables: bare(of(deliverables, p.id)), files: of(files, p.id), payments: of(payments, p.id), events: bare(of(events, p.id)), requests: bare(of(asked, p.id)).map(({ follows: after, ...r }) => ({ ...r, ...(after ? { follows: after } : {}), notes: notes.filter((n) => n.request_id === r.id).map(({ request_id: _, update, url, answer, answer_request, ...n }) => (update ? { ...n, update, url, answer, answer_request } : n)) })), ...reviewed(p.id) })),
   };

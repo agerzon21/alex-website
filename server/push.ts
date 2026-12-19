@@ -4,6 +4,8 @@ import { Fail, limit, sha, str, UNREF } from './util.js';
 import { nameOf } from '../src/shared/names.js';
 import { codeMail, HOLD, judged, judgingNow, MOVABLE } from './sort.js';
 import { dueReminders } from './deadlines.js';
+import { clocks } from './clocks.js';
+import { WARN } from './reply.js';
 
 /**
  * Notifications on Alex's own phone and computers, through the browser's push service (Web Push: RFC 8030, 8291, 8292), with Node's own crypto and no package.
@@ -71,7 +73,7 @@ const TZ = 'America/New_York', hourIn = (t: Date | number) => Number(new Date(t)
 const quietAt = (h: number, s: Settings['quiet']) => s.on && s.from !== s.to && (s.from < s.to ? h >= s.from && h < s.to : h >= s.from || h < s.to);
 
 /* ---------- What happened ---------- */
-interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean; /** The conversation of a message. */ thread?: number }
+interface Thing { key: string; kind: Kind; tag: string; go: string; at: Date; title: string; body: string; /** The title without what they wrote, for a locked screen. */ bare: string; first: string; amount?: number; label?: string; chat?: boolean; /** The conversation of a message. */ thread?: number; /** Rings at once, like a message. */ loud?: boolean }
 const WINDOW = 16 * 3600_000, BURST = '3 minutes';
 /** The inbox's own names for each channel (CHAN in src/admin/chan.tsx). */
 const CHANNEL: Record<string, string> = { email: 'Email', site: 'The form on your site', whatsapp: 'WhatsApp', instagram: 'Instagram', portal: 'Client portal', care: 'Care' };
@@ -180,7 +182,7 @@ export const unpriced = (s: string, bare = true) => {
   return out + t.slice(i);
 };
 
-async function happened(since: Date): Promise<Thing[]> {
+async function happened(since: Date, now = new Date()): Promise<Thing[]> {
   const out: Thing[] = [], at = since.toISOString(); // Newest first, so a busy day never hides what is new behind what was told.
   // Words from anybody, on every channel. Never Junk, never what a robot or a newsletter sent. Somebody's very first message is a new lead.
   for (const m of await q(`SELECT m.id::int, t.id::int AS thread, t.channel, m.subject, m.from_email, m.from_name, ${NAME} AS name, NULLIF(h.name, '') AS real, h.email AS address, m.created_at AS at, left(${UNREF('m.body')}, 600) AS body, m.headers->>'note' LIKE '%Book your free consultation%' AS book, EXISTS (SELECT 1 FROM google_leads g WHERE g.thread_id = t.id) AS google,
@@ -222,6 +224,12 @@ async function happened(since: Date): Promise<Thing[]> {
   }
   for (const l of await q(`SELECT l.id, l.project_id::int AS project, l.cents, l.failed_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM plans l JOIN projects p ON p.id = l.project_id JOIN people h ON h.id = p.person_id WHERE l.failed_at > $1 ORDER BY l.failed_at DESC LIMIT 50`, [at])) {
     out.push({ key: `pl:${sha(String(l.id)).slice(0, 16)}:${+new Date(l.at)}`, kind: 'money', tag: `plan-${l.project}`, go: `#project/${l.project}`, at: l.at, title: `The monthly payment of ${l.name} didn't go through`, body: '', bare: `The monthly payment of ${l.name} didn't go through`, first: firstOf(l), amount: l.cents / 100, label: 'Monthly payment' });
+  }
+  // A client on care waits for an answer, and WARN hours of the promised 24 are left (clocks.ts, reply.ts). Its arrival rang above, as a message or a request; this rings once more.
+  for (const c of await clocks(now)) {
+    if (+new Date(c.warn) <= +since || +new Date(c.warn) > +now || c.late) continue;
+    const first = /@|^\+?\d/.test(c.name) ? '' : c.name.trim().split(/\s+/)[0] ?? '', t = `${WARN} hours left to answer ${c.name}`;
+    out.push({ key: `c6:${c.place}:${c.id}:${+new Date(c.arrived)}`, kind: c.place === 'request' && !c.note ? 'requests' : 'messages', tag: `clock-${c.place}-${c.id}`, go: c.place === 'thread' ? `#${c.id}` : `#requests/${c.id}`, at: new Date(c.warn), title: t, body: short(c.words), bare: `${WARN} hours left to answer ${first || 'a client'}`, first, loud: true });
   }
   // The site's own check (watch.ts): something is broken, here or on a client's site in care.
   for (const w of await q(`SELECT key, title, means, since AS at FROM watch_problems WHERE open AND bad AND since > $1 ORDER BY since DESC LIMIT 20`, [at])) {
@@ -285,7 +293,7 @@ function compose(group: Thing[], before: { n: number; chats: number }, s: Settin
   let title = hide(s.text ? t.title : t.bare), body = hide(s.text ? t.body : '');
   if (t.kind === 'money') body = [hide(t.label), s.amounts && t.amount ? usd(t.amount) : ''].filter(Boolean).join(', ');
   if (many) { if (s.text) body = `${chats} new messages. The last: ${body}`; else title = t.first ? `${chats} new messages from ${hide(t.first)}` : `${chats} new messages`; }
-  return { title, body, tag: t.tag, go: t.go, renotify: n === group.length, urgent: t.kind === 'alarm' || !!t.chat, ttl: t.kind === 'alarm' ? 6 * 3600 : 86_400 };
+  return { title, body, tag: t.tag, go: t.go, renotify: n === group.length, urgent: t.kind === 'alarm' || !!t.chat || !!t.loud, ttl: t.kind === 'alarm' ? 6 * 3600 : 86_400 };
 }
 
 /** Looks at what is new and tells it. Two at once never tell the same thing: each thing is claimed in push_sent first. */
@@ -294,7 +302,7 @@ export async function scan(now = new Date()) {
   const devices = await q(`SELECT id, endpoint, p256dh, auth FROM push_devices WHERE vapid = $1 ORDER BY id`, [k.pub]); if (!devices.length) return;
   const s = await settings(), since = new Date(Math.max(+now - WINDOW, +new Date(s.since ?? 0)));
   if (Math.random() < 0.05) await q(`DELETE FROM push_sent WHERE at < now() - interval '3 days'`);
-  const all = [...(await happened(since)), ...(await reminded(now))].filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
+  const all = [...(await happened(since, now)), ...(await reminded(now))].filter((t) => s.kinds[t.kind] || (t.kind === 'leads' && s.kinds.messages)); // A new lead is a message too.
   if (!all.length) return;
   const told = new Set((await q(`SELECT key FROM push_sent WHERE key = ANY($1)`, [all.map((t) => t.key)])).map((r) => r.key)), wait = await waits(all.filter((t) => !told.has(t.key))), fresh = all.filter((t) => !told.has(t.key) && !wait.has(t.key));
   if (wait.size) again2();

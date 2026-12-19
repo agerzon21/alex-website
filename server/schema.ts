@@ -22,6 +22,7 @@ import { DEADLINE_TABLES } from './deadlines-tables.js';
 import { SIGNED } from './signed-tables.js';
 import { SEARCH } from './search-tables.js';
 import { BUDGET } from './adbudget-tables.js';
+import { CLOCK } from './clock-tables.js';
 
 /** Safe to run on every start. */
 export const SCHEMA = `
@@ -163,4 +164,4 @@ ALTER TABLE threads ADD COLUMN IF NOT EXISTS kind text CHECK (kind IN ('inbox','
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_by text DEFAULT 'before' CHECK (moved_by IN ('alex','assistant','before')) /* server/sort.ts: who last moved it between the folders. Every thread that was there before is 'before', because Alex may have moved it by hand; new ones start empty */;
 ALTER TABLE threads ALTER COLUMN moved_by DROP DEFAULT;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_at timestamptz /* server/sort.ts: when the assistant moved it, for Today's line "The assistant moved N to Spam" */;
-${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}${CLIENT_REVIEWS}${DEADLINE_TABLES}${SIGNED}${SEARCH}${BUDGET}${MATE}`;
+${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}${CLIENT_REVIEWS}${DEADLINE_TABLES}${SIGNED}${SEARCH}${BUDGET}${MATE}${CLOCK}`;

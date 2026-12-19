@@ -3,12 +3,13 @@ import { titleOf, withPictures } from '../src/shared/change.js';
 import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, partsClash, partsSum, type Letter } from '../src/shared/parts.js';
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
-import { QUOTE } from '../src/shared/platform.js';
+import { QUOTE, type Next } from '../src/shared/platform.js';
 import { SIZES } from '../src/shared/careplan.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, look, personOf } from './assistant.js';
 import { CARE_MATTERS } from './care.js';
+import { awaySoon, clocks as careClocks } from './clocks.js';
 import { asShown, keepBoth } from './clash.js';
 import { one, q, tx, type Row } from './db.js';
 import { forget, MAY } from './door.js';
@@ -153,7 +154,7 @@ async function siblings(p: Row): Promise<Row[]> {
 }
 export async function today() {
   const now = new Date(), midnight = String(moment(dayOf(now))), week = String(moment(inDays(8, now)));
-  const [open, names, events, counts, news, deadlines] = await Promise.all([
+  const [open, names, events, counts, news, deadlines, clocks, away] = await Promise.all([
     matters(null), q(`SELECT id::int, name, email FROM people`), calendar(midnight, week),
     one(`SELECT count(*) FILTER (WHERE h.stage IN ('new','talking','quoted') AND ${SEEN('h')})::int AS leads, count(*) FILTER (WHERE h.stage = 'won')::int AS clients, COALESCE(sum(h.monthly) FILTER (WHERE h.stage = 'won'), 0)::int AS monthly,
       (SELECT count(*) FROM projects WHERE phase IN ${ACTIVE})::int AS building, (SELECT count(*) FROM requests WHERE status IN ('new','working','ready'))::int AS requests, ((SELECT count(*) FROM knowledge WHERE status = 'proposed') + (SELECT count(*) FROM client_memory WHERE status = 'proposed'))::int AS lessons, ${MOVED_TO_SPAM}::int AS spam FROM people h`),
@@ -170,11 +171,15 @@ export async function today() {
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
     soonDue(dayOf(now)), // The business's own tax and filing dates, from 14 days before (deadlines.ts). Apart from `next`, which is about people.
+    careClocks(now), awaySoon(now),
   ]);
   const name = new Map(names.map((p) => [p.id, (p.name || (p.email && nameOf(p.email)[0]) || p.email) as string])), // The name the inbox shows (Add.tsx called): dana.whitfield@… is Dana Whitfield there and here.
     all = things(open, now), per = nextPer(open.filter((m) => m.kind !== 'card'), now), lines = [...per.values(), ...all.filter((t) => t.card)].sort((a, b) => a.rank - b.rank);
+  // A client on care was promised an answer within 24 hours (clocks.ts): their line says when it is due, with Alex's days off counted out. One whose time is up has its own place on top.
+  const clockOf = (t: Next) => clocks.find((c) => (t.where === 'thread' || t.where === 'request') && c.place === t.where && c.id === t.id), timed = (t: Next): Next => { const c = clockOf(t); return c ? { ...t, by: c.by, ...(c.late ? { late: true } : {}) } : t; };
   // Somebody Alex is about to call has one line, with what they wrote in it.
-  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => ({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...bare(t), person: name.get(t.person_id) ?? null })), events, counts, news: news.map(({ person, ...n }) => ({ ...n, text: `${name.get(person) ?? 'Somebody'} ${n.text}` })), owed: await owed(), deadlines };
+  return { waiting: all.filter((t) => t.waiting && per.get(t.person_id)!.rank > 0).map((t) => timed({ ...bare(t), what: `${name.get(t.person_id)}: ${t.what}` })), next: lines.map((t) => ({ ...timed(bare(t)), person: name.get(t.person_id) ?? null })), events, counts, news: news.map(({ person, ...n }) => ({ ...n, text: `${name.get(person) ?? 'Somebody'} ${n.text}` })), owed: await owed(), deadlines,
+    clocks: clocks.map(({ place, id, name: who, words, note, arrived, by, late, soon }) => ({ where: place, id, person: who, words, note, arrived, by, late, soon })), ...(away ? { away } : {}) };
 }
 /** ?from= and ?to= are days, both included, or moments. Without them: the last month and the next three. */
 function range(url: URL): [string, string] {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { updateLink } from '../shared/markup';
 import { ApiError, arrived, call, draftOf, fileUrl, keyFor, markRead, near, setDraft, tooLong, useDraft, web } from './api';
-import { isOpen, said, soon, splitPictures, statusOf, unseen, type Proj } from './logic';
+import { isOpen, said, onCare, soon, splitPictures, statusOf, unseen, type Proj } from './logic';
 import { Track } from './Changes';
 import { Face, Go, Grow, Icon, Top, Words, usePortal } from './ui';
 
@@ -20,7 +20,7 @@ export default function Change({ r, p, ask }: { r: Proj['requests'][number]; p: 
   return <>
     <Top back={['#changes', 'All changes']} title={r.title} />
     <div className="wide body two even">
-      <div><section className="sheet"><Track status={r.status} p={p} /><h2 className="state">{waits ? 'I have a question' : s.name}</h2><p>{waits ? 'I go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} I'll answer ${soon(home)}.` : s.text}</p>{r.status === 'live' && url && !unseen(p) && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} waiting={!!waiting} />}</div>
+      <div><section className="sheet"><Track status={r.status} p={p} /><h2 className="state">{waits ? 'I have a question' : s.name}</h2><p>{waits ? 'I go on as soon as you answer it below.' : s.step < 0 && !answered ? 'Write below if you have a question about it.' : r.status === 'new' && !answered ? `${s.text} I'll answer ${soon(home, onCare(home))}.` : s.text}</p>{r.status === 'live' && url && !unseen(p) && <p><a className="link" href={url} target="_blank" rel="noreferrer">Have a look</a></p>}{before && <p className="soft">A change to <a className="link" href={`#changes/${before.id}`}>{before.title}</a></p>}</section>{r.status === 'live' && <Again r={r} p={p} ask={ask} waiting={!!waiting} />}</div>
       <div className="first"><section className="talk" aria-label="Conversation">
         <div className="say mine"><span>You, {near(r.created_at)}</span><div><Words text={body || r.title} />{names.length > 0 && <ul className="pics">{names.map((n) => { const f = p.files.find((x) => x.name === n && x.by === 'client'); return <li key={n}>{f ? <a href={fileUrl(f.id)}><img src={fileUrl(f.id)} alt={n} /></a> : <span>{n}</span>}</li>; })}</ul>}</div></div>
         {r.notes.map((n) => n.who === 'system' ? <p className="event" key={n.id}>{n.text.replace(/[.]$/, '')}, {near(n.created_at)}</p>

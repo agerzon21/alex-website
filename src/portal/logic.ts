@@ -22,8 +22,16 @@ export const first = (name: string | null) => { const n = name?.trim().split(/\s
 /** What the thing is called in a sentence: "Your website is live." */
 export const thing = (p: Proj | null) => (p?.kind === 'app' ? 'app' : p?.kind === 'other' ? 'project' : 'website');
 export const at = (p: Proj) => PHASES.findIndex((x) => x.key === p.phase);
-/** When Alex answers. While Alex is away, the promise of a day would not be true. */
-export const soon = (home: PortalHome) => (home.back ? `when I'm back, on ${day(home.back)}` : 'within a day');
+/** When Alex answers. While Alex is away, the promise of a day would not be true. `care`: a project on care, whose answer is promised within 24 hours (server/reply.ts). */
+export const soon = (home: PortalHome, care = false) => (home.back ? `when I'm back, on ${day(home.back)}` : care ? 'within 24 hours' : 'within a day');
+/** Whether any of their projects is on care and live, so the 24-hour promise is theirs. */
+export const onCare = (home: PortalHome) => home.projects.some((p) => p.care && p.phase === 'live');
+/** Alex's days off, while they last and from a week before: one short sentence, or nothing (server/clocks.ts). */
+export function awayNote(home: PortalHome): string {
+  const a = home.away; if (!a) return '';
+  const span = a.from === a.to ? `on ${day(a.from)}` : `from ${day(a.from)} to ${day(a.to)}`;
+  return daysTo(a.from) <= 0 ? `I'm away until ${day(a.to)}. I answer on ${day(a.back)}.` : `I'm away ${span}. What you send then, I answer on ${day(a.back)}.`;
+}
 export const isLive = (p: Proj | null) => p?.phase === 'live';
 
 /** The things only the client can do, most pressing first. The first one is the big one on the home page. Payments come last when they can't be paid here. */

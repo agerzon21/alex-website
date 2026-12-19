@@ -54,6 +54,7 @@ import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 import { sweep, worker, workerReport } from './worker.js';
 import { pushAdmin, pushAfter } from './push.js';
+import { answered } from './clocks.js';
 import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
@@ -125,6 +126,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'sign-out' && post) return signOut(req);
   if (a === 'sign-out-everywhere' && post) return signOutEverywhere();
   if (a === 'push') return json(await pushAdmin(id ?? '', post, body, url)); // Notifications on Alex's devices (push.ts).
+  if (a === 'clock' && post && !id) return json(await answered(body)); // "Answered": stops the 24-hour clock of a client on care (clocks.ts).
   if (a === 'watch') return json(await watching(post));
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));

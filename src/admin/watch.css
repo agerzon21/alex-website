@@ -5,3 +5,6 @@
 .checked{font-size:15px;color:var(--soft)}.checked summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;border-radius:8px;list-style:none;text-decoration:underline;text-decoration-color:#c3cad6;text-underline-offset:4px}.checked summary::-webkit-details-marker{display:none}.checked summary:hover{color:var(--text)}
 .checked ul{display:grid;gap:6px;margin:4px 0 14px;max-width:70ch}.checked li{display:flex;gap:4px 16px;flex-wrap:wrap}.checked li b{flex:0 0 9.5em;font-weight:600;color:var(--text)}.checked li span{flex:1 1 16em;min-width:0;overflow-wrap:anywhere}
 .everything{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.everything p{flex:1 1 300px}
+/* A client on care past their 24 hours (Clock.tsx): the same red frame as a broken site. */
+.clock24 li p.words{color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.ck-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}
+@media (max-width:600px){.ck-acts .go{flex:1 1 auto}}

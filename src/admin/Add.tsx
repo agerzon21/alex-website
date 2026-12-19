@@ -14,7 +14,7 @@ export const KINDS: [Kind, string][] = [['website', 'Website'], ['business', 'Bu
 export const EVENT_KINDS: [CalEvent['kind'], string][] = [['call', 'Call'], ['due', 'Deadline'], ['launch', 'Launch'], ['other', 'Other']];
 /** An email or a message that becomes a request. `pictures` came with it; those `inside` the text can also be a logo in a signature. */
 export interface Wish { id: number; text: string; who: string; /** Why this may not be from the client. */ doubt: string; projects: Pick<Project, 'id' | 'name' | 'phase'>[]; pictures: { id: number; name: string; size: number; inside: boolean }[]; done: () => void }
-export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?: Person } | { what: 'project'; project?: Project; person_id?: number } | { what: 'event'; event?: CalEvent; person_id?: number; project_id?: number; day?: string; min?: number; end?: number; kind?: CalEvent['kind'] };
+export type Asked = { what: 'request'; wish?: Wish } | { what: 'client'; person?: Person } | { what: 'project'; project?: Project; person_id?: number } | { what: 'event'; event?: CalEvent; person_id?: number; project_id?: number; day?: string; min?: number; end?: number; kind?: CalEvent['kind']; /** Days off: whole days, "I'm away" on. Clients on care see them, and their 24-hour clocks stand still (server/clocks.ts). */ away?: boolean };
 let show: (a: Asked | null) => void = () => {};
 /** Opens the form for something new, or for something that exists, from anywhere. */
 export const openAdd = (a: Asked) => show(a);
@@ -126,10 +126,11 @@ function RequestForm({ wish, close }: { wish?: Wish; close: () => void }) {
   );
 }
 
-function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind, close }: Extract<Asked, { what: 'event' }> & { close: () => void }) {
+function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind, away, close }: Extract<Asked, { what: 'event' }> & { close: () => void }) {
   const people = usePeople(), projects = useData<{ projects: Project[] }>('admin/projects').data?.projects ?? [], [busy, setBusy] = useState(false), edit = useEdit('events', ev);
   const [f, setF] = useState(() => {
     const s = ev ? local(ev.starts_at.length === 10 ? moment(ev.starts_at, 600) : ev.starts_at) : { day: day ?? addDays(today(), local(Date.now()).min >= 1200 ? 1 : 0), min: min ?? nextHour(day) }, e = ev?.ends_at ? local(ev.ends_at) : null;
+    if (away && !ev) return { kind: 'other' as CalEvent['kind'], title: 'Away', person_id: 0, project_id: 0, day: day ?? addDays(today(), 1), min: 600, end: 630, last: null as string | null, all: true, link: '', note: '', visible: true };
     return { kind: ev?.kind ?? kind ?? 'call' as CalEvent['kind'], title: ev?.title ?? '', person_id: ev?.person_id ?? person_id ?? 0, project_id: ev?.project_id ?? project_id ?? 0, day: ev ? dayOf(ev.starts_at) : s.day, min: ev?.all_day ? 600 : s.min, end: ev?.all_day || (e && e.day !== s.day) ? s.min + 30 : e?.min ?? till ?? s.min + 30, last: ev?.all_day && ev.ends_at ? dayOf(ev.ends_at) : null as string | null, all: ev?.all_day ?? false, link: ev?.link ?? '', note: ev?.note ?? '', visible: ev ? ev.visible : !!person_id };
   });
   const who = people.find((p) => p.id === f.person_id), theirs = projects.filter((p) => p.person_id === f.person_id), own = theirs.find((p) => p.id === f.project_id);
@@ -143,7 +144,7 @@ function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind
     setBusy(false);
   };
   return (
-    <Sheet title={ev ? 'Change the event' : 'New event'} close={close}><form onSubmit={save} className="form">
+    <Sheet title={ev ? 'Change the event' : away ? 'Days off' : 'New event'} close={close}><form onSubmit={save} className="form">
       <Field label="What" wide group><Seg label="What" value={f.kind} items={EVENT_KINDS} set={(k) => setF({ ...f, kind: k, all: ev ? f.all : k === 'due' || k === 'launch' })} className="full" /></Field>
       {f.kind === 'call' && f.person_id > 0 && (ev || who?.phone) && <a className="btn wide" href={`#client/${f.person_id}/call${ev ? `/${ev.id}` : ''}`} onClick={close}><Icon n="phone" s={18} />{ev ? 'Open the call' : 'Call now instead'}</a>}
       {f.kind === 'call' && <a className="txt wide" href="#prices">Price list, to talk them through</a>}
@@ -157,7 +158,7 @@ function EventForm({ event: ev, person_id, project_id, day, min, end: till, kind
       {!f.all && <Field label="Link to join" wide><input value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} inputMode="url" placeholder="https://" autoComplete="off" /></Field>}
       <Field label="Note" hint="Only for you." wide><Area value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
       {f.person_id > 0 ? <div className="f wide"><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>{who ? first(who) : 'The client'} sees it on their page. No email goes out about it.</Switch></div>
-        : f.all && <div className="f wide"><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>I'm away. Clients read on their page when you are back, instead of an answer within a day.</Switch></div>}
+        : f.all && <div className="f wide"><Switch on={f.visible} set={(visible) => setF({ ...f, visible })}>I'm away. Clients read on their page when you are back, from a week before. The 24-hour clocks of clients on care stand still on these days.</Switch></div>}
       {edit.newer}
       <Foot save={ev ? 'Save' : 'Add event'} busy={busy} close={close} left={ev && <button type="button" className="btn bad" onClick={() => { remove('events', ev.id, `${ev.title} is removed`); close(); }}><Icon n="trash" s={18} />Remove</button>} />
     </form></Sheet>
