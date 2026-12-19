@@ -1,0 +1,130 @@
+import { one, q, type Row } from './db.js';
+import { month } from './money.js';
+import { costs } from './costs.js';
+import { NETS } from './adbudget.js';
+import { cards } from './stripe.js';
+import { CHANNELS, type Channel } from '../src/shared/channels.js';
+import { CATS, catOf, EXTRAS, type Flag } from '../src/shared/costcats.js';
+
+/**
+ * Spend vs make (Alex, December 19, 2026): what came in against what went out, for this month, last month and the year so far, on top of Money and small on Today.
+ * Built from the same months as the Money page (money.ts month), so its sums are the Money page's: every cost line by line in eight groups (src/shared/costcats.ts),
+ * how each amount is known (auto, typed, estimated; the words of Vero Photography's admin), and gerz.dev's part only of a cost shared with Vero Photography.
+ * Revenue is what was received, by card or another way, without sales tax. A price agreed with a client and not marked paid is expected, not received.
+ * `sources`: every cost the code knows about, and which of them are estimated or not connected yet, so a gap shows. Days in New York, money in cents.
+ */
+const TZ = 'America/New_York';
+const shift = (m: string, n: number) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const mName = (m: string) => MONTHS[Number(m.slice(5)) - 1], mShort = (m: string) => mName(m).slice(0, 3);
+const dayName = (d: string) => `${mShort(d.slice(0, 7))} ${Number(d.slice(8, 10))}`;
+const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+type M = Awaited<ReturnType<typeof month>>;
+/** One cost in a period, all its months together. `cents`: gerz.dev's part; `full`: what was charged, more only when shared. */
+interface Cost { key: string; name: string; cat: string; flag: Flag; cents: number; full: number; shared: string | null; when: string; sync: string | null; then: number | null; months: string[]; repeats: string | null; ends: string | null; starts: string | null; note: string | null }
+interface In { key: string; name: string; cents: number; card: boolean; flag: Flag; when: string; note: string | null }
+
+/** What a line says about when: its rhythm for a line written down, the days so far for what is used. */
+function when(c: Cost, now: string, today: string) {
+  const n = c.months.length, span = n > 1 ? `${mShort(c.months[0])} to ${mShort(c.months[n - 1])}` : null;
+  if (c.repeats === 'once') return `Once, ${c.starts ? dayName(c.starts) : mName(c.months[0])}`;
+  if (c.repeats === 'year') return `Yearly, paid in ${mName(c.months[0])}`;
+  if (c.then != null && n === 1) return `First ${c.repeats === 'year' ? 'year' : 'month'}, then ${usd(c.then)}`;
+  if (c.repeats === 'month') return `Monthly${n > 1 ? `, ${n} months` : ''}${c.ends && c.ends.slice(0, 7) >= c.months[n - 1] ? `, until ${dayName(c.ends)}` : ''}`;
+  if (span) return `${span}${c.months[n - 1] === now ? `, to ${dayName(today)}` : ''}`;
+  return c.months[0] === now ? `${mShort(now)} 1 to ${Number(today.slice(8, 10))}` : mName(c.months[0]);
+}
+
+function period(id: string, title: string, list: string[], got: Map<string, M>, now: string, today: string) {
+  const out = new Map<string, Cost>(), income: In[] = [];
+  let agreed = 0, tax = 0;
+  for (const m of list) {
+    const x = got.get(m)!; tax += x.tax;
+    for (const r of x.costs as Row[]) {
+      const key = r.key ?? `label:${String(r.label).toLowerCase()}`, was = out.get(key);
+      const c: Cost = was ?? { key, name: r.label, cat: r.cat ?? catOf(r.label), flag: r.flag ?? 'typed', cents: 0, full: 0, shared: null, when: '', sync: null, then: null, months: [], repeats: r.auto ? null : r.repeats ?? null, ends: r.until ?? null, starts: r.since ?? null, note: r.auto ? r.note ?? null : r.memo ?? null };
+      c.cents += Number(r.cents); c.full += Number(r.full ?? r.cents); c.name = r.label; if (r.shared) c.shared = r.shared; if (!c.months.includes(m)) c.months.push(m);
+      if (r.flag === 'estimated') c.flag = 'estimated';
+      if (!r.auto) { c.repeats = r.repeats ?? c.repeats; c.ends = r.until ?? null; c.sync = r.provider ? (r.synced_at ? `Synced from ${r.provider} ${dayName(new Date(r.synced_at).toLocaleDateString('en-CA', { timeZone: TZ }))}` : `Connected to ${r.provider}, not synced yet`) : 'Not connected yet'; }
+      if (r.auto && r.note) c.note = r.note;
+      if (!r.auto && r.memo) c.note = r.memo;
+      if (r.first != null) c.then = r.first;
+      out.set(key, c);
+    }
+    for (const r of x.income as Row[]) {
+      if (r.agreed) { agreed += Number(r.cents); continue; }
+      income.push({ key: r.key ?? `in:${income.length}`, name: r.label, cents: Number(r.cents), card: !!r.card, flag: r.flag ?? 'typed', when: r.day ? dayName(r.day) : r.repeats === 'month' ? `Monthly, ${mName(m)}` : mName(m), note: r.note ?? null });
+    }
+  }
+  const lines = [...out.values()].filter((c) => c.cents !== 0 || c.full !== 0).map((c) => ({ ...c, when: when(c, now, today) }));
+  const groups = CATS.map(([cat, name]) => { const l = lines.filter((c) => c.cat === cat).sort((a, b) => b.cents - a.cents); return { cat, name, cents: l.reduce((t, c) => t + c.cents, 0), lines: l }; }).filter((g) => g.lines.length);
+  const made = income.reduce((t, r) => t + r.cents, 0), spent = lines.reduce((t, c) => t + c.cents, 0);
+  return {
+    id, title, from: list[0], to: list.at(-1)!, made, spent, net: made - spent, card: income.filter((r) => r.card).reduce((t, r) => t + r.cents, 0), income, groups,
+    /** Of `spent`: what was estimated by the site, so the page can say "about". */ estimated: lines.filter((c) => c.flag === 'estimated').reduce((t, c) => t + c.cents, 0),
+    /** Shared costs: what was charged in all, and gerz.dev's part of it (in `spent`). */ shared: { full: lines.filter((c) => c.shared).reduce((t, c) => t + c.full, 0), part: lines.filter((c) => c.shared).reduce((t, c) => t + c.cents, 0) },
+    /** Agreed with a client and not marked paid: in no sum here. */ agreed, /** Collected for the state: in no sum here. */ tax,
+  };
+}
+
+/** GET admin/money/overview. */
+export async function ledger() {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ }), now = today.slice(0, 7), last = shift(now, -1), y = now.slice(0, 4);
+  const year = Array.from({ length: Number(now.slice(5)) }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`), all = [...new Set([last, ...year])];
+  const got = new Map(await Promise.all(all.map(async (m) => [m, await month(m)] as const)));
+  const periods = [period('month', mName(now), [now], got, now, today), period('last', mName(last), [last], got, now, today), period('year', `${y} so far`, year, got, now, today)];
+
+  // This month, what is still to come: open payments due by its last day, and what ads and the assistant will likely spend in the days left.
+  const end = new Date(Date.parse(`${shift(now, 1)}-01T12:00:00Z`) - 864e5).toISOString().slice(0, 10), left = Number(end.slice(8)) - Number(today.slice(8)), gone = Number(today.slice(8));
+  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const [due, plans] = await Promise.all([
+    q(`SELECT COALESCE(NULLIF(h.name, ''), h.email) || ', ' || y.label AS name, round(y.amount * 100)::int AS cents, y.due_on::text AS day FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
+       WHERE y.paid_on IS NULL AND y.due_on >= $1::date AND y.due_on <= $2::date ORDER BY y.due_on, y.id`, [`${now}-01`, end]),
+    left > 0 ? q(`SELECT net, sum(daily * (LEAST(ends, $2::date) - GREATEST(starts, $1::date) + 1))::int AS cents FROM ad_plans WHERE state = 'on' AND starts IS NOT NULL AND ends IS NOT NULL AND LEAST(ends, $2::date) >= GREATEST(starts, $1::date) GROUP BY net`, [tomorrow, end]).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
+  ]);
+  const p0 = periods[0], lineOf = (key: string) => p0.groups.flatMap((g) => g.lines).find((c) => c.key === key);
+  const rest: { name: string; cents: number; basis: string }[] = plans.filter((r) => r.cents > 0).map((r) => ({ name: NETS[r.net]?.name ?? r.net, cents: Number(r.cents), basis: `The ad budget's plan for the ${left === 1 ? 'last day' : `last ${left} days`}` }));
+  const pace = (key: string, name: string) => { const c = lineOf(key); if (left > 0 && c && c.cents > 0 && !rest.some((r) => r.name === name)) rest.push({ name, cents: Math.round((c.cents / gone) * left), basis: `At this month's pace, for the ${left === 1 ? 'last day' : `last ${left} days`}` }); };
+  pace('google-ads', 'Google Ads'); pace('assistant', 'The assistant');
+  const dueSum = due.reduce((t, r) => t + Number(r.cents), 0), restSum = rest.reduce((t, r) => t + r.cents, 0);
+  const expected = {
+    end, made: { received: p0.made, due: due.map((r) => ({ name: r.name, cents: Number(r.cents), day: r.day })), agreed: p0.agreed, total: p0.made + dueSum + p0.agreed },
+    spent: { actual: p0.spent, rest, total: p0.spent + restSum },
+  };
+  return { today, periods, expected, sources: await sources(got.get(now)!) };
+}
+
+/** Every cost the code knows about, with how it is known and whether it is in: so nothing is left out without it showing. */
+async function sources(m: M) {
+  const [c, seen, planned, typedWeeks] = await Promise.all([
+    costs(),
+    one(`SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'ads_seen') AS google, EXISTS (SELECT 1 FROM settings WHERE key = 'bing_seen') AS bing`),
+    q(`SELECT DISTINCT net FROM ad_plans WHERE state IN ('on', 'wait')`).catch(() => [] as Row[]),
+    q(`SELECT DISTINCT channel FROM ad_spend`).catch(() => [] as Row[]),
+  ]);
+  type S = { key: string; name: string; cat: string; flag: Flag | null; state: 'on' | 'missing' | 'off'; say: string };
+  const list: S[] = [], plan = new Set(planned.map((r) => r.net)), typed = new Set(typedWeeks.map((r) => r.channel));
+  const NOT = 'Not connected yet';
+  list.push(seen?.google ? { key: 'google-ads', name: 'Google Ads', cat: 'ads', flag: 'auto', state: 'on', say: 'From Google\'s script, every hour' } : { key: 'google-ads', name: 'Google Ads', cat: 'ads', flag: null, state: 'missing', say: `${NOT}: its script hasn't sent anything` });
+  list.push(seen?.bing ? { key: 'microsoft-ads', name: 'Microsoft Ads', cat: 'ads', flag: 'auto', state: 'on', say: 'From Microsoft\'s script' }
+    : typed.has('microsoft-ads') ? { key: 'microsoft-ads', name: 'Microsoft Ads', cat: 'ads', flag: 'typed', state: 'on', say: `Weeks typed in on Where clients come from. Its script: ${NOT.toLowerCase()}` }
+    : { key: 'microsoft-ads', name: 'Microsoft Ads', cat: 'ads', flag: null, state: 'missing', say: `${NOT}: its script hasn't sent anything, and no week is typed in${plan.has('Bing') ? '. Its campaigns are planned' : ''}` });
+  for (const [net, ch] of [['Instagram', 'instagram-ads'], ['Facebook', 'facebook-ads'], ['Reddit', 'reddit-ads'], ['Other', 'other-ads']] as const) {
+    if (!plan.has(net) && !typed.has(ch)) continue;
+    list.push(typed.has(ch) ? { key: ch, name: CHANNELS[ch as Channel], cat: 'ads', flag: 'typed', state: 'on', say: 'Weeks typed in on Where clients come from' } : { key: ch, name: CHANNELS[ch as Channel], cat: 'ads', flag: null, state: 'missing', say: 'Planned, and no week is typed in yet' });
+  }
+  list.push(cards() ? { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: 'auto', state: 'on', say: 'From each card payment: the fee Stripe reported, else 2.9% + 30¢, marked estimated. Disputes too' }
+    : { key: 'card-fees', name: 'Card fees (Stripe)', cat: 'fees', flag: null, state: 'off', say: 'Cards are not switched on here, so there are none' });
+  list.push({ key: 'assistant', name: 'The assistant (OpenAI)', cat: 'ai', flag: 'estimated', state: 'on', say: `Counted by the site from what the assistant used. OpenAI's own bill: ${NOT.toLowerCase()}` });
+  const price = (cents: number, per: string) => `${usd(cents)} ${per === 'year' ? 'a year' : per === 'once' ? 'once' : 'a month'}`;
+  for (const s of c.services.filter((x) => x.cost === 'plan')) {
+    const p = s.prices.filter((x) => x.repeats !== 'once' && x.from <= c.month && (!x.until || x.until >= c.month)).at(-1);
+    list.push(p ? { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'typed', state: 'on', say: `${price(p.cents, p.repeats)}${p.cents === 0 ? ', free plan' : ''}, typed in. Its own API: ${NOT.toLowerCase()}` }
+      : { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: null, state: 'missing', say: 'No price typed in, so it is not counted' });
+  }
+  const others = (c.others ?? []).filter((l) => !l.ended), has = (name: string) => others.some((l) => l.label.toLowerCase().startsWith(name.toLowerCase())) || m.costs.some((r: Row) => !r.auto && String(r.label).toLowerCase().startsWith(name.toLowerCase()));
+  for (const [name, , cat] of EXTRAS) if (!has(name)) list.push({ key: `extra:${name}`, name, cat, flag: null, state: 'missing', say: 'Not typed in yet' });
+  for (const l of others) list.push({ key: `money:${l.id}`, name: l.label, cat: catOf(l.label, null, l.category), flag: 'typed', state: 'on', say: `${price(l.cents, l.repeats)}${l.share_percent < 100 ? `, gerz.dev pays ${l.share_percent}%` : ''}, typed in. ${NOT}` });
+  return list;
+}

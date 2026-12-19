@@ -68,6 +68,16 @@ CREATE TABLE IF NOT EXISTS money (
   id bigserial PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('in','out')), label text NOT NULL, cents int NOT NULL CHECK (cents >= 0),
   repeats text NOT NULL DEFAULT 'once' CHECK (repeats IN ('once','month','year')), starts date NOT NULL DEFAULT current_date, ends date, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE money ADD COLUMN IF NOT EXISTS service text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS vendor text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS category text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS share_percent smallint NOT NULL DEFAULT 100;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS shared_with text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS flag text NOT NULL DEFAULT 'typed';
+ALTER TABLE money ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS synced_at timestamptz;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS sync_note text;
+ALTER TABLE money ADD COLUMN IF NOT EXISTS first_cents int CHECK (first_cents >= 0);
+ALTER TABLE money ADD COLUMN IF NOT EXISTS note text;
 CREATE TABLE IF NOT EXISTS ads_days (day date NOT NULL, campaign text NOT NULL, clicks int NOT NULL, views int NOT NULL, cents int NOT NULL, PRIMARY KEY (day, campaign));
 CREATE TABLE IF NOT EXISTS ads_words (day date NOT NULL, campaign text NOT NULL, words text NOT NULL, clicks int NOT NULL, cents int NOT NULL, PRIMARY KEY (day, campaign, words));
 CREATE TABLE IF NOT EXISTS ai_use (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), what text NOT NULL, cents real NOT NULL);

@@ -39,6 +39,7 @@ import { live, recent, report, track } from './stats.js';
 import { mine } from './checks.js';
 import { bing, takeBing } from './bing.js';
 import { adBudget } from './adbudget.js';
+import { ledger } from './ledger.js';
 import { readSearch, searches } from './search-console.js';
 import { cameFrom, channels } from './channels.js';
 import { adsReport, yesterday } from './adsreport.js';
@@ -164,6 +165,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'integrations') return json(await integrations());
   if (a === 'deadlines' && !id) return json(await deadlinesAdmin(post, body)); // The business's own tax and filing dates (deadlines.ts).
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
+  if (a === 'money' && id === 'overview' && !post) return json(await ledger()); // Spend vs make, on top of Money and small on Today (ledger.ts).
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : { ...(await month(url.searchParams.get('month') ?? '')), owed: await owed() }); // What is owed is now, whichever month is shown.
 
   if (a === 'tax' && post) await beforeTax();

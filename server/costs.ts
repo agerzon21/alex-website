@@ -3,6 +3,7 @@ import { inUse, SERVICES, type Service } from './services.js';
 import { cardState } from './stripe.js';
 import { GOT, TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
+import { isCat, PARTNER } from '../src/shared/costcats.js';
 import * as instagram from './instagram.js';
 import * as whatsapp from './whatsapp.js';
 
@@ -21,7 +22,20 @@ export const CARD_FEE = `(COALESCE(y.card_fee_cents, CASE WHEN y.stripe_pi IS NO
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ }), thisMonth = () => today().slice(0, 7);
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** money.service of a line written down under Costs, Other and temporary: no service owns it, whatever its name begins with. */
-const OTHER = 'other';
+export const OTHER = 'other';
+/**
+ * A cost line in `money` carries the names of Vero Photography's business_costs table (December 19, 2026), so both admins read alike:
+ * label, vendor, category (one of the eight groups, src/shared/costcats.ts; empty: guessed from the name), cents (the full amount; Vero's `amount` in dollars), repeats, starts, ends,
+ * share_percent (gerz.dev's part, 100 when not shared) with shared_with, flag (typed, estimated or auto), and provider, synced_at and sync_note for a later sync with the provider's own API.
+ * first_cents (Vero's first_amount, in cents): the price of the first period, the month (or year) it starts, when it differs (ElevenLabs: $11 the first month, then $22). note: anything to remember.
+ * No sync exists yet: a line without a provider says "Not connected yet".
+ */
+/** gerz.dev's part of a line: all of it, or its share of a cost shared with Vero Photography. Every sum counts this; the full amount shows beside it. */
+export const shareOf = (l: Row, m?: string) => { const p = Number(l.share_percent ?? 100), c = priceIn(l, m); return p > 0 && p < 100 ? Math.round((c * p) / 100) : c; };
+/** What a line costs in month `m`: its first price in the month it starts, if it has one, else its price. Without a month: its usual price. */
+export const priceIn = (l: Row, m?: string) => (m && l.first_cents != null && String(l.since ?? l.starts ?? '').slice(0, 7) === m ? Number(l.first_cents) : Number(l.cents));
+/** Said under a shared line: "50% of $22, shared with Vero Photography". */
+export const sharedSay = (l: Row, m?: string) => { const p = Number(l.share_percent ?? 100); return p > 0 && p < 100 ? `${p === 50 ? 'Half' : `${p}%`} of ${usd(priceIn(l, m))}, shared with ${l.shared_with || PARTNER}` : ''; };
 const shift = (m: string, n: number) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const hoursSince = (at: string) => (Date.now() - Date.parse(at)) / 36e5;
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
@@ -70,7 +84,7 @@ type Cell = { key: string; name: string; cents: number; about: boolean; basis: s
 export async function costs() {
   const now = thisMonth(), used = inUse();
   const [lines, ads, ai, cards, mails, disputes] = await Promise.all([
-    q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service FROM money WHERE kind = 'out' ORDER BY starts, id`),
+    q(`SELECT id::int, label, cents, repeats, starts::text, ends::text, service, category, share_percent, shared_with, first_cents, note FROM money WHERE kind = 'out' ORDER BY starts, id`),
     q(`SELECT to_char(day, 'YYYY-MM') AS m, sum(cents)::int AS c FROM ads_days GROUP BY 1`),
     q(`SELECT to_char(at AT TIME ZONE '${TZ}', 'YYYY-MM') AS m, sum(cents)::float8 AS c FROM ai_use GROUP BY 1`),
     q(`SELECT to_char(y.paid_on, 'YYYY-MM') AS m, count(*)::int AS n, sum(${CARD_FEE})::int AS c, count(*) FILTER (WHERE y.card_fee_cents IS NULL AND y.stripe_pi IS NOT NULL)::int AS guessed, count(*) FILTER (WHERE y.card_fee_cents IS NOT NULL)::int AS told, count(*) FILTER (WHERE y.stripe_invoice IS NOT NULL)::int AS monthly FROM payments y WHERE ${BY_CARD} GROUP BY 1`),
@@ -96,9 +110,10 @@ export async function costs() {
     }
     const l = (own.get(s.key) ?? []).filter((x) => counts(x, m)); if (!l.length) return null;
     const mail = s.key === 'resend' && M.get(m) ? `. ${plain(M.get(m)!.n)} emails to people this month, sign-in codes not counted` : '';
-    return { ...base, cents: l.reduce((t, x) => t + Number(x.cents), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${mail}` };
+    const shared = l.map((x) => sharedSay(x, m)).filter(Boolean)[0];
+    return { ...base, cents: l.reduce((t, x) => t + shareOf(x, m), 0), about: false, basis: `${l.some((x) => x.repeats === 'year') ? 'Yearly price you entered' : 'Price you entered'}${shared ? `. ${shared}` : ''}${mail}` };
   };
-  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: Number(l.cents), about: false, basis: l.service === OTHER ? (l.ends ? `Monthly, ${l.ends < today() ? 'ended' : 'until'} ${dayName(l.ends)}` : 'Monthly, until you end it') : l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page' }));
+  const others = (m: string, once = true): Cell[] => other.filter((l) => (once || l.repeats !== 'once') && counts(l, m)).map((l) => ({ key: `money:${l.id}`, name: l.label, cents: shareOf(l, m), about: false, basis: [l.service === OTHER ? (l.repeats === 'once' ? `Once, ${dayName(l.starts)}` : `${l.repeats === 'year' ? 'Yearly' : 'Monthly'}, ${l.ends ? `${l.ends < today() ? 'ended' : 'until'} ${dayName(l.ends)}` : 'until you end it'}`) : l.repeats === 'year' ? 'Yearly, written down on the Money page' : l.repeats === 'once' ? 'Once, written down on the Money page' : 'Written down on the Money page', l.first_cents != null && l.starts.slice(0, 7) === m ? `First ${l.repeats === 'year' ? 'year' : 'month'}, then ${usd(Number(l.cents))}` : '', sharedSay(l, m), l.note ?? ''].filter(Boolean).join('. ') }));
 
   // From the first month with any cost, at most twelve.
   const firsts = [...lines.map((l) => l.starts.slice(0, 7)), ...[...ads, ...ai, ...cards, ...disputes].map((r) => r.m)].filter((m) => m <= now).sort();
@@ -121,7 +136,8 @@ export async function costs() {
     mail: { month: mailNow, plan: process.env.MAIL_A_DAY ? null : 3000 },
     services: used.map((s) => ({ key: s.key, name: s.name, cost: s.cost, per: s.per ?? 'month', prices: (own.get(s.key) ?? []).map((l) => ({ id: l.id, cents: Number(l.cents), repeats: l.repeats, from: l.starts.slice(0, 7), until: l.ends?.slice(0, 7) ?? null })) })),
     /** Other and temporary costs: every line that repeats and belongs to no service, as Fax.Plus until the EIN arrives. One that ended shows as ended for a year, then only in the months it ran. */
-    others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: Number(l.cents), repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER })),
+    others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: Number(l.cents), repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER,
+      /** `cents` is the full amount; `share_percent` gerz.dev's part (100: not shared), so the page can say both. */ share_percent: Number(l.share_percent ?? 100), shared_with: l.shared_with ?? null, category: l.category ?? null, first: l.first_cents == null ? null : Number(l.first_cents), note: l.note ?? null })),
   };
 }
 
@@ -145,24 +161,49 @@ export async function setPrice(b: Record<string, any>) {
 }
 
 /**
- * Costs, Other and temporary: a line with a name, a monthly price and, if it is known, the day it ends (Fax.Plus until the EIN arrives).
- * It counts every month from this one until the month of its last day, on the Money page too, and after that day it shows as ended. Nothing is deleted when it ends.
- * `id`: change when it ends (`ends`, a day or null for no end), or `remove` it after a typing mistake. Only lines that no service owns.
+ * Costs, Other and temporary, and "+ Add a cost" on Money: a line with a name, a price, how often (monthly unless said), the day it starts (today unless said) and, if it is known, the day it ends (Fax.Plus until the EIN arrives).
+ * It counts on the Money page too, and after its last day it shows as ended. Nothing is deleted when it ends.
+ * `first`: the price of the first month (or year) when it differs (ElevenLabs: $11 the first month, then $22); empty: the same. `note`: anything to remember, so it stays out of the name.
+ * `category`: one of the eight groups, else guessed from the name. `shared`: shared with Vero Photography, `share` gerz.dev's part in percent (50 unless said).
+ * `id`: change a line: only what is sent changes (`ends`, a day or null for no end; and name, price, first price, start, note, group, share), or `remove` it after a typing mistake. Only lines that no service owns.
  */
 export async function saveOther(id: number | null, b: Record<string, any>) {
-  const ends = b.ends == null || b.ends === '' ? null : str(b.ends, 10), real = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && new Date(`${d}T12:00:00Z`).toISOString().startsWith(d);
+  const real = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && new Date(`${d}T12:00:00Z`).toISOString().startsWith(d), day = (v: unknown) => (v == null || v === '' ? null : str(v, 10));
+  const price = (v: unknown) => { const d = Number(String(v ?? '').replace(/[$,\s]/g, '')); return String(v ?? '').trim() !== '' && Number.isFinite(d) ? Math.round(d * 100) : NaN; };
+  const has = (k: string) => Object.hasOwn(b, k), ends = day(b.ends), starts = day(b.starts);
   if (ends !== null && (!real(ends) || ends < shift(thisMonth(), -36) || ends > shift(thisMonth(), 120))) throw new Fail(400, 'Choose the day it ends, or no end.');
+  if (starts !== null && (!real(starts) || starts < `${shift(thisMonth(), -36)}-01` || starts > `${shift(thisMonth(), 12)}-01`)) throw new Fail(400, 'Choose the day it starts.');
+  if (has('category') && b.category != null && b.category !== '' && !isCat(b.category)) throw new Fail(400, 'Choose one of the groups.');
+  const share = b.shared === true ? (b.share == null || b.share === '' ? 50 : Number(b.share)) : 100;
+  if (b.shared === true && (!Number.isInteger(share) || share < 1 || share > 99)) throw new Fail(400, 'Write gerz.dev\'s part in percent, 1 to 99.');
+  const partner = b.shared === true ? PARTNER : null, category = isCat(b.category) ? b.category : null, note = str(b.note, 300).replace(/\s+/g, ' ').trim() || null;
+  const label = str(b.label, 120).replace(/\s+/g, ' ').trim(), cents = price(b.amount), first = b.first == null || String(b.first).trim() === '' ? null : price(b.first);
+  if (first !== null && (!(first >= 0) || first > 1e8)) throw new Fail(400, 'Type what the first month costs, or leave it empty.');
   if (id) {
-    const l = (await q(`SELECT id::int, label, service, starts::text FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
+    const l = (await q(`SELECT id::int, label, service, starts::text, ends::text, repeats FROM money WHERE id = $1 AND kind = 'out' AND repeats <> 'once'`, [id]))[0];
     if (!l || ownerOf(l, inUse())) throw new Fail(404, 'That cost is gone.');
     if (b.remove === true) { await q(`DELETE FROM money WHERE id = $1`, [id]); return { ok: true }; }
-    if (ends !== null && ends < l.starts) throw new Fail(400, 'It can\'t end before it started.');
-    await q(`UPDATE money SET ends = $2::date WHERE id = $1`, [id, ends]);
+    if (has('label') && !label) throw new Fail(400, 'Name what it is.');
+    if (has('amount') && (!(cents > 0) || cents > 1e8)) throw new Fail(400, 'Type what it costs.');
+    const from = starts ?? l.starts, to = has('ends') ? ends : l.ends;
+    if (to !== null && to < from) throw new Fail(400, 'It can\'t end before it started.');
+    // Only what was sent changes: the End form sends the day alone, the Change form all of it.
+    const set: [string, unknown][] = [];
+    if (has('ends')) set.push(['ends', ends]);
+    if (starts !== null) set.push(['starts', starts]);
+    if (has('label')) set.push(['label', label]);
+    if (has('amount')) set.push(['cents', cents]);
+    if (has('first')) set.push(['first_cents', has('amount') && first === cents ? null : first]);
+    if (has('note')) set.push(['note', note]);
+    if (has('category')) set.push(['category', category]);
+    if (typeof b.shared === 'boolean') set.push(['share_percent', share], ['shared_with', partner]);
+    if (set.length) await q(`UPDATE money SET ${set.map(([k], i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...set.map(([, v]) => v)]);
     return { ok: true };
   }
-  const label = str(b.label, 120).replace(/\s+/g, ' ').trim(), dollars = Number(String(b.amount ?? '').replace(/[$,\s]/g, '')), cents = Math.round(dollars * 100);
+  const repeats = ['once', 'year'].includes(b.repeats) ? b.repeats : 'month', from = starts ?? today();
   if (!label) throw new Fail(400, 'Name what it is.');
-  if (!Number.isFinite(dollars) || cents <= 0 || cents > 1e8) throw new Fail(400, 'Type what it costs a month.');
-  if (ends !== null && ends < today()) throw new Fail(400, 'Choose a day from today on, or no end.');
-  return (await q(`INSERT INTO money (kind, label, cents, repeats, starts, ends, service) VALUES ('out', $1, $2, 'month', $3::date, $4::date, $5) RETURNING id::int`, [label, cents, today(), ends, OTHER]))[0];
+  if (!(cents > 0) || cents > 1e8) throw new Fail(400, `Type what it costs${repeats === 'month' ? ' a month' : repeats === 'year' ? ' a year' : ''}.`);
+  if (ends !== null && ends < (starts ? from : today())) throw new Fail(400, starts ? 'It can\'t end before it starts.' : 'Choose a day from today on, or no end.');
+  return (await q(`INSERT INTO money (kind, label, cents, repeats, starts, ends, service, category, share_percent, shared_with, vendor, flag, first_cents, note) VALUES ('out', $1, $2, $3, $4::date, $5::date, $6, $7, $8, $9, $10, 'typed', $11, $12) RETURNING id::int`,
+    [label, cents, repeats, from, repeats === 'once' ? null : ends, OTHER, category, share, partner, str(b.vendor, 120) || null, repeats === 'once' || first === cents ? null : first, note]))[0];
 }
