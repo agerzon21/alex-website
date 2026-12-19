@@ -37,6 +37,14 @@ export default function Proof({ open }: { open: (id: ProjectId) => void }) {
   useEffect(() => { const io = new IntersectionObserver((es) => setSeen(es[es.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
   // On a phone the window is further down than the screen is high, so its world can be put together ahead of time, in a quiet moment.
   useEffect(() => { if (!isPhone()) return; const io = new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { io.disconnect(); inQuiet(() => setMade(true)); } }, { rootMargin: '1000px' }); io.observe(root.current!); return () => io.disconnect(); }, []);
+  // What Helped's log in the window on a phone: when very large text leaves its chart no room, the chart goes alone (site.css).
+  useEffect(() => {
+    const log = root.current!.querySelector<HTMLElement>('.window .helped .log'), chart = log?.querySelector<HTMLElement>('.log-chart');
+    if (!log || !chart) return;
+    const ro = new ResizeObserver(() => { log.classList.remove('tight'); log.classList.toggle('tight', !!chart.offsetWidth && chart.clientHeight < 64); });
+    ro.observe(log);
+    return () => ro.disconnect();
+  }, [id, seen, made]);
   const choose = (i: number) => { if (i !== row) { setRow(i); setId(PROOF[i].ids[0]); } };
   const Scene = SCENES[id], stopped = useStopped(seen, id);
   return (
