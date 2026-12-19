@@ -243,7 +243,7 @@ async function stand(target: string, settled: boolean): Promise<{ state: 'paid' 
 async function overdue(c: Row) {
   // A payment Stripe called "on its way" (`delayed_at`) is not late after a minute: its end may take days. Only after three is it worth a look.
   const late = await one(`UPDATE checkouts SET warned_at = now() WHERE id = $1 AND warned_at IS NULL AND waiting_since < now() - CASE WHEN delayed_at IS NULL THEN interval '1 minute' ELSE interval '3 days' END RETURNING project_id::int, delayed_at IS NOT NULL AS delayed`, [c.id]);
-  if (late?.delayed) await tell(late.project_id, 'A payment is still on its way after three days', 'Please check Stripe.', `${usd(c.cents)} was started on Stripe's page, and Stripe said its money is on its way, but not yet whether it arrived. It isn't marked as paid. Look at the payment in Stripe.`);
+  if (late?.delayed) await tell(late.project_id, 'A payment is still on its way after three days', 'Please check Stripe.', `${usd(c.cents)} was started on Stripe's page, and Stripe said its money is on its way, but not yet whether it arrived. It isn't marked as paid. Look at the payment in Stripe. If Stripe says it succeeded or failed, check under Developers, Webhooks that ${SITE}/api/stripe gets checkout.session.async_payment_succeeded and checkout.session.async_payment_failed, and send that message again.`);
   else if (late) await tell(late.project_id, "A card payment is waiting for Stripe's message", 'Please check Stripe.', `${c.first_on ? `A monthly plan was started on Stripe's page, with the first ${usd(c.cents)} on ${named(c.first_on)}, but Stripe's message about it hasn't arrived here, so the plan doesn't show yet.` : `${usd(c.cents)} was paid on Stripe's page, but Stripe's message about it hasn't arrived here, so it isn't marked as paid.`} Look in Stripe under Developers, Webhooks, whether the messages to ${SITE}/api/stripe go through.`);
 }
 
@@ -470,12 +470,25 @@ async function keepFee(pi: string | null) {
     if (fee !== null) await q(`UPDATE payments SET card_fee_cents = $2 WHERE id = $1 AND stripe_pi = $3 AND card_fee_cents IS NULL`, [y!.id, fee, pi]);
   } catch (e: any) { console.error('card fee not kept:', e?.message); } // Not even the database: the Money page works it out instead.
 }
+/**
+ * A payment that was on its way (`delayed_at`) and then failed, told by payment_intent.payment_failed. Its page is complete at Stripe and can never be paid again,
+ * so it closes, as with async_payment_failed (`fellThrough`): without this, a page that is complete counts as busy, and the client would read "Confirming" for good
+ * and could never pay again, as long as Stripe isn't sending async_payment_failed yet. Stripe is asked first: only when this very payment of the page is no longer
+ * on its way. A late message about an earlier try on the same page, a declined card before Klarna, changes nothing. If Stripe doesn't answer, the message fails and comes again.
+ */
+async function stalled(paymentId: number, pi: string) {
+  for (const c of await q(`SELECT id FROM checkouts WHERE payment_id = $1 AND status = 'open' AND delayed_at IS NOT NULL`, [paymentId])) {
+    const s = await sessionOf(c.id).catch((e) => { if (gone(e)) return null; throw e; }), now = s?.status === 'complete' && s.payment_status === 'unpaid' && ref(s.payment_intent) === pi ? (typeof s.payment_intent === 'object' ? s.payment_intent : await stripe(`payment_intents/${encodeURIComponent(pi)}`)) : null;
+    if (['requires_payment_method', 'canceled'].includes(now?.status)) await q(`UPDATE checkouts SET status = 'closed', waiting_since = NULL WHERE id = $1 AND status = 'open'`, [c.id]);
+  }
+}
 /** Only for single payments. The first one a day is worth an email; somebody trying three cards is not worth three. */
 async function declined(pi: Row) {
   const id = idOf(String(pi.metadata?.payment_id ?? ''));
   if (!id) return;
   // A payment that was being taken and then failed is no longer on its way: its page asks Stripe again (`busy`) before it says "Confirming", and a tap can pay on the same page again.
   await q(`UPDATE checkouts SET waiting_since = NULL WHERE payment_id = $1 AND status = 'open' AND waiting_since IS NOT NULL`, [id]);
+  await stalled(id, str(pi.id, 100));
   const y = await one(`WITH old AS (SELECT id, failed_at FROM payments WHERE id = $1 FOR UPDATE) UPDATE payments y SET failed_at = now() FROM old WHERE y.id = old.id AND y.paid_on IS NULL AND y.stripe_invoice IS NULL RETURNING y.label, ${CARD_TOTAL} AS cents, y.project_id::int, COALESCE(old.failed_at < now() - interval '1 day', true) AS news`, [id]);
   const lender = STRIPE_KINDS[str(pi.last_payment_error?.payment_method?.type, 20)], by = lender && lender !== 'Card' ? lender : ''; // Affirm or Klarna said no, not a bank.
   if (y?.news) await tell(y.project_id, by ? `${by} said no: ${y.label}` : `A card didn't go through: ${y.label}`, by ? `${by} said no.` : 'A card was declined.', `${y.label}, ${usd(y.cents)}. ${pi.last_payment_error?.message ? `They read: "${str(pi.last_payment_error.message, 200)}"` : by ? `${by} didn't approve it.` : 'The bank said no.'} Nothing was charged. They can try again by themselves${by ? ', or pay by card' : ''}.`);
