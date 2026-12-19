@@ -9,15 +9,18 @@ import type { Kind, Proposal } from './platform.js';
  * Off until Alex turns it on under Money, and then nothing anywhere mentions tax. Prices stay whole dollars without tax; only the tax has cents.
  * A rate is percent: 6 means 6%. What counts for one client is decided when a proposal is sent, and stays with it.
  */
-export interface TaxSetting { on: boolean; rate: number; /** What it is charged on. */ sites: boolean; apps: boolean; care: boolean; /** Dollars of the monthly care that are hosting. Stated by itself, hosting isn't taxed in Pennsylvania. */ hosting: number }
+export interface TaxSetting { on: boolean; rate: number; /** What it is charged on. */ sites: boolean; apps: boolean; care: boolean }
 /**
  * Websites and their care are taxed in Pennsylvania when the site is handed over to the client; apps are custom software, which isn't
  * (PA DOR, "Taxability of Canned Computer Software, Digital Goods, and Related Services", pa.gov: "the sale of custom software and any
- * related services to custom software is not subject to sales tax"). Hosting stated by itself isn't taxed either. Alex's decision #142.
+ * related services to custom software is not subject to sales tax"). Alex's decision #142.
+ * Care has no hosting in it any more: every client holds their own accounts and pays the hosting company directly (Alex, December 18, 2026), so all of care is taxed
+ * where care is, and nothing splits off an untaxed "Hosting" part. Before, $20 of a month of care was hosting, stated by itself so that it wasn't taxed.
  */
-export const TAX: TaxSetting = { on: false, rate: 6, sites: true, apps: false, care: true, hosting: 20 };
+export const TAX: TaxSetting = { on: false, rate: 6, sites: true, apps: false, care: true };
 /**
- * Fixed at sending: the rate for the project, the rate for care, and the hosting inside care.
+ * Fixed at sending: the rate for the project and the rate for care. `hosting`: dollars of care that were hosting and untaxed. A proposal sent from December 18, 2026 fixes 0;
+ * one sent before keeps what it fixed, so what was accepted then is counted the same.
  * `part`: a proposal for several projects where only some are taxed (a website is, an app isn't): the dollars of the price that are taxed, and `on` names
  * those projects. The price stays one, so the taxed dollars are the taxed parts' share of it. Left out: the rate is on the whole price, as before.
  */
@@ -26,13 +29,13 @@ type Who = { tax_rate: number | null };
 
 /** The tax on whole dollars, in cents. */
 export const taxCents = (dollars: number, rate: number) => Math.round(Number((dollars * rate).toFixed(4)));
-/** The tax on a month of care, in cents. Leaving out the gerz.dev line is no hosting, so a plan for the line alone (only from before December 18, 2026) is taxed whole. */
-export const careCents = (dollars: number, rate: number, hosting: number) => taxCents(dollars <= NO_CREDIT ? dollars : Math.max(0, dollars - hosting), rate);
+/** The tax on a month of care, in cents: on all of it. `hosting` is only for a proposal accepted before December 18, 2026 that fixed some of care as untaxed hosting; a plan for the gerz.dev line alone was never hosting. */
+export const careCents = (dollars: number, rate: number, hosting = 0) => taxCents(dollars <= NO_CREDIT ? dollars : Math.max(0, dollars - hosting), rate);
 /** What somebody pays, tax included. */
 export const whole = (y: { amount: number; tax?: number }) => Math.round((y.amount + (y.tax ?? 0)) * 100) / 100;
 export const rateFor = (s: TaxSetting | null | undefined, who: Who, what: 'sites' | 'apps' | 'care') => (!s?.on || !s[what] ? 0 : who.tax_rate ?? s.rate);
-/** What care is taxed with: as the proposal they accepted fixed it, or else what counts now. */
-export const careBy = (s: TaxSetting | null | undefined, who: Who, agreed?: { tax?: OfferTax | null } | null) => { const now = rateFor(s, who, 'care'); return { rate: now && agreed ? agreed.tax?.care ?? 0 : now, hosting: agreed?.tax?.hosting ?? s?.hosting ?? 0 }; };
+/** What care is taxed with: as the proposal they accepted fixed it, or else what counts now, with no hosting in it. */
+export const careBy = (s: TaxSetting | null | undefined, who: Who, agreed?: { tax?: OfferTax | null } | null) => { const now = rateFor(s, who, 'care'); return { rate: now && agreed ? agreed.tax?.care ?? 0 : now, hosting: agreed?.tax?.hosting ?? 0 }; };
 export const kindRate = (s: TaxSetting | null | undefined, who: Who, kind: Kind) => rateFor(s, who, kind === 'app' ? 'apps' : 'sites');
 
 /** The kind of project: from the package it names, or else from its words. */
@@ -44,11 +47,8 @@ export function kindOf(o: Offer): Kind {
   const pack = o.items.map((x) => KINDS[x.text]).find(Boolean), s = `${o.title} ${letterOf(o).intro}`.toLowerCase();
   return pack ?? (/\bapps?\b/.test(s) ? 'app' : /\b(book|order|pay|portal|shop|member)/.test(s) ? 'business' : /\b(site|website|page|google)/.test(s) ? 'website' : 'other');
 }
-/**
- * `care_size`: care by size (src/shared/careplan.ts) keeps the hosting in the client's name and on their card, so none of its price is hosting.
- * Then all of care is taxed, and nothing tells them that part of it is untaxed hosting (CARE-PLAN.md: "The hosting exception goes away").
- */
-export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'> & { care_size?: string | null }): OfferTax | null {
+/** What a proposal fixes when it is sent. Care has no hosting in it (`TAX`), so `hosting` is 0 for everyone. */
+export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & Pick<Proposal, 'monthly' | 'credit_line' | 'one_time'>): OfferTax | null {
   const care = o.monthly ? rateFor(s, who, 'care') : 0, groups = groupsOf(o); // Leaving out the gerz.dev line costs something only with care (Alex, December 18, 2026), so without care there is no monthly tax to name.
   let rate = kindRate(s, who, kindOf(o)), part: Pick<OfferTax, 'part' | 'on'> = {};
   // Several projects: each is taxed by its own kind. When they differ, the rate is on the taxed parts' share of the price. A discount on the whole proposal is shared the same way (discount.ts).
@@ -60,7 +60,7 @@ export function offerTax(s: TaxSetting | null | undefined, who: Who, o: Offer & 
       if (!dollars) rate = 0; else if (dollars < o.one_time) part = { part: dollars, on: taxed.map((g) => g.name) };
     }
   }
-  return rate || care ? { rate, care, hosting: o.care_size ? 0 : s!.hosting, ...part } : null;
+  return rate || care ? { rate, care, hosting: 0, ...part } : null;
 }
 /** The rate a payment of this proposal is taxed with, on its whole amount: the rate, or with only a part taxed, the rate of that share. Six places, like the database. */
 export const payRate = (o: Pick<Proposal, 'one_time'> & { tax?: OfferTax | null }) => { const t = o.tax; return !t?.rate ? 0 : t.part == null || !(o.one_time > 0) ? t.rate : Number(((t.rate * t.part) / o.one_time).toFixed(6)); };
@@ -72,7 +72,5 @@ export function sums(o: Pick<Proposal, 'one_time' | 'deposit'> & { tax?: OfferTa
 }
 /** "plus $1.74 sales tax", or nothing. */
 export const plusTax = (tax: number | undefined) => (tax ? ` plus $${tax.toFixed(2)} sales tax` : '');
-/** Why the tax on care is less than the rate says. Hosting has to be named by itself to stay untaxed. */
-export const untaxed = (dollars: number, rate: number, hosting: number) => (hosting && dollars > NO_CREDIT && careCents(dollars, rate, hosting) ? ` $${hosting} of the price is hosting, which isn't taxed.` : '');
 /** The sales tax on care, as a proposal fixed it, in dollars. */
 export const careTax = (dollars: number, t: OfferTax | null | undefined) => (t?.care ? careCents(dollars, t.care, t.hosting) / 100 : 0);

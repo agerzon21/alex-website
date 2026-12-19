@@ -159,7 +159,8 @@ async function checkout(d: Due): Promise<string> {
     if (s?.status === 'complete' || (await close(old)) === 'complete') throw new Fail(409, WAIT);
   }
   const once = d.what === 'pay', two = once && !!d.kept && d.kept !== d.cents && !!d.others, metadata = { target: d.target, project_id: d.project, what: d.what, ...(d.hand ? { hand: 1 } : {}), ...(once ? { payment_id: d.payment } : {}), ...(d.tax ? { tax_cents: d.tax.cents, total_cents: d.cents } : {}), ...(two ? { kept_cents: d.kept } : {}) };
-  // The tax is a line of its own, and so is the hosting: Pennsylvania doesn't tax hosting that is stated by itself.
+  // The tax is a line of its own. Care is one line with no hosting in it (src/shared/tax.ts `TAX`); only a plan whose proposal, accepted before December 18, 2026, fixed some of care
+  // as untaxed hosting still states that part by itself, because Pennsylvania taxes hosting unless it is stated by itself, and its tax was counted without it.
   const hosting = (d.tax?.hosting ?? 0) * 100, row = (name: string, cents: number) => ({ quantity: 1, price_data: { currency: 'usd', unit_amount: cents, product_data: { name }, ...(once ? {} : { recurring: { interval: 'month' } }) } });
   const body = {
     mode: once ? 'payment' : 'subscription', customer: await customer(d.person), client_reference_id: d.target, success_url: d.ok, cancel_url: d.no, metadata,

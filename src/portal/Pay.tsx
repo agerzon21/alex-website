@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Plan } from '../shared/platform';
 import { byCard, laterFor, overTime, paidSum } from '../shared/pay';
-import { plusTax, untaxed, whole } from '../shared/tax';
+import { plusTax, whole } from '../shared/tax';
 import { ApiError, apiOf, call, day, daysTo, money, remember } from './api';
 import { first, isLive, thing, type Pay, type Proj } from './logic';
 import { Dots, Go, Icon, Top, usePortal } from './ui';
@@ -111,6 +111,6 @@ export function PlanPart({ p }: { p: Proj }) {
   if (plan.state !== 'offer') return <section className="group"><h2>Keeping it running</h2><div className="sheet"><h3>You run it yourself.</h3><p>{plan.state === 'ended' && plan.ends_on ? `Your plan ended on ${day(plan.ends_on)}. ` : ''}It's all yours.{plan.amount > 0 && ` If you change your mind, we can look after it for ${price(plan)} a month: your hosting, updates, backups and small changes, in your own accounts.`}{plan.amount > 0 && ` ${wait ? `You pay by card. ${wait} Stop any month, here under Payments.` : terms}`}</p><div className="acts">{plan.amount > 0 && button('care', 'Let Alex look after it')}</div></div></section>;
   return <section className="group"><h2>Who looks after it now?</h2><p className="soft lead">Your {w} is live. Both ways are fine, and you can change your mind later.</p><div className="ways">
     <div className="sheet"><h3>I'll run it myself</h3><p className="sum">{money(0)} <small>to us</small></p><p>Your hosting is already in your name, and you keep paying it directly. We hand over the code with a short guide, and remove our access.{(plan.line || plan.free_line) && ' The small gerz.dev line stays off, at no cost. The site is yours.'}</p><div className="acts"><button className="calm" onClick={own}>I'll run it myself</button></div></div>
-    {plan.amount > 0 && <div className="sheet"><h3>We look after it</h3><p className="sum">{money(plan.amount)} <small>a month</small></p><p>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts. You pay the services directly, at their price.{plan.free_line && ' No gerz.dev line, at no extra charge.'} {terms}{plan.tax && ` Sales tax is ${money(plan.tax)} a month on top.${plan.by ? untaxed(plan.amount, plan.by.rate, plan.by.hosting) : ''}`}</p><div className="acts">{button('care', `Start for ${money(whole(plan))} a month`)}</div></div>}
+    {plan.amount > 0 && <div className="sheet"><h3>We look after it</h3><p className="sum">{money(plan.amount)} <small>a month</small></p><p>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts. You pay the services directly, at their price.{plan.free_line && ' No gerz.dev line, at no extra charge.'} {terms}{plan.tax && ` Sales tax is ${money(plan.tax)} a month on top.`}</p><div className="acts">{button('care', `Start for ${money(whole(plan))} a month`)}</div></div>}
   </div></section>;
 }

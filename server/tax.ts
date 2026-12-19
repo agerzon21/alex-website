@@ -24,20 +24,19 @@ export const CARD_TOTAL = `CASE WHEN ${TWO} THEN ${ITEM} + ${cardTaxSql(ITEM, RA
 export const TAX_IN = `COALESCE(y.card_tax_cents, y.tax_cents)`;
 export const KEPT_TAX = `CASE WHEN y.dispute = 'lost' THEN 0 ELSE ${TAX_IN} - round(y.refunded_cents::numeric * ${TAX_IN} / GREATEST(${GOT}, 1))::int END`;
 /** The tax on a payment Alex writes down: the rate, and the cents. `taxed` false leaves it out. */
-export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0, hosting?: number): Promise<Row> {
+export async function paymentTax(project: number, amount: number, monthly: boolean, taxed: boolean, rate = 0, hosting = 0): Promise<Row> {
   const s = await setting(), p = taxed ? (await one(`SELECT p.kind, h.tax_rate::float8 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [project]))! : null, who = { tax_rate: p?.tax_rate ?? null };
   const r = p ? rate || (monthly ? rateFor(s, who, 'care') : kindRate(s, who, p.kind as Kind)) : 0;
-  return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, hosting ?? s.hosting) : taxCents(amount, r) };
+  return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, hosting) : taxCents(amount, r) };
 }
 
 /** admin/tax: the setting, and the last two quarters, because that is how Pennsylvania asks for it at first. */
 export async function tax(b: Row | null) {
   const now = await setting();
   if (b) {
-    const hosting = 'hosting' in b ? Math.round(Number(b.hosting)) : now.hosting;
-    if (!(hosting >= 0 && hosting <= 1000)) throw new Fail(400, 'Hosting has to be a number of dollars.');
     const flags = Object.fromEntries((['on', 'sites', 'apps', 'care'] as const).map((k) => [k, k in b ? b[k] === true : now[k]]));
-    const next = { ...now, ...flags, rate: 'rate' in b ? percent(b.rate) : now.rate, hosting };
+    // Care has no hosting in it any more (src/shared/tax.ts `TAX`): a `hosting` saved before is left out.
+    const { hosting: _, ...was } = now as TaxSetting & { hosting?: number }, next = { ...was, ...flags, rate: 'rate' in b ? percent(b.rate) : now.rate };
     if (next.on && !next.sites && !next.apps && !next.care) throw new Fail(400, 'Choose at least one thing it is charged on.');
     await q(`INSERT INTO settings (key, value) VALUES ('sales_tax', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
   }

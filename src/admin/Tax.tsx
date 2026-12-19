@@ -5,7 +5,7 @@ import { first } from './Add';
 import { api } from './api';
 import { change, note, oops, refresh, useData } from './store';
 import { addDays, monthName } from './time';
-import { Block, Dollars, Field, Select, Switch } from './ui';
+import { Block, Field, Select, Switch } from './ui';
 
 const month = (day: string) => monthName(day).split(' ')[0], usd = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 /** One switch for the whole business. Only what is sent or written down from then on gets the tax. */
@@ -19,7 +19,6 @@ export function Tax() {
     {!f && <p>{t.on ? <>On. <b>{t.rate}%</b> comes on top of {what}. For a client in another place, or one who pays none, change it on their page.</> : 'Off. What you send or write down has no tax on it.'}</p>}
     {f && <form className="form" onSubmit={(e) => { e.preventDefault(); save(true); }}>
       <Field label="Rate, in percent" hint="Pennsylvania: 6"><input value={f.rate} inputMode="decimal" required onChange={(e) => setF({ ...f, rate: e.target.value })} /></Field>
-      <Field label="Hosting in a month of care" hint="Not taxed" group><Dollars label="Hosting in a month of care" value={f.hosting} set={(hosting) => setF({ ...f, hosting })} /></Field>
       <div className="f wide"><span>Charge it on</span>{([['sites', 'Websites, and changes to them'], ['apps', "Apps (custom software isn't taxed in Pennsylvania)"], ['care', 'Monthly care']] as const).map(([k, l]) => <Switch key={k} on={f[k]} set={(v) => setF({ ...f, [k]: v })}>{l}</Switch>)}</div>
       <p className="soft wide">{t.on ? '' : 'Turn it on only once you have your sales tax license. '}What was sent, accepted or started before keeps its numbers. To change a proposal that is out already, press “Change it” there and send it again.</p>
       <div className="actions wide"><button className="go" disabled={busy}>{t.on ? 'Save' : 'Turn it on'}</button>{t.on && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}>Turn it off</button>}</div>

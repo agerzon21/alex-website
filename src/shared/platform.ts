@@ -164,6 +164,6 @@ export interface PortalMessage { id: number; from: 'me' | 'alex'; text: string; 
  *   POST portal/card/:project             -> {url}                    Stripe's page to change the card or stop the plan
  *   GET  portal/receipt/:payment          leads to the receipt
  *   GET|POST pay/:link                    a page to pay one payment without signing in ; POST stripe   Stripe's messages
- *   GET|POST admin/tax {on?, rate?, sites?, apps?, care?, hosting?} -> {tax: TaxSetting, quarters: {from, until, cents}[]}   sales tax (server/tax.ts). A payment takes {taxed: false} to leave it out
+ *   GET|POST admin/tax {on?, rate?, sites?, apps?, care?} -> {tax: TaxSetting, quarters: {from, until, cents}[]}   sales tax (server/tax.ts). A payment takes {taxed: false} to leave it out
  *   GET|POST admin/agreement {text}       -> {agreement: Agreement | null, cards: string}   a POST publishes a new version
  */
