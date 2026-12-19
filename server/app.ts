@@ -55,6 +55,7 @@ import { pushAdmin, pushAfter } from './push.js';
 import { review } from './review.js';
 import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
+import { where } from './where.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -67,6 +68,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'whatsapp' || path === 'instagram') { const r = await (path === 'whatsapp' ? whatsapp.whatsapp : instagram.instagram)(req, url); if (r?.ok && req.method === 'POST') await later(autoDrafts()); return r; } // Only for what Meta signed: a stranger's POST starts no work.
   if (path.startsWith('line/')) return line(req, path.slice(5));
   if (path === 'reviews' && req.method === 'GET') return json(await shown()); // Approved reviews only, for the build of gerz.dev/reviews (reviews.ts).
+  if (path === 'where' && req.method === 'GET') return where(req); // The visitor's US state for a few words on the pages, never stored (where.ts).
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
   if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).

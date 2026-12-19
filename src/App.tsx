@@ -16,6 +16,7 @@ import Book from './site/Book';
 import { Arrow } from './site/Arrow';
 import { Card, Quickly } from './site/Ways';
 import { Still } from './site/still';
+import { where } from './site/where';
 
 /** Opening a project draws only the project again, not the whole page behind it. */
 const part = <P extends object>(C: FC<P>) => memo(C) as unknown as FC<P>, About = part(AboutPart), Proof = part(ProofPart), Idea = part(IdeaPart), Prices = part(PricesPart), Foot = part(FootPart);
@@ -71,6 +72,8 @@ export default function App({ Inbox }: { Inbox: ComponentType }) {
   const [pack, setPack] = useState<string | null>(null);
   const look = useCallback((id: ProjectId) => { startTransition(() => setLast(id)); saw(id); }, []);
   useEffect(startTracking, []);
+  // A line or two name the visitor's state, once the page is up (site/where.ts). Only the pages for ads have one.
+  useEffect(() => { if (OPENING) where(); }, []);
   const [last, setLast] = useState<ProjectId>(PROJECTS[0].id);
   // Opening a project adds one step to the history, so the Back button closes it instead of leaving the site.
   // The browser takes a moment to go back; a second tap on Close in that moment would leave the site.

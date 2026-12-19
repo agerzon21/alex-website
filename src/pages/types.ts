@@ -32,7 +32,7 @@ export interface Page {
   /** Styles only this page needs (a file imported with ?inline). */
   css?: string;
   body: ReactNode;
-  end?: string; /** The sentence beside it, and the words on its button, which leads to `form` when there is one. */ endLine?: string; endAct?: ReactNode;
+  end?: string; /** The sentence beside it, and the words on its button, which leads to `form` when there is one. */ endLine?: string; endAct?: ReactNode; /** The sentence beside it, naming the visitor's state at `{in}` (site/where.ts). */ endWhere?: string;
   /** The first words in the form, for people who come from this page (page.ts). They can change them. */
   start?: string;
   /** Two or three pages to read next, and the few words about this one when another page leads here. */

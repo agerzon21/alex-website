@@ -3,9 +3,11 @@ import { reach } from '../site/reach';
 import { shine } from '../site/shine';
 import { pull } from '../site/pull';
 import { saw, startTracking } from '../site/track';
+import { where } from '../site/where';
 
 // The page is complete without this, the inbox on /booking too. It counts the visit, the same way as the home page does, and takes the topic along to the form.
 startTracking();
+where(); // Only on pages with a line that can name the visitor's state (site/where.ts).
 reach();
 shine();
 pull();

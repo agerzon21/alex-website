@@ -72,6 +72,7 @@ export const PHOTOGRAPHERS: Page = {
   </>,
   start: 'A website for my photography business',
   end: 'How do you book clients today?', next: ['/prices', '/booking', '/yours'],
+  endWhere: 'Tell us in a sentence what you have in mind. Wherever you are in {in}, we answer within 24 hours, then we talk: five minutes are enough to start.',
 };
 
 export const PRICES: Page = {
