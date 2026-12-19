@@ -1,7 +1,7 @@
 import { answerOf, AnswerError, answerText, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
-import { alert, checkInLetter } from './letters.js';
+import { alert, checkInLetter, checkInsLetter } from './letters.js';
 import { tellAlex, tellClient } from './mail.js';
 import { idOf, no } from './shapes.js';
 import { Fail, json, limit, readJson, str, tally } from './util.js';
@@ -47,8 +47,14 @@ async function adminDocs(project: number): Promise<AdminDoc[]> {
 }
 const projectOf = async (id: number) => (await one(`SELECT p.id::int, p.name, p.url, p.person_id::int, h.email, h.name AS person FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id])) ?? (() => { throw new Fail(404, 'That project is gone.'); })();
 const docRow = async (id: number) => (await one(`SELECT ${COLS} FROM input_docs d WHERE d.id = $1`, [id])) ?? (() => { throw new Fail(404, 'That check-in is gone. Reload the page.'); })();
-const page = async (project: number) => { const p = await projectOf(project); return { docs: await adminDocs(project), person: { id: p.person_id, name: p.person, email: p.email } }; };
 const where = (p: Row) => (p.url ? String(p.url).replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : p.name) as string;
+/** A client's check-ins not sent back yet, on all their projects, oldest first, with where each one is ("neptolab.com", or the project's name). */
+const pending = (person: number, status: 'draft' | 'open' | 'both') => q(`SELECT ${COLS}, p.name, p.url FROM input_docs d JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1 AND ${status === 'both' ? `d.status IN ('draft', 'open')` : 'd.status = $2'} ORDER BY d.id`, status === 'both' ? [person] : [person, status]);
+const page = async (project: number) => {
+  const p = await projectOf(project), drafts = (await pending(p.person_id, 'draft')).length;
+  // drafts: on all their projects, so the project's page can offer to send them together in one email.
+  return { docs: await adminDocs(project), person: { id: p.person_id, name: p.person, email: p.email, drafts } };
+};
 
 async function mail(d: Row, again: boolean) {
   const p = await projectOf(d.project_id);
@@ -57,9 +63,44 @@ async function mail(d: Row, again: boolean) {
   if (!sent) throw new Fail(502, "The email didn't go out. Try again in a moment.");
 }
 
-/** admin/inputdocs/...: `project/<id>` (GET: the list; POST: a new draft from JSON); `<id>` (GET; POST: changed JSON); `<id>/send|remind|version|seen|remove|images`; `<id>/images/<name>` (GET). */
+async function mailMany(p: Row, docs: Row[], again: boolean) {
+  if (!p.email) throw new Fail(409, 'Add their email address first: the check-ins go out by email.');
+  const sent = await tellClient(p.email, checkInsLetter(p.person ?? '', docs.map((d) => ({ id: d.id, title: d.title, on: where(d), minutes: minutesOf(d.body) })), again));
+  if (!sent) throw new Fail(502, "The email didn't go out. Try again in a moment.");
+}
+/** On the client's page: their drafts (to send together) and open check-ins, on all their projects. */
+async function together(person: number) {
+  const who = (await one(`SELECT id::int, email, name FROM people WHERE id = $1`, [person])) ?? (() => { throw new Fail(404, 'That person is gone.'); })();
+  const docs = await pending(person, 'both'), ids = docs.filter((d) => d.status === 'draft').map((d) => d.id);
+  const have = ids.length ? await q(`SELECT doc_id::int, name FROM input_doc_images WHERE doc_id = ANY($1::bigint[])`, [ids]) : [];
+  const row = (d: Row) => ({ id: d.id, project_id: d.project_id, project: d.name as string, on: where(d), title: d.title as string, minutes: minutesOf(d.body), total: (d.body as InputDoc).questions.length, missing: d.status === 'draft' ? imagesOf(d.body).filter((n) => !have.some((h) => h.doc_id === d.id && h.name === n)) : [] });
+  return { person: { id: who.id, name: who.name, email: who.email }, drafts: docs.filter((d) => d.status === 'draft').map(row), open: docs.filter((d) => d.status === 'open').map(row) };
+}
+/**
+ * Send together (Alex #254): two or more drafts of one client, on their projects, in one email. Each check-in stays with its own project. `ids`: the drafts Alex saw;
+ * each must be a draft of this person with its pictures, or nothing goes. They turn open first, so a second press finds nothing to send, and back to drafts if the email fails.
+ */
+async function sendTogether(person: number, ids: unknown) {
+  const t = await together(person), want = Array.isArray(ids) ? [...new Set(ids.map((x) => idOf(String(x))))] : t.drafts.map((d) => d.id);
+  if (want.length < 2) throw new Fail(409, 'Send together needs two check-ins or more. One goes with its own Send.');
+  const pick = want.map((id) => t.drafts.find((d) => d.id === id) ?? (() => { throw new Fail(409, "One of these isn't a draft of theirs any more. Reload the page."); })());
+  const lack = pick.find((d) => d.missing.length);
+  if (lack) throw new Fail(409, `Upload the pictures of "${lack.title}" first: ${lack.missing.join(', ')}`);
+  if (!t.person.email) throw new Fail(409, 'Add their email address first: the check-ins go out by email.');
+  const turned = (await q(`UPDATE input_docs SET status = 'open', emailed_at = now(), updated_at = now() WHERE id = ANY($1::bigint[]) AND status = 'draft' RETURNING id::int`, [want])).map((r) => r.id);
+  const back = () => q(`UPDATE input_docs SET status = 'draft', emailed_at = NULL WHERE id = ANY($1::bigint[]) AND status = 'open'`, [turned]);
+  if (turned.length !== want.length) { await back(); throw new Fail(409, 'One of these was sent a moment ago. Reload the page.'); }
+  try { await mailMany({ email: t.person.email, person: t.person.name }, await pending(person, 'open').then((r) => r.filter((d) => want.includes(d.id))), false); } catch (e) { await back(); throw e; }
+}
+
+/** admin/inputdocs/...: `person/<id>` (GET: their drafts and open check-ins on all projects), `person/<id>/send` (POST `{ ids }`: send together); `project/<id>` (GET: the list; POST: a new draft from JSON); `<id>` (GET; POST: changed JSON); `<id>/send|remind|version|seen|remove|images`; `<id>/images/<name>` (GET). */
 export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promise<unknown> {
   const [x, y, z, more] = path.split('/');
+  if (x === 'person' && idOf(y) && more === undefined && (z === undefined || z === 'send')) {
+    if (post !== (z === 'send')) throw new Fail(404, 'Not found.');
+    if (post) await sendTogether(idOf(y), b.ids);
+    return together(idOf(y));
+  }
   if (x === 'project' && idOf(y) && z === undefined) {
     const pid = idOf(y);
     if (post) { await projectOf(pid); const doc = docOf(b.doc ?? b); await q(`INSERT INTO input_docs (project_id, title, body) VALUES ($1, $2, $3)`, [pid, doc.title, JSON.stringify(doc)]); }
@@ -94,9 +135,11 @@ export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promi
     await q(`UPDATE input_docs SET status = 'open', emailed_at = now(), updated_at = now() WHERE id = $1 AND status = 'draft'`, [id]);
   } else if (y === 'remind') {
     if (d.status !== 'open') throw new Fail(409, d.status === 'draft' ? 'Send it first.' : 'They sent their answers already.');
-    if ((await tally(`inputdoc:remind:${id}`, 6 * 3600)) > 1) throw new Fail(429, 'You reminded them less than six hours ago.');
-    await mail(d, true);
-    await q(`UPDATE input_docs SET reminded_at = now() WHERE id = $1`, [id]);
+    // One email for every check-in of theirs that is open, on all their projects (Alex #254): one reminder, one sitting.
+    const p = await projectOf(d.project_id), open = await pending(p.person_id, 'open');
+    if ((await tally(`inputdoc:remind:p${p.person_id}`, 6 * 3600)) > 1) throw new Fail(429, 'You reminded them less than six hours ago.');
+    if (open.length > 1) await mailMany(p, open, true); else await mail(d, true);
+    await q(`UPDATE input_docs SET reminded_at = now() WHERE id = ANY($1::bigint[])`, [open.length > 1 ? open.map((x) => x.id) : [id]]);
   } else if (y === 'version') {
     if (d.status !== 'done') throw new Fail(409, 'Only a check-in they sent gets a new version. Change this one instead.');
     await locked(id, async () => {
@@ -124,8 +167,9 @@ interface Me { id: number; email: string; name: string | null; company: string |
 /** Theirs only, and never a draft. `look`: Alex in the admin (portal.ts asClient), who may also see a draft as a preview. */
 const MINE = (look: boolean) => `JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1${look ? '' : ` AND d.status <> 'draft'`}`;
 async function list(person: number) {
-  const docs = await q(`SELECT ${COLS}, p.name AS project FROM input_docs d ${MINE(false)} ORDER BY d.status = 'done', d.id DESC LIMIT 50`, [person]), ans = await latest(docs.map((d) => d.id));
-  return { docs: docs.map((d) => ({ id: d.id, project_id: d.project_id, project: d.project, version: d.version, status: d.status, title: d.title, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(d.body, answersOf(ans, d.id)) })) };
+  const docs = await q(`SELECT ${COLS}, p.name AS project, p.url FROM input_docs d ${MINE(false)} ORDER BY d.status = 'done', d.id DESC LIMIT 50`, [person]), ans = await latest(docs.map((d) => d.id));
+  // on and minutes: for "Next: neptolab.com (1 question)" after a Send, and for Home, where every open one is their turn.
+  return { docs: docs.map((d) => ({ id: d.id, project_id: d.project_id, project: d.project, on: where({ name: d.project, url: d.url }), minutes: minutesOf(d.body), version: d.version, status: d.status, title: d.title, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(d.body, answersOf(ans, d.id)) })) };
 }
 async function mineOne(person: number, id: number, look: boolean): Promise<ClientDoc> {
   const d = (await one(`SELECT ${COLS}, p.name AS project FROM input_docs d ${MINE(look)} AND d.id = $2`, [person, id])) ?? gone();

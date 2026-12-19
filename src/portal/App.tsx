@@ -28,7 +28,8 @@ import { deviceId, pushPage, quiet, stayOn, STANDALONE } from './push';
 const SignedHere = lazy(() => import('./Signed'));
 
 /** '#changes/12' is the page 'changes' with 12. '#changes/12/change' opens it with "I'd like a change" written out. */
-const where = () => { const [page, id, more] = location.hash.slice(1).split('/'); return { page: page || 'home', id: Number(id) || 0, ask: more === 'change' }; };
+/** '#checkin/12/go': straight to its first question, from "Next" after another check-in's Send. */
+const where = () => { const [page, id, more] = location.hash.slice(1).split('/'); return { page: page || 'home', id: Number(id) || 0, ask: more === 'change', go: more === 'go' }; };
 /** How long Undo stays. With a finger, the mouse or the focus on it, it stays longer, but not forever: somebody may have walked away from the screen. */
 const WAIT = 20_000, HELD = 120_000;
 
@@ -133,7 +134,7 @@ export default function App() {
   const view = !portal ? null
     : page === 'paid' && paying ? <Paid key={id} x={paying.y} p={paying.x} /> : page === 'plan' && planned ? <PlanStarted key={id} p={planned} /> : ['paid', 'plan'].includes(page) && p ? <Payments /> : page === 'agreement' && id ? <Agreement key={id} id={id} /> : page === 'care-terms' && id ? <CareTermsPage key={id} id={id} /> : page === 'signed' && id ? <Suspense fallback={null}><SignedHere key={id} id={id} /></Suspense>
     : (page === 'yours' || page === 'files') && p ? <Yours key={p.id} at={id} files={page === 'files'} /> : page === 'changes' && request ? <Change key={`${id}${at.ask}`} r={request.r} p={request.x} ask={at.ask} /> : page === 'changes' && p ? <Changes key={p.id} />
-    : page === 'checkin' && id ? <CheckIn key={id} id={id} /> : page === 'access' ? <Access /> : page === 'send-login' ? <SendLogin key={id} line={id} /> : page === 'messages' ? <Messages /> : page === 'payments' && p ? <Payments /> : page === 'help' ? <Help /> : page === 'more' ? <More /> : page === 'proposal' && offer ? <Offer key={offer.id} o={offer} /> : <Home key={p?.id ?? 0} />;
+    : page === 'checkin' && id ? <CheckIn key={id} id={id} go={at.go} /> : page === 'access' ? <Access /> : page === 'send-login' ? <SendLogin key={id} line={id} /> : page === 'messages' ? <Messages /> : page === 'payments' && p ? <Payments /> : page === 'help' ? <Help /> : page === 'more' ? <More /> : page === 'proposal' && offer ? <Offer key={offer.id} o={offer} /> : <Home key={p?.id ?? 0} />;
   const title = page === 'yours' || page === 'files' ? `Your ${thing(p)}` : page === 'proposal' ? 'Your proposal' : ({ paid: 'Payments', plan: 'Payments', agreement: 'Our agreement', signed: 'Your signed copy', 'care-terms': 'Care terms', checkin: 'Check-in', access: 'Access', 'send-login': 'Send us a login', changes: 'Changes', messages: 'Messages', payments: 'Payments', help: 'Help', more: 'More' } as Record<string, string>)[page];
   const mine = portal ? turns(portal.home, p).length : 0;
   useEffect(() => { document.title = !signedIn ? 'Sign in · gerz.dev' : `${title ?? (mine ? `(${mine}) Your project` : 'Your project')} · gerz.dev`; }, [signedIn, title, mine]);

@@ -46,14 +46,18 @@ export function useCheckIns() {
   useEffect(() => { let on = true; call<ClientDocs>('checkins').then((x) => on && setD(x), () => on && setD({ docs: [] })); return () => { on = false; }; }, []);
   return d;
 }
-/** On Home: the open check-in of this project is their turn. */
+/** Their open check-ins, oldest first: the order of the email, and of "Next" after a Send. */
+const openOf = (list: ClientDocs | null) => (list?.docs.filter((x) => x.status === 'open') ?? []).sort((x, y) => x.id - y.id);
+const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+/** On Home: every open check-in is their turn (Alex #254), this project's first; the others stand under it, each with its project. */
 export function CheckInTurn({ list, project }: { list: ClientDocs | null; project: number | undefined }) {
-  const c = list?.docs.find((x) => x.status === 'open' && x.project_id === project) ?? list?.docs.find((x) => x.status === 'open');
+  const all = openOf(list), c = all.find((x) => x.project_id === project) ?? all[0];
   if (!c) return null;
-  const started = c.done > 0, more = (list?.docs.filter((x) => x.status === 'open').length ?? 1) - 1;
-  return <section className="sheet turn ci-turn" aria-labelledby="ci-turn"><p className="tag"><b>Your turn</b><span>{more ? `${CHECKIN}, ${more} more after it` : CHECKIN}</span></p>
-    <div className="try"><h2 id="ci-turn">{c.title}</h2><Bar done={c.done} total={c.total} /><p>{started ? `${c.done} of ${c.total} done. It's saved.` : `${c.total} ${c.total === 1 ? 'question' : 'questions'}, mostly a tap each.`}</p>
-      <div className="acts"><Go href={`#checkin/${c.id}`}>{started ? 'Continue' : 'Start'}</Go></div></div></section>;
+  const started = c.done > 0, more = all.filter((x) => x !== c);
+  return <section className="sheet turn ci-turn" aria-labelledby="ci-turn"><p className="tag"><b>Your turn</b><span>{more.length ? `${all.length} check-ins` : CHECKIN}</span></p>
+    <div className="try">{more.length > 0 && c.on && <p className="ci-on">{c.on}</p>}<h2 id="ci-turn">{c.title}</h2><Bar done={c.done} total={c.total} /><p>{started ? `${c.done} of ${c.total} done. It's saved.` : `${questions(c.total)}, mostly a tap each.`}</p>
+      <div className="acts"><Go href={`#checkin/${c.id}`}>{started ? 'Continue' : 'Start'}</Go></div></div>
+    {more.length > 0 && <div className="rows ci-more">{more.map((x) => <Row key={x.id} href={`#checkin/${x.id}`} icon="check" title={`${x.on ?? x.project}: ${x.title}`} text={x.done ? `${x.done} of ${x.total} done` : questions(x.total)} dot />)}</div>}</section>;
 }
 /** Under More: every check-in, also the ones they sent. */
 export function CheckInRows({ list }: { list: ClientDocs | null }) {
@@ -63,9 +67,10 @@ export function CheckInRows({ list }: { list: ClientDocs | null }) {
 const Bar = ({ done, total }: { done: number; total: number }) => <span className="ci-mini" role="img" aria-label={`${done} of ${total} answered`}><i style={{ transform: `scaleX(${total ? done / total : 0})` }} /></span>;
 
 type Save = 'idle' | 'saving' | 'saved' | 'failed';
-export default function CheckIn({ id }: { id: number }) {
+/** `go`: from "Next" after another check-in's Send, straight to the first question. */
+export default function CheckIn({ id, go: straight = false }: { id: number; go?: boolean }) {
   const { say, home } = usePortal(), [d, setD] = useState<ClientDoc | null>(null), [fail, setFail] = useState(''), [a, setA] = useState<Answers>({}), [at, setAt] = useState(-2), [dir, setDir] = useState<'on' | 'back'>('on');
-  const [state, setState] = useState<Save>('idle'), [errs, setErrs] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [zoom, setZoom] = useState<string | null>(null), [missing, setMissing] = useState<string[]>([]);
+  const [state, setState] = useState<Save>('idle'), [errs, setErrs] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [zoom, setZoom] = useState<string | null>(null), [missing, setMissing] = useState<string[]>([]), [next, setNext] = useState<ClientDocs['docs'][number] | null>(null);
   const stateRef = useRef<Save>('idle'), mark = (x: Save) => { stateRef.current = x; setState(x); };
   const timers = useRef<Record<string, number>>({}), pending = useRef<Record<string, Promise<void>>>({}), aRef = useRef(a); aRef.current = a;
   useEffect(() => {
@@ -73,7 +78,7 @@ export default function CheckIn({ id }: { id: number }) {
     call<ClientDoc>(`checkins/${id}`).then((x) => {
       if (!on) return; setD(x); setA(x.answers);
       const first = x.doc.questions.findIndex((q) => !isAnswered(q, x.answers[q.id]));
-      setAt(x.status === 'done' ? x.doc.questions.length : Object.keys(x.answers).length === 0 ? -1 : first < 0 ? x.doc.questions.length : first);
+      setAt(x.status === 'done' ? x.doc.questions.length : Object.keys(x.answers).length === 0 ? (straight ? 0 : -1) : first < 0 ? x.doc.questions.length : first);
     }, (e) => on && setFail((e as ApiError).status === 404 ? "This check-in isn't here. It may have been replaced by a newer one." : (e as ApiError).message));
     return () => { on = false; Object.values(timers.current).forEach(clearTimeout); };
   }, [id]);
@@ -115,7 +120,12 @@ export default function CheckIn({ id }: { id: number }) {
     const left = d.doc.questions.filter((q) => !isAnswered(q, a[q.id]));
     if (left.length) { setMissing(left.map((q) => q.id)); return say(left.length === 1 ? 'One answer is still missing.' : `${left.length} answers are still missing.`, true); }
     setBusy('send');
-    try { await flush(); const r = await call<ClientDoc>(`checkins/${d.id}/send`, {}); setD(r); setA(r.answers); setDir('on'); setAt(n + 1); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); }
+    try {
+      await flush(); const r = await call<ClientDoc>(`checkins/${d.id}/send`, {});
+      // Another one open, on this project or another: the thank-you leads straight into it (Alex #254). The server says which are theirs.
+      const rest = await call<ClientDocs>('checkins').catch(() => null); setNext(openOf(rest).find((x) => x.id !== d.id) ?? null);
+      setD(r); setA(r.answers); setDir('on'); setAt(n + 1); scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
     catch (e) { const err = e as ApiError; say(err.message, true); if (err.status === 409 && /sent this check-in already/.test(err.message)) { const r = await call<ClientDoc>(`checkins/${d.id}`).catch(() => null); if (r) { setD(r); setA(r.answers); setAt(n); } } }
     finally { setBusy(''); }
   };
@@ -139,7 +149,7 @@ export default function CheckIn({ id }: { id: number }) {
           {at === -1 ? <Intro d={d} who={who} start={() => go(0)} all={openChoices > 0 ? all : undefined} busy={busy === 'all'} />
             : q ? <QuestionView key={q.id} d={d} q={q} i={at} a={a[q.id]} put={put} err={errs[q.id] ?? (missing.includes(q.id) ? 'This one still needs an answer.' : '')} zoom={setZoom} readOnly={!open} />
               : at === n ? <Review d={d} a={a} go={go} missing={missing} readOnly={!open} />
-                : <Thanks who={who} d={d} review={() => go(n)} />}
+                : <Thanks who={who} d={d} review={() => go(n)} next={next} />}
         </div>
       </div>
       {at >= 0 && at <= n && <nav className="ci-nav" aria-label="Questions"><div className="wide">
@@ -291,13 +301,18 @@ function Review({ d, a, go, missing, readOnly }: { d: ClientDoc; a: Answers; go:
   </div>;
 }
 
-function Thanks({ who, d, review }: { who: string; d: ClientDoc; review: () => void }) {
-  const h = useFocus();
+function Thanks({ who, d, review, next }: { who: string; d: ClientDoc; review: () => void; next: ClientDocs['docs'][number] | null }) {
+  const h = useFocus(), left = next ? next.total - next.done : 0;
   return <div className="ci-thanks">
     <span className="ci-big" aria-hidden><Ico n="check" /></span>
     <h1 ref={h} tabIndex={-1} className="ci-h">Sent. Thank you{who ? `, ${who}` : ''}.</h1>
-    <p className="ci-sub">We have everything we need for now. We'll take it from here.</p>
-    <div className="acts"><Go href="#">Back to Home</Go><button type="button" className="calm" onClick={review}>See your answers</button></div>
+    {next ? <>
+      <div className="ci-next"><p className="ci-sub"><b>Next: {next.on ?? next.project}</b> ({questions(left || next.total)})</p><p className="ci-fine">{next.title}{next.minutes ? `, about ${next.minutes} ${next.minutes === 1 ? 'minute' : 'minutes'}` : ''}</p></div>
+      <div className="acts"><Go href={`#checkin/${next.id}/go`}>{next.done ? 'Continue' : 'Start'}</Go><a className="calm" href="#">Later</a></div>
+    </> : <>
+      <p className="ci-sub">We have everything we need for now. We'll take it from here.</p>
+      <div className="acts"><Go href="#">Back to Home</Go><button type="button" className="calm" onClick={review}>See your answers</button></div>
+    </>}
     <p className="ci-fine">{d.title}</p>
   </div>;
 }

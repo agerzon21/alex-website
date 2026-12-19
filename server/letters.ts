@@ -346,6 +346,17 @@ export const checkInLetter = (name: string, o: { id: number; title: string; on: 
     say: [o.again ? `Your check-in on ${on} is still open. It saves as you go, so you can pick up where you left off.` : `We need your input on ${on} before the next step.`, `One question per screen, mostly a tap each. It takes ${about}, and it saves as you go.`],
     button: o.again ? 'Continue the check-in' : 'Start the check-in', at: `checkin/${o.id}` });
 };
+/**
+ * Several check-ins of one client, on their projects, in one email (Alex #254): each stays with its own project, but they get one email and one sitting.
+ * "Georgii, two quick check-ins (about 4 minutes): QiQ Social · neptolab.com". The button opens the first; after its Send, their page leads straight into the next.
+ */
+export const checkInsLetter = (name: string, docs: { id: number; title: string; on: string; minutes: number }[], again = false): Letter => {
+  const who = first(name), n = docs.length, count = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n), all = docs.reduce((m, d) => m + d.minutes, 0);
+  const mins = (m: number) => `about ${m} ${m === 1 ? 'minute' : 'minutes'}`, on = line([...new Set(docs.map((d) => line(d.on, 40)))].join(' · '), 90);
+  return toClient({ subject: `${again ? 'Reminder: ' : ''}${who ? `${who}, ${count}` : count[0].toUpperCase() + count.slice(1)} quick check-ins (${mins(all)}): ${on}`, label: 'Check-in', name, title: `${count[0].toUpperCase() + count.slice(1)} quick check-ins`,
+    say: [again ? `Your ${count} check-ins are still open. They save as you go, so you can pick up where you left off:` : `We need your input on ${count} things before the next step, one for each project:`, `One question per screen, mostly a tap each. Together they take ${mins(all)}. When you send the first, the next one opens right away.`],
+    quote: docs.map((d) => `${line(d.on, 60)}: ${line(d.title)} (${mins(d.minutes)})`).join('\n'), button: again ? 'Continue the check-ins' : 'Start the check-ins', at: `checkin/${docs[0].id}` });
+};
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */
 export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; /** With two prices: what it costs by card. */ card?: number; /** The other ways set up, by name. */ others?: string; due: string; /** Only when nothing else is open. */ link?: string; /** Their payments open soon: nothing to pay yet. */ soon?: boolean } | null, cards: boolean, choice: boolean, /** Care agreed with the proposal: when it starts, or the handover (src/shared/careflow.ts). */ care = ''): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: 'Your project', name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and we'll fix it.",

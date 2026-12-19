@@ -34,12 +34,17 @@ export type Answers = Record<string, Answer>;
 export type DocStatus = 'draft' | 'open' | 'done';
 /** One document as the client gets it. */
 export interface ClientDoc { id: number; project_id: number; project: string; version: number; status: DocStatus; title: string; doc: InputDoc; answers: Answers; sent_at: string | null; opened_at: string | null; /** Answered of all. */ done: number; total: number }
-export interface ClientDocs { docs: Omit<ClientDoc, 'doc' | 'answers'>[] }
+/** Their list. `on`: the site's address or the project's name; `minutes`: how long it takes (Alex #254, the next one after a Send). */
+export interface ClientDocs { docs: (Omit<ClientDoc, 'doc' | 'answers'> & { on?: string; minutes?: number })[] }
 /** One answer as Alex sees it: what, when, and by whom. */
 export interface Said { value: Answer; at: string; by: string }
 export interface Sent { id: number; at: string; name: string | null; email: string | null; answers: Answers }
 export interface AdminDoc extends Omit<ClientDoc, 'answers' | 'project'> { answers: Record<string, Said>; images: { name: string; size: number }[]; missing: string[]; created_at: string; updated_at: string; emailed_at: string | null; reminded_at: string | null; seen_at: string | null; parent_id: number | null; sends: Sent[] }
-export interface AdminDocs { docs: AdminDoc[]; person: { id: number; name: string | null; email: string | null } }
+/** person.drafts: their drafts on all their projects, to send together (Alex #254). */
+export interface AdminDocs { docs: AdminDoc[]; person: { id: number; name: string | null; email: string | null; drafts?: number } }
+/** One check-in on the client's page (admin/inputdocs/person/<id>). */
+export interface PersonDoc { id: number; project_id: number; project: string; on: string; title: string; minutes: number; total: number; missing: string[] }
+export interface PersonDocs { person: { id: number; name: string | null; email: string | null }; drafts: PersonDoc[]; open: PersonDoc[] }
 
 const LIMITS = { questions: 40, options: 6, steps: 12, list: 60, title: 120, tldr: 220, details: 2000, text: 400, intro: 300 };
 export const MAX_IMAGE = 3_000_000;

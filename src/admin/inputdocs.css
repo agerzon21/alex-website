@@ -21,3 +21,6 @@
 .id-answers b{display:block;overflow-wrap:anywhere}.id-said{margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere}.id-answers li.open .id-said{color:var(--soft)}.id-answers small{color:var(--soft);font-size:13px}
 .id-files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0 0}
 .id-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}.id-foot .btn{display:inline-flex;align-items:center;gap:6px}
+/* Send together (Alex #254). */
+.id-together{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin:0 0 .75rem;color:var(--mut,#565f72)}
+.indocs.together .id-acts{margin-top:.75rem}.indocs.together .id-title{text-decoration:none;color:inherit}

@@ -36,6 +36,7 @@ import type { Estimate } from '../shared/estimate';
 import Signed, { type SignedCopy } from '../shared/Signed';
 import { AfterLine } from './afterline';
 import { CareConsents } from './CareTerms';
+import { CheckInsTogether } from './InputDocs';
 
 /** The worksheet of a call, fetched when it is first opened. */
 const Worksheet = split(() => import('./Worksheet').then((m) => m.default));
@@ -122,7 +123,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
         </div>
         <div className="col">
           {/* Proposals and projects first, right under Next (Alex, December 19, 2026): what is being sold or built is never further than a glance. A client's projects come first; somebody new has none yet, so that empty box waits lower down. */}
-          {d.projects.length > 0 && projects}{proposals}
+          {d.projects.length > 0 && projects}{d.projects.length > 0 && <CheckInsTogether person={p.id} name={first(p)} />}{proposals}
           <Block title="Messages" count={d.threads.length}>{d.threads.length ? <ul className="rowlist">{d.threads.map((t) => <li key={t.id}><a href={`#${t.id}`} className={`with-chan${t.unread ? ' fresh' : ''}`}><Chan of={t.channel} /><span><b>{chatName(t.channel) && !t.subject ? chatName(t.channel) : subjectOf(t.subject)}</b><small className="clip">{oneLine(t.last, t.mine)}</small></span><time>{since(t.last_at)}</time></a></li>)}</ul> : <p className="quiet-line">No emails yet. <button className="txt" onClick={() => writeTo(p)}>Write the first one</button></p>}</Block>
           {/* The note sits under the messages, where Alex reads and writes about them. */}
           <Block title="Note" className="notebox"><Private kind="people" thing={p} field="note" hint="Only you and the assistant read this." /></Block>

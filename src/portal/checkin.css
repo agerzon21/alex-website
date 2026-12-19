@@ -133,3 +133,6 @@ main:has(.ci-nav){padding-bottom:calc(var(--tabs) + .5rem)}
 @media (max-width:359px){.ci-what span{display:none}.ci-nav .go{min-width:0}.ci-nav .calm span{display:none}.ci-nav .calm{padding:.5rem .875rem}.ci-allnav{display:none}.ci-stats li{min-width:5.5rem}}
 @media (min-width:960px){.ci-band{top:4.5rem}.ci-screen{padding-top:2.5rem}.ci-nav{bottom:0}.ci-h{max-width:24em}}
 @media(forced-colors:active){.ci-opt.on{outline:3px solid Highlight}.ci-prog li.ok{background:Highlight}}
+/* Several open check-ins (Alex #254): the next one after a Send, and the others on Home under Your turn. */
+.ci-next{margin-top:.75rem;padding:1rem 1.125rem;border-radius:1rem;background:var(--tint);width:100%;max-width:32rem}.ci-next .ci-sub{margin:0;color:var(--ink,inherit)}.ci-next .ci-fine{margin-top:.25rem}
+.ci-thanks .acts{margin-top:1.25rem}.ci-on{margin:0 0 .25rem;color:var(--mut);font-size:.9375rem}.ci-more{margin-top:1rem}

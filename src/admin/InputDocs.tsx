@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CHECKIN, answerText, DocError, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer } from '../shared/inputdocs';
+import { CHECKIN, answerText, DocError, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer, type PersonDocs } from '../shared/inputdocs';
 import { api, when } from './api';
 import AsClient from './AsClient';
 import { note, oops, refresh, useData } from './store';
@@ -24,10 +24,12 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
   const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0);
   if (!d) return null;
   const act = async (doc: AdminDoc, what: string, said: string) => { setBusy(doc.id); try { await api(`admin/inputdocs/${doc.id}/${what}`, {}); refresh(); note(said); } catch (e) { oops(e); } finally { setBusy(0); } };
+  const together = async () => { setBusy(-1); try { await api(`admin/inputdocs/person/${d.person.id}/send`, {}); refresh(); note(`${name} got one email with ${d.person.drafts} check-ins`); } catch (e) { oops(e); } finally { setBusy(0); } };
   const open = (doc: AdminDoc) => { setRead(doc); if (doc.status === 'done' && !doc.seen_at) api(`admin/inputdocs/${doc.id}/seen`, {}).then(refresh, () => {}); };
   return <Block title="Check-ins" count={d.docs.length} className="indocs" act={<button className="txt" onClick={() => setEdit('new')}>New</button>}>
     {!d.docs.length ? <p className="quiet-line">When you need answers or things from {name}, make a check-in: one question per screen, they press Send, you get everything here. Paste a JSON check-in, or start from an example.</p>
-      : <ul className="id-list">{d.docs.map((x) => <li key={x.id} className={`id-${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>
+      : <>{(d.person.drafts ?? 0) >= 2 && d.docs.some((x) => x.status === 'draft') && <p className="id-together">{name} has {d.person.drafts} check-in drafts on their projects. <button className="go small" disabled={busy === -1} onClick={together}>Send {d.person.drafts} check-ins in one email</button></p>}
+      <ul className="id-list">{d.docs.map((x) => <li key={x.id} className={`id-${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>
         <div className="id-top"><button className="id-title" onClick={() => (x.status === 'draft' ? setEdit(x) : open(x))}><b>{x.title}{x.version > 1 && <small> v{x.version}</small>}</b>
           <small>{x.status === 'done' ? `Sent ${when(x.sent_at!)}${x.sends.at(-1)?.name ? ` by ${x.sends.at(-1)!.name}` : ''}` : x.status === 'open' ? `Emailed ${when(x.emailed_at!)}${x.reminded_at ? `, reminded ${when(x.reminded_at)}` : ''}${x.opened_at ? `, opened ${when(x.opened_at)}` : ', not opened yet'}` : `${x.total} questions, about ${minutesOf(x.doc)} min`}</small></button>
           <span className={`id-state ${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>{STATE(x)}</span></div>
@@ -40,10 +42,27 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
           <button className="btn small" onClick={() => setLook(x)}><Icon n="shown" s={16} />Preview</button>
           {x.status !== 'done' && <Menu label={`More for ${x.title}`} items={[{ v: 'json', label: 'Copy JSON' }, { v: 'remove', label: 'Remove', hint: x.status === 'open' ? 'Only before they answer' : undefined }]} choose={(v) => (v === 'json' ? copy(JSON.stringify(x.doc, null, 2), 'The JSON is copied') : act(x, 'remove', 'Removed'))}><Icon n="more" /></Menu>}
         </div>
-      </li>)}</ul>}
+      </li>)}</ul></>}
     {edit && <Editor key={edit === 'new' ? 0 : edit.id} doc={edit === 'new' ? null : edit} project={id} close={() => setEdit(null)} />}
     {read && <Answers doc={d.docs.find((x) => x.id === read.id) ?? read} name={name} close={() => setRead(null)} />}
     {look && <AsClient id={d.person.id} name={name} at={`checkin/${look.id}`} close={() => setLook(null)} />}
+  </Block>;
+}
+
+/**
+ * On the client's page (Alex #254): when two or more check-in drafts wait on their projects, they go out together, in one email and one sitting.
+ * Each stays with its own project, where its own Send still works. Only the drafts with their pictures go; the server checks each one again.
+ */
+export function CheckInsTogether({ person, name }: { person: number; name: string }) {
+  const { data: d } = useData<PersonDocs>(`admin/inputdocs/person/${person}`, 60_000), [busy, setBusy] = useState(false);
+  if (!d || d.drafts.length < 2) return null;
+  const ready = d.drafts.filter((x) => !x.missing.length), n = ready.length;
+  const send = async () => { setBusy(true); try { await api(`admin/inputdocs/person/${person}/send`, { ids: ready.map((x) => x.id) }); refresh(); note(`${name} got one email with ${n} check-ins`); } catch (e) { oops(e); } finally { setBusy(false); } };
+  return <Block title="Check-ins" count={d.drafts.length} className="indocs together">
+    <ul className="id-list">{d.drafts.map((x) => <li key={x.id} className="id-draft"><div className="id-top"><a className="id-title" href={`#project/${x.project_id}`}><b>{x.on}: {x.title}</b><small>{x.total} {x.total === 1 ? 'question' : 'questions'}, about {x.minutes} min</small></a><span className="id-state draft">Draft</span></div>
+      {x.missing.length > 0 && <p className="id-warn"><Icon n="alert" s={16} />Pictures to upload: {x.missing.join(', ')}</p>}</li>)}</ul>
+    <div className="id-acts">{n >= 2 ? <button className="go small" disabled={busy} onClick={send}>Send {n} check-ins in one email</button> : <p className="quiet-line">Upload their pictures first, then they can go together.</p>}</div>
+    {d.open.length > 0 && <p className="quiet-line">Open already: {d.open.map((x) => `${x.on}: ${x.title}`).join(' · ')}. Remind sends one email for all of them.</p>}
   </Block>;
 }
 
