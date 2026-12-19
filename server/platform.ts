@@ -79,6 +79,8 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
         WHERE y.paid_on IS NULL AND NOT y.monthly AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > GREATEST(y.created_at, (y.due_on - 7)::timestamptz))`}
       UNION ALL SELECT p.person_id::int, p.id::int, string_agg(l.name, ', ' ORDER BY l.sort, l.id), (min(l.sent_on) + time '12:00')::timestamptz, NULL, NULL, 'invite' FROM access_lines l JOIN projects p ON p.id = l.project_id
         WHERE l.sent_on IS NOT NULL AND l.got_on IS NULL AND l.removed_on IS NULL AND p.phase <> 'ended' AND NOT EXISTS (SELECT 1 FROM access_handoffs h WHERE h.project_id = p.id) GROUP BY p.person_id, p.id
+      -- A check-in they sent (inputdocs.ts), until Alex opens the answers.
+      UNION ALL SELECT p.person_id::int, p.id::int, d.title, d.sent_at, NULL, NULL, 'answers' FROM input_docs d JOIN projects p ON p.id = d.project_id WHERE d.status = 'done' AND d.seen_at IS NULL
       -- Without care, or care cancelled: the handover. With care agreed on the proposal (src/shared/careflow.ts) not before the 30 included days are over, or launch if that is later.
       UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR p.care_plan = 'none' OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care
         AND (p.care_since IS NULL OR GREATEST(p.care_since + 30, COALESCE(p.live_on, ${TODAY})) <= ${TODAY}) AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
@@ -174,6 +176,7 @@ export async function today() {
         -- Alex can note a payment days later. Then only its day is known.
         UNION ALL SELECT CASE WHEN (y.paid_at AT TIME ZONE '${TZ}')::date = y.paid_on THEN y.paid_at ELSE LEAST(now(), (y.paid_on + time '12:00') AT TIME ZONE '${TZ}') END, 'paid: ' || y.label || ', ' || ${SUM}, 'project', p.id::int, p.person_id FROM payments y JOIN projects p ON p.id = y.project_id WHERE y.paid_on IS NOT NULL
         UNION ALL SELECT f.created_at, 'sent a file: ' || f.name, 'project', p.id::int, p.person_id FROM project_files f JOIN projects p ON p.id = f.project_id WHERE f."by" = 'client'
+        UNION ALL SELECT d.sent_at, 'sent their answers: ' || d.title, 'project', p.id::int, p.person_id FROM input_docs d JOIN projects p ON p.id = d.project_id WHERE d.status = 'done' AND d.sent_at IS NOT NULL
       ) x JOIN people h ON h.id = x.person_id WHERE x."when" > now() - interval '14 days' AND x."when" <= now() ORDER BY x."when" DESC LIMIT 20`),
     soonDue(dayOf(now)), // The business's own tax and filing dates, from 14 days before (deadlines.ts). Apart from `next`, which is about people.
     careClocks(now), awaySoon(now),

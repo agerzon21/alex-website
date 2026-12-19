@@ -32,6 +32,7 @@ import { signedAfterYes, signedCopy } from './signed.js';
 import { ways } from './ways.js';
 import { cardsOf, clientWays, twoPrices, WAY_NAMES, waysNamed } from '../src/shared/pay.js';
 import { clientPush, forgetDevice } from './client-push.js';
+import { inputDocsAs, inputDocsPortal } from './inputdocs.js';
 
 /**
  * The clients' side. The rule here: every query names the signed-in person, in SQL, next to whatever id came from the browser.
@@ -440,7 +441,7 @@ async function upload(me: Me, id: number, b: Row) {
   const file = saved.f, step = await forStep(me, b.step);
   if (step) await q(`UPDATE project_files SET step_id = $2 WHERE id = $1`, [file.id, step]);
   // One email for a handful of files. Pictures that belong to a request come with the request, and what belongs to a step with the step.
-  if (!step && b.with !== 'request' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [id, file.id]))) await tell(me, `${called(me)} sent you a file: ${file.name}`, 'A client sent something.', `${file.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${id}`));
+  if (!step && b.with !== 'request' && b.with !== 'checkin' && !(await one(`SELECT 1 FROM project_files WHERE project_id = $1 AND "by" = 'client' AND step_id IS NULL AND id <> $2 AND created_at > now() - interval '30 minutes'`, [id, file.id]))) await tell(me, `${called(me)} sent you a file: ${file.name}`, 'A client sent something.', `${file.name}\n\nIf more arrive in the next half hour, you find them in the project.`, admin(`#project/${id}`));
   return file;
 }
 
@@ -454,6 +455,7 @@ export async function asClient(req: Request, person: number, path: string): Prom
   const [a, b, more] = path.split('/'), id = idOf(b);
   const me = (await one(`SELECT h.id::int, h.email, h.name, h.company, h.read_message::int AS read, h.pay_soon, CASE WHEN NOT h.pay_soon AND h.pay_opened_at > now() - interval '14 days' THEN h.pay_opened_at END AS opened FROM people h WHERE h.id = $1`, [person])) as Me | undefined;
   if (a === 'care-terms' && me) { const [, kind, n, extra] = path.split('/'); return extra === undefined && idOf(n) ? json(await careShown({ ...me, email: me.email ?? '' }, kind, idOf(n))) : missing(); }
+  if (a === 'checkins' && me) return inputDocsAs(me.id, path.slice(9)); // Their check-ins, read only; a draft too, as Alex's preview (inputdocs.ts).
   if (!me || more !== undefined) return missing();
   me.email ??= ''; // Somebody who only wrote on WhatsApp or Instagram can't sign in, but Alex can still see what their page would show.
   if (a === 'home' && !b) return json(await withCare(await withAgreement(await withCards(await home(me, true), true))), 200, { 'cache-control': 'no-store' });
@@ -473,6 +475,7 @@ export async function portal(req: Request, path: string): Promise<Response> {
   if (post && path === 'sign-in') return signIn(req, await readJson(req, 2000));
   if (post && path === 'sign-out') return signOut(req, await readJson(req, 2000).catch(() => ({})));
   const me = await requireClient(req);
+  if (a === 'checkins') return inputDocsPortal(req, me, path.slice(9)); // Their check-ins (inputdocs.ts), with their pictures under checkins/<id>/images/<name>.
   if (more !== undefined) return missing();
   if (a === 'access') return json(await accessPortal(me, post, post ? await readJson(req, 2000) : null, b, c));
   if (a === 'push' && !c) return json(await clientPush(me.id, b ?? '', post, post ? await readJson(req, 4000) : {}, new URL(req.url))); // Notifications on their own devices.

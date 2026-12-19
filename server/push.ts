@@ -215,6 +215,11 @@ async function happened(since: Date, now = new Date()): Promise<Thing[]> {
     const t = d.status === 'accepted' ? `${d.name} approved it` : `${d.name} asked for changes`;
     out.push({ key: `d:${d.id}:${d.status}:${+new Date(d.at)}`, kind: 'deals', tag: `project-${d.project}`, go: `#project/${d.project}`, at: d.at, title: t, body: short(d.title), bare: t, first: firstOf(d) });
   }
+  // A check-in they sent (inputdocs.ts): what Alex waited for.
+  for (const d of await q(`SELECT d.id::int, d.project_id::int AS project, d.title, d.sent_at AS at, ${NAME} AS name, NULLIF(h.name, '') AS real FROM input_docs d JOIN projects p ON p.id = d.project_id JOIN people h ON h.id = p.person_id WHERE d.status = 'done' AND d.sent_at > $1 ORDER BY d.id DESC LIMIT 50`, [at]).catch(() => [] as Row[])) {
+    const t = `${d.name} sent their answers`;
+    out.push({ key: `in:${d.id}`, kind: 'deals', tag: `project-${d.project}`, go: `#project/${d.project}`, at: d.at, title: t, body: short(d.title), bare: t, first: firstOf(d) });
+  }
   // Paid on Stripe's page, by card, Affirm or Klarna (a payment Alex notes himself needs no notice), or a payment that was declined (by a card, or by Klarna or Affirm: `failed_by`).
   for (const y of await q(`SELECT y.id::int, y.project_id::int AS project, y.label, (y.amount + y.tax_cents / 100.0)::float8 AS total, y.paid_at, y.failed_at, y.paid_on, y.method, y.failed_by, ${NAME} AS name, NULLIF(h.name, '') AS real FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id
       WHERE (y.paid_at > $1 AND y.method IN ('Card','Affirm','Klarna')) OR (y.failed_at > $1 AND y.paid_on IS NULL) ORDER BY y.id DESC LIMIT 50`, [at])) {

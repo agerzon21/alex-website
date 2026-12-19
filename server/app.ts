@@ -1,4 +1,5 @@
 import { accessAdmin } from './access.js';
+import { inputDocsAdmin } from './inputdocs.js';
 import { agentReady, assist, file, learn, siteFacts } from './agent.js';
 import { newest, publish } from './agreement.js';
 import { newestCare, publishCare } from './careterms.js';
@@ -133,7 +134,7 @@ function photoOf(v: any) {
 
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
   // An agent key reads only (agentkeys.ts): what would change something in passing is left out below, and Postgres refuses any write.
-  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', ro = readingOnly(), body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') || a === 'transcripts' ? MAX_BODY : 100_000) : {};
+  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', ro = readingOnly(), body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') || a === 'transcripts' || (a === 'inputdocs' && b === 'images') ? MAX_BODY : a === 'inputdocs' ? 400_000 : 100_000) : {};
   // Asked whenever the admin opens: the moment to keep a session that is used (auth.ts). One cookie per answer: a lasting token that is missing comes with the next one.
   if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, emails: owners(), agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
@@ -144,6 +145,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
+  if (a === 'inputdocs') { const r = await inputDocsAdmin(path.slice(10), post, body); return r instanceof Response ? r : json(r); } // Check-ins for clients (inputdocs.ts). An agent key reads two of its pages (agentkeys.ts).
   if (a === 'agent-keys') return json(await agentKeysAdmin(idOf(id ?? ''), b, post, body)); // Read-only keys for agents (agentkeys.ts). Never open to a key itself.
   if (a === 'secretbox') return json(await secretAdmin(path.slice(10), post, body, url)); // Logins clients sent, sealed for Alex's key (secretbox.ts). Never an agent key's page.
   if (a === 'reviews' && !b && (post ? !!id : !id)) return json(await reviewsAdmin(idOf(id ?? ''), post, body));

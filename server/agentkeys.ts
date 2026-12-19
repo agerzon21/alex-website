@@ -39,6 +39,8 @@ export const READS: [RegExp, string][] = [
   [/^stats\/now$/, 'Who is on the site now. Only SELECTs.'],
   [/^stats\/visits$/, 'Recent visits. Marking test visits is left out.'],
   [/^threads$/, 'The inbox list, with ?folder=, ?find=, ?from=. Never Unrelated (folder=junk), also not in ?find=: sign-in codes and password resets of other services land there. Asking Resend about deliveries, fetching WhatsApp and Instagram, sorting with OpenAI and resetting the Spam count are left out.'],
+  [/^inputdocs\/project\/[1-9]\d{0,8}$/, "A project's check-ins (input documents) with the client's answers, who gave them and when. Only SELECTs: opening it marks nothing as seen (that is a POST)."],
+  [/^inputdocs\/[1-9]\d{0,8}$/, 'One check-in with its answers. Only SELECTs. Its pictures are not readable by a key.'],
   [/^threads\/[1-9]\d{0,8}$/, 'One conversation, not one in Unrelated. It is not marked read, Resend is not asked, no sample is offered and WhatsApp and Instagram are not asked.'],
 ];
 

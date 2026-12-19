@@ -1,0 +1,216 @@
+import { answerOf, AnswerError, answerText, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc } from '../src/shared/inputdocs.js';
+import { one, q, tx, type Row } from './db.js';
+import { later } from './later.js';
+import { alert, checkInLetter } from './letters.js';
+import { tellAlex, tellClient } from './mail.js';
+import { idOf, no } from './shapes.js';
+import { Fail, json, limit, readJson, str, tally } from './util.js';
+
+/**
+ * Input documents, which clients know as a "Check-in" (Alex #242, #243, December 19, 2026). The shapes and the rules are in src/shared/inputdocs.ts, the JSON format in docs/redesign/INPUT-DOCS.md.
+ *
+ * Alex (and only Alex, behind requireOwner and our own origin in app.ts) makes one for a project under admin/inputdocs/..., uploads its pictures, and sends it: the client gets an email whose button
+ * opens gerz.dev/login#checkin/<id>. The client reads and answers through portal/checkins/... (portal.ts), where every query names the signed-in person next to the id from the browser,
+ * so somebody else's document, picture or file is simply not found. A draft is never theirs to see.
+ *
+ * Answers are only ever added (input_answers): the newest for a question counts, who and when stay. Send freezes them: the document is 'done', what was sent is kept in input_sends,
+ * and the database itself refuses a new answer, a changed send and a changed document after that (inputdocs-tables.ts). To ask again, Alex makes a new version.
+ * Nothing here goes into any assistant's prompt: answers and "I can't" words stay on this project (the privacy rules of thread2).
+ * An agent key reads admin/inputdocs/project/<id> and admin/inputdocs/<id> (agentkeys.ts READS); both only SELECT. Every write here is a POST, which a key never gets.
+ */
+const LOST = "That isn't here. Reload the page to see what is new.", gone = (): never => { throw new Fail(404, LOST); };
+const COLS = `d.id::int, d.project_id::int, d.parent_id::int, d.version, d.status, d.title, d.body, d.created_at, d.updated_at, d.emailed_at, d.reminded_at, d.opened_at, d.sent_at, d.seen_at`;
+/** The newest answer for each question, with who gave it. */
+const latest = (ids: number[]) => (ids.length ? q(`SELECT DISTINCT ON (a.doc_id, a.question) a.doc_id::int, a.question, a.value, a.created_at, a."by", COALESCE(NULLIF(h.name, ''), h.email) AS who FROM input_answers a LEFT JOIN people h ON h.id = a.person_id WHERE a.doc_id = ANY($1::bigint[]) ORDER BY a.doc_id, a.question, a.id DESC`, [ids]) : Promise.resolve([] as Row[]));
+const answersOf = (rows: Row[], doc: number): Answers => Object.fromEntries(rows.filter((r) => r.doc_id === doc).map((r) => [r.question, r.value as Answer]));
+/** What a picture really is, from its first bytes. Only these four: never SVG or anything that can run. */
+const kind = (d: Buffer) => { const s = d.subarray(0, 12).toString('latin1'); return s.startsWith('\xff\xd8\xff') ? 'image/jpeg' : s.startsWith('\x89PNG\r\n\x1a\n') ? 'image/png' : s.startsWith('GIF8') ? 'image/gif' : s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP' ? 'image/webp' : null; };
+function picture(r: Row | undefined): Response {
+  if (!r) return gone();
+  const type = /^image\/(png|jpeg|gif|webp)$/.test(r.type) ? r.type : 'application/octet-stream';
+  return new Response(Buffer.from(r.b64, 'base64'), { headers: { 'content-type': type, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'cache-control': 'private, max-age=600' } });
+}
+const docOf = (v: unknown): InputDoc => { try { return parseDoc(v); } catch (e) { if (e instanceof DocError) throw new Fail(400, e.message); throw e; } };
+/** One document's work at a time: answers, Send, edits and a new version wait for each other, so Send never misses an answer that arrives in the same moment. */
+const locked = <T>(doc: number, work: () => Promise<T>) => tx(async () => { await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`inputdoc:${doc}`]); return work(); });
+
+/* ---------- Alex's side ---------- */
+async function adminDocs(project: number): Promise<AdminDoc[]> {
+  const docs = await q(`SELECT ${COLS} FROM input_docs d WHERE d.project_id = $1 ORDER BY d.id DESC`, [project]), ids = docs.map((d) => d.id);
+  const [ans, imgs, sends] = await Promise.all([latest(ids), ids.length ? q(`SELECT doc_id::int, name, octet_length(data)::int AS size FROM input_doc_images WHERE doc_id = ANY($1::bigint[]) ORDER BY name`, [ids]) : [], ids.length ? q(`SELECT id::int, doc_id::int, created_at AS at, name, email, answers FROM input_sends WHERE doc_id = ANY($1::bigint[]) ORDER BY id`, [ids]) : []]);
+  return docs.map((d) => {
+    const doc = d.body as InputDoc, answers = answersOf(ans, d.id), images = imgs.filter((i) => i.doc_id === d.id).map(({ name, size }) => ({ name, size })), have = new Set(images.map((i) => i.name));
+    return { id: d.id, project_id: d.project_id, parent_id: d.parent_id, version: d.version, status: d.status, title: d.title, doc, created_at: d.created_at, updated_at: d.updated_at, emailed_at: d.emailed_at, reminded_at: d.reminded_at, opened_at: d.opened_at, sent_at: d.sent_at, seen_at: d.seen_at,
+      answers: Object.fromEntries(ans.filter((r) => r.doc_id === d.id).map((r) => [r.question, { value: r.value, at: r.created_at, by: r.by === 'carried' ? 'From the version before' : r.who ?? 'The client' }])),
+      images, missing: imagesOf(doc).filter((n) => !have.has(n)), sends: sends.filter((s) => s.doc_id === d.id).map(({ doc_id: _, ...s }) => s), ...progressOf(doc, answers) } as AdminDoc;
+  });
+}
+const projectOf = async (id: number) => (await one(`SELECT p.id::int, p.name, p.url, p.person_id::int, h.email, h.name AS person FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [id])) ?? (() => { throw new Fail(404, 'That project is gone.'); })();
+const docRow = async (id: number) => (await one(`SELECT ${COLS} FROM input_docs d WHERE d.id = $1`, [id])) ?? (() => { throw new Fail(404, 'That check-in is gone. Reload the page.'); })();
+const page = async (project: number) => { const p = await projectOf(project); return { docs: await adminDocs(project), person: { id: p.person_id, name: p.person, email: p.email } }; };
+const where = (p: Row) => (p.url ? String(p.url).replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : p.name) as string;
+
+async function mail(d: Row, again: boolean) {
+  const p = await projectOf(d.project_id);
+  if (!p.email) throw new Fail(409, 'Add their email address first: the check-in goes out by email.');
+  const sent = await tellClient(p.email, checkInLetter(p.person ?? '', { id: d.id, title: d.title, on: where(p), minutes: minutesOf(d.body), again }));
+  if (!sent) throw new Fail(502, "The email didn't go out. Try again in a moment.");
+}
+
+/** admin/inputdocs/...: `project/<id>` (GET: the list; POST: a new draft from JSON); `<id>` (GET; POST: changed JSON); `<id>/send|remind|version|seen|remove|images`; `<id>/images/<name>` (GET). */
+export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promise<unknown> {
+  const [x, y, z, more] = path.split('/');
+  if (x === 'project' && idOf(y) && z === undefined) {
+    const pid = idOf(y);
+    if (post) { await projectOf(pid); const doc = docOf(b.doc ?? b); await q(`INSERT INTO input_docs (project_id, title, body) VALUES ($1, $2, $3)`, [pid, doc.title, JSON.stringify(doc)]); }
+    return page(pid);
+  }
+  const id = idOf(x);
+  if (!id || more !== undefined && y !== 'images') throw new Fail(404, 'Not found.');
+  if (y === 'images' && z !== undefined && !post) return picture(await one(`SELECT type, encode(data, 'base64') AS b64 FROM input_doc_images WHERE doc_id = $1 AND name = $2`, [id, z]));
+  if (y === undefined && !post) { const d = await docRow(id); return (await adminDocs(d.project_id)).find((e) => e.id === id) ?? gone(); }
+  if (!post || z !== undefined) throw new Fail(404, 'Not found.');
+  const d = await docRow(id);
+  if (y === undefined) {
+    if (d.status === 'done') throw new Fail(409, 'They sent their answers already, so this one stays as it is. Make a new version to ask again.');
+    const doc = docOf(b.doc ?? b);
+    await locked(id, () => q(`UPDATE input_docs SET title = $2, body = $3, updated_at = now() WHERE id = $1 AND status <> 'done'`, [id, doc.title, JSON.stringify(doc)]));
+  } else if (y === 'images') {
+    if (d.status === 'done') throw new Fail(409, 'They sent their answers already. Make a new version to change a picture.');
+    const name = str(b.name, 80), data = Buffer.from(typeof b.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '', 'base64');
+    if (!IMAGE_NAME.test(name)) no('A picture needs a plain name that ends in .png, .jpg, .webp or .gif, as the document names it.');
+    if (!data.length) no('That picture is empty.');
+    if (data.length > MAX_IMAGE) throw new Fail(413, 'That picture is larger than 3 MB. Make it smaller first.');
+    const type = kind(data) ?? no('That is not a PNG, JPG, WebP or GIF picture.');
+    await q(`INSERT INTO input_doc_images (doc_id, name, type, data) VALUES ($1, $2, $3, $4) ON CONFLICT (doc_id, name) DO UPDATE SET type = EXCLUDED.type, data = EXCLUDED.data, created_at = now()`, [id, name, type, data]);
+    if ((await one(`SELECT count(*)::int AS n FROM input_doc_images WHERE doc_id = $1`, [id]))!.n > 60) { await q(`DELETE FROM input_doc_images WHERE doc_id = $1 AND name = $2`, [id, name]); no('A check-in holds 60 pictures at most.'); }
+  } else if (y === 'send') {
+    if (d.status !== 'draft') throw new Fail(409, d.status === 'open' ? 'It was sent already. Use Remind to email them again.' : 'They sent their answers already.');
+    const have = new Set((await q(`SELECT name FROM input_doc_images WHERE doc_id = $1`, [id])).map((r) => r.name)), lack = imagesOf(d.body).filter((n) => !have.has(n));
+    if (lack.length) throw new Fail(409, `Upload these pictures first: ${lack.join(', ')}`);
+    await mail(d, false);
+    await q(`UPDATE input_docs SET status = 'open', emailed_at = now(), updated_at = now() WHERE id = $1 AND status = 'draft'`, [id]);
+  } else if (y === 'remind') {
+    if (d.status !== 'open') throw new Fail(409, d.status === 'draft' ? 'Send it first.' : 'They sent their answers already.');
+    if ((await tally(`inputdoc:remind:${id}`, 6 * 3600)) > 1) throw new Fail(429, 'You reminded them less than six hours ago.');
+    await mail(d, true);
+    await q(`UPDATE input_docs SET reminded_at = now() WHERE id = $1`, [id]);
+  } else if (y === 'version') {
+    if (d.status !== 'done') throw new Fail(409, 'Only a check-in they sent gets a new version. Change this one instead.');
+    await locked(id, async () => {
+      if (await one(`SELECT 1 FROM input_docs WHERE parent_id = $1`, [id])) throw new Fail(409, 'There is a newer version already.');
+      const n = (await one(`INSERT INTO input_docs (project_id, parent_id, version, title, body) VALUES ($1, $2, $3, $4, $5) RETURNING id::int`, [d.project_id, id, d.version + 1, d.title, JSON.stringify(d.body)]))!.id;
+      // What they sent stays as the starting point, so they only change what is new.
+      const sent = (await one(`SELECT answers FROM input_sends WHERE doc_id = $1 ORDER BY id DESC LIMIT 1`, [id]))?.answers ?? {};
+      for (const [k, v] of Object.entries(sent)) await q(`INSERT INTO input_answers (doc_id, question, value, "by") VALUES ($1, $2, $3, 'carried')`, [n, k, JSON.stringify(v)]);
+      await q(`INSERT INTO input_doc_images (doc_id, name, type, data) SELECT $1, name, type, data FROM input_doc_images WHERE doc_id = $2`, [n, id]);
+    });
+  } else if (y === 'seen') {
+    await q(`UPDATE input_docs SET seen_at = now() WHERE id = $1 AND status = 'done' AND seen_at IS NULL`, [id]);
+  } else if (y === 'remove') {
+    await locked(id, async () => {
+      if (d.status === 'done') throw new Fail(409, 'They sent their answers. Those stay.');
+      if (d.status === 'open' && (await one(`SELECT 1 FROM input_answers WHERE doc_id = $1 AND "by" = 'client'`, [id]))) throw new Fail(409, 'They began answering it already, so it stays. Change it instead.');
+      await q(`DELETE FROM input_docs WHERE id = $1 AND status <> 'done'`, [id]);
+    });
+  } else throw new Fail(404, 'Not found.');
+  return page(d.project_id);
+}
+
+/* ---------- The client's side ---------- */
+interface Me { id: number; email: string; name: string | null; company: string | null }
+/** Theirs only, and never a draft. `look`: Alex in the admin (portal.ts asClient), who may also see a draft as a preview. */
+const MINE = (look: boolean) => `JOIN projects p ON p.id = d.project_id WHERE p.person_id = $1${look ? '' : ` AND d.status <> 'draft'`}`;
+async function list(person: number) {
+  const docs = await q(`SELECT ${COLS}, p.name AS project FROM input_docs d ${MINE(false)} ORDER BY d.status = 'done', d.id DESC LIMIT 50`, [person]), ans = await latest(docs.map((d) => d.id));
+  return { docs: docs.map((d) => ({ id: d.id, project_id: d.project_id, project: d.project, version: d.version, status: d.status, title: d.title, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(d.body, answersOf(ans, d.id)) })) };
+}
+async function mineOne(person: number, id: number, look: boolean): Promise<ClientDoc> {
+  const d = (await one(`SELECT ${COLS}, p.name AS project FROM input_docs d ${MINE(look)} AND d.id = $2`, [person, id])) ?? gone();
+  // What they sent, as they sent it: once done, the questions and answers of the send, never a later change.
+  const sent = d.status === 'done' ? await one(`SELECT answers, body FROM input_sends WHERE doc_id = $1 ORDER BY id DESC LIMIT 1`, [id]) : undefined;
+  const doc: InputDoc = sent?.body ?? d.body, answers: Answers = sent?.answers ?? answersOf(await latest([id]), id);
+  return { id: d.id, project_id: d.project_id, project: d.project, version: d.version, status: d.status, title: d.title, doc, answers, sent_at: d.sent_at, opened_at: d.opened_at, ...progressOf(doc, answers) };
+}
+async function pace(me: Me) {
+  try { await limit(`portal:checkin:${me.id}`, 600, 3600); await limit(`portal:checkin-day:${me.id}`, 3000, 86_400); }
+  catch (e) { throw e instanceof Fail ? new Fail(429, 'That was a lot in a short time. Wait an hour, or write to us at alex@gerz.dev.') : e; }
+}
+/** The document, open and theirs, inside the lock. */
+const openOne = async (me: Me, id: number) => {
+  const d = (await one(`SELECT d.id::int, d.status, d.body, d.title, d.project_id::int, p.name AS project FROM input_docs d ${MINE(false)} AND d.id = $2`, [me.id, id])) ?? gone();
+  if (d.status !== 'open') throw new Fail(409, 'You sent this check-in already. Thank you.');
+  return d;
+};
+async function answer(me: Me, id: number, b: Row) {
+  await pace(me);
+  await locked(id, async () => {
+    const d = await openOne(me, id), doc = d.body as InputDoc, question = doc.questions.find((x) => x.id === b.question) ?? no('That question is not in this check-in any more. Reload the page.');
+    let v: Answer;
+    try { v = answerOf(question, b.value); } catch (e) { if (e instanceof AnswerError) throw new Fail(400, e.message, e.secret ? { secret: true } : undefined); throw e; }
+    // Files only of their own, sent to this project.
+    if ('files' in v && v.files?.length) {
+      const ok = new Set((await q(`SELECT f.id::int FROM project_files f WHERE f.project_id = $1 AND f."by" = 'client' AND f.id = ANY($2::bigint[])`, [d.project_id, v.files.map((f) => f.id)])).map((r) => r.id));
+      v = { files: v.files.filter((f) => ok.has(f.id)) };
+    }
+    if ((await one(`SELECT count(*)::int AS n FROM input_answers WHERE doc_id = $1`, [id]))!.n >= 5000) throw new Fail(429, 'This check-in has had a great many changes. Press Send, or write to us.');
+    const was = (await latest([id])).find((r) => r.question === question.id)?.value;
+    if (JSON.stringify(was ?? null) !== JSON.stringify(v)) await q(`INSERT INTO input_answers (doc_id, question, value, person_id) VALUES ($1, $2, $3, $4)`, [id, question.id, JSON.stringify(v), me.id]);
+  });
+  return mineOne(me.id, id, false);
+}
+/** "Use all recommended": every choice not answered yet gets its recommended option. Needs stay theirs. */
+async function recommended(me: Me, id: number) {
+  await pace(me);
+  await locked(id, async () => {
+    const d = await openOne(me, id), doc = d.body as InputDoc, now = answersOf(await latest([id]), id);
+    for (const x of doc.questions) if (x.kind === 'choice' && !isAnswered(x, now[x.id])) await q(`INSERT INTO input_answers (doc_id, question, value, person_id) VALUES ($1, $2, $3, $4)`, [id, x.id, JSON.stringify({ pick: x.options.find((o) => o.recommended)!.id }), me.id]);
+  });
+  return mineOne(me.id, id, false);
+}
+/** Send: every question answered (or "I can't"), then frozen. Pressed twice, or on a second device, the second hears that it was sent. Alex gets an email and a push (push.ts). */
+async function send(me: Me, id: number) {
+  await pace(me);
+  const out = await locked(id, async () => {
+    const d = await openOne(me, id), doc = d.body as InputDoc, answers = answersOf(await latest([id]), id), open = doc.questions.filter((x) => !isAnswered(x, answers[x.id]));
+    if (open.length) throw new Fail(409, open.length === 1 ? `One answer is still missing: ${open[0].title}` : `${open.length} answers are still missing.`, { missing: open.map((x) => x.id) });
+    const kept = Object.fromEntries(doc.questions.map((x) => [x.id, answers[x.id]]));
+    await q(`INSERT INTO input_sends (doc_id, person_id, name, email, answers, body) VALUES ($1, $2, $3, $4, $5, $6)`, [id, me.id, me.name, me.email, JSON.stringify(kept), JSON.stringify(doc)]);
+    await q(`UPDATE input_docs SET status = 'done', sent_at = now() WHERE id = $1 AND status = 'open'`, [id]);
+    return { d, doc, kept };
+  });
+  const who = me.name || me.company || me.email, text = [`${out.d.project}: ${out.d.title}`, '', ...out.doc.questions.map((x) => `${x.title}\n${answerText(x, out.kept[x.id]).split('\n').map((l) => `  ${l}`).join('\n')}`)].join('\n').slice(0, 8000);
+  await later(tellAlex(alert({ subject: `${who} sent their answers: ${out.d.title}`, title: 'Answers arrived.', name: `${who}, ${out.d.project}`, email: me.email, text, url: `https://www.gerz.dev/admin#project/${out.d.project_id}` }), me.email, 'always', me.id), 4000);
+  return mineOne(me.id, id, false);
+}
+
+/** portal/checkins (GET), portal/checkins/<id> (GET), /answer, /recommended, /send (POST), /images/<name> (GET). The person and the origin were checked in portal.ts. */
+export async function inputDocsPortal(req: Request, me: Me, path: string): Promise<Response> {
+  const [x, y, z, more] = path.split('/'), post = req.method === 'POST', id = idOf(x);
+  if (more !== undefined) return gone();
+  if (!post && x === '' && y === undefined) return json(await list(me.id));
+  if (!id) return gone();
+  if (!post && y === 'images' && z) return picture(await one(`SELECT i.type, encode(i.data, 'base64') AS b64 FROM input_doc_images i JOIN input_docs d ON d.id = i.doc_id ${MINE(false)} AND d.id = $2 AND i.name = $3`, [me.id, id, z]));
+  if (z !== undefined) return gone();
+  if (!post && y === undefined) {
+    // The first time they open it (not when Alex looks from the admin).
+    await q(`UPDATE input_docs d SET opened_at = now() FROM projects p WHERE p.id = d.project_id AND p.person_id = $1 AND d.id = $2 AND d.status = 'open' AND d.opened_at IS NULL`, [me.id, id]);
+    return json(await mineOne(me.id, id, false));
+  }
+  if (!post) return gone();
+  const b = await readJson(req, 20_000);
+  if (y === 'answer') return json(await answer(me, id, b));
+  if (y === 'recommended') return json(await recommended(me, id));
+  if (y === 'send') return json(await send(me, id));
+  return gone();
+}
+/** admin/as/<person>/checkins/...: the same reading for Alex, read only, drafts included as a preview. portal.ts refuses anything but GET there. */
+export async function inputDocsAs(person: number, path: string): Promise<Response> {
+  const [x, y, z, more] = path.split('/'), id = idOf(x);
+  if (more !== undefined) return gone();
+  if (x === '' && y === undefined) return json(await list(person));
+  if (!id) return gone();
+  if (y === 'images' && z) return picture(await one(`SELECT i.type, encode(i.data, 'base64') AS b64 FROM input_doc_images i JOIN input_docs d ON d.id = i.doc_id ${MINE(true)} AND d.id = $2 AND i.name = $3`, [person, id, z]));
+  if (y === undefined) return json(await mineOne(person, id, true));
+  return gone();
+}

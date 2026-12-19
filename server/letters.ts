@@ -336,6 +336,16 @@ export const acceptedLetter = (name: string, o: { id: number; number: string; ti
 /** Something to look at. `again`: they asked for changes, and this is the new version. */
 export const deliverableLetter = (name: string, d: { id: number; title: string; note: string; kind: string }, again = false): Letter => toClient({ subject: `${again ? 'Changed for you' : 'Ready for you'}: ${line(d.title)}`, label: 'Your project', name, title: line(d.title),
   say: d.kind === 'guide' ? ['I wrote this down for you. It stays on your page, so you can look it up any time.'] : [again ? 'I changed what you asked for.' : 'This is ready for you to try.', "Open it on your phone, and then tell me: it looks good, or what you'd like changed."], ...(d.kind === 'guide' ? {} : quoted(cut(d.note.trim(), 1500))), button: d.kind === 'guide' ? 'Read it' : 'Have a look', at: `yours/${d.id}` });
+/**
+ * A check-in (server/inputdocs.ts, Alex #242-243): we need their input. Warm and short, with how long it takes, and one button that opens it once they are signed in.
+ * `on`: the site's address or the project's name, as they know it. `again`: a reminder.
+ */
+export const checkInLetter = (name: string, o: { id: number; title: string; on: string; minutes: number; again?: boolean }): Letter => {
+  const who = first(name), on = line(o.on, 60), about = `about ${o.minutes} ${o.minutes === 1 ? 'minute' : 'minutes'}`;
+  return toClient({ subject: `${o.again ? 'Reminder: ' : ''}${who ? `${who}, a` : 'A'} quick check-in on ${on} (${about})`, label: 'Check-in', name, title: line(o.title),
+    say: [o.again ? `Your check-in on ${on} is still open. It saves as you go, so you can pick up where you left off.` : `We need your input on ${on} before the next step.`, `One question per screen, mostly a tap each. It takes ${about}, and it saves as you go.`],
+    button: o.again ? 'Continue the check-in' : 'Start the check-in', at: `checkin/${o.id}` });
+};
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */
 export const launchLetter = (name: string, p: { name: string; url: string | null }, owed: { label: string; amount: number; /** With two prices: what it costs by card. */ card?: number; /** The other ways set up, by name. */ others?: string; due: string; /** Only when nothing else is open. */ link?: string; /** Their payments open soon: nothing to pay yet. */ soon?: boolean } | null, cards: boolean, choice: boolean, /** Care agreed with the proposal: when it starts, or the handover (src/shared/careflow.ts). */ care = ''): Letter => toClient({ subject: `It's live: ${what(p.name)}`, label: 'Your project', name, title: "It's live.", say: ['Everybody can see it now:', "Please go through it once on your own phone today. If something isn't right, reply to this email and we'll fix it.",

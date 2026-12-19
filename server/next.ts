@@ -14,7 +14,7 @@ export const named = (t: string) => new Date(t.length === 10 ? `${t}T12:00:00Z` 
 /** One open matter of one person, as it comes from the database (see `matters` in platform.ts). */
 export interface Matter {
   person_id: number; id: number; title: string; at: string | null; due: string | null; /** For conversations: what they wrote last. Shown as plain text, like everything here. */ words?: string | null;
-  kind: 'unread' | 'unanswered' | 'failed' | 'lost' | 'address' | 'spam' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly' | 'card' | 'mockup' | 'invite';
+  kind: 'unread' | 'unanswered' | 'failed' | 'lost' | 'address' | 'spam' | 'request' | 'flagged' | 'note' | 'preview' | 'changes' | 'mine' | 'theirs' | 'plan' | 'payment' | 'project' | 'call' | 'called' | 'sent' | 'draft' | 'declined' | 'hello' | 'quiet' | 'quiet_thread' | 'silent' | 'reminded' | 'details' | 'handover' | 'review' | 'backup' | 'monthly' | 'card' | 'mockup' | 'invite' | 'answers';
 }
 /** Subjects that say nothing about what somebody wants. */
 const EMPTY = /^(messages in the portal|your idea|their message|\(no subject\)|hi|hello|hey|hi there|hello there|question|a question|quick question|website|web ?site|contact|inquiry|enquiry|request|message|idea|help|info|information|price|quote)[\s.!?:]*$/i;
@@ -55,6 +55,8 @@ export function things(list: Matter[], now = new Date()): Thing[] {
     else if (m.kind === 'note') add(3, `Answer the note on ${t}`, 'request', true, true);
     // Invites the client says they sent (access.ts): here the title names them. Waiting in their accounts, they expire, so they come early.
     else if (m.kind === 'invite') add(3.5, `Accept what they sent: ${m.title}. Then press Got it`, 'project', true, true, null);
+    // A check-in they sent (inputdocs.ts): here the title is the check-in's. It stays until Alex opens the answers.
+    else if (m.kind === 'answers') add(3.4, `Sent their answers: ${m.title}`, 'project', true, true, null);
     else if (m.kind === 'preview') add(4, `Approve the preview of ${t}`, 'request', true, true);
     else if (m.kind === 'changes') add(4, `Make the changes they asked for in ${t}`, 'project', true, true);
     else if (m.kind === 'mine') late ? add(5, `Overdue: ${m.title}`, 'project', true) : m.due === today ? add(8, `Due today: ${m.title}`, 'project') : close ? add(13, `By ${named(m.due!)}: ${m.title}`, 'project') : add(14, `Next step: ${m.title}`, 'project');
