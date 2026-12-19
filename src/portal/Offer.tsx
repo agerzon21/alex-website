@@ -24,7 +24,8 @@ export default function Offer({ o }: { o: Proposal }) {
   // The page refreshes by itself, so it remembers which version was read. Nobody accepts one they haven't seen.
   const [read, setRead] = useState(o.sent_at);
   // Saying yes is about the price once. Anything monthly is their choice after launch.
-  const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), free = !o.credit_line && !!o.line_free, words = careWords(o, line), mine = home.projects.find((x) => x.id === o.project_id), costs = runs(o, mine?.live_on), due = cards && !home.soon ? mine?.payments.find((x) => !x.paid_on && x.due_on) : undefined, c = cardsOf(o),
+  const cards = !!home.cards, deal = home.agreement, [known, setKnown] = useState(deal?.id), l = letterOf(o), { care, line } = monthly(o, NO_CREDIT), free = !o.credit_line && (!!o.line_free || care === 0), // Left out at no charge, or without care, which costs nothing either.
+     words = careWords(o, line), mine = home.projects.find((x) => x.id === o.project_id), costs = runs(o, mine?.live_on), due = cards && !home.soon ? mine?.payments.find((x) => !x.paid_on && x.due_on) : undefined, c = cardsOf(o),
     // Once the first payment is in, or it is live, this page is only what they agreed to. What to do now stands on Home.
     begun = !!mine && (isLive(mine) || mine.payments.some((x) => x.paid_on));
   // When the server knew first that something changed: the page has just told them, so the next tap counts for what is shown now.
