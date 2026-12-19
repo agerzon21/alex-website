@@ -30,7 +30,11 @@ export async function paymentTax(project: number, amount: number, monthly: boole
   return { tax_rate: r, tax_cents: monthly ? careCents(amount, r, hosting) : taxCents(amount, r) };
 }
 
-/** admin/tax: the setting, and the last two quarters, because that is how Pennsylvania asks for it at first. */
+/**
+ * admin/tax: the setting, and the last two quarters, because that is how Pennsylvania asks for it at first.
+ * Every payment's tax that was kept counts, a test client's too (people.is_test): sales tax that came in is owed to the state, and a real client switched to test by mistake
+ * must never make the return too low. `test` names the part of `cents` from test clients and `who` their names, so Alex refunds it in Stripe (then it comes off by itself) or files it with the rest.
+ */
 export async function tax(b: Row | null) {
   const now = await setting();
   if (b) {
@@ -40,7 +44,7 @@ export async function tax(b: Row | null) {
     if (next.on && !next.sites && !next.apps && !next.care) throw new Fail(400, 'Choose at least one thing it is charged on.');
     await q(`INSERT INTO settings (key, value) VALUES ('sales_tax', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(next)]);
   }
-  const quarters = await q(`SELECT s.a::date::text AS "from", (s.a + interval '3 months')::date::text AS until, COALESCE(sum(${KEPT_TAX}), 0)::int AS cents FROM (SELECT date_trunc('quarter', now() AT TIME ZONE 'America/New_York') - n * interval '3 months' AS a FROM generate_series(0, 1) n) s
-    LEFT JOIN payments y ON y.paid_on >= s.a AND y.paid_on < s.a + interval '3 months' AND NOT EXISTS (SELECT 1 FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = y.project_id AND h.is_test) GROUP BY s.a ORDER BY s.a DESC`);
+  const quarters = await q(`SELECT s.a::date::text AS "from", (s.a + interval '3 months')::date::text AS until, COALESCE(sum(${KEPT_TAX}), 0)::int AS cents, COALESCE(sum(${KEPT_TAX}) FILTER (WHERE h.is_test), 0)::int AS test, COALESCE(array_agg(DISTINCT COALESCE(NULLIF(h.name, ''), h.email)) FILTER (WHERE h.is_test AND ${KEPT_TAX} <> 0), '{}') AS who FROM (SELECT date_trunc('quarter', now() AT TIME ZONE 'America/New_York') - n * interval '3 months' AS a FROM generate_series(0, 1) n) s
+    LEFT JOIN payments y ON y.paid_on >= s.a AND y.paid_on < s.a + interval '3 months' LEFT JOIN projects p ON p.id = y.project_id LEFT JOIN people h ON h.id = p.person_id GROUP BY s.a ORDER BY s.a DESC`);
   return { tax: b ? await setting() : now, quarters };
 }
