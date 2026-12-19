@@ -274,8 +274,8 @@ function useGrow() {
   return [setEl, k] as const;
 }
 /**
- * Two prices are always on, but the lower one only shows when a way to pay without a card is set up under Money (src/shared/pay.ts). Without one the client reads only the card price,
- * which has Stripe's fee in it (G-101 would have read $2,111.86 instead of $2,050, December 19, 2026). A quiet note beside the total says so, with the way to Money; it never blocks sending.
+ * Two prices are always on (src/shared/pay.ts). Without a way to pay without a card set up under Money, the client still reads the agreed price "by Zelle, Venmo or Cash App", but has
+ * no handle to send it to, so only the card price, with Stripe's fee in it, can really be paid (G-101: $2,111.86 instead of $2,050, December 19, 2026). A quiet note beside the total says so, with the way to Money; it never blocks sending.
  */
 function OnlyCard({ f, tax, name, wide }: { f: Form; tax: Proposal['tax']; name: string; wide?: boolean }) {
   const ways = useData<{ ways: Parameters<typeof waysNamed>[0] }>('admin/ways').data, c = cardsOf({ ...f, tax });
