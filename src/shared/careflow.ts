@@ -158,9 +158,9 @@ export const promoTax = (dollars: number, monthly: number, tax: number) => (tax 
 /** How many of the promotion's charges are still to come, from the next charge `next` up to its end: "2 of 3 months left". */
 export function monthsLeft(next: string | null, ends: string, p: CarePromo): number {
   if (!next) return p.months;
-  let n = 0;
-  for (let k = 0; k < p.months; k++) if (addMonths(next, k) < ends) n++;
-  return n;
+  // Counted in calendar months, so a first charge on the 31st, which Stripe moves to a shorter month's last day, still counts right: Jan 31 to Apr 30 with the next charge on Feb 28 is 2.
+  const at = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+  return Math.max(0, Math.min(p.months, at(ends) - at(next)));
 }
 /** The card price of a prepaid promotion's one payment, before tax, beside its agreed price (two prices, src/shared/pay.ts). `rate`: the sales tax on care, in percent. Null for half price. */
 export const promoCard = (p: CarePromo | null | undefined, rate = 0) => (p?.kind === 'prepaid' ? cardOf(p.dollars * 100, rate).item / 100 : null);

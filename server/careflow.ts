@@ -35,7 +35,9 @@ export async function careReminders(only: number | null = null): Promise<number>
     if (!plan) continue;
     const promo = plan.promo ?? null, pre = promo?.kind === 'prepaid';
     // Prepaid: the months are one payment, due on the day care starts, from launch on (nothing can be paid for care before the site is live).
-    if (promo?.kind === 'prepaid' && waiting && plan.agreed!.starts) await prepaidDue(id, since, plan.agreed!.starts, promo, plan).catch((e) => console.error('prepaid care:', e?.message));
+    // Also once the card is in: a card added the morning the launch day came, before any check, would otherwise leave the prepaid months unpaid.
+    const startsOn = waiting ? plan.agreed!.starts : running && promo?.kind === 'prepaid' ? promo.due ?? null : null;
+    if (promo?.kind === 'prepaid' && startsOn) await prepaidDue(id, since, startsOn, promo, plan).catch((e) => console.error('prepaid care:', e?.message));
     // The day care starts (the first charge, or for prepaid its one payment), and the day the card plan first charges, from the card plan once it is in, or as agreed until then.
     const first = running ? (pre ? promo!.due ?? null : plan.first_on!) : waiting ? plan.agreed!.starts : null, card = waiting ? cardFirst(plan.agreed!.starts, promo) : null;
     if (waiting && card && card <= today) {
@@ -67,8 +69,9 @@ async function prepaidDue(id: number, since: string, at: string, p: CarePromo & 
   const rate = plan.by?.rate ?? 0, tax = rate ? careCents(p.dollars, rate, 0) : 0;
   await q(`INSERT INTO payments (project_id, label, amount, due_on, tax_rate, tax_cents, dual, care_months, care_for) VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8) ON CONFLICT DO NOTHING`,
     [id, `Care, ${p.months === 1 ? '1 month' : `${p.months} months`} paid in advance`, p.dollars, at, rate, tax, p.months, since]);
+  // A later day always (a later launch moves care's start, never earlier than the payment says); an earlier one only until the reminder went out.
   await q(`UPDATE payments SET due_on = $3 WHERE project_id = $1 AND care_for = $2 AND paid_on IS NULL AND stripe_pi IS NULL AND due_on IS DISTINCT FROM $3::date
-    AND NOT EXISTS (SELECT 1 FROM care_notices WHERE project_id = $1 AND kind = 'soon' AND (at AT TIME ZONE '${TZ}')::date >= $2::date)`, [id, since, at]);
+    AND (due_on < $3::date OR NOT EXISTS (SELECT 1 FROM care_notices WHERE project_id = $1 AND kind = 'soon' AND (at AT TIME ZONE '${TZ}')::date >= $2::date))`, [id, since, at]);
 }
 
 /**

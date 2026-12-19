@@ -104,14 +104,18 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
     const { rate, hosting } = careBy(tax, r as { tax_rate: number | null }, r.agreed), on = (dollars: number) => careCents(dollars, rate, hosting), extra: Partial<Plan> = rate ? { by: { rate, hosting }, ...(line ? { line_tax: on(line) / 100 } : {}) } : {};
     // A promotion signed with the plan (src/shared/careflow.ts), on Monthly only, for a card plan started for this yes, while it lasts (`promoNow`).
     const promo: CarePromo | null = r.care_plan === 'month' && r.care_since && isPromo(r.care_promo) ? r.care_promo : null;
-    if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: (r.cents - r.tax_cents) / 100, line, ...free, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at), ...(r.status === 'trialing' ? { first_on: day(r.renews_at) } : {}), ...(r.every === 'year' ? { every: 'year' as const } : {}), ...taxed(r.tax_cents), ...extra, ...promoNow(promo && r.what === 'care' && r.plan_on >= r.care_since ? promo : null, r) });
-    else if (r.care_plan && r.care_since && (!r.status || (r.status === 'canceled' && !!r.ended_at && day(r.ended_at)! < r.care_since))) { // A plan that ended before this yes says nothing about it.
+    // The day care agreed with the proposal begins, with its first charge (see below); also for a promotion while the card plan runs, and to tell a plan that ended before it.
+    const live = r.launched ? r.live_day ?? dayOf() : null, due0 = r.care_since && charged(r.care_plan) ? firstCharge(r.care_since, live) : null, notice0 = due0 && inDays(NOTICE_DAYS, r.soon_at ?? new Date()), start = due0 && notice0 && notice0 > due0 ? notice0 : due0;
+    if (r.status && r.status !== 'canceled') out.set(r.id, { state: ['past_due', 'unpaid'].includes(r.status) ? 'late' : r.ends_at ? 'ending' : 'active', what: r.what, amount: (r.cents - r.tax_cents) / 100, line, ...free, renews_on: day(r.renews_at), ends_on: day(r.ends_at), failed_on: day(r.failed_at), ...(r.status === 'trialing' ? { first_on: day(r.renews_at) } : {}), ...(r.every === 'year' ? { every: 'year' as const } : {}), ...taxed(r.tax_cents), ...extra, ...promoNow(promo && r.what === 'care' && r.plan_on >= r.care_since ? promo : null, r, start) });
+    // A plan that ended before this yes says nothing about it, and neither does one started for it that ended before care began (prepaid cancelled with the card in, ended at once):
+    // then "Keep care" and the guards on starting a plan still see what was agreed.
+    else if (r.care_plan && r.care_since && (!r.status || (r.status === 'canceled' && !!r.ended_at && (day(r.ended_at)! < r.care_since || (r.plan_on >= r.care_since && (!start || day(r.ended_at)! < start)))))) {
       // Care agreed with the proposal (src/shared/careflow.ts), shown from the yes on, before launch too. Nothing is charged before the site is live, and only by the card plan the client starts:
       // its first charge is the later of 30 days after the yes or a week after launch. Without care, or cancelled before it began, `starts` is the day of the handover.
       // The first charge also comes at least NOTICE_DAYS after the reminder (careflow.ts), or from today while it hasn't gone out: a launch day written in the past, or a missed check,
       // never brings the charge closer than a week after the email that announces it.
-      const live = r.launched ? r.live_day ?? dayOf() : null, off = r.care_plan === 'none' || !!r.self_at, plan: CarePlan = off ? 'none' : r.care_plan, due = off ? null : firstCharge(r.care_since, live), notice = due && inDays(NOTICE_DAYS, r.soon_at ?? new Date());
-      const at = off ? handoverOn(r.care_since, live) : due && notice && notice > due ? notice : due;
+      const off = r.care_plan === 'none' || !!r.self_at, plan: CarePlan = off ? 'none' : r.care_plan;
+      const at = off ? handoverOn(r.care_since, live) : start;
       // Prepaid: the months are one payment on `at`, and the card plan's first charge is when they end (careflow.ts `cardFirst`). Half price: the first charge is half, as agreed.
       const deal = off ? null : promo, ends = deal && at ? promoEnds(at, deal) : null, pre = deal?.kind === 'prepaid' ? { due: r.prepaid?.due ?? at, paid: !!r.prepaid?.paid } : {};
       out.set(r.id, { ...none, amount: r.care_plan === 'none' ? 0 : care, state: off ? 'self' : 'offer', agreed: { plan, since: r.care_since, starts: at, consent: !!r.consent }, ...(!off && live && cards() ? { first_on: agreedWait(cardFirst(at, deal)) } : {}), ...(r.care_plan === 'none' ? {} : taxed(on(care))), ...extra, ...(deal ? { promo: { ...deal, ends, left: deal.months, ...pre } } : {}) });
@@ -128,7 +132,7 @@ export async function plansOf(projects: number[]): Promise<Map<number, Plan>> {
  * the months from that charge; over once its end has come, or when the coupon never went on and nothing waits any more. Prepaid: while the card plan waits for its first charge,
  * which is when the prepaid months end, with the one payment's day and whether it is in.
  */
-function promoNow(p: CarePromo | null, r: Row): Pick<Plan, 'promo'> {
+function promoNow(p: CarePromo | null, r: Row, start: string | null): Pick<Plan, 'promo'> {
   if (!p) return {};
   const today = dayOf(), first = r.status === 'trialing' && r.renews_at ? dayOf(r.renews_at as Date) : null, next = first ?? (r.renews_at ? dayOf(r.renews_at as Date) : null);
   if (p.kind === 'half') {
@@ -136,7 +140,7 @@ function promoNow(p: CarePromo | null, r: Row): Pick<Plan, 'promo'> {
     return ends && ends > today ? { promo: { ...p, ends, left: monthsLeft(next, ends, p) } } : {};
   }
   if (!first || first <= today) return {};
-  const due: string = r.prepaid?.due ?? addMonths(first, -p.months);
+  const due: string = r.prepaid?.due ?? start ?? addMonths(first, -p.months); // The payment's day, or the day care begins while it isn't made yet (careflow.ts prepaidDue makes it).
   let left = 0; for (let k = 1; k <= p.months; k++) if (addMonths(due, k) > today) left++;
   return { promo: { ...p, ends: first, left, due, paid: !!r.prepaid?.paid } };
 }
@@ -401,6 +405,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
       await stripe(`subscriptions/${encodeURIComponent(run.id)}`, 'DELETE').catch((e) => { console.error('stripe:', e?.status, e?.message); throw new Fail(502, `Stripe didn't answer, so nothing changed yet. Try again in a moment, or write to alex@gerz.dev.`); });
       await tx(async () => { await q(`DELETE FROM payments WHERE id = $1 AND paid_on IS NULL AND stripe_pi IS NULL`, [pre.id]); await q(`UPDATE projects SET self_at = now(), care = false, line_at = NULL WHERE id = $1 AND person_id = $2`, [id, me.id]); });
       await subscription(run.id).catch((e) => console.error('plan not read again:', e?.message));
+      await careEnding(id, new Date().toISOString()).catch((e) => console.error('care ending email:', e?.message)); // Their own email with the end date, as for any Cancel care.
       const on = handoverOn(p.care_since, p.live_on);
       await tell(id, `${who} cancelled care before it began: ${p.name}`, 'They cancelled the care agreed with the proposal.', `Their card plan ended at once and the prepaid payment was taken off their page. Nothing was charged. The first 30 days stay included. Hand over ${on ? `on ${named(on)}` : 'at launch, or 30 days after the yes if that is later'}: accounts, addresses and the instructions.`);
       return json({ ok: true });
@@ -723,12 +728,20 @@ export async function halfPrice(only: number | null = null): Promise<number> {
     try {
       const sub = await stripe(`subscriptions/${encodeURIComponent(r.id)}`), end = typeof sub.trial_end === 'number' ? dayOf(sub.trial_end * 1000) : null;
       if (sub.status !== 'trialing' || !end || days(today, end) > HALF_FROM || !sub.metadata?.agreed_promo) continue; // Read again: a later launch may have moved the first charge. Only a plan started for the promotion (its page said it) gets it.
-      if (!(Array.isArray(sub.discounts) && sub.discounts.length)) await stripe(`subscriptions/${encodeURIComponent(r.id)}`, { discounts: [{ coupon: await halfCoupon(months) }] }, `gerz-half-${r.id}-${end}`);
+      if (!(Array.isArray(sub.discounts) && sub.discounts.length)) await stripe(`subscriptions/${encodeURIComponent(r.id)}`, { discounts: [{ coupon: await halfCoupon(months) }] }, `gerz-half-${r.id}-${end}-${Math.floor(Date.now() / 36e5)}`); // The hour in the key: a coupon taken off (followLaunch) must go on again, not be answered from Stripe's memory of the first time.
       if (await one(`UPDATE plans SET promo_on = $2, promo_ends = $3 WHERE id = $1 AND promo_on IS NULL RETURNING id`, [r.id, today, addMonths(end, months)])) put++;
     } catch (e) {
       console.error('half price not on:', (e as Error).message);
       if (days(today, first) <= HALF_TO - 1 && (await tally(`half-late:${r.id}`, 40 * 86_400)) === 1) await tell(r.project, 'Half price is not on their care plan yet', 'Please check it in Stripe.', `Their care was agreed at half price for ${months === 1 ? 'the first month' : `the first ${months} months`}, and the first charge is on ${named(first)}, but Stripe didn't take the coupon. In Stripe, open the subscription and add the coupon "Half price, first ${months === 1 ? 'month' : `${months} months`}" (50% off, repeating ${months} months) before then, or refund half of each of those charges.`);
     }
+  }
+  // Missed altogether (the daily check didn't run in time): a plan for half price whose first charge came without it. Written down if the coupon is there after all, else Alex hears it once.
+  for (const r of await q(`SELECT s.id, s.project_id::int AS project, (p.care_promo->>'months')::int AS months FROM plans s JOIN projects p ON p.id = s.project_id WHERE p.care_plan = 'month' AND p.care_promo->>'kind' = 'half' AND p.care_since IS NOT NULL AND s.what = 'care'
+      AND s.status IN ('active','past_due','unpaid') AND s.promo_on IS NULL AND (s.created_at AT TIME ZONE '${TZ}')::date >= p.care_since AND NOT EXISTS (SELECT 1 FROM plans o WHERE o.project_id = p.id AND o.promo_on IS NOT NULL AND (o.created_at AT TIME ZONE '${TZ}')::date >= p.care_since) AND ($1::bigint IS NULL OR p.id = $1)`, [only])) {
+    const sub = await stripe(`subscriptions/${encodeURIComponent(r.id)}`).catch(() => null);
+    if (!sub?.metadata?.agreed_promo) continue;
+    if (Array.isArray(sub.discounts) && sub.discounts.length) { await q(`UPDATE plans SET promo_on = $2, promo_ends = $3 WHERE id = $1 AND promo_on IS NULL`, [r.id, dayOf(), addMonths(dayOf((sub.start_date ?? sub.created ?? Date.now() / 1000) * 1000), Number(r.months))]); continue; }
+    if ((await tally(`half-late:${r.id}`, 400 * 86_400)) === 1) await tell(r.project, 'Their first care charge came without the half price', 'Please refund it in Stripe.', `Their care was agreed at half price for ${Number(r.months) === 1 ? 'the first month' : `the first ${r.months} months`}, but the coupon wasn't on their plan when it charged. Refund half of each charge in those months in Stripe, or add the coupon "Half price, first ${Number(r.months) === 1 ? 'month' : `${r.months} months`}" to the subscription for the months still to come.`);
   }
   return put;
 }
@@ -747,9 +760,13 @@ async function invoice(id: string) {
     if (!(v.amount_paid > 0)) return;
     const pi = ref(v.payments?.data?.find((x: Row) => x.status === 'paid')?.payment?.payment_intent), on = dayOf((v.status_transitions?.paid_at ?? v.created) * 1000);
     // Whole dollars can't say $9.50 (half price, careflow.ts) without tax to take the cents: then what the card paid is kept beside them, as with two prices (`GOT`).
-    const [net, tx_] = split(v.amount_paid), odd = net * 100 + tx_ !== v.amount_paid ? v.amount_paid : null;
-    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, paid_on, method, monthly, stripe_invoice, stripe_plan, stripe_pi, tax_cents, card_cents) VALUES ($1,$2,$3,$4,$4,'Card',true,$5,$6,$7,$8,$9)
-      ON CONFLICT (stripe_invoice) DO UPDATE SET amount = EXCLUDED.amount, tax_cents = EXCLUDED.tax_cents, card_cents = EXCLUDED.card_cents, paid_on = EXCLUDED.paid_on, method = 'Card', failed_at = NULL, stripe_pi = EXCLUDED.stripe_pi WHERE y.paid_on IS NULL`, [plan.project_id, label, net, on, v.id, sub, pi, tx_, odd]);
+    // A discounted month (half price, careflow.ts) is $9.50, or $10.07 with its tax: whole dollars can't say it. Then what the card paid, and the tax in it, are kept beside them, as with
+    // two prices (`GOT`, `TAX_IN`), so the client's page and the sales tax report are exact. The tax is the tax line after its discount, or its share of what was paid.
+    const [net, tx_] = split(v.amount_paid), gross = sum(lines), offOf = (l: Row) => (Array.isArray(l.discount_amounts) ? l.discount_amounts.reduce((t: number, d: Row) => t + (Number(d.amount) || 0), 0) : null);
+    const taxLines = lines.filter((l) => OF_TAX.test(l.description ?? '')), told = taxLines.length && taxLines.every((l) => offOf(l) !== null) ? taxLines.reduce((t, l) => t + (l.amount ?? 0) - offOf(l)!, 0) : null;
+    const taxPaid = !plan.tax_cents && !own ? 0 : told ?? (own > 0 && gross > 0 ? Math.round((own * v.amount_paid) / gross) : tx_), odd = net * 100 + tx_ !== v.amount_paid || tx_ !== taxPaid;
+    await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, paid_on, method, monthly, stripe_invoice, stripe_plan, stripe_pi, tax_cents, card_cents, card_tax_cents) VALUES ($1,$2,$3,$4,$4,'Card',true,$5,$6,$7,$8,$9,$10)
+      ON CONFLICT (stripe_invoice) DO UPDATE SET amount = EXCLUDED.amount, tax_cents = EXCLUDED.tax_cents, card_cents = EXCLUDED.card_cents, card_tax_cents = EXCLUDED.card_tax_cents, paid_on = EXCLUDED.paid_on, method = 'Card', failed_at = NULL, stripe_pi = EXCLUDED.stripe_pi WHERE y.paid_on IS NULL`, [plan.project_id, label, net, on, v.id, sub, pi, tx_, odd ? v.amount_paid : null, odd ? taxPaid : null]);
     await keepFee(pi);
   } else if (v.status === 'open' && v.attempted && plan.status !== 'canceled') {
     await q(`INSERT INTO payments AS y (project_id, label, amount, due_on, monthly, stripe_invoice, stripe_plan, failed_at, tax_cents) VALUES ($1,$2,$3,$4,true,$5,$6,now(),$7) ON CONFLICT (stripe_invoice) DO UPDATE SET failed_at = now() WHERE y.paid_on IS NULL`, [plan.project_id, label, split(v.amount_due)[0], dayOf(v.created * 1000), v.id, sub, split(v.amount_due)[1]]);
