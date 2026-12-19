@@ -277,7 +277,9 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'knowledge') {
     if (!id && !post) {
       const s = (await one(`SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, avg(kept) FILTER (WHERE status = 'sent')::real AS kept, (SELECT avg(kept) FROM (SELECT kept FROM drafts WHERE status = 'sent' ORDER BY id DESC LIMIT 10) x)::real AS lately FROM drafts`))!;
-      return json({ samples: await allSamples(), taught: await allTaught(), site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
+      return json({ samples: await allSamples(), taught: await allTaught(), site: siteFacts(),
+        // What its own lessons from Alex's edits saved by themselves (agent.ts learn, since December 19, 2026): for everybody, or for one client.
+        lessons: await q(`SELECT * FROM (SELECT 'k' || id AS key, id::int, text, NULL::int AS person, NULL AS name, created_at FROM knowledge WHERE learned AND status = 'active' UNION ALL SELECT 'm' || m.id, m.id::int, m.text, h.id::int, COALESCE(NULLIF(h.name, ''), h.email), m.created_at FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.source = 'edit' AND m.status = 'active') x ORDER BY created_at DESC LIMIT 40`), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
         theirs: await q(`SELECT m.id::int, m.text, h.id::int AS person, COALESCE(NULLIF(h.name, ''), h.email) AS name FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.status = 'proposed' ORDER BY m.id DESC LIMIT 50`) });
     }
     if (!id && post) { const text = str(body.text, 500), kind = ['fact', 'rule', 'style'].includes(body.kind) ? body.kind : 'fact'; if (!text) throw new Fail(400, 'Write something first.'); return json(await one(`INSERT INTO knowledge (kind, text) VALUES ($1,$2) RETURNING *`, [kind, text])); }

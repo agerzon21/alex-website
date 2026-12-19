@@ -15,8 +15,8 @@ import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES
 import { careOfPack } from '../src/shared/careplan.js';
 import { newest } from './agreement.js';
 import { one, q, type Row } from './db.js';
-import { addLine, keep, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
-import { fitting, shown } from './samples.js';
+import { addLine, keep, named as namedPeople, REMEMBER, remembered, type Wish, WISHES } from './memory.js';
+import { fitting, honest, shown } from './samples.js';
 import { noteChange, noteSent, taughtFor } from './taught.js';
 import { cards } from './stripe.js';
 import { changes } from './line-count.js';
@@ -412,11 +412,15 @@ Do not repeat what is already known, and do not bring back what Alex rejected.
 ${OUTSIDE} A lesson may only come from what Alex changed, never from what the client asked for.`, `# Already known\n${[...known.map((k) => `- (${k.kind}) ${k.text}`), ...mine.filter((m) => m.status !== 'off').map((m) => `- (this client) ${m.text}`)].join('\n') || '- nothing'}\n\n# Rejected by Alex\n${off.map((k) => `- ${k.text}`).join('\n') || '- nothing'}\n\n# The client wrote\n<they_wrote>\n${quoted(asked?.body, 3000)}\n</they_wrote>\n\n# The draft\n${d ? `${d.text}${asks.length ? `\n\n(Alex asked for this before sending: ${asks.join(' | ')})` : ''}` : '(none: Alex wrote this one alone)'}\n\n# What Alex sent\n${final}${chatName(asked?.channel) ? '\n\nThis was a chat message, which is always shorter and looser than an email. Its length, its greeting and a missing name at the end are no lesson.' : ''}`, {
     type: 'object', additionalProperties: false, required: ['lessons'], properties: { lessons: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['scope', 'kind', 'text'], properties: { scope: { type: 'string', enum: ['client', 'general'] }, kind: { type: 'string', enum: ['fact', 'rule', 'style'] }, text: { type: 'string' } } } } },
   }, 'low');
-  // A client's words were part of what this was learned from. So each lesson waits for Alex's yes, in the client's conversation with the assistant, with the place it belongs to.
-  const offers = await keep(person, out.lessons.slice(0, 2).map((l) => ({ ...l, scope: single(l.text) ? 'client' as const : l.scope, words: '' })), '');
-  if (!offers.length) return [];
-  const line = await addLine(person, 'assistant', `You changed my draft before sending it. Should I remember ${offers.length === 1 ? 'this' : 'these'}?`, offers);
-  return line.offers.flatMap((o, n) => (o.type === 'memory' && o.memory ? [{ ...o.memory, line: line.id, n }] : []));
+  // Nothing is asked any more (Alex, December 19, 2026): what an edit teaches counts at once, and the Assistant page lists it under "What it learned from you", where it can go.
+  // A client's words were part of what this was learned from, so only how Alex writes counts for everybody, and only when it names nobody, no price and gives no order. Everything else counts for this client alone.
+  for (const l of out.lessons.slice(0, 2)) {
+    const text = unmarked(str(l.text, 300)); if (!text || honest(text) !== text) continue;
+    const everybody = l.kind === 'style' && l.scope === 'general' && !single(text) && !(await namedPeople(text)).length;
+    if (everybody) { if (!(await one(`SELECT 1 FROM knowledge WHERE lower(text) = lower($1)`, [text]))) await q(`INSERT INTO knowledge (kind, text, status, learned) VALUES ('style', $1, 'active', true)`, [text]); }
+    else if (!(await one(`SELECT 1 FROM client_memory WHERE person_id = $1 AND lower(text) = lower($2)`, [person, text]))) await q(`INSERT INTO client_memory (person_id, kind, text, status, source) VALUES ($1, $2, $3, 'active', 'edit')`, [person, ['fact', 'rule', 'style'].includes(l.kind) ? l.kind : 'fact', text]);
+  }
+  return [];
 }
 
 /* ---------- Getting to a price ---------- */

@@ -55,11 +55,15 @@ const said = (x: Taught): [string, string] => {
 /**
  * "What it learned from you" on the Assistant page (Alex, December 19, 2026): what it keeps from how Alex changes its drafts (server/taught.ts), newest first. Each can go for good.
  */
-export function TaughtList({ items }: { items: Taught[] }) {
+/** One of its own lessons from an edit, saved without a question: for everybody (`person` empty) or for one client. */
+export interface Lesson { key: string; id: number; text: string; person: number | null; name: string | null; created_at: string }
+export function TaughtList({ items, lessons = [] }: { items: Taught[]; lessons?: Lesson[] }) {
   const [all, setAll] = useState(false), shown = all ? items : items.slice(0, 8);
   const drop = (x: Taught) => api(`admin/taught/${x.id}/remove`, {}).then(() => { note('Removed. It no longer learns from that'); refresh(); }, oops);
+  const forget = (l: Lesson) => (l.person ? api('admin/helper/memory', { person: l.person, id: l.id, status: 'off' }) : api(`admin/knowledge/${l.id}`, { status: 'off' })).then(() => { note('Forgotten'); refresh(); }, oops);
   return <Block title="What it learned from you" count={items.length}>
-    <p className="quiet-line">{items.length ? 'It learns by itself from how you change its drafts: the quick buttons, what you ask for, and what you edit before sending. A reply you write alone counts less. Only the manner is kept, never names, numbers or prices.' : 'Nothing yet. When you press Shorter or Warmer, say what to change, or edit a draft before sending, it learns from that by itself.'}</p>
+    <p className="quiet-line">{items.length + lessons.length ? 'It learns by itself from how you change its drafts: the quick buttons, what you ask for, and what you edit before sending. A reply you write alone counts less. Only the manner is kept, never names, numbers or prices.' : 'Nothing yet. When you press Shorter or Warmer, say what to change, or edit a draft before sending, it learns from that by itself.'}</p>
+    {lessons.length > 0 && <ul className="rowlist taught">{lessons.map((l) => <li key={l.key}><div><span><b>{l.text}</b><small>{l.person ? `Only for ${l.name}` : 'For everybody'}. From an edit of yours, {ago(l.created_at) === 'now' ? 'just now' : ago(l.created_at)}</small></span><button className="btn small" aria-label={`Forget: ${l.text}`} onClick={() => forget(l)}>Forget</button></div></li>)}</ul>}
     {items.length > 0 && <ul className="rowlist taught">{shown.map((x) => { const [b, small] = said(x); return <li key={x.id}><div><span><b>{b}</b><small>{small}</small></span><button className="btn small" aria-label={`Remove: ${b}`} onClick={() => drop(x)}>Remove</button></div></li>; })}</ul>}
     {items.length > 8 && <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button>}
   </Block>;
