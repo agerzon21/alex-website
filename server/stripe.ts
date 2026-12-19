@@ -315,7 +315,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
   // Cancel care: one click and a confirm step on their page (src/portal/CareTerms.tsx). It runs to the end of the paid month, then the handover; Stripe isn't asked to refund anything.
   if (b.choice === 'cancel' || b.choice === 'keep') {
     const stop = b.choice === 'cancel', run = cards() ? await one(`SELECT id FROM plans WHERE project_id = $1 AND what = 'care' AND status IN ${RUNNING} ORDER BY created_at DESC LIMIT 1`, [id]) : undefined;
-    if (!run || !plan || plan.what !== 'care' || !['active', 'late', 'ending'].includes(plan.state)) throw new Fail(409, stop ? 'There is no care by card to cancel here. Reload the page to see what is new, or write to me.' : 'There is nothing to keep here. Reload the page to see what is new.');
+    if (!run || !plan || plan.what !== 'care' || !['active', 'late', 'ending'].includes(plan.state)) throw new Fail(409, stop ? 'There is no care by card to cancel here. Reload the page to see what is new, or write to us.' : 'There is nothing to keep here. Reload the page to see what is new.');
     if (stop === !!plan.ends_on) return json({ ok: true }); // Already as they want it, from another tab or a second tap.
     await limit(`pay:${me.id}`, 40, 3600);
     await stripe(`subscriptions/${encodeURIComponent(run.id)}`, { cancel_at_period_end: stop }).catch((e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.code, e.message); throw new Fail(502, `Stripe didn't answer, so nothing changed yet. Try again in a moment, or write to alex@gerz.dev.`); });

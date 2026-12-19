@@ -56,7 +56,7 @@ export function CareStart({ p, plan, busy, back, go }: { p: Proj; plan: Plan; bu
   const start = () => { if (!s) return; if (!ok) { setErr('Tick the box to agree to the Care terms first.'); document.getElementById('care-yes')?.focus(); return; } setErr(''); go({ care_terms: s.id, care_key: s.key, care_ok: true }); };
   return <section className="group carestart" aria-labelledby="care-h"><h2 id="care-h" ref={h} tabIndex={-1}>Start care</h2><div className="sheet">
     <dl className="costs">
-      <div><dt>Care for {p.name}{!plan.tax && ', every month'}<span>Hosting, updates, backups, small changes, and a reply within 24 hours. <a href="#help">What it includes</a></span></dt><dd>{money(plan.amount)}</dd></div>
+      <div><dt>Care for {p.name}{!plan.tax && ', every month'}<span>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts, and reply within 24 hours. <a href="#help">What it includes</a></span></dt><dd>{money(plan.amount)}</dd></div>
       {!!plan.tax && <><div><dt>Sales tax<span>Every month, on top</span></dt><dd>{money(plan.tax)}</dd></div><div><dt>Every month, together</dt><dd>{sum}</dd></div></>}
     </dl>
     <ul className="points careplain">
@@ -84,7 +84,7 @@ export function CancelCare({ p, children }: { p: Proj; children?: ReactNode }) {
   const [sure, setSure] = useState(false), [busy, choose] = useChoice(p), plan = p.plan!, until = plan.first_on ?? plan.renews_on;
   if (!sure) return <div className="acts">{children}<button className="calm" onClick={() => setSure(true)}>Cancel care</button></div>;
   return <div className="sure cancelcare" role="group" aria-labelledby={`cancel-${p.id}`}>
-    <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? {until ? `It runs until ${day(until)}` : 'It runs to the end of the month you paid for'}, and nothing more is charged. Then we hand everything over to you.</p>
+    <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? {until ? `It runs until ${day(until)}` : 'It runs to the end of the month you paid for'}, and nothing more is charged. Then we hand over the code and remove our access.</p>
     <button className="calm" aria-disabled={busy || undefined} onClick={() => !busy && choose('cancel', 'Care is cancelled. We emailed you the end date.')}>{busy && <Dots />}Yes, cancel care</button>
     <button className="link" autoFocus onClick={() => setSure(false)}>Keep care</button>
   </div>;
