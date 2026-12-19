@@ -73,6 +73,8 @@ export async function asked(f: Facts, b: Row): Promise<Row | null> {
   const t = await newestCare();
   if (!t || !(f.monthly > 0)) return null;
   const s = shownFor(t, f);
+  // A page opened before the Care terms were published sends nothing about them: a 409 makes it read itself again (Pay.tsx `useLeave`), and then it shows the box.
+  if (b.care_terms === undefined && b.care_key === undefined && b.care_ok === undefined) throw new Fail(409, 'We published Care terms since you opened this page. Please read them, then tick the box under them.');
   if (b.care_ok !== true) throw new Fail(400, 'Tick the box to agree to the Care terms first.');
   if (Number(b.care_terms) !== t.id || b.care_key !== s.key) throw new Fail(409, 'The Care terms or your price changed since you opened this page. Please read them once more, then tick the box again.');
   return { terms: { id: t.id, published: s.created_at, text: t.text }, text: s.text, box: s.box, key: s.key, plan: { monthly: f.monthly, tax: f.tax ?? 0, interval: 'month', size: f.size ?? null, first_on: f.first_on, from: f.from }, how: 'Signed in to their page with a one-time code sent to their email, then ticked the box.' };
