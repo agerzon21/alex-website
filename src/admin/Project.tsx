@@ -19,6 +19,7 @@ import { Care, useCareNext } from './Care';
 import { CarePlanBox } from './CareSize';
 import { Line } from './Line';
 import { Access } from './Access';
+import { InputDocs } from './InputDocs';
 import { Agenda } from './Dates';
 import { Lead, RequestRow } from './Requests';
 import { change, create, hold, mailed, note, oops, refresh, remove, settled, useData } from './store';
@@ -81,6 +82,8 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
         <div className="col">
           {active && <Build d={d} agent={agent} />}
           <Block title="Steps" className="stepsblock"><div className="sides">{([['me', 'You'], ['client', name]] as const).map(([side, l]) => <Steps key={side} who={side} title={l} project={p.id} list={steps.filter((s) => s.who === side)} next={Math.max(0, ...steps.map((s) => s.sort)) + 1} tick={tick} client={name} />)}</div></Block>
+          {/* What we need from them, as a check-in (Alex #242): right under the steps, where the work is. */}
+          <InputDocs id={p.id} name={name} />
           <Block title={`What ${name} gets`} count={d.deliverables.length} act={<button className="txt" onClick={() => setGive('new')}>Add</button>}>{d.deliverables.length ? <ul className="rowlist gives">{d.deliverables.map((x) => <li key={x.id}><div><button className="rowtext" onClick={() => setGive(x)}><Icon n={x.kind} s={19} /><span><b>{x.title}</b><small className={x.status === 'changes' ? 'late' : ''}>{x.status === 'changes' ? `“${x.answer}”` : x.status === 'accepted' ? `Accepted ${x.answered_at ? since(x.answered_at) : ''}${x.answer ? `: “${x.answer}”` : ''}` : x.status === 'ready' ? `${name} can see it${x.kind === 'guide' ? '' : ', no answer yet'}` : 'Only you see it'}</small></span></button>{x.status === 'draft' || x.status === 'changes' ? <button className="btn small" onClick={() => showIt(x)}>{x.status === 'draft' ? `Show ${name}` : 'Ready again'}</button> : x.status === 'accepted' ? <span className="paid"><Icon n="check" s={18} /></span> : null}</div></li>)}</ul> : <p className="quiet-line">Links, files and instructions {name} should look at and accept.</p>}</Block>
           <Block title="Requests" count={d.requests.length}>{d.requests.length ? <ul className="rowlist">{d.requests.map((r) => <RequestRow key={r.id} r={r} who={false} />)}</ul> : <p className="quiet-line">{name} asks for changes on their page, and they show up here.</p>}</Block>
           {!active && <Build d={d} agent={agent} />}
