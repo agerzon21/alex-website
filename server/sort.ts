@@ -150,9 +150,9 @@ export async function sortNew(most = 3): Promise<number[]> {
 }
 const SHAPE = { type: 'object', additionalProperties: false, required: ['kind', 'sure'], properties: { kind: { type: 'string', enum: ['inbox', ...KINDS] }, sure: { type: 'boolean' } } };
 const SORT = `You sort one message that arrived in the business inbox of Alex Gerzon (gerz.dev), who builds websites and apps for small businesses. Decide where it belongs:
-- "inbox": a real or possible client, a client's partner, anybody asking about a website, an app, prices or work; a vendor, service or government employee writing to Alex as a person (an answer to his question, a real conversation); anything Alex has to answer or act on himself.
+- "inbox": a real or possible client, a client's partner, anybody asking about a website, an app, prices or work; a vendor, service or government employee writing to Alex as a person (an answer to their question, a real conversation); anything Alex has to answer or act on themself.
 - "spam": unsolicited sales offers (SEO, leads, marketing, development outsourcing), scams, phishing, mass mail, nonsense, robots filling in the form.
-- "personal": family, friends, private matters (a Secret Santa draw, a party), and Alex testing his own channels (a message such as "test" or "hello from gerz.dev" from Alex himself).
+- "personal": family, friends, private matters (a Secret Santa draw, a party), and Alex testing their own channels (a message such as "test" or "hello from gerz.dev" from Alex themself).
 - "accounts": automatic mail from services, banks and government about Alex's accounts: sign-in and verification codes, activation links, receipts, invoices, filings, welcomes, notices.
 - "other": anything else that is surely no client and needs no answer, such as an automatic reply.
 sure: true only when you are certain. When in doubt, answer "inbox" or sure false: a client lost in the wrong folder costs far more than one message too many in the inbox.
