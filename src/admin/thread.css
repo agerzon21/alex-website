@@ -188,3 +188,12 @@
 /* WhatsApp by its mark beside the conversation, so the moves stay on one line. The assistant under the box gives the letter most of the height. */
 .ib .ib-card .ib-moves .ib-wa{width:40px;padding:0}.ib-split .ib-reply>.as-open{max-height:45%}
 .ib-card .ib-brief>p:first-child:not(.ib-soft){font-size:15px}
+/* On a short screen (1440 by 900) the right column fits without scrolling: the letter and its box give way first, down to a few lines, so Send sits in its own row below the assistant under the box and covers nothing. */
+.ib-card{max-height:42%}
+.ib-split .ib-reply>.ib-letter{flex:1 1 auto;min-height:220px}
+.ib-split .ib-reply>.ib-letter>.rb{flex:1 1 auto;min-height:0}
+.ib .ib-split .ib-reply .ib-letter .rb-edit,.ib .ib-split .ib-reply .ib-letter>textarea,.ib .ib-split .ib-reply:has(>.as-open) .ib-letter :is(textarea,.rb-edit){flex:1 1 0;min-height:60px}
+.ib-split .ib-reply>.ib-bar,.ib-split .ib-reply:has(>.as-open)>.ib-bar{position:static;margin-top:auto}
+.ib-split .ib-reply>.ib-letter~.ib-bar{margin-top:12px}
+@media(max-height:1000px){.ib-split .as-hints{display:none}}
+.ib-split .ib-reply>.as-open{min-height:0}
