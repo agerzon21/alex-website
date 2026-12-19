@@ -63,7 +63,7 @@ async function stripe(path: string, how?: Row | 'DELETE', once?: string, ms = 12
 }
 const gone = (e: unknown) => e instanceof StripeFail && (e.status === 404 || e.code === 'resource_missing');
 /** For everything a client clicks: the reason goes into the log, and they read a calm sentence. */
-const calmly = async <T>(work: Promise<T>): Promise<T> => work.catch((e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.code, e.message); throw new Fail(502, "The card page didn't open. Nothing was charged. Try again in a moment, or write to me."); });
+const calmly = async <T>(work: Promise<T>): Promise<T> => work.catch((e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.code, e.message); throw new Fail(502, "The card page didn't open. Nothing was charged. Try again in a moment, or write to us."); });
 const ref = (v: any): string | null => (typeof v === 'string' ? v : typeof v?.id === 'string' ? v.id : null);
 const time = (s: unknown) => (typeof s === 'number' ? new Date(s * 1000).toISOString() : null);
 const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 ? 2 : 0 });
