@@ -82,12 +82,18 @@ ${CARE_TERMS_SCHEMA()}`;
  */
 function CARE_TERMS_SCHEMA() { return `
 CREATE TABLE IF NOT EXISTS care_terms (id int PRIMARY KEY, text text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS care_consents (id bigserial PRIMARY KEY, person_id bigint NOT NULL, project_id bigint NOT NULL, terms_id int NOT NULL, via text NOT NULL CHECK (via IN ('portal')), email text NOT NULL, name text, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS care_consents (id bigserial PRIMARY KEY, person_id bigint NOT NULL, project_id bigint NOT NULL, terms_id int NOT NULL, via text NOT NULL CHECK (via IN ('portal','proposal')), email text NOT NULL, name text, at timestamptz NOT NULL DEFAULT now(), copy jsonb NOT NULL);
 CREATE INDEX IF NOT EXISTS care_consents_person ON care_consents (person_id, at DESC);
 CREATE INDEX IF NOT EXISTS care_consents_project ON care_consents (project_id, at DESC);
 CREATE TABLE IF NOT EXISTS care_notices (id bigserial PRIMARY KEY, project_id bigint, kind text NOT NULL, email text NOT NULL, subject text NOT NULL, text text NOT NULL, sent boolean NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS care_notices_project ON care_notices (project_id, at DESC);
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS every text NOT NULL DEFAULT 'month' CHECK (every IN ('month','year'));
 DO $$ BEGIN
+  -- A yes can also come with a proposal that includes a plan (src/shared/careflow.ts): 'proposal'.
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'care_consents_via_check' AND pg_get_constraintdef(oid) NOT LIKE '%proposal%') THEN
+    ALTER TABLE care_consents DROP CONSTRAINT care_consents_via_check;
+    ALTER TABLE care_consents ADD CONSTRAINT care_consents_via_check CHECK (via IN ('portal','proposal'));
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'care_terms_fixed') THEN
     CREATE OR REPLACE FUNCTION care_terms_fixed() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''Published Care terms can never be changed.''; END';
     CREATE TRIGGER care_terms_fixed BEFORE UPDATE OR DELETE ON care_terms FOR EACH ROW EXECUTE FUNCTION care_terms_fixed();

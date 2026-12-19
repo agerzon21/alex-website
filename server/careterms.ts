@@ -1,5 +1,9 @@
 import { careBox, fillCare, longDate, notReady, plainCare, STATEMENT, type CareFacts } from '../src/shared/careterms.js';
-import type { Agreement, CareConsent, CareShown, Plan } from '../src/shared/platform.js';
+import type { Agreement, CareConsent, CareShown, Plan, Proposal } from '../src/shared/platform.js';
+import { acceptBox, charged } from '../src/shared/careflow.js';
+import { monthly } from '../src/shared/parts.js';
+import { careTax } from '../src/shared/tax.js';
+import { NO_CREDIT } from '../src/site/pricing.js';
 import { one, q, type Row } from './db.js';
 import { later } from './later.js';
 import { careEndsLetter, careStartedLetter } from './letters.js';
@@ -9,7 +13,8 @@ import { Fail, sha } from './util.js';
 /**
  * The Care terms: one page, published and kept like the agreement (agreement.ts), and a checkbox under them (docs/redesign/CARE-TERMS.md).
  * Until Alex publishes a version, nothing here shows anywhere and care starts as it did before.
- * Only starting care asks for the yes. Accepting a proposal never does: care is the client's choice after launch, so a project can be accepted without the Care terms.
+ * Starting care on the Payments page asks for the yes, and so does accepting a proposal with a plan agreed on the call (src/shared/careflow.ts, `proposalShown`): then the yes comes with the
+ * proposal ('proposal'), and adding the card later asks nothing more. A proposal with No care, or one sent before December 19, 2026, never asks.
  *
  * What the law asks of monthly care, and where it is:
  *   - the terms in full beside an unticked box before any charge: `shownFor`, src/portal/CareTerms.tsx, and stripe.ts `portalCards` refuses a start without the yes;
@@ -59,6 +64,25 @@ export function shownFor(t: Agreement, f: Facts, agreed: CareShown['agreed'] = n
   const created = new Date(t.created_at).toISOString(), text = fillCare(t.text, { ...f, version: t.id, date: created }), box = careBox(t.id);
   return { id: t.id, created_at: created, text, box, key: sha(`${text}\n${box}`).slice(0, 32), agreed };
 }
+/**
+ * The Care terms a proposal with a plan is accepted with (src/shared/careflow.ts): filled in with its price, and the box in its accept part, which names the plan,
+ * the price, when it starts and how to cancel. Null for a proposal without a plan, or while no Care terms are published (sending refuses that).
+ */
+export function proposalShown(t: Agreement | undefined, o: Pick<Proposal, 'monthly' | 'credit_line' | 'line_free' | 'tax' | 'care_plan' | 'care_size' | 'sent_at'>, email: string): (CareShown & { plan: 'month' | 'year'; care: number; tax: number }) | null {
+  const plan = o.care_plan, care = monthly(o, NO_CREDIT).care;
+  if (!charged(plan) || !(care > 0)) return null;
+  const tax = careTax(care, o.tax);
+  // While no Care terms are published (the editor warns), the box alone: the plan, the price, when it starts and cancelling. Version 0, and no text.
+  if (!t) { const box = acceptBox(null, plan, care, tax); return { id: 0, created_at: o.sent_at ?? new Date(0).toISOString(), text: '', box, key: sha(`\n${box}`).slice(0, 32), agreed: null, plan, care, tax }; }
+  const created = new Date(t.created_at).toISOString(), text = fillCare(t.text, { email, monthly: care, tax, size: o.care_size ?? null, version: t.id, date: created }), box = acceptBox(t.id, plan, care, tax);
+  return { id: t.id, created_at: created, text, box, key: sha(`${text}\n${box}`).slice(0, 32), agreed: null, plan, care, tax };
+}
+/** Their yes with the proposal, checked like `asked`: the box ticked, and the version, the price and the words the ones they were shown. The copy to keep, or a refusal. */
+export function proposalYes(s: NonNullable<ReturnType<typeof proposalShown>>, b: Row, number: string, t: Agreement | undefined): Row {
+  if (b.care_ok !== true) throw new Fail(400, 'Tick the box to agree to the Care terms first. Care after the first 30 days is part of this proposal.');
+  if (Number(b.care_terms) !== s.id || b.care_key !== s.key) throw new Fail(409, 'The Care terms or the price of care changed since you opened this page. Please read them once more, then tick the box again.');
+  return { terms: t ? { id: t.id, published: s.created_at, text: t.text } : null, text: s.text, box: s.box, key: s.key, plan: { monthly: s.care, tax: s.tax, interval: s.plan, ...(s.plan === 'year' ? { yearly: s.care * 10 } : {}), size: null, first_on: null, from: `proposal ${number}`, starts: 'the later of 30 days after the yes or launch' }, how: 'Signed in to their page with a one-time code sent to their email, then ticked the box in the accept part of the proposal and typed their full name.' };
+}
 /** Their newest yes for this project. */
 export const agreedOf = async (person: number, project: number): Promise<CareShown['agreed']> => {
   const r = await one(`SELECT at, terms_id FROM care_consents WHERE person_id = $1 AND project_id = $2 ORDER BY at DESC LIMIT 1`, [person, project]);
@@ -90,7 +114,7 @@ export const consentsOf = async (person: number): Promise<CareConsent[]> => (awa
   FROM care_consents c LEFT JOIN projects p ON p.id = c.project_id AND p.person_id = c.person_id WHERE c.person_id = $1 ORDER BY c.at DESC, c.id DESC LIMIT 20`, [person])) as CareConsent[];
 
 /** Sends the client an email about their care and keeps a copy of it. It never makes Stripe's message fail. */
-async function notice(projectId: number, kind: string, make: (h: Row) => { subject: string; html: string; text: string } | null) {
+export async function notice(projectId: number, kind: string, make: (h: Row) => { subject: string; html: string; text: string } | null) {
   const h = await one(`SELECT h.email, COALESCE(h.name, '') AS name, p.name AS project FROM projects p JOIN people h ON h.id = p.person_id WHERE p.id = $1`, [projectId]);
   if (!h?.email) return;
   const m = make(h);
@@ -102,10 +126,10 @@ async function notice(projectId: number, kind: string, make: (h: Row) => { subje
  * and the Care terms they ticked, word for word: the yes Stripe's page was opened with (its metadata `care_consent`), when it is one for this project, or else their newest.
  * Without a yes on record (care started before the terms were published) it has no terms to quote, and says where they are. `hand`: they paid by hand until now.
  */
-export async function careStarted(projectId: number, o: { cents: number; tax: number; first: string | null; next: string | null; consent?: unknown; hand?: boolean }) {
+export async function careStarted(projectId: number, o: { cents: number; tax: number; first: string | null; next: string | null; consent?: unknown; hand?: boolean; every?: 'year' }) {
   const named = /^\d{1,15}$/.test(String(o.consent ?? '')) ? Number(o.consent) : 0;
-  const yes = await one(`SELECT terms_id, copy->>'text' AS text FROM care_consents WHERE project_id = $1 AND via = 'portal' ORDER BY id = $2 DESC, at DESC LIMIT 1`, [projectId, named]);
-  await notice(projectId, 'started', (h) => careStartedLetter(h.name, { project: h.project, cents: o.cents, tax: o.tax, first: o.first, next: o.next, statement: STATEMENT, version: yes?.terms_id ?? null, terms: yes?.text ? plainCare(yes.text) : '', hand: !!o.hand }));
+  const yes = await one(`SELECT terms_id, copy->>'text' AS text FROM care_consents WHERE project_id = $1 ORDER BY id = $2 DESC, at DESC LIMIT 1`, [projectId, named]);
+  await notice(projectId, 'started', (h) => careStartedLetter(h.name, { project: h.project, cents: o.cents, tax: o.tax, first: o.first, next: o.next, statement: STATEMENT, version: yes?.terms_id ?? null, terms: yes?.text ? plainCare(yes.text) : '', hand: !!o.hand, every: o.every }));
 }
 /** Once care will end, by our Cancel care or in Stripe's page: the end date, and what happens at the handover. */
 export async function careEnding(projectId: number, ends: string) {

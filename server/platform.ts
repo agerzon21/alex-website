@@ -1,10 +1,13 @@
 import { runs } from '../src/shared/after.js';
 import { titleOf, withPictures } from '../src/shared/change.js';
-import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, partsClash, partsSum, type Letter } from '../src/shared/parts.js';
+import { DESIGN, EMPTY, JUDGE, LAUNCH, letterOf, monthly as careParts, partsClash, partsSum, type Letter } from '../src/shared/parts.js';
 import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE, type Next } from '../src/shared/platform.js';
-import { SIZES } from '../src/shared/careplan.js';
+import { chartMonthly, SIZES } from '../src/shared/careplan.js';
+import { charged, fixAfterLine, needsWhy, planPrice, type CarePlan } from '../src/shared/careflow.js';
+import { careReminders } from './careflow.js';
+import { NO_CREDIT } from '../src/site/pricing.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
 import { offerTax, whole } from '../src/shared/tax.js';
 import { assistant, gather, look, personOf } from './assistant.js';
@@ -76,7 +79,9 @@ async function matters(ids: number[] | null): Promise<Matter[]> {
         WHERE y.paid_on IS NULL AND NOT y.monthly AND y.due_on IS NOT NULL AND p.phase NOT IN ('paused','ended') AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.status <> 'failed' AND ${REAL} AND m.created_at > GREATEST(y.created_at, (y.due_on - 7)::timestamptz))`}
       UNION ALL SELECT p.person_id::int, p.id::int, string_agg(l.name, ', ' ORDER BY l.sort, l.id), (min(l.sent_on) + time '12:00')::timestamptz, NULL, NULL, 'invite' FROM access_lines l JOIN projects p ON p.id = l.project_id
         WHERE l.sent_on IS NOT NULL AND l.got_on IS NULL AND l.removed_on IS NULL AND p.phase <> 'ended' AND NOT EXISTS (SELECT 1 FROM access_handoffs h WHERE h.project_id = p.id) GROUP BY p.person_id, p.id
-      UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
+      -- Without care, or care cancelled: the handover. With care agreed on the proposal (src/shared/careflow.ts) not before the 30 included days are over, or launch if that is later.
+      UNION ALL SELECT p.person_id::int, p.id::int, p.name, p.self_at, NULL, NULL, 'handover' FROM projects p WHERE p.phase = 'live' AND (p.self_at IS NOT NULL OR p.care_plan = 'none' OR EXISTS (SELECT 1 FROM plans WHERE project_id = p.id AND status = 'canceled')) AND NOT p.care
+        AND (p.care_since IS NULL OR GREATEST(p.care_since + 30, COALESCE(p.live_on, ${TODAY})) <= ${TODAY}) AND NOT EXISTS (SELECT 1 FROM deliverables WHERE project_id = p.id AND kind = 'guide')
       UNION ALL SELECT p.person_id::int, t.id::int, p.name, NULL, NULL, NULL, 'review' FROM projects p JOIN LATERAL (SELECT id FROM threads WHERE person_id = p.person_id AND folder <> 'junk' ORDER BY last_at DESC LIMIT 1) t ON true
         WHERE p.phase = 'live' AND p.live_on BETWEEN (now() - interval '45 days')::date AND (now() - interval '10 days')::date AND NOT EXISTS (SELECT 1 FROM payments WHERE project_id = p.id AND paid_on IS NULL AND NOT (monthly AND due_on > now()::date)) AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads o ON o.id = m.thread_id WHERE o.person_id = p.person_id AND m.direction = 'out' AND m.body ~* '\\mreview') AND NOT EXISTS (SELECT 1 FROM reviews WHERE project_id = p.id)
       UNION ALL SELECT h.id::int, h.id::int, '', h.mail_bad_at, NULL, NULL, CASE h.mail_bad WHEN 'complained' THEN 'spam' ELSE 'address' END FROM people h WHERE h.mail_bad_at > now() - interval '14 days' AND h.stage <> 'lost' AND ${SEEN('h')} -- Two weeks on Today, for good on their page.
@@ -274,9 +279,15 @@ async function saveProject(id: number, b: Row) {
   // Something new can go live on a site that already is; then the form says so with `tell`.
   if (!old || now.phase !== 'live' || (old.phase === 'live' && !('tell' in b))) return now;
   const owed = await launched(id);
-  if (b.tell !== true) return now;
-  const h = (await personOf(id))!;
-  return { ...now, emailed: await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && (await plansOf([id])).get(id)?.state === 'offer')) };
+  // Care agreed with the proposal: its reminder, if the first charge is a week away already (careflow.ts). After the launch email, which says the day too.
+  const reminders = () => careReminders(id).catch((e) => console.error('care reminder:', e.message));
+  if (b.tell !== true) { await reminders(); return now; }
+  const h = (await personOf(id))!, plan = (await plansOf([id])).get(id), deal = plan?.agreed;
+  const care = !deal ? '' : deal.plan === 'none' ? (deal.starts ? `Your first 30 days are included until ${named(deal.starts)}. Then we hand everything over: the code with a short guide, and we remove our access.` : '')
+    : deal.starts ? `Care starts on ${named(deal.starts)}, as agreed: ${planPrice(deal.plan, plan!.amount)}${plan!.tax ? ' plus sales tax' : ''}. ${cards() ? `Please add your card on your page before then. Nothing is charged before ${named(deal.starts)}, and you can cancel any time.` : "We'll write to you about how to pay. You can cancel any time on your page."}` : '';
+  const emailed = await tellClient(h.email, launchLetter(h.name, { name: now.name, url: now.url }, owed, cards(), now.monthly > 0 && plan?.state === 'offer' && !deal, care));
+  await reminders();
+  return { ...now, emailed };
 }
 /** The link to pay without signing in, for an email about money: only when exactly one payment is due or will be, so it can't be the wrong one. */
 export async function onlyOpen(id: number): Promise<string | undefined> {
@@ -395,7 +406,7 @@ const items: Parse = (v) => {
   if (l.reduce((t, x) => t + x.price, 0) < 0) no('The discount is larger than the parts. Make it smaller first.');
   return JSON.stringify(l);
 };
-const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day, care_size: careSize, care_words: text(2000) };
+const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day, care_size: careSize, care_words: text(2000), /** Agreed on the call (src/shared/careflow.ts). The guide price is fixed when it is sent. */ care_plan: oneOf('month', 'year', 'none'), care_why: text(500) };
 /** One after the other, so that two tabs can't both believe they were first. */
 export const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });
 async function writeProposal(id: number, b: Row): Promise<Row> {
@@ -413,6 +424,7 @@ async function writeProposal(id: number, b: Row): Promise<Row> {
   }
   const all = { one_time: 0, deposit: 0, ...old, ...set };
   if (all.deposit > all.one_time) no('The deposit is larger than the price.');
+  if (set.care_plan === 'none') set.monthly = 0; // No care: nothing a month, whatever the field said.
   // A proposal that still has its parts inside `intro` gets its fields as soon as one of them, or the opening, is changed.
   if (PARTS.some((k) => k in set)) {
     const now = { ...(old ?? EMPTY), ...Object.fromEntries(PARTS.filter((k) => k in set).map((k) => [k, k === 'intro' || k === 'after' ? set[k] : JSON.parse(set[k])])) } as Letter, was = old ? letterOf(old as unknown as Letter) : EMPTY, folded = !!old && !old.needs.length && !old.steps.length && !old.without.length && !old.after;
@@ -444,6 +456,17 @@ async function sendProposal(id: number, shown: unknown) {
   const priced = o as { items: { price: number }[]; one_time: number }, parts = partsSum(priced); // Never a client reading part prices that don't add up to what they agree to.
   if (partsClash(priced)) no(`The parts add up to $${parts.toLocaleString('en-US')}, but the total says $${Number(o.one_time).toLocaleString('en-US')}. Make them agree, then send it.`);
   if (o.valid_until && o.valid_until < dayOf()) no('The last day to accept is in the past. Choose a new one.');
+  // Care as agreed on the call (src/shared/careflow.ts). The editor gives every draft its plan (an older one with care offered is Monthly at that price, one without is No care),
+  // and so did the upgrade (care-tables.ts). Without one it is sent as before December 19, 2026: the client chooses after launch.
+  const plan = o.care_plan as CarePlan | null, m = careParts(o as any, NO_CREDIT), care = Math.max(0, m.care - m.line), normal = charged(plan) && o.care_size ? chartMonthly(o.care_size, false) : null;
+  if (charged(plan) && !(care > 0)) no('Give care its price, or choose No care.');
+  if (charged(plan) && needsWhy(normal, care) && !String(o.care_why ?? '').trim()) no(`Care is above the usual $${normal} a month for size ${o.care_size}. Write why, for the client, or use the recommended price.`);
+  if (plan) {
+    // An older line under "Not included" about care after the first month says what was agreed now (Alex, December 19).
+    const without = fixAfterLine(o.without, plan, m.care);
+    await q(`UPDATE proposals SET care_normal = $2, monthly = CASE WHEN care_plan = 'none' THEN 0 ELSE monthly END, without = $3::jsonb WHERE id = $1 AND status <> 'accepted'`, [id, normal, JSON.stringify(without)]);
+    Object.assign(o, { care_normal: normal, without, ...(plan === 'none' ? { monthly: 0 } : {}) });
+  }
   const tax = offerTax(await taxOn(), h as { tax_rate: number | null }, o as any);
   // Milliseconds only: the client sends this moment back when accepting, as proof of which version they read.
   const sent = await one(`UPDATE proposals SET status = 'sent', tax = $3::jsonb, sent_at = date_trunc('milliseconds', now()), seen_at = NULL, answered_at = NULL WHERE id = $1 AND status <> 'accepted' AND sent_at IS NOT DISTINCT FROM $2::timestamptz RETURNING sent_at`, [id, o.sent_at, tax && JSON.stringify(tax)]);

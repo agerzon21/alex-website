@@ -15,4 +15,12 @@ CREATE TABLE IF NOT EXISTS plan_items (
   cents int NOT NULL DEFAULT 0 CHECK (cents >= 0), every text NOT NULL DEFAULT 'month' CHECK (every IN ('month','year','once')), needed boolean NOT NULL DEFAULT true, about boolean NOT NULL DEFAULT false, note text NOT NULL DEFAULT '',
   sort int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS plan_items_project ON plan_items (project_id);
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_plan text CHECK (care_plan IN ('month','year','none')) /* agreed on the call (src/shared/careflow.ts); null: sent before December 19, 2026, chosen after launch */;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_normal int /* the guide price a month it was sent with, care alone */;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_why text NOT NULL DEFAULT '' /* why care is above the guide price, for the client */;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_plan text CHECK (care_plan IN ('month','year','none'));
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_since date /* the day the proposal with the plan was accepted: the first of the 30 included days */;
+DO $$ BEGIN /* Drafts from before the plans: care offered is Monthly at that price, none is No care (Alex, December 19, 2026). Sent and accepted ones keep what they said. */
+  UPDATE proposals SET care_plan = CASE WHEN monthly > 0 THEN 'month' ELSE 'none' END WHERE status = 'draft' AND care_plan IS NULL;
+END $$;
 `;

@@ -6,6 +6,7 @@ import { NO_CREDIT } from '../site/pricing';
 import { groupsOf, isSplit } from '../shared/groups';
 import { partPrice } from '../shared/discount';
 import { byCard } from '../shared/pay';
+import { INCLUDED_DAYS, planPrice } from '../shared/careflow';
 import { useOthers } from './Ways';
 import { careCents, kindRate, payRate, plusTax, rateFor, taxCents, whole } from '../shared/tax';
 import { api, money } from './api';
@@ -42,7 +43,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
   const phase = (k: Phase) => k === 'live' && !p.live_on ? setLaunch(true) : change('projects', p, { phase: k }, k === 'live' ? `${p.name} is live` : k === 'paused' ? 'The project is paused' : k === 'ended' ? 'The project is over' : `Now in ${phaseName(k).toLowerCase()}`);
   const tick = (s: Step, on: boolean) => on && LAUNCH.test(s.title) ? setLaunch(true) : change('steps', s, { done_at: on ? new Date().toISOString() : null }, on ? `Done: ${s.title}` : `Open again: ${s.title}`);
   const write = <button className="btn" onClick={() => writeTo(who)}>Write to {name}</button>, how = who.next?.where === 'project' && who.next.what.startsWith('Tell them how to pay') ? who.next.what.replace('Tell them', `Tell ${name}`) : '', shown = d.deliverables.find((x) => x.status === 'ready' && x.kind !== 'guide'), made = d.deliverables.find((x) => x.status === 'draft' && x.kind !== 'guide'), owed = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on && x.due_on < today()), first1 = open[0], later1 = p.phase === 'live' && !open.length ? d.payments.find((x) => !x.paid_on && !x.monthly && !x.due_on) : undefined;
-  const left = d.payments.reduce((n, x) => n + (x.paid_on || !x.due_on ? 0 : whole(x)), 0), soon = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on), alone = p.phase === 'live' && (d.plan?.state === 'self' || d.plan?.state === 'ended') && !d.deliverables.some((x) => x.kind === 'guide');
+  const left = d.payments.reduce((n, x) => n + (x.paid_on || !x.due_on ? 0 : whole(x)), 0), soon = d.payments.find((x) => !x.paid_on && !x.monthly && x.due_on), alone = p.phase === 'live' && (d.plan?.state === 'self' || d.plan?.state === 'ended') && !(d.plan?.agreed?.starts && d.plan.agreed.starts > today()) && !d.deliverables.some((x) => x.kind === 'guide'); // Without care agreed: not before the 30 included days are over.
   const moved = readyBy(p, d.proposals, d.payments);
   // One proposal, several projects (src/shared/groups.ts): the proposal that pays for this one, the project with its payments, the others, and this project's parts.
   const sibs = d.siblings ?? [], payer = p.paid_with ? d.proposals.find((x) => x.id === p.paid_with) : undefined, money1 = payer ? sibs.find((x) => x.id === payer.project_id) : undefined;
@@ -111,6 +112,9 @@ const careOf = (dollars: number, yes: ProjectPage['proposals']) => { const o = [
 /** Where the monthly plan stands. Clients choose it themselves, and Stripe keeps it up to date. */
 function PlanLine({ plan, monthly, name }: { plan: Plan | null; monthly: number; name: string }) {
   if (!plan) return monthly > 0 ? <p className="soft">After launch, {name} can choose the care plan for {money(monthly)} a month, or run it themselves.</p> : null;
+  // Care agreed on the call (src/shared/careflow.ts), until the card plan runs.
+  const deal = plan.agreed;
+  if (deal && (plan.state === 'offer' || plan.state === 'self')) return <p className="soft">{deal.plan === 'none' ? `No care after the first 30 days${plan.amount ? `: ${name} cancelled it before it began` : ', as agreed'}. Hand it over ${deal.starts ? `on ${shortDay(deal.starts)}` : `on the later of ${shortDay(addDays(deal.since, INCLUDED_DAYS))} or launch`}.` : `Agreed on the call: ${planPrice(deal.plan, plan.amount)}${plusTax(plan.tax)}${deal.plan === 'year' ? ' a month of tax' : ''}. ${deal.starts ? `The first charge is on ${shortDay(deal.starts)}, once ${name} adds the card on their page.` : `It starts on the later of ${shortDay(addDays(deal.since, INCLUDED_DAYS))} or launch.`}`}</p>;
   const what = plan.what === 'care' ? 'the care plan' : 'leaving out the gerz.dev line', sum = `${money(plan.amount)}${plusTax(plan.tax)} a month for ${what}`;
   const text = { offer: `Offered on their page: ${sum}, or running it themselves. No answer yet.`, self: `${name} runs it themselves.`, hand: `${sum}, not through Stripe.`, active: `${sum}, by card.${plan.first_on ? ` Nothing is charged until ${shortDay(plan.first_on)}.` : plan.renews_on ? ` Next on ${shortDay(plan.renews_on)}.` : ''}`, late: `${sum}. Their card was declined${plan.failed_on ? ` on ${shortDay(plan.failed_on)}` : ''}. Stripe tries again, and they see it on their page.${plan.ends_on ? ` ${name} stopped the plan, it ends on ${shortDay(plan.ends_on)}.` : ''}`, ending: `${sum}. ${name} stopped it, it ends on ${plan.ends_on ? shortDay(plan.ends_on) : 'the next date'}.`, ended: `The plan ended${plan.ends_on ? ` on ${shortDay(plan.ends_on)}` : ''}. ${name} runs it themselves.` }[plan.state];
   return <p className={plan.state === 'late' ? 'late' : 'soft'}>{text}</p>;

@@ -208,3 +208,6 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .switch[aria-checked=true]>i{background:var(--good)}.switch[aria-checked=true]>i::after{transform:translateX(1.25rem)}.switch[aria-disabled]{cursor:default}.switch[aria-disabled]>i{opacity:.5}.switch[aria-busy]{cursor:progress}
 @media (prefers-reduced-motion:reduce){.switch>i,.switch>i::after{transition:none}}
 @media(forced-colors:active){.switch>i{outline:1px solid ButtonBorder;background:Canvas}.switch>i::after{background:ButtonText}.switch[aria-checked=true]>i{background:Highlight}}
+/* Care agreed with the proposal (src/shared/careflow.ts): the discount or the reason beside the price, and the care page before the card. */
+.offer .carenote,.paper .carenote{margin-top:.5rem;font-weight:600}
+.agreedcare .careplain{margin-top:1rem}.agreedcare .acts{margin-top:1.25rem}

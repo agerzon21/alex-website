@@ -10,6 +10,7 @@ import { unfinished } from './portal.js';
 import { tidy } from './stats.js';
 import { pushes } from './push.js';
 import { backfillSigned } from './signed.js';
+import { careReminders } from './careflow.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
 import { readSearch } from './search-console.js';
 import * as checks from './watch-checks.js';
@@ -193,6 +194,7 @@ export async function watch() {
     if (n > 1 || (!n && Date.now() - last < 600_000)) return; // Without a database, this server remembers by itself.
     last = Date.now(); await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
     await backfillSigned().catch((e) => noticed(e, 'signed copies')); // Accepted proposals without a signed copy get one (signed.ts).
+    await careReminders().catch((e) => noticed(e, 'care reminders')); // A week before the first charge of care agreed with a proposal (careflow.ts).
   })(), 50_000);
   return json({ ok: true });
 }

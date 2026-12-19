@@ -7,7 +7,8 @@ import { Dots, Go, Top, usePortal } from './ui';
 
 /*
  * The Care terms on the client's page (server/careterms.ts): the page of their own, the box under them when care starts, and Cancel care.
- * Pay.tsx only places these; everything about the terms is here. A proposal never asks for them: care is chosen after launch.
+ * Pay.tsx only places these; everything about the terms is here. A proposal asks for them only when it includes a plan agreed on the call (src/shared/careflow.ts): its accept part shows the
+ * same box (Offer.tsx, `useOfferCare`), and adding the card later asks nothing more.
  */
 
 /** The Care terms filled in for one project. Asked again when a new version is published, or when `dep` (the price) changes. */
@@ -22,6 +23,17 @@ export function useCare(id: number, on = true, dep = '') {
   return { s: version ? s : null, err, again: () => setN((x) => x + 1) };
 }
 
+/** The Care terms a proposal with a plan is accepted with (src/shared/careflow.ts), filled in with its price, and the box of its accept part. Asked again when the proposal is sent anew. */
+export function useOfferCare(id: number, on: boolean, dep = '') {
+  const [s, setS] = useState<CareShown | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on) { setS(null); return; }
+    let live = true; setErr('');
+    call<CareShown>(`care-terms/proposal/${id}`).then((x) => live && setS(x), (e: ApiError) => live && setErr(e.message));
+    return () => { live = false; };
+  }, [id, on, dep, n]);
+  return { s, err, again: () => setN((x) => x + 1) };
+}
 /** Bold words and links, the only marks inside a line. Links only to https addresses. */
 const inline = (s: string): ReactNode[] => s.split(/(\*\*.+?\*\*|\[[^\]]+\]\(https:\/\/[^)\s]+\))/g).map((x, i) => {
   const b = x.match(/^\*\*(.+)\*\*$/), l = x.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
@@ -37,8 +49,8 @@ export const Terms = ({ text }: { text: string }) => <div className="words paper
 /** The whole text in a box that scrolls, a link to read it on its own page, and the unticked box with the words that are kept with the yes. */
 export function CareBox({ s, ok, set, err, at, id }: { s: CareShown; ok: boolean; set: (on: boolean) => void; err: string; /** Its own page. */ at: string; id: string }) {
   return <div className="careterms">
-    <div className="termsbox" tabIndex={0} role="region" aria-label={`Care terms, version ${s.id}`}><h3>Care terms</h3><Terms text={s.text} /></div>
-    <p className="soft termsmore">Version {s.id}, from {day(s.created_at)}. <a href={at}>Open them on their own page</a> to print or save them.</p>
+    {s.text && <><div className="termsbox" tabIndex={0} role="region" aria-label={`Care terms, version ${s.id}`}><h3>Care terms</h3><Terms text={s.text} /></div>
+    <p className="soft termsmore">Version {s.id}, from {day(s.created_at)}.{at && <> <a href={at}>Open them on their own page</a> to print or save them.</>}</p></>}
     <label className="agreebox"><input id={id} type="checkbox" checked={ok} onChange={(e) => set(e.target.checked)} aria-invalid={!!err || undefined} aria-describedby={`${id}-e`} /><span>{s.box}</span></label>
     <p className="err" id={`${id}-e`} role="alert">{err}</p>
   </div>;
@@ -86,6 +98,16 @@ export function CancelCare({ p, children }: { p: Proj; children?: ReactNode }) {
   return <div className="sure cancelcare" role="group" aria-labelledby={`cancel-${p.id}`}>
     <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? {until ? `It runs until ${day(until)}` : 'It runs to the end of the month you paid for'}, and nothing more is charged. Then we hand over the code and remove our access.</p>
     <button className="calm" aria-disabled={busy || undefined} onClick={() => !busy && choose('cancel', 'Care is cancelled. We emailed you the end date.')}>{busy && <Dots />}Yes, cancel care</button>
+    <button className="link" autoFocus onClick={() => setSure(false)}>Keep care</button>
+  </div>;
+}
+/** Cancel care agreed with the proposal, before it began (src/shared/careflow.ts): nothing was charged, the first 30 days stay included, and then the handover. */
+export function CancelAgreed({ p, children }: { p: Proj; children?: ReactNode }) {
+  const [sure, setSure] = useState(false), [busy, choose] = useChoice(p);
+  if (!sure) return <div className="acts">{children}<button className="calm" onClick={() => setSure(true)}>Cancel care</button></div>;
+  return <div className="sure cancelcare" role="group" aria-labelledby={`cancel-${p.id}`}>
+    <p id={`cancel-${p.id}`}>Cancel care for your {thing(p)}? Nothing is charged. The first 30 days stay included, and then we hand over the code with a short guide and remove our access.</p>
+    <button className="calm" aria-disabled={busy || undefined} onClick={() => !busy && choose('cancel', 'Care is cancelled. Nothing will be charged.')}>{busy && <Dots />}Yes, cancel care</button>
     <button className="link" autoFocus onClick={() => setSure(false)}>Keep care</button>
   </div>;
 }

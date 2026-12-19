@@ -70,10 +70,10 @@ function Links({ p }: { p: Proj }) {
 }
 /** What the monthly fee did. Only counts what really happened. */
 function Care({ p, above }: { p: Proj; /** The change that is already shown above. */ above: number }) {
-  const plan = p.plan, choice = plan && plan.state === 'offer', late = plan?.state === 'late';
+  const plan = p.plan, choice = plan && plan.state === 'offer' && !plan.agreed, late = plan?.state === 'late', agreed = plan?.state === 'offer' && plan.agreed && plan.agreed.plan !== 'none' && plan.agreed.starts ? plan.agreed : null;
   const done = p.requests.filter((r) => r.status === 'live'), open = p.requests.filter((r) => isOpen(r) && r.id !== above);
   // Once they run it themselves, that is settled. The offer stays under Payments and is not repeated here.
-  if (!p.care && !choice && !late && !done.length && !open.length) return null;
+  if (!p.care && !choice && !agreed && !late && !done.length && !open.length) return null;
   const list = p.care || late || done.length + open.length > 0;
   return <>{list && <section className="group"><h2>{p.care ? 'Your care plan' : late ? 'Your monthly plan' : 'Your changes'}</h2><div className="sheet care">
     {p.care && <p>We look after your hosting (updates, a daily check, backups) and small changes, in your own accounts.{!!p.plan?.amount && <> {money(p.plan.amount)}{plusTax(p.plan.tax)} a month{!p.plan.ends_on && ', and you can stop any month'}.</>}</p>}
@@ -82,6 +82,7 @@ function Care({ p, above }: { p: Proj; /** The change that is already shown abov
     {late && <p className="bad">Your card didn't go through. <a href="#payments">Change the card</a></p>}
     {plan?.ends_on && ['ending', 'late'].includes(plan.state) && <p>It stops on {near(plan.ends_on)}.</p>}
   </div></section>}
+  {agreed && <section className="group"><h2>Your care</h2><div className="sheet care"><p>Care starts on {near(agreed.starts!)}, as agreed in your proposal. Nothing is charged before then, and you can cancel any time.</p><a className="link" href="#payments">{plan?.first_on !== undefined ? 'Add your card' : 'See your care plan'}</a></div></section>}
   {choice && <section className="group"><h2>Who looks after it now?</h2><div className="sheet care"><p>You or us. If you run it yourself, you pay us nothing more. Both are fine, and there is no hurry.</p><a className="link" href="#payments">Choose what suits you</a></div></section>}</>;
 }
 /** Every step, done and to come. Folded away once the project is live. */
