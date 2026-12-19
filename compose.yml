@@ -1,0 +1,91 @@
+# gerz.dev on Cloady (CLOADY-MIGRATION.md section 3.3): the site and its own Postgres. Locally: POSTGRES_PASSWORD=$(openssl rand -hex 24) docker compose up --build
+# Postgres is reachable only inside this app: `expose`, never `ports`. The site is the only service with a port.
+# Secrets are never written here. Each ${...} comes from the host's env settings (Cloady's dashboard), and compose stops when a required one is missing.
+services:
+  web:
+    build:
+      context: .
+      args:
+        KEEP_FROM: ${KEEP_FROM:-https://www.gerz.dev}
+        RELEASE_ID: ${RELEASE_ID:-}
+    ports: ["3000:3000"]
+    environment:
+      # Switch A: Neon's address. Switch B: the Postgres below (a hex password needs no escaping in the address).
+      DATABASE_URL: ${DATABASE_URL:-postgres://gerz:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/gerz?sslmode=disable}
+      # Every other setting, as in scripts/env-checklist.txt (what each one is). Empty ones are simply off.
+      SECRET: ${SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      HEAR_MODEL: ${HEAR_MODEL:-}
+      ADS_TOKEN: ${ADS_TOKEN:-}
+      INBOX_TOKEN: ${INBOX_TOKEN:-}
+      GOOGLE_LEAD_KEY: ${GOOGLE_LEAD_KEY:-}
+      GOOGLE_REVIEW_URL: ${GOOGLE_REVIEW_URL:-}
+      GSC_SITE: ${GSC_SITE:-}
+      GSC_SERVICE_ACCOUNT_JSON: ${GSC_SERVICE_ACCOUNT_JSON:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      INSTAGRAM_ACCESS_TOKEN: ${INSTAGRAM_ACCESS_TOKEN:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: ${INSTAGRAM_WEBHOOK_VERIFY_TOKEN:-}
+      OWN_PHONES: ${OWN_PHONES:-}
+      MAIL_A_DAY: ${MAIL_A_DAY:-}
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+      WORKER_REPO: ${WORKER_REPO:-}
+      WORKER_JOB_SECRET: ${WORKER_JOB_SECRET:-}
+      WORKER_REPORT_SECRET: ${WORKER_REPORT_SECRET:-}
+      WORKER_GITHUB_URL: ${WORKER_GITHUB_URL:-}
+      WORKER_AUTO: ${WORKER_AUTO:-}
+      VERCEL_DEPLOY_HOOK_URL: ${VERCEL_DEPLOY_HOOK_URL:-}
+      OPENAI_ADMIN_KEY: ${OPENAI_ADMIN_KEY:-}
+      ANTHROPIC_ADMIN_KEY: ${ANTHROPIC_ADMIN_KEY:-}
+      ELEVENLABS_BILLING_KEY: ${ELEVENLABS_BILLING_KEY:-}
+      IMPROVMX_API_KEY: ${IMPROVMX_API_KEY:-}
+      STRIPE_BALANCE_KEY: ${STRIPE_BALANCE_KEY:-}
+      DB_LIMIT_MB: ${DB_LIMIT_MB:-4096}             # the volume below, so the "database is full" check counts right
+      WATCH_SITE: ${WATCH_SITE:-}
+      SITE_ENV: ${SITE_ENV:-}                       # "production" on the real site only; a rehearsal leaves it empty (test card keys, no emails from the daily check)
+      TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-}
+      TRUSTED_IP_HOPS: ${TRUSTED_IP_HOPS:-1}
+      DATABASE_CA: ${DATABASE_CA:-}
+      TIMER: ${TIMER:-on}                           # the crons and the 15-minute backup (server/timer.ts); "off" for a rehearsal
+      GEO_COUNTRY_HEADER: ${GEO_COUNTRY_HEADER:-}
+      GEO_REGION_HEADER: ${GEO_REGION_HEADER:-}
+      OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      OFFSITE_REGION: ${OFFSITE_REGION:-auto}
+      OFFSITE_KEY_ID: ${OFFSITE_KEY_ID:-}
+      OFFSITE_SECRET: ${OFFSITE_SECRET:-}
+      OFFSITE_PASSPHRASE: ${OFFSITE_PASSPHRASE:-}
+      OFFSITE_TOKEN: ${OFFSITE_TOKEN:-}
+      OFFSITE_PREFIX: ${OFFSITE_PREFIX:-}
+      OFFSITE_KEEP_DAYS: ${OFFSITE_KEEP_DAYS:-}
+      OFFSITE_EVERY_MIN: ${OFFSITE_EVERY_MIN:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    deploy: { resources: { reservations: { cpus: "0.5", memory: 512M } } }
+  postgres:
+    image: postgres:18   # check with Georgii whether Cloady wants its catalog image (ghcr.io/neptolab/postgres:18) instead
+    expose: ["5432"]
+    environment:
+      POSTGRES_USER: gerz
+      POSTGRES_DB: gerz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql]   # Postgres 18 images keep their data under /var/lib/postgresql/18
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gerz -d gerz"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+    deploy: { resources: { reservations: { cpus: "0.25", memory: 512M } } }
+volumes:
+  pgdata: {}

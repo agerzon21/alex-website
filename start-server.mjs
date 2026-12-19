@@ -1,5 +1,5 @@
 // Starts the server the way Vercel does: every file on its own, not packed into one. Packing hides it when files import each other in a circle and one is used before it is ready; on Vercel the server then answers nothing but errors (December 17, 2026). Part of `npm run build`, so such a version never goes live.
-import { build } from 'esbuild'; import { readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { spawnSync } from 'node:child_process';
+import { build } from 'esbuild'; import { cpSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { spawnSync } from 'node:child_process';
 const out = join(process.cwd(), '.start-server'), files = ['api', 'server', 'src/shared', 'src/site'].flatMap((d) => readdirSync(d, { recursive: true }).filter((f) => /\.ts$/.test(f) && !/\.d\.ts$/.test(f)).map((f) => join(d, f)));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out);
 const wrong = (why) => { console.error(`start-server: the server doesn't start.\n${why.slice(0, 2500)}`); process.exitCode = 1; };
@@ -27,4 +27,6 @@ try {
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, VERCEL: '1', VERCEL_ENV: 'preview', TZ: ':UTC' }, r = spawnSync(process.execPath, ['go.mjs'], { cwd: out, env, encoding: 'utf8', timeout: 60_000 });
   if (reads.length) wrong(`These read files while they run, and Vercel only takes along what is imported: ${reads.join(', ')}. Put the content into a .ts file.`);
   else if (r.status !== 0) wrong(r.stderr || r.error?.message || 'It took longer than a minute.'); else console.log(`start-server: the server starts and answers, whichever of its ${server.size} files comes first`);
+  // For a host that runs containers (Dockerfile): the very files that just passed, kept in SERVER_OUT, with server/main.js to start them. Vercel never sets it.
+  if (process.env.SERVER_OUT && !process.exitCode) { const keep = join(process.cwd(), process.env.SERVER_OUT); rmSync(keep, { recursive: true, force: true }); unlinkSync(join(out, 'node_modules')); unlinkSync(join(out, 'go.mjs')); cpSync(out, keep, { recursive: true }); console.log(`start-server: kept in ${process.env.SERVER_OUT}`); }
 } catch (e) { wrong(e.message); } finally { rmSync(out, { recursive: true, force: true }); }

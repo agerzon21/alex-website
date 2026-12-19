@@ -1,0 +1,12 @@
+node_modules
+dist
+.server
+.start-server
+.data
+.recovery
+.vercel
+.git
+docs/redesign
+.env
+.env.*
+*.log

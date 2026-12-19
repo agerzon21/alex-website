@@ -68,6 +68,7 @@ import { reviewsAdmin, shown } from './reviews.js';
 import { signedCopy } from './signed.js';
 import { where } from './where.js';
 import { secretAdmin } from './secretbox.js';
+import { offsiteNow } from './offsite.js';
 
 const CHANNEL: Record<string, Channel | undefined> = { whatsapp: whatsapp.WA, instagram: instagram.IG };
 
@@ -90,6 +91,7 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   if (path === 'morning' && req.method === 'GET') { if ((await tally('morning', 60)) === 1) await Promise.all([clientPushes(), pushes()]); return json({ ok: true }); }
   if (req.method !== 'POST') return null;
   if (path === 'trouble') return trouble(req);
+  if (path === 'offsite') return offsiteNow(req); // A backup outside the host now (offsite.ts). Only with OFFSITE_TOKEN; otherwise it answers like any unknown address.
   if (path === 'book' || path.startsWith('book/')) return booking(req, path);
   if (path === 'review' || path === 'review/status') return review(req, path); // The free website review (review.ts).
   if (path === 'google/leads') { const r = await googleLead(req, (e) => noticed(e, path)); if (r.ok) await later(autoDrafts()); return r; }
