@@ -33,5 +33,5 @@ export const Table = ({ head, rows, note }: { head: string[]; rows: ReactNode[][
 );
 export const Ask = ({ q, children }: { q: string; children: ReactNode }) => <div className="ask"><h3>{q}</h3>{children}</div>;
 /** One price, with what it stands for. */
-export const Price = ({ from, name, children }: { from: string; name: string; children: ReactNode }) => <aside className="price"><p className="cost"><small>from</small>{from}</p><div><h3>{name}</h3>{children}</div></aside>;
+export const Price = ({ from, name, children }: { from: string; name: string; children: ReactNode }) => <aside className="price" role="none"><p className="cost"><small>from</small>{from}</p><div><h3>{name}</h3>{children}</div></aside>;
 export const color = (c: string) => ({ '--c': c }) as CSSProperties;

@@ -299,7 +299,7 @@ export const SEO: Page = {
       <p>That is part of <a href="/prices">a website from {WEB}</a>.</p>
     </Part>
     <Part h="What you can add">
-      <aside className="price only"><div><h3>Get found, once</h3><p>A cleanup for a website you already have, or a head start for a new one.</p>{items([{ text: 'Your Google profile, checked and cleaned up' }, { text: 'Up to five pages rewritten' }, { text: 'A message you can send to ask customers for a review' }, { text: 'A report: before and after' }])}</div></aside>
+      <aside className="price only" role="none"><div><h3>Get found, once</h3><p>A cleanup for a website you already have, or a head start for a new one.</p>{items([{ text: 'Your Google profile, checked and cleaned up' }, { text: 'Up to five pages rewritten' }, { text: 'A message you can send to ask customers for a review' }, { text: 'A report: before and after' }])}</div></aside>
       <p>How much work that is depends on your website. You hear the price in the free consultation, before anything starts.</p>
       <p>Want us to keep going after that? We can talk about it when this part is done. And when there is nothing useful left to do, we'll tell you.</p>
     </Part>
