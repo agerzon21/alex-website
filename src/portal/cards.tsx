@@ -64,9 +64,9 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
     <div className="try">
       <h2>{s.title}</h2>
       {s.detail && <Words text={s.detail} />}
-      {login && <p className="soft">Never type a password here or put one in a file. A login travels as a Bitwarden link that deletes itself.{access?.any && <> <a href="#access">How it works</a></>}</p>}
+      {login && <p className="soft">Never type a password here. A login goes as a Bitwarden link.{access?.any && <> <a href="#access">How?</a></>}</p>}
       <Uploads up={up} />
-      {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'What you wrote is with me.' : up.sent === 1 ? 'One file is with me.' : `${up.sent} files are with me.`} Send more, or tell me that's everything.</p>}
+      {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'We got your message.' : up.sent === 1 ? 'One file arrived.' : `${up.sent} files arrived.`} Anything else?</p>}
       {typing ? <form className="ask" onSubmit={(e) => { e.preventDefault(); tell(); }}>
         <label htmlFor={`s${s.id}`}>Your message to Alex</label>
         <Grow id={`s${s.id}`} value={text} onChange={(v) => { setText(v); setErr(''); }} onSend={tell} placeholder="A few words are enough" autoFocus aria-invalid={!!err} aria-describedby={`se${s.id}`} />

@@ -6,7 +6,7 @@ import { plusTax } from '../shared/tax';
 import { bare, clock, daysTo, money, near, up, web } from './api';
 import { AccessRow, AccessTurn, useAccessToDo } from './Access';
 import { TurnCard, turnDue, turnName } from './cards';
-import { first, isLive, isOpen, late, newMessages, said, onCare, soon, STATUS, thing, turns, type Proj } from './logic';
+import { first, isLive, isOpen, late, newMessages, said, onCare, soon, STATUS, thing, turns, wantsFile, type Proj } from './logic';
 import { Empty, Face, Go, Icon, Line, Row, Top, toTop, usePortal } from './ui';
 import Review from './Review';
 import { AppHint } from './AppHint';
@@ -26,7 +26,7 @@ export default function Home() {
       <div>
         {!main && access?.ask ? <AccessTurn ask={access.ask} /> : main ? <section className="sheet turn" key={main.key} aria-labelledby="turn"><p className="tag" id="turn"><b>{(main.kind === 'answer' || main.kind === 'message') && !main.asks ? 'News' : main.kind === 'payment' && !home.cards ? 'To pay' : 'Your turn'}</b>{turnDue(main) && <span>{turnDue(main)}</span>}</p><TurnCard t={main} /></section>
           : live ? <section className="sheet turn" aria-labelledby="turn">{!rest.length && <p className="tag"><b>Nothing for you to do</b></p>}<div className="try"><h2 id="turn">Want something changed?</h2><p>New opening hours, another picture, a whole new page. Tell us in your own words.</p><div className="acts"><Go href="#changes">Ask for a change</Go></div></div></section>
-          : p ? <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try">{fix && p.phase !== 'paused' && p.phase !== 'ended' ? <><h2>We're changing it: {fix.title}</h2>{fix.answer && <p>You wrote: {fix.answer}</p>}<p>We'll email you when you can look at it again.</p></> : <><h2>{p.phase === 'paused' ? "We're taking a break." : p.phase === 'ended' ? 'This project is over.' : passed ? 'You said yes. Now we put it live.' : "We're on it."}</h2>{p.phase === 'paused' || p.phase === 'ended' ? <p>Write to us any time.</p> : passed ? <p>We'll email you the moment it's out.</p> : <><p>We'll email you as soon as we need you or there is something to see.</p>{next[0] && <p><b>Next:</b> {next[0].title}.{next[0].due_on && daysTo(next[0].due_on) >= 0 && ` Planned for ${near(next[0].due_on)}.`}</p>}</>}</>}</div></section>
+          : p ? <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try">{fix && p.phase !== 'paused' && p.phase !== 'ended' ? <><h2>We're changing it: {fix.title}</h2>{fix.answer && <p>You wrote: {fix.answer}</p>}<p>We'll email you when you can look at it again.</p></> : <><h2>{p.phase === 'paused' ? "We're taking a break." : p.phase === 'ended' ? 'This project is over.' : passed ? 'You said yes. Now we put it live.' : "We're on it."}</h2>{p.phase === 'paused' || p.phase === 'ended' ? <p>Write to us any time.</p> : passed ? <p>We'll email you the moment it's out.</p> : <><p>We'll email you when there's news.</p>{next[0] && <p><b>Next:</b> {next[0].title}.{next[0].due_on && daysTo(next[0].due_on) >= 0 && ` Planned for ${near(next[0].due_on)}.`}</p>}</>}</>}</div></section>
           : <section className="sheet turn quiet" aria-labelledby="turn"><p className="tag" id="turn"><b>Nothing for you to do</b></p><div className="try"><h2>{agreed ? `Next: ${agreed.title}` : 'We are just getting started.'}</h2><p>{agreed ? "You'll see every step here, and we'll email you when it's your turn." : "Once we agree on what to build, you'll follow every step here: how it looks, what's ready to try, and what comes next."}</p></div></section>}
         {p && (main || !access?.ask) && !(main?.kind === 'step' && access?.ask && /\binvit/i.test(`${main.step.title} ${main.step.detail}`)) && <AccessRow n={access} wrap />}
         <AppHint />
@@ -38,7 +38,7 @@ export default function Home() {
         {p && <Plan p={p} />}
         {!p && home.proposals.filter((o) => o.status !== 'sent' || late(o)).length > 0 && <section className="group"><h2>Your proposals</h2><div className="rows">{home.proposals.filter((o) => o.status !== 'sent' || late(o)).map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={o.status === 'accepted' ? 'Agreed' : o.status === 'declined' ? 'You said no' : 'This price has run out'} />)}</div></section>}
       </div>
-      <aside>{main?.kind !== 'message' && <Latest />}{p && <Dates p={p} />}{p && <Links p={p} />}</aside>
+      <aside>{main?.kind !== 'message' && <Latest />}{p && <Dates p={p} />}{p && <Links p={p} files={!(main?.kind === 'step' && wantsFile(main.step))} />}</aside>
     </div>
   </>;
 }
@@ -50,7 +50,7 @@ const whatNext = (x: Proj) => { const s = x.steps.find((y) => !y.done_at); retur
 function Latest() {
   const { home } = usePortal(), m = [...home.messages].reverse().find((x) => x.from === 'alex'), n = newMessages(home);
   return <section className="note"><div className="by"><Face /><div><b>Alex</b><span>{m ? up(near(m.created_at)) : `We answer ${soon(home, onCare(home))}`}</span></div>{n > 0 && <i className="n">{n} new</i>}</div>
-    <p>{m ? (flat(m.text).length > 180 ? `${flat(m.text).slice(0, 180).replace(/\s+\S*$/, '')}...` : flat(m.text)) : "Questions, ideas, worries: write to me here. You talk to the person who builds it."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
+    <p>{m ? (flat(m.text).length > 180 ? `${flat(m.text).slice(0, 180).replace(/\s+\S*$/, '')}...` : flat(m.text)) : "Questions? Write to me here."}</p><a className="link" href="#messages">{m ? 'Read and answer' : 'Write to me'}</a></section>;
 }
 function Dates({ p }: { p: Proj }) {
   // Alex's calendar names the client ("Call with Nora"). Here it is the other way around. A call that is over is no longer coming up.
@@ -63,10 +63,11 @@ const Date1 = ({ on, title, text, link }: { on: string; title: string; text: str
   const d = new Date(/T/.test(on) ? on : `${on}T12:00`), n = daysTo(on);
   return <li><time dateTime={on}><b>{d.getDate()}</b><span>{d.toLocaleDateString('en-US', { month: 'short' })}</span></time><div><b>{title}</b><span>{[n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'long' }), text].filter(Boolean).join(', ')}</span>{link && <a className="link" href={link} target="_blank" rel="noreferrer">Join the call</a>}</div></li>;
 };
-function Links({ p }: { p: Proj }) {
+/** `files`: the row to send files, unless the card above already has that button. */
+function Links({ p, files }: { p: Proj; files: boolean }) {
   const admin = web(p.admin_url), pre = web(p.preview_url);
-  if (isLive(p) ? !admin : ['paused', 'ended'].includes(p.phase)) return null;
-  return <section className="group"><h2>Quick links</h2><div className="rows">{isLive(p) && admin && <Row out href={admin} icon="gear" title="Your admin" text="Change things yourself" />}{!isLive(p) && pre && <Row out href={pre} icon="window" title="See it as it is today" text={p.phase === 'review' ? 'The version you can try' : 'Still being built, so expect loose ends'} />}{!isLive(p) && <Row href="#files" icon="image" title="Send photos or files" text="Straight from your phone, any time" />}</div></section>;
+  if (isLive(p) ? !admin : ['paused', 'ended'].includes(p.phase) || (!pre && !files)) return null;
+  return <section className="group"><h2>Quick links</h2><div className="rows">{isLive(p) && admin && <Row out href={admin} icon="gear" title="Your admin" text="Change things yourself" />}{!isLive(p) && pre && <Row out href={pre} icon="window" title="See it as it is today" text={p.phase === 'review' ? 'The version you can try' : 'Still being built, so expect loose ends'} />}{!isLive(p) && files && <Row href="#files" icon="image" title="Send photos or files" />}</div></section>;
 }
 /** What the monthly fee did. Only counts what really happened. */
 function Care({ p, above }: { p: Proj; /** The change that is already shown above. */ above: number }) {
@@ -91,9 +92,10 @@ function Plan({ p }: { p: Proj }) {
   if (!p.steps.length) return isLive(p) || p.phase === 'paused' || p.phase === 'ended' ? null : <section className="group"><h2>The plan</h2><Empty icon="check" title="The steps will appear here."><p>As soon as we've planned them, you'll see what we do and what we need from you.</p></Empty></section>;
   if (over && !all) return <section className="group"><button className="link" onClick={() => setAll(true)}>Show what has been done</button></section>;
   if (!todo.length && !done.length) return null;
+  const step = (s: Proj['steps'][number], i: number) => <li key={s.id} className={i === 0 ? 'next' : ''}><i aria-hidden /><div><b>{s.title}</b><span>{s.who === 'client' ? 'You' : 'Alex'}{s.due_on && `, ${daysTo(s.due_on) < 0 ? 'was planned for' : 'by'} ${near(s.due_on)}`}</span></div></li>;
+  const past = (s: Proj['steps'][number]) => <li key={s.id} className="done"><i aria-hidden><Icon n="check" /></i><div><b>{s.title}</b><span>Done {near(s.done_at!)}</span></div></li>;
+  // While steps are ahead, the plan is one line that opens: what to do now stands in the card above (Georgii, December 19, 2026: too much text after the yes).
+  if (todo.length) return <details className="fold plan-fold"><summary><span>The plan <small>Step {done.length + 1} of {done.length + todo.length}</small></span><Icon n="down" /></summary><ol className="plan">{[...done].reverse().map(past)}{todo.map(step)}</ol></details>;
   const shown = [...(all ? done : done.slice(0, 2))].reverse();
-  return <section className="group"><h2>{todo.length ? 'The plan' : 'What has been done'}</h2>{done.length > shown.length && <button className="link before" onClick={() => setAll(true)}>Show {done.length - shown.length} earlier</button>}<ol className="plan">
-    {shown.map((s) => <li key={s.id} className="done"><i aria-hidden><Icon n="check" /></i><div><b>{s.title}</b><span>Done {near(s.done_at!)}</span></div></li>)}
-    {todo.map((s, i) => <li key={s.id} className={i === 0 ? 'next' : ''}><i aria-hidden /><div><b>{s.title}</b><span>{s.who === 'client' ? 'You' : 'Alex'}{s.due_on && `, ${daysTo(s.due_on) < 0 ? 'was planned for' : 'by'} ${near(s.due_on)}`}</span></div></li>)}
-  </ol></section>;
+  return <section className="group"><h2>What has been done</h2>{done.length > shown.length && <button className="link before" onClick={() => setAll(true)}>Show {done.length - shown.length} earlier</button>}<ol className="plan">{shown.map(past)}</ol></section>;
 }

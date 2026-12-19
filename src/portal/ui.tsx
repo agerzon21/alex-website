@@ -115,7 +115,7 @@ export function Uploads({ up }: { up: ReturnType<typeof useUploads> }) {
   ))}</ul>{up.busy && <p className="soft keep">Please keep this page open until everything has arrived.</p>}</>;
 }
 /** What may come, in one line. */
-export const Fits = () => <p className="soft fits">Photos, logos, texts, PDFs: straight from your phone, up to {LARGEST / 1e6}{'\u00a0'}MB each. Larger photos are made smaller by themselves.</p>;
+export const Fits = () => <p className="soft fits">Photos, logos, texts or PDFs, up to {LARGEST / 1e6}{'\u00a0'}MB each.</p>;
 /** A button that opens the phone's own picker: camera, pictures or files. */
 export function Pick({ children, onFiles, images, amber, icon = 'plus', multiple = true }: { children: ReactNode; onFiles: (f: File[]) => void; images?: boolean; amber?: boolean; icon?: IconName; multiple?: boolean }) {
   const r = useRef<HTMLInputElement>(null);

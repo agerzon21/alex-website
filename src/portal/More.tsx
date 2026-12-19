@@ -14,9 +14,9 @@ export default function More() {
         {home.proposals.map((o) => <Row key={o.id} href={`#proposal/${o.id}`} icon="offer" title={o.title} text={stateOf(o)} />)}
         {home.proposals.filter((o) => o.status === 'accepted').map((o) => <Row key={`s${o.id}`} href={`#signed/${o.id}`} icon="file" title="Your signed copy" text={`${o.title}, ${o.number}`} />)}
         <AccessMore />
-        <Row href="#help" icon="help" title="Help" text="Questions, the care plan, and how to reach me" />
+        <Row href="#help" icon="help" title="Help" text="Questions and how to reach us" />
       </div></div>
-      <div className="side"><Notify /><div className="rows"><Row onClick={signOut} icon="door" title="Sign out" text="You'll get a new code when you come back" /></div></div>
+      <div className="side"><Notify /><div className="rows"><Row onClick={signOut} icon="door" title="Sign out" text="Next time we email you a code" /></div></div>
     </div>
   </>;
 }

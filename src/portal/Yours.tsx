@@ -12,7 +12,7 @@ export default function Yours({ at, files: sending }: { at: number; files?: bool
   const guides = ok.filter((d) => d.kind === 'guide'), got = ok.filter((d) => d.kind !== 'guide'), files = [...p.files].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)), shown = all ? files : files.slice(0, 6);
   useEffect(() => { if (!sending) return; const h = document.getElementById('files'); h?.scrollIntoView({ block: 'start' }); h?.focus({ preventScroll: true }); }, [sending]);
   return <>
-    <Top title={live ? `Your ${name} is live.` : `Your ${name}`} sub={live ? (p.live_on ? `Since ${near(p.live_on)}. Here is how to change things.` : 'Here is how to change things.') : "What's ready to open, try and keep."} />
+    <Top title={live ? `Your ${name} is live.` : `Your ${name}`} sub={live ? (p.live_on ? `Since ${near(p.live_on)}. Here is how to change things.` : 'Here is how to change things.') : p.deliverables.length ? "What's ready to open, try and keep." : undefined} />
     <div className="wide body two">
       <div>
         {live && <section className="sheet hand">
@@ -27,12 +27,12 @@ export default function Yours({ at, files: sending }: { at: number; files?: bool
         {fix.length > 0 && <section className="group"><h2>I'm changing these</h2>{fix.map((d) => <div className="sheet" key={d.id}><h3>{d.title}</h3>{d.answer && <blockquote><b>You wrote{d.answered_at ? ` ${near(d.answered_at)}` : ''}</b><br />{d.answer}</blockquote>}<p>I'll show it to you again when it's ready.</p></div>)}</section>}
         {guides.length > 0 && <section className="group"><h2>How things work</h2>{guides.map((d) => <details className="fold" key={d.id} open={d.id === at || undefined}><summary><span>{d.title}</span><Icon n="down" /></summary><Words text={d.note} />{linkOf(d) && <p><a className="link" href={linkOf(d)!} {...(d.file_id ? {} : { target: '_blank', rel: 'noreferrer' })}>{d.file_id ? 'Download it' : 'Open it'}</a></p>}</details>)}</section>}
         {got.length > 0 && <section className="group"><h2>You approved</h2><div className="rows">{got.map((d) => <Got key={d.id} d={d} />)}</div></section>}
-        {!p.deliverables.length && !live && <Empty icon={p.kind === 'app' ? 'phone' : 'window'} title="Nothing to open yet."><p>The first thing to look at is usually the design. I'll email you the moment it's here.</p>{pre && <a className="link" href={pre} target="_blank" rel="noreferrer">See it as it is today</a>}</Empty>}
+        {!p.deliverables.length && !live && <Empty icon={p.kind === 'app' ? 'phone' : 'window'} title="Nothing to open yet."><p>We'll email you when there's something to see.</p>{pre && <a className="link" href={pre} target="_blank" rel="noreferrer">See it as it is today</a>}</Empty>}
         {p.deliverables.length > 0 && pre && !live && <div className="rows"><Row out href={pre} icon="window" title="See it as it is today" text="Still being built, so expect loose ends" /></div>}
       </div>
       <aside><section className="group files"><h2 id="files" tabIndex={-1}>{sending ? 'Send photos and files' : 'Files'}</h2>
         <Uploads up={up} />
-        {files.length ? <><ul>{shown.map((f) => <li key={f.id}><a href={fileUrl(f.id)}><Thumb id={f.id} type={f.type} /><span className="t"><b>{f.name}</b><span>{f.by === 'me' ? 'From Alex' : 'From you'}, {near(f.created_at)}, {bytes(f.size)}</span></span></a></li>)}</ul>{files.length > shown.length && <button className="link" onClick={() => setAll(true)}>Show all {files.length}</button>}</> : !up.list.length && <p className="soft">Your logo, photos, texts or a price list: everything you send me stays here.</p>}
+        {files.length ? <><ul>{shown.map((f) => <li key={f.id}><a href={fileUrl(f.id)}><Thumb id={f.id} type={f.type} /><span className="t"><b>{f.name}</b><span>{f.by === 'me' ? 'From Alex' : 'From you'}, {near(f.created_at)}, {bytes(f.size)}</span></span></a></li>)}</ul>{files.length > shown.length && <button className="link" onClick={() => setAll(true)}>Show all {files.length}</button>}</> : !up.list.length && <p className="soft">Everything you send stays here.</p>}
         <Pick amber={sending} onFiles={up.add}>Send photos or files</Pick><Fits />
       </section></aside>
     </div>
