@@ -128,8 +128,12 @@ export function Area({ value, min = 2, ...o }: { value: string; min?: number } &
   useLayoutEffect(() => { const e = el.current!, fit = () => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }; fit(); let w = e.clientWidth; const r = new ResizeObserver(() => { if (e.clientWidth !== w) { w = e.clientWidth; fit(); } }); r.observe(e); return () => r.disconnect(); }, [value]);
   return <textarea ref={el} rows={min} value={value} {...o} />;
 }
-export function Dollars({ value, set, label, ...o }: { value: number; set: (n: number) => void; label: string; onBlur?: () => void }) {
-  return <span className="dollars"><i aria-hidden>$</i><input inputMode="numeric" aria-label={label} value={value ? value.toLocaleString('en-US') : ''} placeholder="0" onChange={(e) => set(Math.min(9_999_999, Number(e.target.value.replace(/\D/g, '')) || 0))} onFocus={(e) => e.target.select()} {...o} /></span>;
+/** Whole dollars from what was typed or pasted: "$1,490.00" is 1490 and "99.50" is 100, never 149000 or 9950 (QA sweep 2: the cents became digits). */
+const toDollars = (t: string) => { const [whole = '', cents = ''] = t.replace(/[^\d.]/g, '').split('.'); return Math.min(9_999_999, Math.round(Number(`${whole || '0'}.${cents || '0'}`)) || 0); };
+export function Dollars({ value, set, label, onBlur }: { value: number; set: (n: number) => void; label: string; onBlur?: () => void }) {
+  // While the field has focus it shows what was typed, so a dot stays where it was typed; then the amount, with its commas.
+  const [typed, setTyped] = useState<string | null>(null);
+  return <span className="dollars"><i aria-hidden>$</i><input inputMode="numeric" aria-label={label} value={typed ?? (value ? value.toLocaleString('en-US') : '')} placeholder="0" onChange={(e) => { setTyped(e.target.value); set(toDollars(e.target.value)); }} onFocus={(e) => e.target.select()} onBlur={() => { setTyped(null); onBlur?.(); }} /></span>;
 }
 export const Switch = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) => <button type="button" role="switch" aria-checked={on} className="switch" onClick={() => set(!on)}><i aria-hidden /><span>{children}</span></button>;
 export const Tick = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => <button type="button" role="checkbox" aria-checked={on} aria-label={label} className="tick" onClick={() => set(!on)}><i><Icon n="check" s={15} /></i></button>;
