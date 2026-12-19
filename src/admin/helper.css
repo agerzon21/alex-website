@@ -33,6 +33,8 @@
 /* Above a bar that stays at the bottom of the page (a request's Send, the estimate's "Send or turn into a proposal"), never over its buttons. */
 .desk:has(.second.write>.actions,.ws-bar) .mate-fab{bottom:calc(152px + env(safe-area-inset-bottom))}
 @media(max-width:800px),(max-height:500px){.desk{padding-bottom:calc(132px + env(safe-area-inset-bottom))}}
+/* A control that gets the focus from the keyboard is scrolled clear of the round assistant button and the tab bar under it, never under them (WCAG 2.4.11; QA sweep 2: "I'm on a call now" on a client's page at 390). */
+@media(max-width:800px),(max-height:500px){html:has(.mate-fab){scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom))}html:has(.mate-fab):has(.second.write>.actions,.ws-bar){scroll-padding-bottom:calc(228px + env(safe-area-inset-bottom))}}
 .hp>header h2 .mt-co{font-weight:500;color:var(--soft)}
 /* The cards: before and after, Apply and Not this. */
 .mt-card .hp-two{width:100%}.mt-done{background:#eef7f0}.mt-undo{margin-left:auto;font-size:14px}.mt-card>small{width:100%}
