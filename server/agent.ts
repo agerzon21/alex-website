@@ -394,8 +394,8 @@ export async function file(threadId: number, final: string): Promise<number | nu
 }
 /** Said to one person, it must not become true for everybody by a quick yes. Amounts from the price list may. */
 const single = (s: string) => unbacked(s, priceFacts()).length > 0 || /\b(percent|discount|for free|free of charge|refund|money back)\b/i.test(s);
-/** A lesson for one client that must not count by itself, because the client's own email was part of what it came from: money, something free, a promise, what Alex agreed to, or a day (as mind.ts touchy and ours). */
-const waits = (s: string, kind: string) => single(s) || /\$|\b(free|promis\w*|guarantee\w*|no (?:extra |additional )?(?:cost|charge|fee)s?|waived?|half (?:off|price)|deadline|due)\b/i.test(s) || daysIn(s).length > 0 || (kind !== 'style' && /\b(alex|agreed?|agreement|deal|includ\w*|offer\w*)\b/i.test(s));
+/** A lesson for one client that must not count by itself, because the client's own email was part of what it came from: money, something free, a promise, what Alex agreed to, a day, or a link or address to put in. */
+const waits = (s: string, kind: string) => single(s) || /https?:|www\.|@|[\p{L}\p{N}-]\.[a-z]{2,}(?![\p{L}])/iu.test(s) || /\$|\b(free|promis\w*|guarantee\w*|no (?:extra |additional )?(?:cost|charge|fee)s?|waived?|half (?:off|price)|deadline|due)\b/i.test(s) || daysIn(s).length > 0 || (kind !== 'style' && /\b(alex|agreed?|agreement|deal|includ\w*|offer\w*)\b/i.test(s));
 /** Compares what the assistant wrote with what Alex sent, and offers what will matter next time. It asks the model, which can take a while, so it comes after the answer to Send. */
 export async function learn(threadId: number, final: string, draftId: number): Promise<Row[]> {
   const tries = draftId ? await ledTo(threadId, draftId) : [], d = tries[0], asks = tries.map((x) => x.ask).filter(Boolean);
