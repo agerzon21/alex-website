@@ -12,3 +12,5 @@
 .acc-hand{display:grid;gap:10px}.acc-hand li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 0;border-top:1px solid var(--hair)}.acc-hand li>div{flex:1 1 10em;min-width:0;display:grid}.acc-hand small{color:var(--soft);font-size:14px}.acc-hand input{flex:1 1 14em;min-width:0}.acc-hand .i{color:var(--good)}
 .acc-check{margin:0;padding:14px;border-radius:10px;background:var(--bg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:800px){.access .go.small{min-height:44px}.acc-act .btn.small{min-height:44px}}
+.acc-app{flex-wrap:wrap}.acc-app span{flex:1 1 calc(100% - 30px)}.acc-app input{flex:1 1 12em;min-width:0;min-height:40px;padding:6px 10px;border:1px solid var(--line, #d0d4dc);border-radius:8px;font:inherit;font-weight:500;color:var(--ink, #111)}.acc-app .btn{flex:none}
+.acc-warn .txt{white-space:nowrap;overflow-wrap:normal}

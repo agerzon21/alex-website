@@ -26,6 +26,8 @@ export function Access({ id, name }: { id: number; name: string }) {
   const move = (l: AdminLine, state: AccessState, said: string) => post(`/lines/${l.id}`, { state }, said);
   const add = (v: string) => (v === 'line' ? setOpen('new') : fill(v));
   const menu = [...TEMPLATES.map((t) => ({ v: t.key, label: t.name, hint: t.hint })), { v: 'line', label: 'One line', hint: 'Any service' }];
+  // The stores' steps say "choose <the app> only". A name made from a long proposal title reads badly there (the walk after G-101, December 18, 2026).
+  const unnamed = !d.app_name?.trim() && (d.name.length > 30 || /[:,]/.test(d.name)) && d.lines.some((l) => ['apple', 'google', 'expo', 'login'].includes(l.service) && !l.step.trim() && l.state === 'asked');
   const noGithub = !d.accounts.github && d.lines.some((l) => l.service === 'github' && !l.step.trim() && l.state === 'asked');
   return <Block title="Access" count={d.lines.length} className="access" act={<Menu label="Add to the access list" items={menu} choose={add} className="txt" right>Add</Menu>}>
     {!d.lines.length ? <><p className="quiet-line">Which invites {name} sends us, and which we give back at the end. One tap fills the list:</p>
@@ -37,6 +39,7 @@ export function Access({ id, name }: { id: number; name: string }) {
             : l.state === 'asked' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'got', `Got it: ${l.name}`)}>Got it</button>
               : l.state === 'got' ? <button className="btn small" disabled={busy} onClick={() => move(l, 'removed', `Removed: ${l.name}`)}>Mark removed</button> : null}</div>
       </li>)}</ul>}
+    {unnamed && <AppName id={id} now={d.name} name={name} />}
     {noGithub && <p className="acc-warn"><Icon n="alert" s={18} />Our GitHub name isn't set, so {name} is told to wait for it in Messages. <button className="txt" onClick={() => setNames(true)}>Add it</button></p>}
     {d.phase === 'ended' && d.open > 0 && !d.handoff && <p className="acc-warn"><Icon n="alert" s={18} />The project is over, and {d.open === 1 ? 'one access is' : `${d.open} accesses are`} not given back yet.</p>}
     {d.handoff ? <div className="careline"><span>Handed back on {shortDay(d.handoff.done_on)}.<small>Every access is removed or explained.</small></span><div><button className="txt" onClick={() => copy(d.handoff!.checklist)}>Copy the checklist</button><button className="txt" disabled={busy} onClick={() => post('/handoff', { undo: true }, 'The handoff is open again')}>Undo</button></div></div>
@@ -45,6 +48,13 @@ export function Access({ id, name }: { id: number; name: string }) {
     {hand && <HandBack d={d} path={path} name={name} close={() => setHand(false)} />}
     {names && <Names now={d.accounts} close={() => setNames(false)} />}
   </Block>;
+}
+
+/** The app's name in the stores, for the invite steps, right where the list shows that it is missing. Saved on the project (projects.app_name), as under Edit. */
+function AppName({ id, now, name }: { id: number; now: string; name: string }) {
+  const [v, setV] = useState(''), [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => { e.preventDefault(); if (!v.trim()) return; setBusy(true); try { await api(`admin/projects/${id}`, { app_name: v.trim() }); refresh(); note('Saved. The steps name it now'); } catch (x) { oops(x); } setBusy(false); };
+  return <form className="acc-warn acc-app" onSubmit={save}><Icon n="alert" s={18} /><span>{name} reads “Under Apps, choose {now} only”. The app's name in the stores:</span><input aria-label="The app's name in the stores" value={v} onChange={(e) => setV(e.target.value)} placeholder="For example: QiQ Social" maxLength={80} autoComplete="off" /><button className="btn small" disabled={busy || !v.trim()}>Save</button></form>;
 }
 
 function LineForm({ line, d, path, close }: { line: AdminLine | null; d: AccessPage; path: string; close: () => void }) {
