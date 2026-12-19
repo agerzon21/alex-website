@@ -1,4 +1,5 @@
-import { halves, letterOf, type Letter as Parts } from '../src/shared/parts.js';
+import { halves, letterOf, monthly, type Letter as Parts } from '../src/shared/parts.js';
+import { NO_CREDIT } from '../src/site/pricing.js';
 import { TEL, TEL_SHOWN } from '../src/shared/contact.js';
 import { whenLive } from '../src/shared/groups.js';
 import { cardsOf } from '../src/shared/pay.js';
@@ -311,8 +312,8 @@ export const estimateLetter = (name: string, o: { number: string; version: numbe
     quote: [title, ...o.rows.map(([a, b]) => `${a}: ${b}`), end].join('\n'), drawn: bill(title, o.rows, end), button: '' });
 };
 /** Right after their yes: the same facts in writing, how the first payment works, and what to get ready meanwhile. */
-export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; monthly?: number; deposit: number; tax?: OfferTax | null; later?: boolean; card_pricing?: string | null; /** Their payments open soon: nothing to pay yet. */ soon?: boolean; /** The other ways to pay that are set up, by name (`waysNamed`). None: only the card price. */ others?: string; /** Its parts, which name its projects (groups.ts). */ items?: { text: string; detail: string; price: number; group?: string }[] } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = '', pay = ''): Letter => {
-  const rest = o.one_time - o.deposit, t = sums(o), c = cardsOf(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = `Nothing monthly.${o.monthly ? ' You choose that after launch.' : o.later ? ' What other companies charge after launch stands in the proposal.' : ''}`; // The words of the proposal.
+export const acceptedLetter = (name: string, o: { id: number; number: string; title: string; one_time: number; monthly?: number; /** Left out: the line stays, as in older callers. */ credit_line?: boolean; deposit: number; tax?: OfferTax | null; later?: boolean; card_pricing?: string | null; /** Their payments open soon: nothing to pay yet. */ soon?: boolean; /** The other ways to pay that are set up, by name (`waysNamed`). None: only the card price. */ others?: string; /** Its parts, which name its projects (groups.ts). */ items?: { text: string; detail: string; price: number; group?: string }[] } & Partial<Parts>, cards: boolean, /** The day the first payment is due. */ due = '', pay = ''): Letter => {
+  const rest = o.one_time - o.deposit, t = sums(o), c = cardsOf(o), half = halves(o).first.toLowerCase(), needs = letterOf(o).needs, end = `Nothing monthly.${monthly({ monthly: o.monthly ?? 0, credit_line: o.credit_line ?? true }, NO_CREDIT).care ? ' You choose that after launch.' : o.later ? ' What other companies charge after launch stands in the proposal.' : ''}`; // The words of the proposal.
   // With two prices, every sum is there twice: by card first, then the lower price for paying another way. With no other way set up, only the card price.
   const two = (what: string, card: number | undefined, keep: number): [string, string][] => (c && card ? [[`${what}, by card`, usd(card)], ...(o.others ? [[`Paid another way (${o.others}), a lower price`, usd(keep)] as [string, string]] : [])] : [[what, usd(keep)]]);
   const rows: [string, string][] = o.deposit && rest ? [...two('Now, so that I can start', c?.first, t.first), ...two(o.items ? `W${whenLive({ title: o.title, items: o.items }).slice(1)}` : 'When it goes live', c?.rest, t.rest)] : two(o.deposit ? 'Once, before I start' : 'Once', c?.total, t.total);
