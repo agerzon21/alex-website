@@ -37,7 +37,7 @@ export const SIZE_CHART = 'https://www.gerz.dev/login#help';
 /** How care shows on a card statement (docs/redesign/STRIPE.md part 1). TODO(descriptor): `GERZ.DEV CARE` once care is a Stripe Product of its own (CARE-TERMS.md part 4). */
 export const STATEMENT = 'GERZ.DEV WEBSITES';
 
-/** What the published text may leave open for each client. Anything else in {{…}} is refused by `publish`. */
+/** What the published text may leave open for each client. Anything else in {{…}} is refused by `publish`. Alex's answers are written into the draft itself, never filled in later, so a published version means the same forever; {{reply_time}} is only understood for a text pasted from care-terms-draft.md. */
 export const PLACES = ['version', 'date', 'size', 'size_chart_url', 'reply_time', 'monthly_price', 'yearly_price', 'email'] as const;
 /** Marks that may never reach a client. `publish` refuses a text that still has any of them. */
 export const MARKS: [RegExp, string, string][] = [[/\[Alex decides/gi, 'choice is still marked for Alex', 'choices are still marked for Alex'], [/\[lawyer/gi, 'sentence is still marked for a lawyer', 'sentences are still marked for a lawyer'], [/\[fill in/gi, 'gap is still empty', 'gaps are still empty']];
@@ -61,7 +61,7 @@ Version {{version}}, from {{date}}. Gerz.dev LLC ("we") looks after your website
 
 ## 1. What care includes
 
-Every project gets a size, from XS to XL, by how complex it is to keep running. Your size is **{{size}}**. The [size chart]({{size_chart_url}}) shows what each size includes: hosting, updates, a monthly backup, checking your site every day, small changes up to the time your size allows, and a reply from us **{{reply_time}}**. Your plan page lists exactly what you get and pay for, line by line. Bigger work gets its own price, and we start only after you say yes.
+Every project gets a size, from XS to XL, by how complex it is to keep running. Your size is **{{size}}**. The [size chart]({{size_chart_url}}) shows what each size includes: hosting, updates, a monthly backup, checking your site every day, small changes up to the time your size allows, and a reply from us **${replyTime(d)}**. Your plan page lists exactly what you get and pay for, line by line. Bigger work gets its own price, and we start only after you say yes.
 
 ## 2. Price and billing
 
