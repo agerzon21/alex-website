@@ -1,6 +1,7 @@
 import { one, q, tx, type Row } from './db.js';
 import { BING_FROM } from './bing.js';
 import { channels } from './channels.js';
+import { campaignKey } from '../src/shared/channels.js';
 import { Fail, str } from './util.js';
 
 /**
@@ -25,16 +26,17 @@ const SEED_PLANS: [string, string, number, string | null, string | null, string,
   ['Google', 'App-ideas', 800, '2026-12-17', '2027-02-14', 'on', true, ''],
   ['Google', 'New-website', 400, '2026-12-17', '2027-02-14', 'on', true, ''],
   ['Google', 'Picture-ads', 800, '2026-12-17', '2027-02-14', 'wait', true, 'Waiting for the first lead: Performance Max barely spends until a lead is imported, so its $8 a day isn’t counted on'],
-  ['Google', 'Video-ads', 800, '2026-12-19', '2027-02-14', 'on', false, 'Demand Gen, being set up paused: starts the day it is switched on'],
-  ['Bing', 'Booking-sites', 1100, '2026-12-28', '2027-01-26', 'on', false, 'Sized so the $750 of the offer is spent inside its 30 days'],
-  ['Bing', 'App-ideas', 800, '2026-12-28', '2027-01-26', 'on', false, ''],
-  ['Bing', 'New-website', 600, '2026-12-28', '2027-01-26', 'on', false, ''],
+  ['Google', 'Local-visits', 500, '2026-12-19', '2027-02-14', 'on', false, 'Search within 50 miles, new: starts the day it is switched on'],
+  ['Google', 'Video-ads', 800, '2027-01-01', '2027-02-14', 'on', false, 'Demand Gen, set up paused, starts in January. Until its links say Video-ads, visits from YouTube-ads count as it'],
+  ['Bing', 'Booking-sites', 1100, '2026-12-26', '2027-01-24', 'on', false, 'Sized so the $750 of the offer is spent inside its 30 days'],
+  ['Bing', 'App-ideas', 800, '2026-12-26', '2027-01-24', 'on', false, ''],
+  ['Bing', 'New-website', 600, '2026-12-26', '2027-01-24', 'on', false, ''],
   ['Instagram', 'Instagram-ads', 1000, null, null, 'hold', true, 'On hold, not set up. Comes back later, together with Reddit'],
   ['Reddit', 'Reddit-ads', 1000, null, null, 'later', true, 'Later, together with Instagram'],
 ];
 const SEED_OFFERS: [string, string, number, string, string, number, number | null, boolean, string][] = [
   ['Google', 'New-advertiser offer', 150000, '2026-12-16', '2027-02-14', 100000, 60, true, 'Active since Dec 16 (Billing, Promotions). Likely, not certain: one credit per customer, and Google checks after the spending. It arrives within 42 days after the $1,500, then lasts about 60 days. Taxes don’t count'],
-  ['Bing', 'Sign-up offer', 75000, '2026-12-28', '2027-01-26', 150000, null, false, 'To confirm when the account exists: how many days to spend the $750 (from sign-up or from the first ad), when the credit expires, new accounts only. The credit only pays for later clicks'],
+  ['Bing', 'Sign-up offer', 75000, '2026-12-26', '2027-01-24', 150000, null, false, 'To confirm when the account exists: how many days to spend the $750 (from sign-up or from the first ad), when the credit expires, new accounts only. The credit only pays for later clicks'],
 ];
 async function seed() {
   await tx(async () => {
@@ -68,7 +70,7 @@ async function spending(today: string) {
   const put = (n: string, c: string | null, d: string, cents: number) => {
     if (!cents) return;
     const a = net.get(n) ?? new Map(); a.set(d, (a.get(d) ?? 0) + cents); net.set(n, a);
-    if (c != null) { const k = c.toLowerCase(), all = camp.get(n) ?? new Map(), b = all.get(k) ?? new Map(); b.set(d, (b.get(d) ?? 0) + cents); all.set(k, b); camp.set(n, all); }
+    if (c != null) { const k = campaignKey(c), all = camp.get(n) ?? new Map(), b = all.get(k) ?? new Map(); b.set(d, (b.get(d) ?? 0) + cents); all.set(k, b); camp.set(n, all); }
   };
   const [g, o, hand, from] = await Promise.all([
     q(`SELECT to_char(day, 'YYYY-MM-DD') AS d, campaign, cents FROM ads_days WHERE cents > 0`),
@@ -111,12 +113,12 @@ export async function adBudget(b: Record<string, any> | null) {
   // Each campaign: what its days plan, and what it spent in them so far.
   const rows = plans.map((p) => {
     const total = counts(p) ? p.daily * span(p.starts!, p.ends!) : 0, to = lo(p.ends ?? today, today), from = p.starts ?? '2000-01-01';
-    const spent = Math.round(HAND[p.net] ? (of(p.net)[0] === p ? sum(s.net.get(p.net), from, to) : 0) : sum(s.camp.get(p.net)?.get(p.campaign.toLowerCase()), from, to));
+    const spent = Math.round(HAND[p.net] ? (of(p.net)[0] === p ? sum(s.net.get(p.net), from, to) : 0) : sum(s.camp.get(p.net)?.get(campaignKey(p.campaign)), from, to));
     return { ...p, planned: total, spent, left: total - spent };
   });
   // Campaigns that spent but are in no plan: a network may count them toward its offer, so they show.
   const other = Object.keys(NETS).filter((n) => !HAND[n]).map((n) => {
-    const named = new Set(of(n).map((p) => p.campaign.toLowerCase()));
+    const named = new Set(of(n).map((p) => campaignKey(p.campaign)));
     return { net: n, cents: Math.round([...(s.camp.get(n) ?? new Map())].filter(([k]) => !named.has(k)).reduce((x, [, m]) => x + sum(m, '2000-01-01', today), 0)) };
   }).filter((x) => x.cents > 0);
 
