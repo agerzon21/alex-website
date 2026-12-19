@@ -226,10 +226,12 @@ async function happened(since: Date, now = new Date()): Promise<Thing[]> {
     out.push({ key: `pl:${sha(String(l.id)).slice(0, 16)}:${+new Date(l.at)}`, kind: 'money', tag: `plan-${l.project}`, go: `#project/${l.project}`, at: l.at, title: `The monthly payment of ${l.name} didn't go through`, body: '', bare: `The monthly payment of ${l.name} didn't go through`, first: firstOf(l), amount: l.cents / 100, label: 'Monthly payment' });
   }
   // A client on care waits for an answer, and WARN hours of the promised 24 are left (clocks.ts, reply.ts). Its arrival rang above, as a message or a request; this rings once more.
-  for (const c of await clocks(now)) {
+  // A look comes when something happens, not on the minute, so it can be later than WARN: the title says the hours that are really left. A fault here never stops the other pushes.
+  for (const c of await clocks(now).catch((e) => { console.error('push: the 24-hour clocks', e); return []; })) {
     if (+new Date(c.warn) <= +since || +new Date(c.warn) > +now || c.late) continue;
-    const first = /@|^\+?\d/.test(c.name) ? '' : c.name.trim().split(/\s+/)[0] ?? '', t = `${WARN} hours left to answer ${c.name}`;
-    out.push({ key: `c6:${c.place}:${c.id}:${+new Date(c.arrived)}`, kind: c.place === 'request' && !c.note ? 'requests' : 'messages', tag: `clock-${c.place}-${c.id}`, go: c.place === 'thread' ? `#${c.id}` : `#requests/${c.id}`, at: new Date(c.warn), title: t, body: short(c.words), bare: `${WARN} hours left to answer ${first || 'a client'}`, first, loud: true });
+    const h = Math.max(1, Math.min(WARN, Math.round((+new Date(c.by) - +now) / 3_600_000))), left = `${h} ${h === 1 ? 'hour' : 'hours'} left`;
+    const first = /@|^\+?\d/.test(c.name) ? '' : c.name.trim().split(/\s+/)[0] ?? '', t = `${left} to answer ${c.name}`;
+    out.push({ key: `c6:${c.place}:${c.id}:${+new Date(c.arrived)}`, kind: c.place === 'request' && !c.note ? 'requests' : 'messages', tag: `clock-${c.place}-${c.id}`, go: c.place === 'thread' ? `#${c.id}` : `#requests/${c.id}`, at: new Date(c.warn), title: t, body: short(c.words), bare: `${left} to answer ${first || 'a client'}`, first, loud: true });
   }
   // The site's own check (watch.ts): something is broken, here or on a client's site in care.
   for (const w of await q(`SELECT key, title, means, since AS at FROM watch_problems WHERE open AND bad AND since > $1 ORDER BY since DESC LIMIT 20`, [at])) {

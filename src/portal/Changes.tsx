@@ -37,7 +37,7 @@ export default function Changes() {
       }
       const key = `change${p.id}`, was = draftOf(key).trim() ? draftOf(key) : text, gone = now().pics.slice(0, names.length), body = withPictures(was.trim(), names); setBusy('Sending');
       const r = await call<{ id?: number }>('requests', { project_id: p.id, title: titleOf(was), body, key: keyFor(key, body) });
-      arrived(key, was); put({ pics: now().pics.filter((x) => !gone.includes(x)) }); gone.forEach((x) => URL.revokeObjectURL(x.url)); await reload(); put({ got: r.id ?? -1 }); say(`Got it. I'll answer ${soon(home, care)}.`);
+      arrived(key, was); put({ pics: now().pics.filter((x) => !gone.includes(x)) }); gone.forEach((x) => URL.revokeObjectURL(x.url)); await reload(); put({ got: r.id ?? -1 }); say(`Got it. We'll answer ${soon(home, care)}.`);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     } catch (e) { setErr(`${at}${(e as ApiError).message} What you wrote is still here.`); if (!document.getElementById('change')) say("Your change wasn't sent. You find it under Changes.", true); } finally { setBusy(''); }
   };
@@ -53,16 +53,16 @@ export default function Changes() {
       </form>
       <div className="chips" role="group" aria-label="Examples to start from"><span>For example</span>{EXAMPLES.slice(p.kind === 'app' ? 1 : 0).map(([n, s]) => <button key={n} type="button" onClick={() => use(s)}>{n}</button>)}</div></div>
       <div><section className="group" ref={list}>{(open.length > 0 || past.length > 0) && <h2>{open.length ? 'In progress' : 'Your changes'}</h2>}
-        {open.length > 0 && <ul className="reqs">{open.map((r) => <Req key={r.id} r={r} p={p} lit={r.id === got} promise={care && r.status === 'new' ? soon(home, true) : undefined} />)}</ul>}
+        {open.length > 0 && <ul className="reqs">{open.map((r) => <Req key={r.id} r={r} p={p} lit={r.id === got} promise={care && r.status === 'new' && (!!home.back || Date.now() - +new Date(r.created_at) < 86_400_000) ? soon(home, true) : undefined} />)}</ul>}
         {!open.length && !past.length && <Empty icon="pen" title="Nothing asked for yet."><p>Each change shows up here, and you can follow it until it's on your {thing(p)}.</p></Empty>}</section>
       {past.length > 0 && <section className="group">{open.length > 0 && <h2>Done</h2>}<ul className="reqs">{(full ? past : past.slice(0, 5)).map((r) => <Req key={r.id} r={r} p={p} next={r.status === 'live' ? p.requests.find((x) => x.follows === r.id && isOpen(x)) ?? null : undefined} />)}</ul>{!full && past.length > 5 && <button className="link" onClick={() => setFull(true)}>Show all {past.length}</button>}</section>}</div>
     </div>
   </>;
 }
 /** `next`, for something that is live: the change to it that is on its way (null: none, so they can ask for one here). */
-/** `promise`: on care, a new change says when it was received and when the answer comes. */
+/** `promise`: on care, a new change says when it was received and when the answer comes, while that can still be true (a day after it was sent, or while we're away). */
 const Req = ({ r, p, lit, next, promise }: { r: Proj['requests'][number]; p: Proj | null; lit?: boolean; next?: Proj['requests'][number] | null; promise?: string }) => (
-  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} p={p} small /><span>{said(r)?.asks ? 'Waiting for your answer' : statusOf(r.status, p).name}{r.done_at ? `, ${near(r.done_at)}` : promise && !said(r) ? ` ${near(r.created_at)} at ${clock(r.created_at)}. I answer ${promise}.` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a>{next !== undefined && (next ? <a className="more" href={`#changes/${next.id}`}>A change to it is on its way</a> : <a className="more" href={`#changes/${r.id}/change`}>I'd like a change</a>)}</li>
+  <li className={lit ? 'lit' : ''}><a href={`#changes/${r.id}`}><span className="t"><b>{r.title}</b><Track status={r.status} p={p} small /><span>{said(r)?.asks ? 'Waiting for your answer' : statusOf(r.status, p).name}{r.done_at ? `, ${near(r.done_at)}` : promise && !said(r) ? ` ${near(r.created_at)} at ${clock(r.created_at)}. We answer ${promise}.` : `. Asked ${near(r.created_at)}`}</span>{newNotes(r) && <i className="n">New answer</i>}</span><Icon n="arrow" /></a>{next !== undefined && (next ? <a className="more" href={`#changes/${next.id}`}>A change to it is on its way</a> : <a className="more" href={`#changes/${r.id}/change`}>I'd like a change</a>)}</li>
 );
 /** Four short lines: received, being worked on, being checked, live. */
 export function Track({ status, small, p = null }: { status: Proj['requests'][number]['status']; small?: boolean; p?: Proj | null }) {
