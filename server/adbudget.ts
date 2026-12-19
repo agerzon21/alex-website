@@ -126,7 +126,7 @@ export async function adBudget(b: Record<string, any> | null) {
 
   const warnings: Warning[] = [];
   const out = offers.map((o) => {
-    const l = of(o.net), name = NETS[o.net]?.name ?? o.net, net = s.net.get(o.net), from = o.spend_from ?? '2000-01-01', by = o.spend_by ?? '2100-01-01';
+    const l = of(o.net), name = NETS[o.net]?.name ?? o.net, say = `${name}${o.name ? `, ${o.name.toLowerCase()}` : ''}`, net = s.net.get(o.net), from = o.spend_from ?? '2000-01-01', by = o.spend_by ?? '2100-01-01';
     const progress = Math.round(sum(net, from, lo(by, today))), reached = progress >= o.spend;
     const left = Math.max(0, o.spend - progress), daysLeft = today <= by ? span(hi(today, from), by) : 0;
     const future = planned(l, hi(today, from), by), byPlan = progress + future;
@@ -136,15 +136,17 @@ export async function adBudget(b: Record<string, any> | null) {
     const paceFrom = began ? hi(hi(from, began), add(today, -7)) : null, paceDays = paceFrom && paceFrom <= yesterday ? span(paceFrom, lo(yesterday, by)) : 0;
     const pace = paceDays ? Math.round(sum(net, paceFrom!, lo(yesterday, by)) / paceDays) : null;
     const status = o.arrived ? 'in' : reached ? 'earned' : today > by ? 'lost' : byPlan >= o.spend ? 'planned' : 'short';
-    const counted = ['in', 'earned', 'planned'].includes(status);
     // The day the plan reaches the spending, the day after which the credit could pay, and its last day.
     let reach: string | null = null;
     if (!reached && status === 'planned') { let n = progress; for (let d = hi(today, from); d <= by; d = add(d, 1)) { n += planned(l, d, d); if (n >= o.spend) { reach = d; break; } } }
     const arrives = o.arrived ?? (reached ? today : reach ? add(reach, 1) : null), ends = o.expires ?? (arrives && o.lasts ? add(arrives, o.lasts - 1) : null);
+    // A credit whose last day comes before it could arrive pays for nothing, so it isn't counted.
+    const dead = !o.arrived && !!arrives && !!ends && ends < arrives, counted = ['in', 'earned', 'planned'].includes(status) && !dead;
+    if (dead) warnings.push({ tone: 'bad', net: o.net, text: `${say}: the credit ends ${day(ends!)}, before it would arrive (about ${day(arrives!)}), so it pays for nothing. Check its last day, or spend sooner.` });
     const used = o.arrived ? Math.min(o.credit, Math.round(sum(net, o.arrived, lo(ends ?? today, today)))) : 0;
     const last = l.filter(counts).map((p) => p.ends!).sort().at(-1);
     const planUse = arrives && last ? planned(l, hi(arrives, today), ends ? lo(ends, last) : last) : 0, room = o.credit - used;
-    const total = planned(l, '2000-01-01', '2100-01-01'), say = `${name}${o.name ? `, ${o.name.toLowerCase()}` : ''}`;
+    const total = planned(l, '2000-01-01', '2100-01-01');
     if (status === 'short' && today >= from && o.spend) warnings.push({ tone: 'bad', net: o.net, text: `${say}: the plan reaches only ${dollars(byPlan)} of the ${dollars(o.spend)} by ${day(by)}, so the ${dollars(o.credit)} credit would be lost. It needs ${dollars(need)} a day from today; the plan gives ${dollars(planDaily)}.` });
     else if (status === 'short' && o.spend) warnings.push({ tone: 'bad', net: o.net, text: `${say}: the plan spends only ${dollars(byPlan)} of the ${dollars(o.spend)} from ${day(from)} to ${day(by)}, so the ${dollars(o.credit)} credit would be lost.` });
     else if (status === 'lost') warnings.push({ tone: 'bad', net: o.net, text: `${say}: ${dollars(progress)} of the ${dollars(o.spend)} was spent by ${day(by)}, so the ${dollars(o.credit)} credit didn't come.` });
@@ -187,7 +189,7 @@ function cents(v: unknown, what: string, max: number) {
 }
 const date = (v: unknown, what: string) => { if (v == null || v === '') return null; if (!real(v)) throw new Fail(400, `${what} isn't a day.`); return v; };
 const id = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
-const net = (v: unknown) => { if (typeof v !== 'string' || !(v in NETS)) throw new Fail(400, 'That network is unknown.'); return v; };
+const net = (v: unknown) => { if (typeof v !== 'string' || !Object.hasOwn(NETS, v)) throw new Fail(400, 'That network is unknown.'); return v; };
 
 async function savePlan(p: Record<string, any>) {
   const k = id(p.id); if (p.id != null && !k) throw new Fail(400, 'That plan is unknown.');
