@@ -80,7 +80,7 @@ Title: ${q2(f.title, 160)}
 Opening: ${q2(f.intro, 3000) || '(empty)'}
 Parts:
 ${(f.items ?? []).map((i) => `- ${q2(i.text, 200)}: ${usd(i.price)}${i.group ? ` (project: ${q2(i.group, 120)})` : ''}${i.detail ? `. ${q2(i.detail, 600)}` : ''}`).join('\n') || '- none'}
-Total, once: ${usd(f.one_time ?? 0)}. To start: ${usd(f.deposit ?? 0)}. A month, only if they choose care after launch: ${usd(f.monthly ?? 0)}. gerz.dev line in their footer: ${f.credit_line === false ? 'left out' : 'stays'}. Weeks: ${f.weeks ?? 'not set'}. Valid until: ${f.valid_until ?? 'no date'}.
+Total, once: ${usd(f.one_time ?? 0)}. To start: ${usd(f.deposit ?? 0)}. Care a month after the first 30 days, as agreed with them on the call (Monthly, or Yearly at ten months; $0 is no care, and we hand over then): ${usd(f.monthly ?? 0)}. gerz.dev line in their footer: ${f.credit_line === false ? 'left out' : 'stays'}. Weeks: ${f.weeks ?? 'not set'}. Valid until: ${f.valid_until ?? 'no date'}.
 What we need from them: ${(f.needs ?? []).map((x) => q2(x, 300)).join(' / ') || '(empty)'}
 How it goes: ${(f.steps ?? []).map((x) => q2(x, 300)).join(' / ') || '(empty)'}
 Not included: ${(f.without ?? []).map((x) => q2(x, 300)).join(' / ') || '(empty)'}
@@ -178,7 +178,7 @@ async function promptFor(number: string, h: Row, question: string, unknown: stri
       // Their titles are the client's own words (the portal, WhatsApp), so they stand inside the fence like the rest of what the client wrote.
       asks.length > 0 && `Open requests, with the titles the client gave them:\n\n${k.fence('Their requests', asks.map((r) => `${String(r.title ?? '').replace(/\s+/g, ' ').slice(0, 160)} (${r.status}, ${String(r.project ?? '').slice(0, 80)})`).join('\n'), 2000)}`),
     f && proposal && k.part(`The proposal ${proposal.number}, ${proposal.status}`, `Title: ${k.line('Title', f.title, 160)}`, `Parts:\n${(f.items ?? []).map((i) => `- ${k.line('A part', i.text, 200)} | ${i.price} | ${k.line('A part', i.detail, 400)}`).join('\n') || '- none'}`,
-      `Total ${usd(f.one_time ?? 0)} once, ${usd(f.deposit ?? 0)} to start${f.monthly ? `, ${usd(f.monthly)} a month only if they choose care after launch` : ''}${f.weeks ? `, ${f.weeks} weeks` : ''}.`, (f.without ?? []).length > 0 && `Not included: ${(f.without ?? []).map((x) => k.line('Not included', x, 300)).join(' / ')}`),
+      `Total ${usd(f.one_time ?? 0)} once, ${usd(f.deposit ?? 0)} to start${f.monthly ? `, care after the first 30 days ${usd(f.monthly)} a month, as agreed on the call` : ''}${f.weeks ? `, ${f.weeks} weeks` : ''}.`, (f.without ?? []).length > 0 && `Not included: ${(f.without ?? []).map((x) => k.line('Not included', x, 300)).join(' / ')}`),
     k.part('Call sheets', await callSheets(id)),
     k.part('The price list', `From src/shared/scope.ts in Alex's gerz.dev repository (and src/site/pricing.ts for the packages)${DECIDED ? '' : '; the prices of the parts are still suggested'}:`, scopeText()),
     k.part('The rules', [
