@@ -62,7 +62,7 @@ function Line({ l, busy, tick }: { l: AccessLine; busy: boolean; tick: (l: Acces
     {l.role && <p className="acc-role">We get: {l.role}</p>}
     {l.state === 'asked' && l.how.length > 0 && <details className="acc-how"><summary><span>How?</span><Icon n="down" /></summary><ol className="acc-steps">{l.how.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
     {(l.state === 'asked' || l.state === 'sent') && byLogin(l.service) && <p className="acc-login"><Icon n="lock" /><a className="link" href={`#send-login/${l.id}`}>{(l.service as string) === 'login' ? 'Send the test login here, locked' : "Can't invite us? Send us a login"}</a></p>}
-    {l.state === 'asked' && <div className="acts"><Go icon="check" busy={busy} onClick={() => tick(l, true)}>{link ? 'I sent the link' : 'I sent the invite'}</Go></div>}
+    {l.state === 'asked' && <div className="acts"><Go icon="check" busy={busy} onClick={() => tick(l, true)}>{link ? 'I sent it' : 'I sent the invite'}</Go></div>}
     {l.state === 'sent' && <><p className="acc-said">Sent {on(l.sent_on!)}. We'll confirm when it arrives.</p><button className="link" disabled={busy} onClick={() => tick(l, false)}>I haven't sent it yet</button></>}
     {l.state === 'got' && <p className="acc-said">We have it since {near(l.got_on!)}. {l.why ? `It stays after the project: ${l.why}` : 'You remove us at the end.'}</p>}
     {l.state === 'removed' && <p className="acc-said">Given back {on(l.removed_on!)}.</p>}

@@ -31,8 +31,8 @@ export const SERVICES: { key: Service; name: string; role: string; label: string
   { key: 'apple', name: 'App Store Connect', role: 'App Manager, this app only', label: 'Apple' },
   { key: 'google', name: 'Google Play Console', role: 'This app only: release and store page', label: 'Google Play' },
   { key: 'expo', name: 'Expo', role: 'Developer in the organization that builds the app', label: 'Expo' },
-  // A login for the store reviewers is no invite: it travels as a Bitwarden link that deletes itself, and the password itself is never typed into gerz.dev.
-  { key: 'login', name: 'Test login for the reviewers', role: 'A Bitwarden link that deletes itself', label: 'Test login (Bitwarden)' },
+  // A login for the store reviewers is no invite: it goes through the login box (#send-login/<line>, secretbox.ts), locked on the client's device for Alex's key, and is never typed into a message.
+  { key: 'login', name: 'Test login for the reviewers', role: 'A login sent locked, through Send us a login', label: 'Test login (login box)' },
   { key: 'other', name: 'Other services', role: 'An invite, or keys put in by the client', label: 'Other' },
 ];
 export const serviceOf = (k: string) => SERVICES.find((s) => s.key === k) ?? SERVICES[SERVICES.length - 1];
@@ -63,7 +63,7 @@ export function howTo(service: Service, a: Accounts, app: string): string[] {
     case 'apple': return ['Sign in at appstoreconnect.apple.com.', 'Open Users and Access, then press +.', `Type ${apple} and choose the role App Manager.`, 'Tick Access to Certificates, Identifiers & Profiles.', `Under Apps, choose ${it} only. Then press Invite.`];
     case 'google': return ['Sign in at play.google.com/console.', 'Open Users and permissions, then Invite new users.', `Type ${google}.`, `Under App permissions, add ${it} only, and tick Release to production, Release apps to testing tracks, Manage store presence and View app information.`, 'Press Invite user.'];
     case 'expo': return ['Sign in at expo.dev and open the organization that builds ' + it + '.', 'Go to Members, then Invite.', `Type ${email} and choose the role Developer.`, 'Send the invite.'];
-    case 'login': return [`Make a test account in ${it} for the reviewers at Apple and Google. Not your own account.`, 'In Bitwarden, make a new Send of the kind Text, with its email and password, and let it be deleted after 7 days.', 'Copy the link of the Send and paste only that link in Messages. Never type the password itself into this site.'];
+    case 'login': return [`Make a test account in ${it} for the reviewers at Apple and Google. Not your own account.`, 'Press "Send the test login here, locked" below, and type its email and password there.', 'It is locked on your device before it leaves. Only Alex can open it, and it deletes itself after reading. Never type the password into Messages.'];
     default: return ['Make the account in your own name, so it stays yours.', `Then invite ${email} as a member, if the service has members.`, "If it only has keys, put them into your host's settings yourself. Never send a key by message."];
   }
 }
@@ -139,7 +139,7 @@ function pwLike(raw: string, full: boolean): boolean {
 const LABELLED = /(^|[^A-Za-z])(pass(?:word|wd|code|phrase)?|pwd|pw)((?:[_-][A-Za-z0-9]{1,30}){0,4}["']?\s{0,9}[:=]\s{0,9}["']?)([^\s"']{1,200})/gi;
 /**
  * For what a client types (Messages, a step, a change, a review): `secretIn`, made for ordinary words. Alex's access list keeps the strict `secretIn`.
- * A web address is left out (Zoom's pwd=, a picture's token=, a-blog-post-like-this, the Bitwarden link they are asked to send), unless a password sits in the address itself.
+ * A web address is left out (Zoom's pwd=, a picture's token=, a-blog-post-like-this, a link they send), unless a password sits in the address itself.
  * Words joined by hyphens count as Apple's app-specific password only alone, with a group without a vowel or a password named near it. After "password:" or "pass:" only what reads
  * like a password counts, so "Day pass: free", "Password: optional" and "Forgot password: link under the button" are fine, and "Pass: Hunter22!" isn't (the walk after G-101, December 19, 2026).
  */

@@ -64,7 +64,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
     <div className="try">
       <h2>{s.title}</h2>
       {s.detail && <Words text={s.detail} />}
-      {login && <p className="soft">Never type a password here. A login goes as a Bitwarden link.{access?.any && <> <a href="#access">How?</a></>}</p>}
+      {login && <p className="soft">Never type a password here. A login goes through <a href="#send-login">Send us a login</a>, locked on your device first.</p>}
       <Uploads up={up} />
       {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'We got your message.' : up.sent === 1 ? 'One file arrived.' : `${up.sent} files arrived.`} Anything else?</p>}
       {typing ? <form className="ask" onSubmit={(e) => { e.preventDefault(); tell(); }}>

@@ -185,7 +185,7 @@ async function sent(me: Me, id: number, b: Row) {
   if (fresh && (await tally(`access:told:${id}`, 86_400)) === 1) {
     const who = me.name || me.company || me.email;
     const link = l.service === 'login';
-    await later(tellAlex(alert({ subject: `${link ? 'Link sent' : 'Invite sent'}: ${l.name}, from ${who}`, title: link ? 'A client sent a Bitwarden link.' : 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: link ? `${who} says the Bitwarden link for ${l.name} is in Messages. Open it before it is deleted, keep the login in your own Bitwarden, then press Got it on the access list.` : `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
+    await later(tellAlex(alert({ subject: `${link ? 'Login sent' : 'Invite sent'}: ${l.name}, from ${who}`, title: link ? 'A client sent the test login.' : 'A client sent an invite.', name: `${who}, ${l.project_name}`, email: me.email, text: link ? `${who} says the test login for ${l.name} is in the login box. Open it on Today with your passphrase, keep it in your own Bitwarden, then press Got it on the access list.` : `${who} says the invite for ${l.name}${l.role ? ` (${l.role})` : ''} is on its way. Accept it, then press Got it on the access list.`, url: `https://www.gerz.dev/admin#project/${l.project}` }), me.email, 'clients', me.id), 4000);
   }
   return mine(me.id);
 }

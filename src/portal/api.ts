@@ -128,9 +128,9 @@ export const typed = () => { if (AS) return false; try { return Object.keys(loca
 /** Nothing is cut off in silence: some paste the texts for their whole website. */
 /**
  * What stands against sending a text the client typed, or ''. Too long; or a password or a key in it (`typedSecret`, the access list's check made for ordinary words): nothing like that is typed into gerz.dev.
- * A test login for the stores travels as a Bitwarden link instead (the walk after G-101, December 18, 2026). What they wrote stays in the box.
+ * A test login for the stores goes through Send us a login under Access instead, locked on their device (secretbox). What they wrote stays in the box.
  */
-export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'), what = n <= 20_000 ? typedSecret(s) : null; /* "Day pass: free" is a price list, not a password (typedSecret). */ return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : what ? `That looks like ${what}, so it wasn't sent. Please never type one here: put it into a Bitwarden Send that deletes itself, and send us only its link.` : ''; };
+export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'), what = n <= 20_000 ? typedSecret(s) : null; /* "Day pass: free" is a price list, not a password (typedSecret). */ return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : what ? `That looks like ${what}, so it wasn't sent. Please never type one here: use Send us a login under Access, which locks it on your device first.` : ''; };
 export const remember = (k: string, v: string) => store.set(`portal:${k}`, v);
 export const recall = (k: string) => store.get(`portal:${k}`);
 /** Read here, so it isn't new on their other devices either. Without a connection this device still knows, and the server hears it next time. */
