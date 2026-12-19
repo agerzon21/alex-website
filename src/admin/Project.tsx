@@ -104,7 +104,7 @@ export default function ProjectView({ id, agent }: { id: number; agent: boolean 
 }
 
 /** Care as their page offers it (server/stripe.ts `plansOf`): without the gerz.dev line, $10 or less a month was only the line, which costs nothing without care since December 18, 2026. */
-const careOf = (dollars: number, yes: ProjectPage['proposals']) => { const o = [...yes].sort((a, b) => +new Date(b.answered_at ?? 0) - +new Date(a.answered_at ?? 0))[0]; return monthly({ monthly: dollars, credit_line: !(o && !o.credit_line && o.monthly >= NO_CREDIT) }, NO_CREDIT).care; };
+const careOf = (dollars: number, yes: ProjectPage['proposals']) => { const o = [...yes].sort((a, b) => +new Date(b.answered_at ?? 0) - +new Date(a.answered_at ?? 0))[0]; return monthly({ monthly: dollars, credit_line: !(o && !o.credit_line && !o.line_free && o.monthly >= NO_CREDIT) }, NO_CREDIT).care; };
 /** Where the monthly plan stands. Clients choose it themselves, and Stripe keeps it up to date. */
 function PlanLine({ plan, monthly, name }: { plan: Plan | null; monthly: number; name: string }) {
   if (!plan) return monthly > 0 ? <p className="soft">After launch, {name} can choose the care plan for {money(monthly)} a month, or run it themselves.</p> : null;

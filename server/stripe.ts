@@ -299,7 +299,7 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
       await syncMoney(me.id);
       return { fresh, rest: fresh && had ? await dropAhead(id) : '' };
     });
-    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.what === 'line' ? ' They paid only to leave out the gerz.dev line (a plan from before December 18, 2026) and asked for it back: put the line back on their site.' : plan.line ? ' They had asked to leave out the gerz.dev line. Without care the site is theirs, so it stays out, and nothing is charged for it.' : ''}${plan.what === 'line' ? '' : ' Hand over what they need: accounts, addresses and the instructions.'}`);
+    if (fresh) await tell(id, had ? `${who} stops the monthly plan: ${p.name}` : `${who} runs it themselves: ${p.name}`, 'They run it themselves.', `${had ? `They stopped the monthly plan. The month they paid for still counts.${rest}` : 'No monthly plan.'}${plan.what === 'line' ? ' They paid only to leave out the gerz.dev line (a plan from before December 18, 2026) and asked for it back: put the line back on their site.' : plan.line || plan.free_line ? ' They had asked to leave out the gerz.dev line. Without care the site is theirs, so it stays out, and nothing is charged for it.' : ''}${plan.what === 'line' ? '' : ' Hand over what they need: accounts, addresses and the instructions.'}`);
     return json({ ok: true });
   }
   if (b.choice !== 'care' && b.choice !== 'line') throw new Fail(400, 'Choose one of the two.');
