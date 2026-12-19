@@ -245,7 +245,9 @@ export const referral = (r: Row | undefined): Referral | null => {
  */
 export async function credit(c: Channel, theirs: string, r: Referral | null, at: Date): Promise<void> {
   if (!r || !theirs) return;
-  const t = await one(`SELECT t.person_id FROM contacts x JOIN threads t ON t.id = x.thread_id WHERE x.ours = $1 AND x.theirs = $2 AND t.channel = $3 AND t.folder <> 'junk'`, [await c.ours(), theirs, c.key]);
+  // As for an email with the code (mail.ts receive): never somebody Alex added or a client with a project, whose ideas and money came long before this ad. Nor anybody who has a visit already.
+  const t = await one(`SELECT t.person_id FROM contacts x JOIN threads t ON t.id = x.thread_id JOIN people h ON h.id = t.person_id WHERE x.ours = $1 AND x.theirs = $2 AND t.channel = $3 AND t.folder <> 'junk'
+    AND h.visit_id IS NULL AND NOT h.by_hand AND NOT EXISTS (SELECT 1 FROM projects WHERE person_id = h.id)`, [await c.ours(), theirs, c.key]);
   if (!t) return;
   const code = /^[A-Z2-7]{8}$/i.test(r.ref) ? r.ref.toLowerCase() : '', v = code ? await one(`SELECT id FROM visits WHERE left(id, 8) = $1 OR (id LIKE 'early%' AND substr(id, 6, 8) = $1) ORDER BY started_at DESC LIMIT 1`, [code]) : undefined;
   if (v) { await q(`UPDATE people SET visit_id = $2 WHERE id = $1 AND visit_id IS NULL`, [t.person_id, v.id]); return; }
