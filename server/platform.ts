@@ -123,7 +123,7 @@ export async function personPage(id: number) {
   const p = await person(id);
   const [f, projects, proposals, asked, events, payments, threads, visit, portal, lost] = await Promise.all([
     facts(id), q(`SELECT ${PROJECT} FROM projects p WHERE p.person_id = $1 ORDER BY p.id DESC`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.person_id = $1 ORDER BY o.id DESC`, [id]), requests('p.person_id = $1', [id]), calendar(...YEARS, { person: id }),
-    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.id`, [id]),
+    q(`SELECT ${PAYMENT} FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.label, y.id`, [id]),
     q(`SELECT t.id::int, t.subject, t.last_at, t.unread, t.channel, COALESCE(left(m.body, 160), '') AS last, COALESCE(m.direction = 'out', false) AS mine, COALESCE((SELECT left(string_agg(x.body, E'\\n' ORDER BY x.created_at), 4000) FROM messages x WHERE x.thread_id = t.id AND x.direction = 'in'), '') AS said FROM threads t LEFT JOIN LATERAL ${LAST} m ON true WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC`, [id]),
     one(`SELECT v.source, v.campaign, v.landing, v.device, v.country, v.seconds, v.projects, v.started_at FROM visits v JOIN people h ON h.visit_id = v.id WHERE h.id = $1`, [id]), one(`SELECT h.invited_at, h.portal_seen AS last_seen, h.access_ended_at AS ended_at, ${MAY} AS open FROM people h WHERE h.id = $1`, [id]), unreached(id),
   ]);
@@ -133,7 +133,7 @@ async function projectPage(id: number) {
   const p = await project(id);
   const [who, steps, deliverables, files, asked, payments, proposals, events] = await Promise.all([
     person(p.person_id), q(`SELECT ${STEP} FROM steps s WHERE s.project_id = $1 ORDER BY s.sort, s.id`, [id]), q(`SELECT ${DELIVERABLE} FROM deliverables d WHERE d.project_id = $1 ORDER BY d.id DESC`, [id]), q(`SELECT ${FILE} FROM project_files f WHERE f.project_id = $1 ORDER BY f.id DESC`, [id]),
-    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR (o.id = $2 AND o.person_id = $3) ORDER BY o.id DESC`, [id, p.paid_with ?? null, p.person_id]), calendar(...YEARS, { project: id }),
+    requests('r.project_id = $1', [id]), q(`SELECT ${PAYMENT} FROM payments y WHERE y.project_id = $1 ORDER BY y.paid_on IS NOT NULL, y.due_on, y.open_days IS NULL, y.label, y.id`, [id]), q(`SELECT ${PROPOSAL} FROM proposals o WHERE o.project_id = $1 OR (o.id = $2 AND o.person_id = $3) ORDER BY o.id DESC`, [id, p.paid_with ?? null, p.person_id]), calendar(...YEARS, { project: id }),
   ]);
   return { project: p, person: who, steps, deliverables, files, requests: asked, payments, proposals, events, cards: cards(), tax: await taxOn(), plan: (await plansOf([id])).get(id) ?? null, siblings: await siblings(p) };
 }
