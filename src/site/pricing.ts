@@ -30,6 +30,6 @@ export const ADDRESS = 12, HOSTING = 20;
 export const APPLE = 99, GOOGLE = 25;
 /** What Stripe keeps when somebody pays a client by card. */
 export const CARD_FEE = '2.9% plus 30 cents';
-/** The small gerz.dev line in the footer is part of every price. A month without it costs this much. */
+/** The small gerz.dev line in the footer is part of every price. Leaving it out adds this much to a month of care, and costs nothing without care (Alex, December 18, 2026). */
 export const NO_CREDIT = 10;
 export const dollars = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0 })}`;

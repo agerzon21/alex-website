@@ -54,7 +54,7 @@ export function likely(d: Known, kind: Kind | null): { name: string; price: numb
 
 /** The question that comes in every call, and its answer. `thing`: null when nobody can know yet what it will be. */
 export const EVERYTHING = 'Is that everything I pay?';
-export const everything = (thing: Thing | null) => `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it and leaving out the gerz.dev line cost extra, and only if you want them.`;
+export const everything = (thing: Thing | null) => `To me, yes, one fixed price. ${thing ? `After launch, other companies charge you ${charges(thing)}.` : 'After launch, other companies charge for things like hosting. I tell you how much before you pay anything.'} Looking after it costs extra, and only if you want it. While I look after it, leaving out the gerz.dev line adds a little to that; without care it costs nothing.`;
 
 const ONCE = { say: ['This is one price, paid once. Nothing monthly comes after it.'], answer: 'Yes. One price, paid once.', write: 'This is one price, paid once. Nothing monthly comes after it.' };
 /**
