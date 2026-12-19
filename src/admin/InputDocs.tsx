@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CHECKIN, answerText, DocError, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer, type PersonDocs } from '../shared/inputdocs';
+import { CHECKIN, answerText, withProject, DocError, imagesOf, IMAGE_NAME, MAX_IMAGE, minutesOf, parseDoc, type AdminDoc, type AdminDocs, type Answer, type PersonDocs } from '../shared/inputdocs';
 import { api, when } from './api';
 import AsClient from './AsClient';
 import { note, oops, refresh, useData } from './store';
@@ -62,10 +62,10 @@ export function CheckInsTogether({ person, name }: { person: number; name: strin
   const ready = d.drafts.filter((x) => !x.missing.length), n = ready.length;
   const send = async () => { setBusy(true); try { await api(`admin/inputdocs/person/${person}/send`, { ids: ready.map((x) => x.id) }); refresh(); note(`${name} got one email with ${n} check-ins`); } catch (e) { oops(e); } finally { setBusy(false); } };
   return <Block title="Check-ins" count={d.drafts.length} className="indocs together">
-    <ul className="id-list">{d.drafts.map((x) => <li key={x.id} className="id-draft"><div className="id-top"><a className="id-title" href={`#project/${x.project_id}`}><b>{x.on}: {x.title}</b><small>{x.total} {x.total === 1 ? 'question' : 'questions'}, about {x.minutes} min</small></a><span className="id-state draft">Draft</span></div>
+    <ul className="id-list">{d.drafts.map((x) => <li key={x.id} className="id-draft"><div className="id-top"><a className="id-title" href={`#project/${x.project_id}`}><b>{withProject(x.on, x.title, x.project)}</b><small>{x.total} {x.total === 1 ? 'question' : 'questions'}, about {x.minutes} min</small></a><span className="id-state draft">Draft</span></div>
       {x.missing.length > 0 && <p className="id-warn"><Icon n="alert" s={16} />Pictures to upload: {x.missing.join(', ')}</p>}</li>)}</ul>
     <div className="id-acts">{n >= 2 ? <button className="go small" disabled={busy} onClick={send}>Send {n} check-ins in one email</button> : <p className="quiet-line">Upload their pictures first, then they can go together.</p>}</div>
-    {d.open.length > 0 && <p className="quiet-line">Open already: {d.open.map((x) => `${x.on}: ${x.title}`).join(' · ')}. Remind sends one email for all of them.</p>}
+    {d.open.length > 0 && <p className="quiet-line">Open already: {d.open.map((x) => withProject(x.on, x.title, x.project)).join(' · ')}. Remind sends one email for all of them.</p>}
   </Block>;
 }
 

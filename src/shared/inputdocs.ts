@@ -46,6 +46,20 @@ export interface AdminDocs { docs: AdminDoc[]; person: { id: number; name: strin
 export interface PersonDoc { id: number; project_id: number; project: string; on: string; title: string; minutes: number; total: number; missing: string[] }
 export interface PersonDocs { person: { id: number; name: string | null; email: string | null }; drafts: PersonDoc[]; open: PersonDoc[] }
 
+/**
+ * The title already starts with this name, case and punctuation aside, and as a whole word: "QiQ Social: five quick things" starts with "QiQ Social" (and with "qiq-social"),
+ * "Kimchi" does not start with "Kim". So a list never reads "QiQ Social: QiQ Social: five quick things".
+ */
+export function namedFirst(title: string, name: string | null | undefined): boolean {
+  const al = /[\p{L}\p{N}]/u, want = [...(name ?? '').toLowerCase()].filter((c) => al.test(c)), t = [...title.toLowerCase()];
+  if (!want.length) return false;
+  let i = 0, k = 0;
+  for (; i < t.length && k < want.length; i++) { if (!al.test(t[i])) continue; if (t[i] !== want[k]) return false; k++; }
+  return k === want.length && !(i < t.length && al.test(t[i]));
+}
+/** "neptolab.com: What we need", or the title alone when it starts with where it is or the project's name already. */
+export const withProject = (on: string, title: string, project?: string | null) => (namedFirst(title, on) || namedFirst(title, project) ? title : `${on}: ${title}`);
+
 const LIMITS = { questions: 40, options: 6, steps: 12, list: 60, title: 120, tldr: 220, details: 2000, text: 400, intro: 300 };
 export const MAX_IMAGE = 3_000_000;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;

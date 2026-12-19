@@ -1,4 +1,4 @@
-import { answerOf, AnswerError, answerText, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
+import { answerOf, AnswerError, answerText, withProject, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
 import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
 import { alert, checkInLetter, checkInsLetter } from './letters.js';
@@ -63,9 +63,11 @@ async function mail(d: Row, again: boolean) {
   if (!sent) throw new Fail(502, "The email didn't go out. Try again in a moment.");
 }
 
+/** The one email for several check-ins (rows of `pending`): built here for Send together, Remind and its preview alike. */
+const manyLetter = (person: string | null, docs: Row[], again: boolean) => checkInsLetter(person ?? '', docs.map((d) => ({ id: d.id, title: d.title, on: where(d), project: d.name as string, minutes: minutesOf(d.body) })), again);
 async function mailMany(p: Row, docs: Row[], again: boolean) {
   if (!p.email) throw new Fail(409, 'Add their email address first: the check-ins go out by email.');
-  const sent = await tellClient(p.email, checkInsLetter(p.person ?? '', docs.map((d) => ({ id: d.id, title: d.title, on: where(d), minutes: minutesOf(d.body) })), again));
+  const sent = await tellClient(p.email, manyLetter(p.person, docs, again));
   if (!sent) throw new Fail(502, "The email didn't go out. Try again in a moment.");
 }
 /** On the client's page: their drafts (to send together) and open check-ins, on all their projects. */
@@ -240,7 +242,7 @@ async function send(me: Me, id: number) {
     await q(`UPDATE input_docs SET status = 'done', sent_at = now() WHERE id = $1 AND status = 'open'`, [id]);
     return { d, doc, kept };
   });
-  const who = me.name || me.company || me.email, text = [`${out.d.project}: ${out.d.title}`, '', ...out.doc.questions.map((x) => `${x.title}\n${answerText(x, out.kept[x.id]).split('\n').map((l) => `  ${l}`).join('\n')}`)].join('\n').slice(0, 8000);
+  const who = me.name || me.company || me.email, text = [withProject(out.d.project, out.d.title), '', ...out.doc.questions.map((x) => `${x.title}\n${answerText(x, out.kept[x.id]).split('\n').map((l) => `  ${l}`).join('\n')}`)].join('\n').slice(0, 8000);
   await later(tellAlex(alert({ subject: `${who} sent their answers: ${out.d.title}`, title: 'Answers arrived.', name: `${who}, ${out.d.project}`, email: me.email, text, url: `https://www.gerz.dev/admin#project/${out.d.project_id}` }), me.email, 'always', me.id), 4000);
   return mineOne(me.id, id, false);
 }

@@ -12,6 +12,7 @@ import { unref } from '../src/shared/channels.js';
 import { nameOf } from '../src/shared/names.js';
 import { phoneOf, shownPhone } from '../src/shared/typed.js';
 import { toHtml, toPlain, updateLink, type May } from '../src/shared/markup.js';
+import { withProject } from '../src/shared/inputdocs.js';
 
 /**
  * Every email gerz.dev sends, in one look: a dark bar with the name, the projects' colors, then plain words on white.
@@ -355,12 +356,12 @@ export const checkInLetter = (name: string, o: { id: number; title: string; on: 
  * Several check-ins of one client, on their projects, in one email (Alex #254): each stays with its own project, but they get one email and one sitting.
  * "Georgii, two quick check-ins (about 4 minutes): QiQ Social · neptolab.com". The button opens the first; after its Send, their page leads straight into the next.
  */
-export const checkInsLetter = (name: string, docs: { id: number; title: string; on: string; minutes: number }[], again = false): Letter => {
+export const checkInsLetter = (name: string, docs: { id: number; title: string; on: string; /** Its name, when `on` is its address: a title that starts with either isn't prefixed again. */ project?: string; minutes: number }[], again = false): Letter => {
   const who = first(name), n = docs.length, count = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n), all = docs.reduce((m, d) => m + d.minutes, 0);
   const mins = (m: number) => `about ${m} ${m === 1 ? 'minute' : 'minutes'}`, on = line([...new Set(docs.map((d) => line(d.on, 40)))].join(' · '), 90);
   return toClient({ subject: `${again ? 'Reminder: ' : ''}${who ? `${who}, ${count}` : count[0].toUpperCase() + count.slice(1)} quick check-ins (${mins(all)}): ${on}`, label: 'Check-in', name, title: `${count[0].toUpperCase() + count.slice(1)} quick check-ins`,
     say: [again ? `Your ${count} check-ins are still open. They save as you go, so you can pick up where you left off:` : `We need your input on ${count} things before the next step, one for each project:`, `One question per screen, mostly a tap each. Together they take ${mins(all)}. When you send the first, the next one opens right away.`],
-    quote: docs.map((d) => `${line(d.on, 60)}: ${line(d.title)} (${mins(d.minutes)})`).join('\n'), button: again ? 'Continue the check-ins' : 'Start the check-ins', at: `checkin/${docs[0].id}` });
+    quote: docs.map((d) => `${withProject(line(d.on, 60), line(d.title), d.project)} (${mins(d.minutes)})`).join('\n'), button: again ? 'Continue the check-ins' : 'Start the check-ins', at: `checkin/${docs[0].id}` });
 };
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 /** The day it goes live. With the second payment, because that is when it was agreed to be due. */

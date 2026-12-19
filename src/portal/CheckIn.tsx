@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CHECKIN, answerText, isAnswered, isOwnPath, minutesOf, recommendedOf, SECRET_ANSWER, type Answer, type Answers, type ChoiceA, type ChoiceQ, type ClientDoc, type ClientDocs, type NeedA, type NeedQ, type Question } from '../shared/inputdocs';
+import { CHECKIN, answerText, isAnswered, namedFirst, withProject, isOwnPath, minutesOf, recommendedOf, SECRET_ANSWER, type Answer, type Answers, type ChoiceA, type ChoiceQ, type ClientDoc, type ClientDocs, type NeedA, type NeedQ, type Question } from '../shared/inputdocs';
 import { typedSecret } from '../shared/access';
 import { READ_ONLY } from '../shared/platform';
 import type { ClientBox } from '../shared/secretbox';
@@ -56,9 +56,9 @@ export function CheckInTurn({ list, project }: { list: ClientDocs | null; projec
   if (!c) return null;
   const started = c.done > 0, more = all.filter((x) => x !== c);
   return <section className="sheet turn ci-turn" aria-labelledby="ci-turn"><p className="tag"><b>Your turn</b><span>{more.length ? `${all.length} check-ins` : CHECKIN}</span></p>
-    <div className="try">{more.length > 0 && c.on && <p className="ci-on">{c.on}</p>}<h2 id="ci-turn">{c.title}</h2><Bar done={c.done} total={c.total} /><p>{started ? `${c.done} of ${c.total} done. It's saved.` : `${questions(c.total)}, mostly a tap each.`}</p>
+    <div className="try">{more.length > 0 && c.on && !namedFirst(c.title, c.on) && !namedFirst(c.title, c.project) && <p className="ci-on">{c.on}</p>}<h2 id="ci-turn">{c.title}</h2><Bar done={c.done} total={c.total} /><p>{started ? `${c.done} of ${c.total} done. It's saved.` : `${questions(c.total)}, mostly a tap each.`}</p>
       <div className="acts"><Go href={`#checkin/${c.id}`}>{started ? 'Continue' : 'Start'}</Go></div></div>
-    {more.length > 0 && <div className="rows ci-more">{more.map((x) => <Row key={x.id} href={`#checkin/${x.id}`} icon="check" title={`${x.on ?? x.project}: ${x.title}`} text={x.done ? `${x.done} of ${x.total} done` : questions(x.total)} dot />)}</div>}</section>;
+    {more.length > 0 && <div className="rows ci-more">{more.map((x) => <Row key={x.id} href={`#checkin/${x.id}`} icon="check" title={withProject(x.on ?? x.project, x.title, x.project)} text={x.done ? `${x.done} of ${x.total} done` : questions(x.total)} dot />)}</div>}</section>;
 }
 /** Under More: every check-in, also the ones they sent. */
 export function CheckInRows({ list }: { list: ClientDocs | null }) {
@@ -309,12 +309,13 @@ function Review({ d, a, go, missing, readOnly }: { d: ClientDoc; a: Answers; go:
 }
 
 function Thanks({ who, d, review, next }: { who: string; d: ClientDoc; review: () => void; next: ClientDocs['docs'][number] | null }) {
-  const h = useFocus(), left = next ? next.total - next.done : 0;
+  // A title that starts with its project already ("QiQ Social: five quick things") is the line itself: "Next: QiQ Social: five quick things", then only how long.
+  const h = useFocus(), left = next ? next.total - next.done : 0, named = !!next && (namedFirst(next.title, next.on) || namedFirst(next.title, next.project));
   return <div className="ci-thanks">
     <span className="ci-big" aria-hidden><Ico n="check" /></span>
     <h1 ref={h} tabIndex={-1} className="ci-h">Sent. Thank you{who ? `, ${who}` : ''}.</h1>
     {next ? <>
-      <div className="ci-next"><p className="ci-sub"><b>Next: {next.on ?? next.project}</b> ({questions(left || next.total)})</p><p className="ci-fine">{next.title}{next.minutes ? `, about ${next.minutes} ${next.minutes === 1 ? 'minute' : 'minutes'}` : ''}</p></div>
+      <div className="ci-next"><p className="ci-sub"><b>Next: {named ? next.title : next.on ?? next.project}</b> ({questions(left || next.total)})</p>{named ? next.minutes ? <p className="ci-fine">About {next.minutes} {next.minutes === 1 ? 'minute' : 'minutes'}</p> : null : <p className="ci-fine">{next.title}{next.minutes ? `, about ${next.minutes} ${next.minutes === 1 ? 'minute' : 'minutes'}` : ''}</p>}</div>
       <div className="acts"><Go href={`#checkin/${next.id}/go`}>{next.done ? 'Continue' : 'Start'}</Go><a className="calm" href="#">Later</a></div>
     </> : <>
       <p className="ci-sub">We have everything we need for now. We'll take it from here.</p>
