@@ -7,7 +7,7 @@ export { fromVtt, trimmed };
 
 /**
  * The transcript of a call (Alex, December 18, 2026, #193): pasted on the call sheet, or a .txt, .vtt or .docx file, or fetched by itself once the Google integration exists (meet.ts).
- * It is kept for Alex alone, with the estimate (call_transcripts in booking-tables.ts). It never goes to the client: no email, no PDF, no portal, no recap text. Only the prompt for Claude
+ * It is kept for Alex alone, with the estimate (call_transcripts in booking-tables.ts). It never goes to the client: no email, no PDF, no portal; the recap Alex sends may draw on it only as data, never quoting it. Only the prompt for Claude
  * and the analysis after the call read it, trimmed to a size that fits, with a note saying what was left out.
  *   GET  admin/transcripts?person=:id[&estimate=:id]   {transcript}   the one for that estimate, or the person's newest without one
  *   POST admin/transcripts  {person_id, estimate_id?, event_id?, text?, file?: {name, data}}   saves it (one per estimate); a file is read here
