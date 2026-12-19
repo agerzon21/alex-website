@@ -226,7 +226,7 @@ function Facts({ id, facts, asks, must, total, settled, reading }: { id: number;
 /** Whether a client can pay yet. "Opens soon" is for the time before the money has a place to go, such as a new business account: no card payment at all until Alex opens it. */
 export function Soon({ person, open }: { person: Person; /** Their payments that aren't paid yet, monthly ones left out. */ open: number }) {
   const name = first(person);
-  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link. Opening them emails {name} what is open, once.</p><div className="actions"><button className="btn solid" onClick={() => openPay(person, open)}>Open payments</button></div></div>
+  return person.pay_soon ? <div className="said soonline" style={{ marginTop: 14 }}><p><b>Payments open soon.</b> {name} reads “{SOON}”, and nobody can pay by card, also not with a link. Opening them emails {name} what is open, once, and a due date that came while they waited moves later, so nobody is late at once.</p><div className="actions"><button className="btn solid" onClick={() => openPay(person, open)}>Open payments</button></div></div>
     : <p className="quiet-line" style={{ marginTop: 10 }}><button className="txt" onClick={() => change('people', person, { pay_soon: true }, `${name}'s payments open soon`)}>Not ready to take money yet? Let payments open soon</button></p>;
 }
 /** What became of a payment, in a few words. */

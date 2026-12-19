@@ -221,7 +221,10 @@ async function savePerson(id: number, b: Row) {
   if ('tax_rate' in set && set.tax_rate !== old.tax_rate) await beforeTax(id);
   await update('people', id, set);
   // Their payments open soon: the switch first, so no new card page can begin, then every page at Stripe that is still open closes. Saying it again closes what a failed try left open.
-  if (set.pay_soon === true) await beforeSoon(id);
+  if (set.pay_soon === true) {
+    if (!old.pay_soon) await q(`UPDATE people SET pay_soon_at = now() WHERE id = $1 AND pay_soon`, [id]); // A new hold begins now; saying it again keeps the day it began (`opened`).
+    await beforeSoon(id);
+  }
   if (set.email) await renamed(id, old.email, String(set.email));
   // "Client" by mistake, and back again: they never were one, and Money must not count their price.
   const slip = `stage = 'won' AND won_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM proposals WHERE person_id = people.id AND status = 'accepted') AND NOT EXISTS (SELECT 1 FROM payments y JOIN projects p ON p.id = y.project_id WHERE p.person_id = people.id AND y.paid_on IS NOT NULL)`;
@@ -236,7 +239,13 @@ async function savePerson(id: number, b: Row) {
  */
 async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emailed?: boolean }> {
   await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
-  // A due date counts from now: what got no date while payments were closed gets it today (payments.open_days). A date Alex typed himself stays.
+  // Nobody is late at once for days they couldn't pay. A due date that fell inside the hold, from the day it began to today in New York, moves later by the hold's length, and at least to a week from today.
+  // A date before the hold stays (they were late already), and so does one after today, which Alex gave for after the hold. A second opening finds nothing left inside, so it moves nothing twice.
+  // Paid payments stay, and so do months of a card plan (Stripe's own) and a prepaid care payment, whose day follows care's start (careflow.ts).
+  const held = `(COALESCE(h.pay_soon_at, h.created_at) AT TIME ZONE '${TZ}')::date`;
+  await q(`UPDATE payments y SET due_on = GREATEST(y.due_on + (${TODAY} - ${held}), ${TODAY} + 7) FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon
+    AND y.paid_on IS NULL AND y.open_days IS NULL AND y.due_on BETWEEN ${held} AND ${TODAY} AND y.stripe_invoice IS NULL AND y.stripe_plan IS NULL AND y.care_for IS NULL`, [id]);
+  // What got no date while payments were closed gets it today (payments.open_days).
   await q(`UPDATE payments y SET due_on = COALESCE(y.due_on, ${TODAY} + y.open_days), open_days = NULL FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon AND y.open_days IS NOT NULL AND y.paid_on IS NULL`, [id]);
   const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
     WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.label, y.id`, [id]); // Same day: by name, as on their page, so the first half comes before the second.
@@ -247,7 +256,7 @@ async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emaile
   // Whatever fails between the claim and the email gives the claim back, or the promised email could never go out.
   const emailed = await (async () => {
     const w = await ways(), others = waysNamed(w), dated = open.filter((y) => y.due), sum = (y: Row) => whole(y as { amount: number; tax: number });
-    const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null }));
+    const rows = open.map((y) => ({ label: y.label as string, project: y.project as string, amount: sum(y), ...(y.dual ? { card: byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }) } : {}), due: y.due as string | null, ...(y.due && y.due <= dayOf() ? { now: true } : {}) }));
     return tellClient(h.email, openedLetter(h.name ?? '', rows, { cards: cards(), others, ways: !!others, several: new Set(open.map((y) => y.project_id)).size > 1, ...(cards() && dated.length === 1 && open.length === 1 ? { pay: dated[0].link } : {}) }));
   })().catch(async (e) => { await back(); throw e; });
   if (!emailed) await back();
