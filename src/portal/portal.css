@@ -168,3 +168,29 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 @media (max-width:480px){.items li:has(>b){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 .875rem}.items li:has(>b)>div{display:contents}.items li:has(>b)>:first-child{grid-row:1}.items li:has(>b) h3{grid-column:2;grid-row:1}.items li:has(>b)>b{grid-column:3;grid-row:1}.items li:has(>b) p{grid-column:2/-1;grid-row:2}}
 /* Pay over time: one quiet line under the card button (Pay.tsx OverTime). */
 .acts+.later{margin-top:.75rem}.how>.later{margin:0;font-size:.9375rem}
+
+/* "Your care plan" under Payments (CarePlan.tsx, docs/redesign/care-mock.html): lines like a bill, an "i" on each, and the services they pay directly. Phones first. */
+.cp-lead{margin:-.25rem 0 .75rem}
+.cp-lines li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.125rem 1rem;padding:.875rem 0;border-top:1px solid var(--tint)}.cp-lines li:first-child{border-top:0;padding-top:0}.cp-lines li:last-child{padding-bottom:0}
+.cp-name{display:flex;align-items:center;gap:.375rem;min-width:0;color:var(--text);font-weight:620;overflow-wrap:anywhere}
+.cp-amt{text-align:right;font-variant-numeric:tabular-nums;color:var(--text);font-weight:620;max-width:11rem}
+.cp-what{grid-column:1/-1;color:var(--mut);font-size:.9375rem}
+.cp-total{border-top:2px solid var(--text)!important}.cp-total .cp-name,.cp-total .cp-amt{font-size:1.125rem;font-weight:760}
+.cp-off{display:inline-block;padding:.0625rem .5rem;border-radius:99px;background:var(--tint);color:var(--mut);font-size:.875rem;font-weight:650}
+.cp-tag{display:inline-block;font-size:.75rem;font-weight:700;padding:.0625rem .4375rem;border-radius:99px;background:var(--tint);color:var(--body);white-space:nowrap}.cp-tag.may{background:#e7f0ff;color:#1f3fa8}
+.cp-info{display:inline-grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;margin:-.75rem -.5rem -.75rem -.375rem;border-radius:50%}
+.cp-info span{display:grid;place-items:center;width:1.25rem;height:1.25rem;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:var(--mut);font:italic 700 .8125rem/1 Georgia,serif}
+.cp-info:hover span{box-shadow:inset 0 0 0 1.5px var(--text);color:var(--text)}
+.cp-ask{margin-top:1rem}.cp-whole{margin-top:1.125rem;padding:1rem 1.125rem;border-radius:.875rem;background:var(--deep);color:#dfe4ee}.cp-whole b{color:#fff}
+.cp-dlg{border:0;padding:0;border-radius:1.125rem;width:min(36rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);background:#fff;color:var(--body);box-shadow:0 20px 60px rgba(11,14,23,.35)}
+.cp-dlg::backdrop{background:rgba(11,14,23,.55)}
+.cp-dh{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:1.125rem 1.25rem .75rem;background:#fff;border-bottom:1px solid var(--tint)}.cp-dh h2{font-size:1.25rem}
+.cp-x{display:grid;place-items:center;flex:none;width:2.75rem;height:2.75rem;margin:-.5rem -.625rem 0 0;border-radius:50%;color:var(--mut)}
+.cp-db{padding:1rem 1.25rem 1.5rem}.cp-db>*+*{margin-top:.75rem}
+.cp-dots li{position:relative;padding-left:1rem}.cp-dots li::before{content:'';position:absolute;left:.125rem;top:.65em;width:.3125rem;height:.3125rem;border-radius:50%;background:var(--edge)}
+.cp-sizes{display:grid;gap:.375rem}.cp-sizes li{display:grid;grid-template-columns:2.5rem minmax(0,1fr) auto;align-items:center;gap:.125rem .75rem;padding:.5rem .625rem;border-radius:.625rem}
+.cp-sizes li.me{background:#fff3d6;box-shadow:inset 0 0 0 1.5px var(--amber)}
+.cp-bar{height:.625rem;border-radius:99px;background:var(--tint);overflow:hidden}.cp-bar i{display:block;height:100%;background:var(--edge);border-radius:99px}.cp-sizes .me .cp-bar i{background:#f39a1d}
+.cp-p{font-variant-numeric:tabular-nums;font-weight:650;color:var(--text);text-align:right;white-space:nowrap}.cp-sizes small{grid-column:2/-1;color:var(--mut);font-size:.8125rem}
+.cp-yours{padding:.75rem .875rem;border-radius:.625rem;background:#eef3ff}
+@media (max-width:559px){.cp-dlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:1.125rem 1.125rem 0 0;max-height:92dvh}}
