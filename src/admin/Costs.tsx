@@ -126,7 +126,7 @@ export function CostForm({ l, done }: { l?: Other; done: () => void }) {
   const post = async (body: object, said: string) => { setBusy(true); try { await api(`admin/costs/other${l ? `/${l.id}` : ''}`, body); note(said); refresh(); done(); } catch (x) { oops(x); } setBusy(false); };
   const save = (e: FormEvent) => {
     e.preventDefault(); const name = f.label.trim(), c = cents(f.amount), p = f.shared ? Number(f.share) : 100;
-    post({ label: f.label, amount: f.amount, first: once ? '' : f.first, starts: f.starts, ends: once ? null : f.ends, note: f.note, category: f.category, shared: f.shared, share: f.shared ? f.share : '', ...(l ? { from: since } : { repeats: f.repeats }) },
+    post({ label: f.label, amount: f.amount, first: once ? '' : f.first, starts: f.starts, ends: once ? null : f.ends, note: f.note, category: f.category, shared: f.shared, share: f.shared ? f.share : '', ...(l ? (repriced ? { from: since } : {}) : { repeats: f.repeats }) },
       `${name} is ${l ? 'saved' : 'added'}${repriced ? `, the new price from ${monthName(`${since}-01`)}` : ''}${f.shared && c > 0 ? `: ${usd(Math.round((c * p) / 100))} of ${usd(c)} counts for gerz.dev` : ''}`);
   };
   return <form className="cf" onSubmit={save} aria-label={l ? `Change ${l.label}` : 'Add a cost'}>

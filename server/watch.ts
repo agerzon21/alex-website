@@ -194,11 +194,12 @@ export async function watch() {
   await later((async () => {
     const n = await turn('watch');
     if (n > 1 || (!n && Date.now() - last < 600_000)) return; // Without a database, this server remembers by itself.
-    last = Date.now(); await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
+    // What each provider's own API says a month cost, for those whose key is set (providers.ts), beside the rest so the 60 seconds are enough. It never throws and its notes name no key.
+    last = Date.now(); const costs = syncCosts().then(() => forgetLedger()).catch(() => console.error('provider costs: the sync broke off'));
+    await run(false).catch((e) => noticed(e, 'watch')); await waiting(true);
     await backfillSigned().catch((e) => noticed(e, 'signed copies')); // Accepted proposals without a signed copy get one (signed.ts).
     await careReminders().catch((e) => noticed(e, 'care reminders')); // A week before the first charge of care agreed with a proposal (careflow.ts).
-    // What each provider's own API says a month cost, for those whose key is set (providers.ts). It never throws and its notes name no key; the overview kept for Money forgets.
-    await syncCosts().then(() => forgetLedger()).catch(() => console.error('provider costs: the sync broke off'));
+    await costs;
   })(), 50_000);
   return json({ ok: true });
 }

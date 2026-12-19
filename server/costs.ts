@@ -1,6 +1,6 @@
 import { q, tx, type Row } from './db.js';
 import { inUse, SERVICES, type Service } from './services.js';
-import { byKey, PROVIDERS, putSynced, syncedIn, TYPED_WHY } from './providers.js';
+import { byKey, openSync, PROVIDERS, putSynced, syncedIn, TYPED_WHY } from './providers.js';
 import { cardState } from './stripe.js';
 import { GOT, TOTAL } from './tax.js';
 import { Fail, str } from './util.js';
@@ -128,9 +128,9 @@ export async function costs() {
   const cell = (s: Service, m: string): Cell | null => {
     const base = { key: s.key, name: s.name };
     if (s.cost === 'ads') { const r = A.get(m); return r ? { ...base, cents: r.c, about: false, basis: 'As Google\'s script reported it' } : null; }
-    if (s.cost === 'ai') { const y = got('openai', m); if (y) return { ...base, cents: y.cents, about: false, basis: `From OpenAI's own bill, synced ${syncDay(y.at)}` }; const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
+    if (s.cost === 'ai') { const y = openSync(got('openai', m), Math.round(I.get(m)?.c ?? 0), m); if (y) return { ...base, cents: y.cents, about: !y.synced, basis: y.synced ? `From OpenAI's own bill, synced ${syncDay(y.at)}` : `Counted by the site: more than OpenAI's bill said on ${syncDay(y.at)}` }; const r = I.get(m); return r && r.c >= 1 ? { ...base, cents: Math.round(r.c), about: true, basis: 'Counted by the site from what the assistant used. OpenAI\'s bill can differ a little' } : null; }
     if (s.cost === 'fees') { // Card fees, and what disputes cost (stripe.ts), as on the Money page. Stripe's own balance, once synced, holds both.
-      const y = got('stripe', m); if (y) return { ...base, cents: y.cents, about: false, basis: `From Stripe's balance: every fee it took, disputes too. Synced ${syncDay(y.at)}` };
+      const y = openSync(got('stripe', m), (C.get(m)?.c ?? 0) + (D.get(m)?.c ?? 0), m); if (y) return { ...base, cents: y.cents, about: !y.synced, basis: y.synced ? `From Stripe's balance: every fee it took, disputes too. Synced ${syncDay(y.at)}` : `Counted by the site: more than Stripe's balance said on ${syncDay(y.at)}, since payments came in after it` };
       const r = C.get(m), d = D.get(m), said = d && `${d.c < 0 ? 'Given back for a won dispute' : 'Dispute fees'}: ${usd(Math.abs(d.c))}, as Stripe reported them`;
       return r || d ? { ...base, cents: (r?.c ?? 0) + (d?.c ?? 0), about: !!r && (r.guessed > 0 || r.monthly > 0), basis: [r && feeBasis(r), said].filter(Boolean).join('. ') } : null;
     }
@@ -169,8 +169,8 @@ export async function costs() {
     mail: { month: mailNow, plan: process.env.MAIL_A_DAY ? null : 3000 },
     services: used.map((s) => ({ key: s.key, name: s.name, cost: s.cost, per: s.per ?? 'month', prices: (own.get(s.key) ?? []).map((l) => ({ id: l.id, cents: Number(l.cents), repeats: l.repeats, from: l.starts.slice(0, 7), until: l.ends?.slice(0, 7) ?? null })) })),
     /** Other and temporary costs: every line that repeats and belongs to no service, as Fax.Plus until the EIN arrives. One that ended shows as ended for a year, then only in the months it ran. */
-    others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: Number(l.cents), repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER,
-      /** `cents` is the full amount; `share_percent` gerz.dev's part (100: not shared), so the page can say both. */ share_percent: Number(l.share_percent ?? 100), shared_with: l.shared_with ?? null, category: l.category ?? null, first: l.first_cents == null ? null : Number(l.first_cents), note: l.note ?? null,
+    others: other.filter((l) => l.repeats !== 'once' && (!l.ends || l.ends >= shift(now, -12))).map((l) => ({ id: l.id, label: l.label, cents: priceAt(l, now).cents, repeats: l.repeats, from: l.starts, ends: l.ends ?? null, ended: !!l.ends && l.ends < today(), mine: l.service === OTHER,
+      /** `cents` is the full amount this month (from its history); `share_percent` gerz.dev's part (100: not shared), so the page can say both. */ share_percent: priceAt(l, now).share, service: l.service ?? null, shared_with: l.shared_with ?? null, category: l.category ?? null, first: l.first_cents == null ? null : Number(l.first_cents), note: l.note ?? null,
       /** "$22 until Nov 2026, $33 from Dec 2026" once its price or part changed (money_prices); null before. */ history: historySay(l), provider: l.provider ?? null })),
   };
 }
@@ -245,8 +245,10 @@ export async function saveOther(id: number | null, b: Record<string, any>) {
           if (!(l.prices ?? []).length && since > first0) await q(`INSERT INTO money_prices (money_id, from_month, cents, share_percent) VALUES ($1, $2::date, $3, $4) ON CONFLICT DO NOTHING`, [id, `${first0}-01`, Number(l.cents), Number(l.share_percent ?? 100)]);
           await q(`INSERT INTO money_prices (money_id, from_month, cents, share_percent) VALUES ($1, $2::date, $3, $4) ON CONFLICT (money_id, from_month) DO UPDATE SET cents = EXCLUDED.cents, share_percent = EXCLUDED.share_percent, at = now()`, [id, `${since}-01`, newCents, newShare]);
           // A later row that only carried the old value along takes the new one; one that changed it on purpose keeps its own.
-          if (newCents !== was.cents) await q(`UPDATE money_prices SET cents = $3 WHERE money_id = $1 AND from_month > $2::date AND cents = $4`, [id, `${since}-01`, newCents, was.cents]);
-          if (newShare !== was.share) await q(`UPDATE money_prices SET share_percent = $3 WHERE money_id = $1 AND from_month > $2::date AND share_percent = $4`, [id, `${since}-01`, newShare, was.share]);
+          // Only the rows right after it that still had the old value; the first that differs, and all after it, keep theirs.
+          const later = ((l.prices ?? []) as { from: string; cents: number; share: number }[]).filter((r) => r.from > since), run = <K extends 'cents' | 'share'>(k: K, old: number) => { const out: string[] = []; for (const r of later) { if (Number(r[k]) !== old) break; out.push(`${r.from}-01`); } return out; };
+          if (newCents !== was.cents) { const d = run('cents', was.cents); if (d.length) await q(`UPDATE money_prices SET cents = $2 WHERE money_id = $1 AND from_month = ANY($3::date[])`, [id, newCents, d]); }
+          if (newShare !== was.share) { const d = run('share', was.share); if (d.length) await q(`UPDATE money_prices SET share_percent = $2 WHERE money_id = $1 AND from_month = ANY($3::date[])`, [id, newShare, d]); }
           // The line itself says the price of this month (or its first, when it starts later): the Costs page and every sum without a month read it.
           const now = (await q(`SELECT cents, share_percent, (SELECT bool_or(share_percent < 100) FROM money_prices WHERE money_id = $1) AS shared FROM money_prices WHERE money_id = $1 ORDER BY from_month <= $2::date DESC, CASE WHEN from_month <= $2::date THEN from_month END DESC NULLS LAST, from_month LIMIT 1`, [id, `${thisMonth()}-01`]))[0];
           set.push(['cents', now.cents], ['share_percent', now.share_percent], ['shared_with', now.shared ? PARTNER : null]);

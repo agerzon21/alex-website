@@ -74,16 +74,18 @@ function period(id: string, title: string, list: string[], got: Map<string, M>, 
  * The overview asks about 130 questions of the database (every month of the year twice over), so it is kept for three minutes.
  * Any change through the site forgets it at once (app.ts handle: a POST to the admin, Stripe, the ads scripts; the providers' sync), and so does a new day. ?fresh=1 asks anew.
  */
-let kept: { at: number; day: string; v: Awaited<ReturnType<typeof build>> } | null = null;
+let kept: { at: number; day: string; stamp: string; v: Awaited<ReturnType<typeof build>> } | null = null;
 const KEEP_MS = 180_000;
-export const forgetLedger = () => { kept = { at: Date.now(), day: '', v: null as never }; };
+/** Forgets the overview here at once, and on every other instance through a stamp in settings that each one reads before it serves what it kept. */
+export async function forgetLedger() { kept = { at: Date.now(), day: '', stamp: '', v: null as never }; await q(`INSERT INTO settings VALUES ('money_seen', to_jsonb(clock_timestamp()::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`).catch(() => {}); }
 /** GET admin/money/overview. */
 export async function ledger(fresh = false) {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
-  if (!fresh && kept && kept.day === day && Date.now() - kept.at < KEEP_MS) return kept.v;
+  const stamp = String((await one(`SELECT value #>> '{}' AS v FROM settings WHERE key = 'money_seen'`).catch(() => undefined))?.v ?? '');
+  if (!fresh && kept && kept.day === day && kept.stamp === stamp && Date.now() - kept.at < KEEP_MS) return kept.v;
   const at = Date.now(), v = await build();
   // A change that came in while it was counted wins: what was counted before it is not kept.
-  if (!kept || kept.at <= at) kept = { at, day, v };
+  if (!kept || kept.at <= at) kept = { at, day, stamp, v };
   return v;
 }
 async function build() {
@@ -147,7 +149,7 @@ async function sources(m: M) {
   for (const s of c.services.filter((x) => x.cost === 'plan')) {
     const p = s.prices.filter((x) => x.repeats !== 'once' && x.from <= c.month && (!x.until || x.until >= c.month)).at(-1);
     const pv = byKey(s.key);
-    if (pv && synced(pv.key)) { list.push({ key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'synced', state: 'on', say: `${synced(pv.key)}${p ? `. Typed ${price(p.cents, p.repeats)} as the fallback` : ''}` }); continue; }
+    if (pv && (synced(pv.key) || m.costs.some((r: Row) => r.key === `sync:${pv.key}`))) { list.push({ key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'synced', state: 'on', say: `${synced(pv.key) ?? `From ${pv.from}, synced before`}${p ? `. Typed ${price(p.cents, p.repeats)} as the fallback` : '. No price typed in'}` }); continue; }
     list.push(p ? { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: 'typed', state: 'on', say: `${price(p.cents, p.repeats)}${p.cents === 0 ? ', free plan' : ''}, typed in. ${TYPED_WHY[s.key] ?? `Its own API: ${NOT.toLowerCase()}${pv ? `, ${toAdd(pv.key)}` : ''}`}` }
       : { key: `service:${s.key}`, name: s.name, cat: catOf(s.name, s.key), flag: null, state: 'missing', say: 'No price typed in, so it is not counted' });
   }

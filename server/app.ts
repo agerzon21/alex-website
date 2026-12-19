@@ -168,7 +168,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'connections' && !post) return json(await connections()); // Yes and no, times and counts only (connections.ts).
   if (a === 'money' && id === 'overview' && !post) return json(await ledger(url.searchParams.get('fresh') === '1')); // Spend vs make, on top of Money and small on Today (ledger.ts), kept for three minutes.
   // "Sync now": asks each provider whose key is set (providers.ts), as the daily check does. Alex only: a POST, which an agent's key never opens. What comes back names no key.
-  if (a === 'money' && id === 'sync' && post && !ro) { await limit('money:sync', 12, 3600); const r = await syncCosts(); forgetLedger(); return json({ ok: true, providers: r }); }
+  if (a === 'money' && id === 'sync' && post && !ro) { await limit('money:sync', 12, 3600); const r = await syncCosts(); await forgetLedger(); return json({ ok: true, providers: r }); }
   if (a === 'money') return json(post ? await saveMoney(n || null, body) : id === 'year' ? await year(url.searchParams.get('year') ?? '') : { ...(await month(url.searchParams.get('month') ?? '')), owed: await owed() }); // What is owed is now, whichever month is shown.
 
   if (a === 'tax' && post) await beforeTax();
@@ -308,7 +308,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
 export async function handle(req: Request): Promise<Response> {
   const r = await answer(req);
   // What may change money forgets the overview kept by ledger.ts: anything Alex saves in the admin, Stripe's messages and the payment pages, the ads scripts. Only after it was let in and done.
-  if (req.method === 'POST' && r.status < 400 && /^\/?(api\/)?(admin\/|stripe$|pay\/|ads(\/bing)?$)/.test(new URL(req.url).searchParams.get('path') ?? new URL(req.url).pathname)) forgetLedger();
+  if (req.method === 'POST' && r.status < 400 && /^\/?(api\/)?(admin\/|stripe$|pay\/|ads(\/bing)?$)/.test(new URL(req.url).searchParams.get('path') ?? new URL(req.url).pathname)) await later(forgetLedger());
   // Alex's devices hear what just came in (push.ts), only after a call that was let in. Nobody waits for it, and without its keys it does nothing.
   await later(pushAfter(req, r.status));
   // A client's devices hear what Alex just did for them (client-push.ts): the same keys, lists of their own.
