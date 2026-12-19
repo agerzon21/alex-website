@@ -22,5 +22,5 @@ export const stateOf = (country: string | null | undefined, region: string | nul
 /** A name the server could have sent, or null. The page checks what it got before it writes it. */
 export const isState = (s: unknown): s is string => typeof s === 'string' && NAMES.has(s);
 
-/** The words with `{in}` filled: "in Ohio", "in the District of Columbia". */
-export const inState = (words: string, state: string) => words.replace(/\{in\}/g, state === STATES.DC ? `the ${state}` : state);
+/** The words with `{in}` filled: "in Ohio", "in the District of Columbia". A name of two or three words stays on one line, also at 320 wide. */
+export const inState = (words: string, state: string) => { const one = state.replace(/ /g, '\u00a0'); return words.replace(/\{in\}/g, state === STATES.DC ? `the ${one}` : one); };
