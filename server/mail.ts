@@ -6,7 +6,7 @@ import { still, toText } from './html.js';
 import { later } from './later.js';
 import { CAME, mailKind, VOICE, type Kind } from './sort.js';
 import { named } from './next.js';
-import { confirmation, cut, FIRST_SUBJECT, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
+import { confirmation, cut, FIRST_SUBJECT, FIRST_SUBJECTS, moreWaiting, notice, reply, report, tame, wroteBack, type Letter } from './letters.js';
 import { became, fateOf, renamed, sendTo, usable, type Fate } from './reach.js';
 import { values, verified } from './sender.js';
 import { MAY } from './door.js';
@@ -141,13 +141,13 @@ async function prepared(threadId: number, text: string) {
   // Anybody can type somebody else's address into the form, or forge a sender. What they wrote goes back under Alex's name, so without links.
   const loose = !!found && (!!found.warning || (t.channel === 'site' && !found.message_id)), last = !said ? undefined : loose ? { ...found, body: tame(said, 6000), from_name: tame(found.from_name ?? '', 80) } : { ...found, body: said };
   const topic = t.channel === 'site' ? tame(unremarked(t.subject)) : unremarked(t.subject);
-  const refs = ids.map((r) => r.message_id), robot = await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND headers ? 'robot'`, [threadId]);
+  const refs = ids.map((r) => r.message_id), robot = await one(`SELECT subject FROM messages WHERE thread_id = $1 AND headers ? 'robot' ORDER BY headers ? 'ack', created_at LIMIT 1`, [threadId]);
   const before = robot ?? (await one(`SELECT 1 FROM messages WHERE thread_id = $1 AND status <> 'failed' AND (direction = 'out' OR message_id IS NOT NULL) LIMIT 1`, [threadId]));
   // Mail programs keep a conversation together by its subject too, so an answer to an idea repeats the one the confirmation had. "Re:" only when an email went before: without one it looks like a trick, to people and to spam filters.
   // Somebody with a page (portal.ts) finds this email under Messages there too, as Alex wrote it, and can answer it there (shapes.ts ON_PAGE): the email itself stays the only one.
   // Marked with their own number, so it shows to nobody else, also if the conversation ever moves. Never from Unrelated.
   const page = t.channel !== 'portal' && t.folder !== 'junk' && !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND ${MAY}`, [t.person]));
-  const subject = t.channel === 'portal' ? 'Alex answered your message' : t.channel === 'care' && !refs.length ? topic : robot ? `Re: ${FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : before ? `Re: ${topic || 'your idea'}` : cap(topic || 'your idea'), mail = reply(text, last, t.channel === 'portal' || page), html = mail.html;
+  const subject = t.channel === 'portal' ? 'Alex answered your message' : t.channel === 'care' && !refs.length ? topic : robot ? `Re: ${FIRST_SUBJECTS.find((s) => s.toLowerCase() === String(robot.subject ?? '').toLowerCase()) ?? FIRST_SUBJECT}` : /^re:/i.test(topic) ? topic : before ? `Re: ${topic || 'your idea'}` : cap(topic || 'your idea'), mail = reply(text, last, t.channel === 'portal' || page), html = mail.html;
   // Saved first, so a message that fails to send is still here, marked as failed, and can be sent again.
   const m = (await one(`INSERT INTO messages (thread_id, direction, from_name, from_email, to_email, subject, body, html, in_reply_to, status, headers) VALUES ($1,'out','Alex Gerzon',$2,$3,$4,$5,$6,$7,'sending',$8) RETURNING id`, [threadId, FROM().match(/<(.+)>/)?.[1] ?? FROM(), t.email, subject, text, html, refs.at(-1) ?? null, JSON.stringify(page ? { portal: String(t.person) } : {})]))!;
   return { t, m, mail, subject, html, refs: refs as string[] };
@@ -277,7 +277,7 @@ const person = async (email: string, name: string, sure: boolean) => (await one(
 /** Without a link to one of our emails: the same sender and the same subject, or else a new conversation. Never a portal conversation: anybody can write any sender and any subject, and clients see those. And never a chat: an answer there would go to WhatsApp or Instagram. */
 async function ownThread(p: Row, subject: string, kind: Kind | null): Promise<Row> {
   const bare = subject.replace(/^((re|fwd?|aw):\s*)+/i, '').trim();
-  return (bare.toLowerCase() === FIRST_SUBJECT.toLowerCase() ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
+  return (FIRST_SUBJECTS.some((s) => s.toLowerCase() === bare.toLowerCase()) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel = 'site' ORDER BY last_at DESC LIMIT 1`, [p.id]) : undefined)
     ?? (/^re:/i.test(subject) ? await one(`SELECT id FROM threads WHERE person_id = $1 AND channel NOT IN ('portal','whatsapp','instagram') AND lower(regexp_replace(subject, '^((re|fwd?):\\s*)+', '', 'i')) = lower($2) ORDER BY last_at DESC LIMIT 1`, [p.id, bare]) : undefined)
     ?? (await one(`INSERT INTO threads (person_id, subject, folder, kind) VALUES ($1, $2, $3, $4) RETURNING id`, [p.id, bare || '(no subject)', kind ? 'junk' : 'inbox', kind]))!;
 }
