@@ -72,9 +72,9 @@ export function icsOf(r: Row, at: string, end: string, link: string | null, canc
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//gerz.dev//Free calls//EN', 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
     'BEGIN:VEVENT', `UID:call-${r.id}@gerz.dev`, `SEQUENCE:${r.sequence ?? 0}`, `DTSTAMP:${icsTime(Date.now())}`, `DTSTART:${icsTime(at)}`, `DTEND:${icsTime(end)}`,
-    `SUMMARY:${icsText('Free call with gerz.dev')}`, `DESCRIPTION:${icsText(say)}`, `LOCATION:${icsText(link ?? 'Phone or video, see the email')}`, `URL:${icsText(manageUrl(r))}`,
+    `SUMMARY:${icsText('Free consultation with gerz.dev')}`, `DESCRIPTION:${icsText(say)}`, `LOCATION:${icsText(link ?? 'Phone or video, see the email')}`, `URL:${icsText(manageUrl(r))}`,
     `STATUS:${cancelled ? 'CANCELLED' : 'CONFIRMED'}`, 'ORGANIZER;CN=gerz.dev:mailto:alex@gerz.dev',
-    ...(cancelled ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText('Free call with gerz.dev')}`, 'TRIGGER:-PT15M', 'END:VALARM']),
+    ...(cancelled ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText('Free consultation with gerz.dev')}`, 'TRIGGER:-PT15M', 'END:VALARM']),
     'END:VEVENT', 'END:VCALENDAR', '',
   ].map(fold).join('\r\n');
 }
@@ -172,12 +172,12 @@ async function book(req: Request, b: Row, ip: string) {
   if (!made) throw new Fail(409, 'Somebody just took that time. Please pick another one.', { taken: true });
   // A lead in the inbox, linked to the call, so Alex has it even if the email goes wrong.
   try {
-    const o = await lead({ name, email, said: `Booked a free call for ${whenIn(slot, ZONE, { zoneName: true })}.\n\n${idea}`, note: `Booked at gerz.dev/call.${record ? ' They agreed to recording.' : ''}`, key: '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: tel.phone, visit: made.visit, booked: `Free call: ${whenIn(slot, ZONE)}` });
+    const o = await lead({ name, email, said: `Booked a free consultation for ${whenIn(slot, ZONE, { zoneName: true })}.\n\n${idea}`, note: `Booked at gerz.dev/call.${record ? ' They agreed to recording.' : ''}`, key: '', campaign: str(b.campaign, 60).replace(/[^\p{L}\p{N} _-]/gu, ''), came: { source: str(b.came?.source, 40), click: str(b.came?.click, 10) }, click: clickOf(req, b.came?.ad), phone: tel.phone, visit: made.visit, booked: `Free call: ${whenIn(slot, ZONE)}` });
     if (o.person) { await q(`UPDATE call_bookings SET person_id = $2 WHERE id = $1`, [made.id, o.person]); await q(`UPDATE events SET person_id = $2 WHERE id = $1`, [made.event_id, o.person]); made.person_id = o.person; }
   } catch (e) { console.error('booking: lead not saved:', (e as Error).message); }
   // A Meet link of its own, once the integration exists (meet.ts). Until then the setting's link, or Alex pastes one into the event.
   if (!link && meet().ready()) {
-    const m = await meet().createMeeting({ start: made.starts_at, end: made.ends_at, title: `Free call with ${label}`, guest: email }).catch(() => null);
+    const m = await meet().createMeeting({ start: made.starts_at, end: made.ends_at, title: `Free consultation with ${label}`, guest: email }).catch(() => null);
     if (m) { await q(`UPDATE events SET link = $2 WHERE id = $1`, [made.event_id, m.link]); await q(`UPDATE call_bookings SET link = $2 WHERE id = $1`, [made.id, m.link]); made.link = m.link; }
   }
   return answer(made, await mailAbout(made, 'booked'));

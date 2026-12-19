@@ -413,7 +413,7 @@ export const careStartedLetter = (name: string, o: { project: string; cents: num
 /** Care will end: by "Cancel care" on their page, or in Stripe's page. The end date, and the handover. */
 export const careEndsLetter = (name: string, o: { project: string; ends: string }): Letter => toClient({ subject: `Your care for ${line(o.project, 60)} ends on ${o.ends}`, label: 'Your care', name, title: 'Care is cancelled.',
   say: [`You cancelled care for ${line(o.project, 80)}. It runs until ${o.ends}, and nothing more is charged.`, 'Until then everything stays as it is. After that it goes on without us: the site, the code and the accounts are yours. We hand over the code with a short guide and remove our access.', 'Changed your mind? "Keep care" on your page, under Payments, takes it back before that day.'], button: 'Open your page', at: 'payments' });
-/* ---------- A free call booked at gerz.dev/call (server/booking.ts) ---------- */
+/* ---------- A free consultation booked at gerz.dev/call (server/booking.ts) ---------- */
 export type CallMail = 'booked' | 'moved' | 'cancelled' | 'day' | 'hour';
 /**
  * The booking's emails, in "we": the time in their own zone with New York's beside it, how we meet, the recording line, and the links to move or cancel (`manage`, which carries its own token).
@@ -426,11 +426,11 @@ export function callLetter(kind: CallMail, o: { name: string; when: string; ny: 
   const howHtml = o.link ? `Join with this link: <a class="k" href="${esc(o.link)}" style="color:#2b4fd8">${esc(o.link.replace(/^https:\/\//, ''))}</a>` : esc(how);
   const record = o.record ? 'We record and transcribe the call to write your estimate. Tell us if you\'d rather not.' : 'We won\'t record the call. We take notes instead.';
   const T: Record<CallMail, { subject: string; title: string; say: string }> = {
-    booked: { subject: `Your free call with gerz.dev: ${o.when}`, title: 'Your call is booked.', say: 'Thanks for booking a free call with us. It takes about 30 minutes: we listen to your idea, ask a few questions, and tell you how we would build it.' },
-    moved: { subject: `Your call moved: ${o.when}`, title: 'Your call moved.', say: 'Your free call with us is at the new time below. The old time is free again.' },
-    cancelled: { subject: 'Your call with gerz.dev is cancelled', title: 'Your call is cancelled.', say: 'You cancelled your free call with us. Nothing else happens. If you want to talk after all, pick a new time whenever it suits you.' },
-    day: { subject: `Tomorrow: your free call with gerz.dev`, title: 'Your call is tomorrow.', say: 'A short reminder of your free call with us.' },
-    hour: { subject: `In an hour: your free call with gerz.dev`, title: 'Your call is in an hour.', say: 'Your free call with us starts soon.' },
+    booked: { subject: `Your free consultation with gerz.dev: ${o.when}`, title: 'Your call is booked.', say: 'Thanks for booking a free consultation with us. It takes about 30 minutes: we listen to your idea, ask a few questions, and tell you how we would build it.' },
+    moved: { subject: `Your call moved: ${o.when}`, title: 'Your call moved.', say: 'Your free consultation with us is at the new time below. The old time is free again.' },
+    cancelled: { subject: 'Your call with gerz.dev is cancelled', title: 'Your call is cancelled.', say: 'You cancelled your free consultation with us. Nothing else happens. If you want to talk after all, pick a new time whenever it suits you.' },
+    day: { subject: `Tomorrow: your free consultation with gerz.dev`, title: 'Your call is tomorrow.', say: 'A short reminder of your free consultation with us.' },
+    hour: { subject: `In an hour: your free consultation with gerz.dev`, title: 'Your call is in an hour.', say: 'Your free consultation with us starts soon.' },
   };
   const t = T[kind], gone = kind === 'cancelled', why = 'You get this email because a call was booked with this address at gerz.dev/call. If that wasn\'t you, you can cancel it with the link above, or ignore this email.';
   const facts: [string, string][] = gone ? [['Was', time]] : [['When', time], ['How', how], ...(idea ? [['About', idea] as [string, string]] : [])];

@@ -348,3 +348,5 @@ div.no-js{position:relative;padding:72px var(--gut)}div.no-js p{max-width:30em;m
 .picker-say{position:absolute;left:50%;bottom:calc(100% + 8px);translate:-50% 0;display:flex;padding:4px 10px 5px;border-radius:999px;background:#ffb938;color:#191204;font-size:13px;font-weight:750;line-height:1.1;white-space:nowrap;box-shadow:0 4px 12px -4px rgba(0,0,0,.45);pointer-events:none}.picker-say::after{content:'';position:absolute;left:50%;top:100%;translate:-50% -1px;border:5px solid transparent;border-top-color:#ffb938}.picker-say .say-mouse{display:none}@media(hover:hover) and (pointer:fine){.picker-say .say-touch{display:none}.picker-say .say-mouse{display:inline}}
 @media(prefers-reduced-motion:no-preference){.picker-say{animation:say-hi 2.4s var(--ease) 1s 2 both}@keyframes say-hi{0%,100%{transform:none}20%{transform:translateY(-3px)}40%{transform:none}}}
 @media(forced-colors:active){.picker-say{border:1px solid CanvasText}}
+/* The way to /call under the short form for ads: a link in the small line, as tall as a finger. */
+.quick small .to-call{display:inline-block;padding:11px 0;margin:-11px 0;color:#ffc75c;font-weight:650;text-underline-offset:.2em}

@@ -177,7 +177,9 @@ for (const at of ['/admin', '/login', '/portal', '/as-client']) if (routes.has(a
 }
 
 // Google bans e-cigarettes and crypto tokens on a page an ad leads to, also one click further.
-const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/privacy', '/support', '/terms', '/login', '/examples/salon']
+const NEVER = /well[\s_-]*inhaled|grumpy|shiba?\b|vap(?:e|es|ing)\b|e-?cig|nicotine|crypto/i, MAY = ['/', '/build', '/call', '/privacy', '/support', '/terms', '/login', '/examples/salon']
+// The ad pages lead to /call to pick a time for the consultation, so it must stay clean too.
+if (routes.has('/call')) { const hit = page(routes.get('/call')).html.match(NEVER); if (hit) bad('/call', `is linked from the pages for ads, but mentions "${hit[0]}"`) }
 for (const f of ads) {
   const p = page(f), name = `/build (${f.replace(/^pages\/build-?|\.html$/g, '') || 'general'})`, hit = p.html.match(NEVER)
   common(name, '/build', p)

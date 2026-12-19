@@ -43,6 +43,8 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
       <svg viewBox="0 0 96 72" aria-hidden><rect x="10" y="14" width="76" height="52" rx="7" /><path className="flap" d="m12 18 36 28 36-28" /><g className="seal"><circle cx="80" cy="18" r="14" /><path d={state === 'failed' ? 'M80 10.500v9M80 24.500v.2' : 'm73.500 18.500 4.500 4.500 8.500-9'} /></g></svg>
       <h2 id={id} ref={head} tabIndex={-1} style={{ outline: 'none' }}>{title}</h2><p key={state}>{text}</p>
       {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<Arrow /></button>}
+      {/* They asked for a talk: the calendar is one tap away, with their email already in it (site/call.ts). */}
+      {book && state !== 'failed' && <a className="cta to-call" href="/call" onClick={() => { try { if (!sessionStorage.getItem('gerz.call')) sessionStorage.setItem('gerz.call', JSON.stringify({ email, name })); } catch { /* storage is off */ } }}>Pick a time for your consultation<Arrow /></a>}
     </div>
   );
 }

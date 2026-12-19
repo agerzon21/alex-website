@@ -10,7 +10,7 @@ const DAY = '2026-12-16', NOW = '2026-12-17', VERO_SYNC = '2026-12-18', [SITE, ,
 const items = (l: { text: string; extra?: true }[]) => <ul className="ticks">{l.map((x) => <li key={x.text}><Line x={x} /></li>)}</ul>;
 /** The same small print as under the prices on the home page. */
 const Small = () => <p className="fine">What it needs after launch, such as hosting, we go through in the free consultation.</p>;
-const How = () => <ol className="how"><li><b>Tell us what you need.</b> A sentence is enough. We answer within 24 hours.</li><li><b>We talk.</b> The consultation is free. You get one fixed price before we start.</li><li><b>We build it.</b> You pay half to start. You see it grow and say what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
+const How = () => <ol className="how"><li><b>Tell us what you need.</b> A sentence is enough. We answer within 24 hours.</li><li><b>We talk.</b> The consultation is free, and you can <a href="/call">pick a time for it</a> yourself. You get one fixed price before we start.</li><li><b>We build it.</b> You pay half to start. You see it grow and say what to change.</li><li><b>It goes live.</b> You pay the other half at launch, and everything is yours.</li></ol>;
 
 export const PHOTOGRAPHERS: Page = {
   path: '/photographers', name: 'Websites for photographers', kind: 'offer', color: '#5f6e43', project: 'vero', published: DAY, changed: VERO_SYNC, about: ['Vero Photography', 'https://vero.photography'],
