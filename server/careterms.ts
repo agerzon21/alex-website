@@ -123,14 +123,14 @@ export async function notice(projectId: number, kind: string, make: (h: Row) => 
   await later(tellClient(h.email, m, true).then((sent) => q(`INSERT INTO care_notices (project_id, kind, email, subject, text, sent) VALUES ($1,$2,$3,$4,$5,$6)`, [projectId, kind, h.email, m.subject, m.text, sent])), 4000);
 }
 /**
- * Right after Stripe says care started (stripe.ts `subscription`): what they pay, when, that it renews every month until they cancel, how to cancel, the refund rule,
+ * Right after Stripe says care started (stripe.ts `subscription`), or that the card is saved for a first charge later: what they pay, when, that it renews every month until they cancel, how to cancel, the refund rule,
  * and the Care terms they ticked, word for word: the yes Stripe's page was opened with (its metadata `care_consent`), when it is one for this project, or else their newest.
  * Without a yes on record (care started before the terms were published) it has no terms to quote, and says where they are. `hand`: they paid by hand until now.
  */
-export async function careStarted(projectId: number, o: { cents: number; tax: number; first: string | null; next: string | null; consent?: unknown; hand?: boolean; every?: 'year'; promo?: string }) {
+export async function careStarted(projectId: number, o: { cents: number; tax: number; first: string | null; next: string | null; consent?: unknown; hand?: boolean; every?: 'year'; promo?: string; /** The later first charge came today: the short "Your care has started", the terms stay on their page. */ begun?: boolean; prepaid?: boolean; remind?: boolean }) {
   const named = /^\d{1,15}$/.test(String(o.consent ?? '')) ? Number(o.consent) : 0;
-  const yes = await one(`SELECT terms_id, copy->>'text' AS text FROM care_consents WHERE project_id = $1 ORDER BY id = $2 DESC, at DESC LIMIT 1`, [projectId, named]);
-  await notice(projectId, 'started', (h) => careStartedLetter(h.name, { project: h.project, cents: o.cents, tax: o.tax, first: o.first, next: o.next, statement: STATEMENT, version: yes?.terms_id ?? null, terms: yes?.text ? plainCare(yes.text) : '', hand: !!o.hand, every: o.every, promo: o.promo }));
+  const yes = o.begun ? null : await one(`SELECT terms_id, copy->>'text' AS text FROM care_consents WHERE project_id = $1 ORDER BY id = $2 DESC, at DESC LIMIT 1`, [projectId, named]);
+  await notice(projectId, o.begun ? 'begun' : 'started', (h) => careStartedLetter(h.name, { project: h.project, cents: o.cents, tax: o.tax, first: o.first, next: o.next, statement: STATEMENT, version: yes?.terms_id ?? null, terms: yes?.text ? plainCare(yes.text) : '', hand: !!o.hand, every: o.every, promo: o.promo, begun: !!o.begun, prepaid: !!o.prepaid, remind: !!o.remind }));
 }
 /** Once care will end, by our Cancel care or in Stripe's page: the end date, and what happens at the handover. */
 export async function careEnding(projectId: number, ends: string) {
