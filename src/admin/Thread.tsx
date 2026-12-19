@@ -643,7 +643,7 @@ export default function Thread({ id, back, changed, sent, ready, stamp }: { id: 
         {/* Beside the conversation: what to do (who they are, the next step, the moves) over the answer, which takes the rest of the height. Their details open over it. */}
         {split && <div className="ib-desk">
           <div className="ib-card" aria-label={`About ${called(t.person)}`} role="group">
-            <div className="ib-card-top"><span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([x]) => x === p.stage)?.[1] ?? p.stage}</span>{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span className="ib-card-gap" /><a className="ib-link" href={`#client/${p.id}`}>Open profile</a><button type="button" className="ib-link" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button></div>
+            <div className="ib-card-top"><span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([x]) => x === p.stage)?.[1] ?? p.stage}</span>{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span className="ib-card-gap" /><button type="button" className="ib-link" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button></div>
             {card}
           </div>
           {reply}
