@@ -27,15 +27,22 @@ export const keepClick = (thread: number, c: Click) => q(`INSERT INTO ad_clicks 
 
 /** Alex's own mailboxes, whatever stands behind a plus, and addresses that can't belong to anybody. The practice client is one of the first. */
 export const test = (email: string) => owners().map(mailbox).includes(mailbox(email)) || /@(.+\.)?(gerz\.dev|example\.(com|org|net)|example|test|invalid)$/i.test(email);
+/**
+ * Whether a GCLID can be one Google made, as a last check before it goes out. The iPhone kinds (GBRAID, WBRAID) are only checked as they arrive (clickOf). Google's numbers are random bytes written in base64url without padding:
+ * 20 or more of A-Z, a-z, 0-9, _ and -, never a length that leaves one character over (4n + 1), and never fewer than 8 different characters (a random 20 has fewer about twice in a billion; Google's are about 90 long).
+ * A made-up one like "test-gclid-0000000000" or "xxxxxxxxxxxxxxxxxxxx" fails; a real one does not. Google can't read the rest and counts each as a failed row in Data Manager.
+ */
+export const plausible = (id: unknown) => typeof id === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(id) && id.length % 4 !== 1 && new Set(id).size >= 8;
 /** One line for each person and click, with the time of their first idea. It stays the same from day to day, so Google never counts one twice. Who has only junk isn't in it.
  * The order ID is a hash: the same for the same person and click, even when their first idea is deleted and the time moves, and nobody can read anything from it (support.google.com/google-ads/answer/14274408). */
 async function lines(): Promise<string[]> {
   const rows = await q(`SELECT h.id, h.email, c.kind, c.click, min(c.at) AS at FROM ad_clicks c JOIN threads t ON t.id = c.thread_id JOIN people h ON h.id = t.person_id
     WHERE c.clicked_at > now() - interval '${BACK} days' AND c.kind = ANY($1) GROUP BY h.id, c.kind, c.click HAVING bool_or(t.folder <> 'junk') ORDER BY 4, 3`, [KINDS]);
-  return rows.filter((r) => !r.email || !test(r.email)).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
+  return rows.filter((r) => (!r.email || !test(r.email)) && (r.kind !== 'gclid' || plausible(r.click))).map((r) => [...KINDS.map((k) => (k === r.kind ? r.click : '')), sha(`${r.id}:${r.kind}:${r.click}`).slice(0, 24), NAME, `${new Date(r.at).toISOString().slice(0, 19)}Z`].join(','));
 }
 
-/** Google refuses a list without a single line, when it is connected and perhaps later too. So while there is no real one, this one stands there. Its click never happened, so Google finds nothing to count. It is in no table and not in the number of lines the admin shows, and goes as soon as there is a real one. */
+/** Google refuses a list without a single line, when it is connected and perhaps later too. So while there is no real one, this one stands there. Its click never happened, so Google finds nothing to count. It is in no table and not in the number of lines the admin shows, and goes as soon as there is a real one.
+ * In Data Manager each daily run then says "0 rows imported, 1 row with an error: the imported Google click ID (GCLID) could not be decoded". That error is this line, and it is meant (seen December 17 and 18, 2026). */
 const setup = () => ['SETUP-ROW-no-real-click-gerz-dev', '', '', 'SETUP-ROW', NAME, `${new Date().toISOString().slice(0, 10)}T00:00:00Z`].join(',');
 
 const setting = async () => (await one(`SELECT value FROM settings WHERE key = 'google_password'`))?.value as Row | undefined;
