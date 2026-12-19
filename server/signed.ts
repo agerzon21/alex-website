@@ -33,7 +33,8 @@ const list = (v: unknown) => (Array.isArray(v) ? v : []);
 /** What the record says, from what is stored. Null when the proposal isn't accepted (or no longer exists). */
 async function record(id: number, later: boolean) {
   const o = await one(`SELECT o.id::int, o.person_id::int, o.project_id::int, o.title, o.intro, o.items, o.needs, o.steps, o.without, o.after, o.one_time, o.monthly, o.deposit, o.tax, o.card_pricing, o.credit_line, o.weeks, o.valid_until::text, o.sent_at, o.answered_at, o.accepted_name,
-      h.email AS account_email, h.name AS account_name, h.company, k.email, k.name, k.at, k.copy
+      h.email AS account_email, h.name AS account_name, h.company, k.email, k.name, k.at, k.copy,
+      (SELECT y.open_days FROM payments y WHERE y.project_id = o.project_id AND NOT y.monthly AND y.due_on IS NULL ORDER BY y.id LIMIT 1) AS opens_later
     FROM proposals o JOIN people h ON h.id = o.person_id LEFT JOIN acceptances k ON k.proposal_id = o.id WHERE o.id = $1 AND o.status = 'accepted'`, [id]);
   if (!o) return null;
   // The copy kept with the yes counts first: it is what was on the client's screen. The proposal itself can't change once accepted either.
@@ -43,7 +44,7 @@ async function record(id: number, later: boolean) {
   const counted = sums(p), kept: Row = c.tax ?? {}, card: ReturnType<typeof cardsOf> = c.by_card?.tax ? c.by_card : cardsOf(p), names = halves(p), rest = p.one_time - p.deposit;
   const t = { ...counted, ...(typeof kept.once === 'number' ? { tax: kept.once } : {}), ...(typeof kept.total === 'number' ? { total: kept.total } : {}) };
   const payments = [
-    ...(p.deposit > 0 ? [{ label: names.first, amount: p.deposit, sales_tax: t.cents.first / 100, total: t.first, by_card: card?.first ?? null, due: at ? `By ${longDay(inDays(7, at))}, 7 days after acceptance` : '7 days after acceptance' }] : []),
+    ...(p.deposit > 0 ? [{ label: names.first, amount: p.deposit, sales_tax: t.cents.first / 100, total: t.first, by_card: card?.first ?? null, due: o.opens_later ? `${o.opens_later} days after payment opens on the client's page` : at ? `By ${longDay(inDays(7, at))}, 7 days after acceptance` : '7 days after acceptance' }] : []), // Payment that opens later (people.pay_soon) has no date at the yes.
     ...(rest > 0 ? [{ label: names.second, amount: rest, sales_tax: t.cents.rest / 100, total: t.rest, by_card: card?.rest ?? null, due: 'When it goes live' }] : []),
   ];
   const projects = (await q(`SELECT id::int, name FROM projects WHERE person_id = $3 AND (id = $1 OR paid_with = $2) ORDER BY (id = $1) DESC, id`, [o.project_id, id, o.person_id])).map((x) => ({ id: x.id, name: x.name }));
