@@ -236,10 +236,16 @@ async function savePerson(id: number, b: Row) {
  * Alex opened their payments. The proposal, "What we agreed" and their page all said "I'll write to you when it opens": this is that email, with what is open.
  * One ever: the moment it went out is claimed in the database first, so a second press, a second tab or opening again later sends nothing. If it doesn't go out, the claim is given back.
  * `told`: 'nothing' when nothing of theirs is open (their yes brings the email about paying), 'before' when they had it already,
- * 'unseen' when the hold was Undo or a slip that they never saw (under an hour, their page not opened and no proposal sent since it began): "You can pay now" would tell them about a hold they never knew of. `emailed`: whether it went out now.
+ * 'unseen' when the hold was Undo or a slip that they never saw (under an hour, their page not opened, and nothing went to them since it began: no proposal sent or answered, no email, no reply): "You can pay now" would tell them about a hold they never knew of.
+ * Then nothing of the opening reaches them at all: no email, and pay_opened_at stays as it was, so their phone gets no "You can pay now" (client-push.ts) and their page no "Payment opened here". `emailed`: whether it went out now.
  */
 async function opened(id: number): Promise<{ told?: 'nothing' | 'before' | 'unseen'; emailed?: boolean }> {
-  await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
+  // Decided before anything changes. The launch email, the email after their yes and a proposal all say "payments open soon", so any email or reply since the hold began counts as seen (letters_sent, messages).
+  const unseen = !!(await one(`SELECT 1 FROM people h WHERE h.id = $1 AND h.pay_open_told_at IS NULL AND h.pay_soon_at > now() - interval '1 hour' AND (h.portal_seen IS NULL OR h.portal_seen < h.pay_soon_at)
+    AND NOT EXISTS (SELECT 1 FROM proposals r WHERE r.person_id = h.id AND (r.sent_at >= h.pay_soon_at OR r.answered_at >= h.pay_soon_at))
+    AND NOT EXISTS (SELECT 1 FROM letters_sent l WHERE l.person_id = h.id AND l.created_at >= h.pay_soon_at)
+    AND NOT EXISTS (SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.person_id = h.id AND m.direction = 'out' AND m.created_at >= h.pay_soon_at)`, [id]));
+  if (!unseen) await q(`UPDATE people SET pay_opened_at = now() WHERE id = $1 AND NOT pay_soon`, [id]);
   // Nobody is late at once for days they couldn't pay. A due date that fell inside the hold, from the day it began to today in New York, moves later by the hold's length, and at least to a week from today.
   // A date before the hold stays (they were late already), and so does one after today, which Alex gave for after the hold. A second opening finds nothing left inside, so it moves nothing twice.
   // Paid payments stay, and so do months of a card plan (Stripe's own) and a prepaid care payment, whose day follows care's start (careflow.ts).
@@ -254,7 +260,7 @@ async function opened(id: number): Promise<{ told?: 'nothing' | 'before' | 'unse
   const open = await q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.dual AND NOT y.monthly AS dual, y.due_on::text AS due, y.link::text, p.name AS project, p.id::int AS project_id FROM payments y JOIN projects p ON p.id = y.project_id
     WHERE p.person_id = $1 AND y.paid_on IS NULL AND NOT y.monthly AND y.amount > 0 AND p.phase NOT IN ('paused','ended') ORDER BY y.due_on NULLS LAST, y.label, y.id`, [id]); // Same day: by name, as on their page, so the first half comes before the second.
   if (!open.length) return { told: 'nothing' };
-  if (await one(`SELECT 1 FROM people h WHERE h.id = $1 AND h.pay_open_told_at IS NULL AND h.pay_soon_at > now() - interval '1 hour' AND (h.portal_seen IS NULL OR h.portal_seen < h.pay_soon_at) AND NOT EXISTS (SELECT 1 FROM proposals r WHERE r.person_id = h.id AND r.sent_at >= h.pay_soon_at)`, [id])) return { told: 'unseen' };
+  if (unseen) return { told: 'unseen' };
   const h = await one(`UPDATE people SET pay_open_told_at = now() WHERE id = $1 AND NOT pay_soon AND pay_open_told_at IS NULL RETURNING email, name`, [id]);
   if (!h) return { told: 'before' };
   const back = () => q(`UPDATE people SET pay_open_told_at = NULL WHERE id = $1`, [id]);
