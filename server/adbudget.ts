@@ -161,7 +161,8 @@ export async function adBudget(b: Record<string, any> | null) {
     const r = ch.rows.filter((x: Row) => n.ch.includes(x.key)), cost = r.reduce((a: number, x: Row) => a + (x.cost ?? 0), 0), count = r.reduce((a: number, x: Row) => a + x.ideas, 0);
     const credit = out.filter((o) => o.net === net && o.counted).reduce((a, o) => a + o.credit, 0), plan = planned(of(net), '2000-01-01', '2100-01-01');
     const share = credit && plan ? Math.max(0, plan - credit) / plan : 1;
-    return { net, name: n.name, cost, ideas: count, per: count ? Math.round(cost / count) : null, after: count && credit ? Math.round((cost * share) / count) : null, credit };
+    // Nothing spent: no cost per idea to speak of.
+    return { net, name: n.name, cost, ideas: count, per: count && cost ? Math.round(cost / count) : null, after: count && cost && credit ? Math.round((cost * share) / count) : null, credit };
   }).filter((x) => x.cost > 0 || x.ideas > 0 || x.credit > 0);
 
   // The whole plan, and month by month.

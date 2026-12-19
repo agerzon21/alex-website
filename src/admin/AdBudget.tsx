@@ -47,7 +47,7 @@ export default function AdBudget() {
 
     {d.ideas.length > 0 && <><h3 className="ab-h">Cost per idea</h3>
       <ul className="ab-list ab-ideas">{d.ideas.map((x) => <li key={x.net}><div className="ab-line"><span className="ab-name"><b>{x.name}</b><small>{x.ideas === 1 ? '1 idea' : `${x.ideas.toLocaleString('en-US')} ideas`} since the start, by the last ad clicked; robots and Google's checks left out</small></span>
-        <Nums l={[['Spent', usd(x.cost)], ['Per idea', x.per == null ? 'none yet' : usd(x.per)], ['After credits', x.after == null ? (x.credit ? 'none yet' : 'no credit') : usd(x.after)]]} /></div></li>)}</ul>
+        <Nums l={[['Spent', usd(x.cost)], ['Per idea', x.per != null ? usd(x.per) : x.cost ? 'no idea yet' : '–'], ['After credits', x.after != null ? usd(x.after) : !x.credit ? 'no credit' : x.cost ? 'no idea yet' : '–']]} /></div></li>)}</ul>
       <p className="soft ab-foot">After credits: what an idea costs once the network's credit is counted in, the way the real cost above counts it.</p></>}
     <p className="soft ab-foot">This is your plan only: changing it here changes nothing in Google Ads, Microsoft Advertising or anywhere else. Spending comes from Google's and Microsoft's scripts and the weeks you write down on Where clients come from.</p>
   </Block>;
