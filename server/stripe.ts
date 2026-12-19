@@ -320,7 +320,12 @@ export async function portalCards(req: Request, me: Me, path: string, b: Row): P
     if (!run || !plan || plan.what !== 'care' || !['active', 'late', 'ending'].includes(plan.state)) throw new Fail(409, stop ? 'There is no care by card to cancel here. Reload the page to see what is new, or write to us.' : 'There is nothing to keep here. Reload the page to see what is new.');
     if (stop === !!plan.ends_on) return json({ ok: true }); // Already as they want it, from another tab or a second tap.
     await limit(`pay:${me.id}`, 40, 3600);
-    await stripe(`subscriptions/${encodeURIComponent(run.id)}`, { cancel_at_period_end: stop }).catch((e) => { if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.code, e.message); throw new Fail(502, `Stripe didn't answer, so nothing changed yet. Try again in a moment, or write to alex@gerz.dev.`); });
+    // Stripe refuses a plan that has just ended (Keep care on the last day, before its message is here): read it again, so the page says that and not "didn't answer".
+    await stripe(`subscriptions/${encodeURIComponent(run.id)}`, { cancel_at_period_end: stop }).catch(async (e) => {
+      if (!(e instanceof StripeFail)) throw e; console.error('stripe:', e.status, e.code, e.message);
+      if (e.status >= 400 && e.status < 500 && (await subscription(run.id).catch(() => undefined))?.status === 'canceled') throw new Fail(409, 'Your care has already ended, so there is nothing to change. Reload the page to see what is new, or write to us.');
+      throw new Fail(502, `Stripe didn't answer, so nothing changed yet. Try again in a moment, or write to alex@gerz.dev.`);
+    });
     await subscription(run.id).catch((e) => console.error('plan not read again:', e?.message)); // Stripe's own message says the same a moment later.
     return json({ ok: true });
   }
