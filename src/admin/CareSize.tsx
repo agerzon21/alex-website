@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { baseOf, BY_POINTS, CARE_SIZES, chartMonthly, itemPrice, perMonth, RUBRIC, SERVICES, sizeLine, sizeOf, SIZES } from '../shared/careplan';
+import { charged } from '../shared/careflow';
 import type { CareItem, CareSize, ProjectPage } from '../shared/platform';
 import { NO_CREDIT } from '../site/pricing';
 import { money } from './api';
@@ -49,10 +50,12 @@ export function CarePlanBox({ d, name }: { d: ProjectPage; name: string }) {
   useEffect(() => setPrice(p.monthly), [p.monthly]);
   const pick = (s: CareSize) => change('projects', p, keep ? { care_size: s } : { care_size: s, monthly: chartMonthly(s, bare) }, keep ? `Size ${s} noted. ${running ? 'Their running plan' : 'The price they accepted'} stays ${money(running ? d.plan!.amount : p.monthly)} a month` : `Size ${s}: ${money(chartMonthly(s, bare))} a month`);
   const save = () => { if (price !== p.monthly) change('projects', p, { monthly: price }, price ? `Their price is ${money(price)} a month` : 'No care price now'); };
+  // What was agreed about care (careflow.ts). Only a proposal from before December 19, 2026 left the choice for after launch.
+  const careSaid = p.care_plan === 'none' ? 'No care, as agreed in the proposal.' : charged(p.care_plan) ? `${p.care_plan === 'year' ? 'Yearly' : 'Monthly'} care, as agreed in the proposal.` : d.proposals.some((x) => x.status === 'accepted' && x.project_id === p.id) ? `${name} chooses care after launch.` : 'Care is set in the proposal.';
   const chart = sizeOf(p.care_size), base = baseOf(price, line), them = items.reduce((t, x) => t + perMonth(x), 0);
   return <Block title="Care plan" className="careplan" act={<Menu label="Add a service they pay" className="txt" items={[...SERVICES.map((x, i) => ({ v: String(i), label: `${x.name} · ${x.vendor}`, hint: itemPrice(x) })), { v: 'own', label: 'Another service' }]} choose={(v) => setEdit(v === 'own' ? { name: '', vendor: '', price: 0, every: 'month', needed: true, about: false, note: '' } : SERVICES[Number(v)])}>Add a service</Menu>}>
     <div className="f wide"><span>Size{chart && <small>{sizeLine(p.care_size, base)}{line ? ` · +${money(line)} without the gerz.dev line` : ''}</small>}</span><SizePicker value={p.care_size} set={pick} clear={() => change('projects', p, { care_size: null }, 'No size now')} /></div>
-    <label className="f wide yourprice"><span>Your price, a month<small>{running ? `Their plan runs at ${money(d.plan!.amount)}. A new price starts on the next billing date.` : chart && price !== chartMonthly(chart.size, bare) ? `Not the chart: ${money(chartMonthly(chart.size, bare))}.` : `${name} chooses care after launch.`}</small></span><Dollars label="Your price, a month" value={price} set={setPrice} onBlur={save} /></label>
+    <label className="f wide yourprice"><span>Your price, a month<small>{running ? `Their plan runs at ${money(d.plan!.amount)}. A new price starts on the next billing date.` : chart && price !== chartMonthly(chart.size, bare) ? `Not the chart: ${money(chartMonthly(chart.size, bare))}.` : careSaid}</small></span><Dollars label="Your price, a month" value={price} set={setPrice} onBlur={save} /></label>
     <h3 className="cphead">Paid by {name}, directly to the services</h3>
     {items.length ? <ul className="rowlist cpitems">{items.map((x) => <li key={x.id}><div><button type="button" className="rowtext" onClick={() => setEdit(x)}><span><b>{x.name}{x.vendor && ` · ${x.vendor}`}</b><small>{x.needed ? 'Needed' : 'Optional'}{x.note && `. ${x.note}`}</small></span><em>{itemPrice(x)}</em></button></div></li>)}</ul>
       : <p className="quiet-line">Hosting, the web address and the rest, at the vendor's price. {name} sees them line by line, marked “you pay them directly”.</p>}
