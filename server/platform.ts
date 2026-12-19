@@ -5,7 +5,7 @@ import { groupName, MOST_GROUPS } from '../src/shared/groups.js';
 import { isDiscount, withDiscount } from '../src/shared/discount.js';
 import { QUOTE, type Next } from '../src/shared/platform.js';
 import { chartMonthly, SIZES } from '../src/shared/careplan.js';
-import { charged, fixAfterLine, needsWhy, planPrice, type CarePlan } from '../src/shared/careflow.js';
+import { charged, fixAfterLine, isPromo, needsWhy, planPrice, promoWrong, type CarePlan } from '../src/shared/careflow.js';
 import { careReminders } from './careflow.js';
 import { NO_CREDIT } from '../src/site/pricing.js';
 import { byCard, waysNamed } from '../src/shared/pay.js';
@@ -408,7 +408,14 @@ const items: Parse = (v) => {
   if (l.reduce((t, x) => t + x.price, 0) < 0) no('The discount is larger than the parts. Make it smaller first.');
   return JSON.stringify(l);
 };
-const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day, care_size: careSize, care_words: text(2000), /** Agreed on the call (src/shared/careflow.ts). The guide price is fixed when it is sent. */ care_plan: oneOf('month', 'year', 'none'), care_why: text(500) };
+const PROPOSAL_RULES: Record<string, Parse> = { title: need(160, 'Give the proposal a title.'), intro: text(4000), items, needs: lines, steps: lines, without: lines, after: text(2000), one_time: dollars, monthly: dollars, deposit: dollars, credit_line: flag, line_free: flag, /** Left out, it is one price, as before: only the admin, which shows the card prices, asks for two (src/shared/pay.ts). */ card_pricing: oneOf('single', 'dual'), weeks: (v) => (v == null || v === '' ? null : Math.min(200, Math.max(1, Math.round(Number(v)) || 1))), valid_until: day, care_size: careSize, care_words: text(2000), /** Agreed on the call (src/shared/careflow.ts). The guide price is fixed when it is sent. */ care_plan: oneOf('month', 'year', 'none'), care_why: text(500), /** A promotion on Monthly (src/shared/careflow.ts `isPromo`): only these fields, whole numbers in their ranges, or none. */ care_promo: promoField };
+/** A promotion as the editor sends it: an object of exactly the right shape, or nothing. Stored as it is (jsonb). */
+function promoField(v: unknown) {
+  if (v == null || v === '') return null;
+  const o = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return null; } })() : v;
+  if (!isPromo(o)) no('A promotion is half price for 1 to 6 months, or 1 to 12 months prepaid for a whole number of dollars.');
+  return JSON.stringify(o.kind === 'half' ? { kind: 'half', months: o.months } : { kind: 'prepaid', months: o.months, dollars: o.dollars });
+}
 /** One after the other, so that two tabs can't both believe they were first. */
 export const saveProposal = (id: number, b: Row): Promise<Row> => tx(async () => { if (id && b.was) await q(`SELECT 1 FROM proposals WHERE id = $1 FOR UPDATE`, [id]); return writeProposal(id, b); });
 async function writeProposal(id: number, b: Row): Promise<Row> {
@@ -427,6 +434,7 @@ async function writeProposal(id: number, b: Row): Promise<Row> {
   const all = { one_time: 0, deposit: 0, ...old, ...set };
   if (all.deposit > all.one_time) no('The deposit is larger than the price.');
   if (set.care_plan === 'none') set.monthly = 0; // No care: nothing a month, whatever the field said.
+  if ((set.care_plan ?? old?.care_plan) !== 'month' && (old?.care_promo || set.care_promo)) set.care_promo = null; // A promotion goes only with Monthly: Yearly or No care drop it.
   // A proposal that still has its parts inside `intro` gets its fields as soon as one of them, or the opening, is changed.
   if (PARTS.some((k) => k in set)) {
     const now = { ...(old ?? EMPTY), ...Object.fromEntries(PARTS.filter((k) => k in set).map((k) => [k, k === 'intro' || k === 'after' ? set[k] : JSON.parse(set[k])])) } as Letter, was = old ? letterOf(old as unknown as Letter) : EMPTY, folded = !!old && !old.needs.length && !old.steps.length && !old.without.length && !old.after;
@@ -463,6 +471,9 @@ async function sendProposal(id: number, shown: unknown) {
   const plan = o.care_plan as CarePlan | null, m = careParts(o as any, NO_CREDIT), care = Math.max(0, m.care - m.line), normal = charged(plan) && o.care_size ? chartMonthly(o.care_size, false) : null;
   if (charged(plan) && !(care > 0)) no('Give care its price, or choose No care.');
   if (charged(plan) && needsWhy(normal, care) && !String(o.care_why ?? '').trim()) no(`Care is above the usual $${normal} a month for size ${o.care_size}. Write why, for the client, or use the recommended price.`);
+  // A promotion (src/shared/careflow.ts): Monthly only, and prepaid never above its months at the plan's price, which the gerz.dev line is part of.
+  const promoWhy = promoWrong(o.care_promo, plan, m.care);
+  if (promoWhy) no(`${promoWhy} Change the promotion, or take it out.`);
   if (plan) {
     // An older line under "Not included" about care after the first month says what was agreed now (Alex, December 19).
     const without = fixAfterLine(o.without, plan, m.care);

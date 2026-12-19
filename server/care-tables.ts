@@ -20,6 +20,8 @@ ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_normal int /* the guide pric
 ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_why text NOT NULL DEFAULT '' /* why care is above the guide price, for the client */;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_plan text CHECK (care_plan IN ('month','year','none'));
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_since date /* the day the proposal with the plan was accepted: the first of the 30 included days */;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS care_promo jsonb /* a promotion on Monthly (src/shared/careflow.ts CarePromo): {kind:'half',months} or {kind:'prepaid',months,dollars}; null: none */;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS care_promo jsonb /* the promotion of the proposal accepted with the plan, as it was signed */;
 DO $$ BEGIN /* Drafts from before the plans: care offered is Monthly at that price, none is No care (Alex, December 19, 2026). Sent and accepted ones keep what they said. */
   UPDATE proposals SET care_plan = CASE WHEN monthly > 0 THEN 'month' ELSE 'none' END WHERE status = 'draft' AND care_plan IS NULL;
 END $$;

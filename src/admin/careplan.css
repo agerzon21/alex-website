@@ -34,3 +34,12 @@
 .paper .carenote{font-weight:600}
 .opts .careplan{grid-column:1/-1}.opts .careplan .careplanseg{margin-top:2px}
 .editor .onlycard,.second .onlycard{margin-top:6px}
+/* A promotion beside Monthly (Proposal.tsx PromoField; src/shared/careflow.ts CarePromo). */
+.careplan .carepromo-f{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)}
+.careplan .carepromo-f .promoseg{margin-top:6px}
+.careplan .promorow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-top:12px}
+.careplan .promorow label{display:grid;gap:4px;flex:1 1 150px;min-width:0;max-width:240px;font-size:15px;font-weight:600}
+.careplan .promorow select{min-height:44px;width:100%;padding:0 10px;border:1px solid var(--edge);border-radius:10px;background:#fff;color:var(--text);font:inherit;font-weight:500}
+.careplan .promorow .dollars{width:100%}
+.careplan .carenote.bad{background:#fff1ef;color:#8a1c0f}
+.paper .carepromo{font-weight:600}
