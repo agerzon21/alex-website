@@ -242,8 +242,11 @@ async function opened(id: number): Promise<{ told?: 'nothing' | 'before'; emaile
   // Nobody is late at once for days they couldn't pay. A due date that fell inside the hold, from the day it began to today in New York, moves later by the hold's length, and at least to a week from today.
   // A date before the hold stays (they were late already), and so does one after today, which Alex gave for after the hold. A second opening finds nothing left inside, so it moves nothing twice.
   // Paid payments stay, and so do months of a card plan (Stripe's own) and a prepaid care payment, whose day follows care's start (careflow.ts).
-  const held = `(COALESCE(h.pay_soon_at, h.created_at) AT TIME ZONE '${TZ}')::date`;
-  await q(`UPDATE payments y SET due_on = GREATEST(y.due_on + (${TODAY} - ${held}), ${TODAY} + 7) FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon
+  // A hold of less than an hour moves nothing: that is Undo, or a slip, and nobody lost a day. A hold from before December 19, 2026 has no day written down: everything since they came in
+  // that is due by today counts as inside it, and moves to a week from today, never further, because how long it really ran isn't known (G-101 was held then).
+  const held = `(COALESCE(h.pay_soon_at, h.created_at) AT TIME ZONE '${TZ}')::date`, length = `(${TODAY} - COALESCE((h.pay_soon_at AT TIME ZONE '${TZ}')::date, ${TODAY}))`;
+  await q(`UPDATE payments y SET due_on = GREATEST(y.due_on + ${length}, ${TODAY} + 7) FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon
+    AND (h.pay_soon_at IS NULL OR h.pay_soon_at < now() - interval '1 hour')
     AND y.paid_on IS NULL AND y.open_days IS NULL AND y.due_on BETWEEN ${held} AND ${TODAY} AND y.stripe_invoice IS NULL AND y.stripe_plan IS NULL AND y.care_for IS NULL`, [id]);
   // What got no date while payments were closed gets it today (payments.open_days).
   await q(`UPDATE payments y SET due_on = COALESCE(y.due_on, ${TODAY} + y.open_days), open_days = NULL FROM projects p, people h WHERE p.id = y.project_id AND h.id = p.person_id AND h.id = $1 AND NOT h.pay_soon AND y.open_days IS NOT NULL AND y.paid_on IS NULL`, [id]);

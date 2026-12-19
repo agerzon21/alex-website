@@ -84,7 +84,8 @@ async function open(req: Request, path: string, url: URL): Promise<Response | nu
   // Booking a free call (booking.ts): the free times for anybody, and the reminders for Vercel's cron and anybody else, which say nothing.
   if (path === 'book/slots' && req.method === 'GET') return booking(req, path);
   if (path === 'tick' && req.method === 'GET') { await later(tick().catch((e) => noticed(e, path)), 50_000); return json({ ok: true }); }
-  // Vercel's cron at 13:00 UTC, 8 am in New York in winter and 9 in summer: what quiet hours held overnight rings now, on a client's phone (client-push.ts) and Alex's (push.ts),
+  // Vercel's crons at 13:00 UTC (8 am in New York in winter, 9 in summer) and 16:00 UTC (8 am in California in winter; Central and Mountain are awake by then too):
+  // what quiet hours held overnight rings now, on a client's phone (client-push.ts) and Alex's (push.ts),
   // also on a morning with no visits, no ads and no presses in the admin. Not through the ten-minute pause of the looks after a visit: one at 7:55 found everybody asleep. Says nothing, at most once a minute.
   if (path === 'morning' && req.method === 'GET') { if ((await tally('morning', 60)) === 1) await Promise.all([clientPushes(), pushes()]); return json({ ok: true }); }
   if (req.method !== 'POST') return null;

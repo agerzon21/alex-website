@@ -5,7 +5,7 @@
  * people.pay_soon: their payments open soon, and nothing can be paid by card until Alex opens them. pay_opened_at: when Alex last opened them (a due date starts counting then, platform.ts `opened`).
  *   pay_open_told_at: when the client got the email "You can pay now", which the proposal promised. Only one ever goes out.
  *   pay_soon_at: when the hold that runs now (or ran last) began. Opening moves the due dates that fell inside it, so nobody is late at once for days they couldn't pay (platform.ts `opened`).
- *   Empty for a hold from before December 19, 2026: then it counts from when the person came in.
+ *   Empty for a hold from before December 19, 2026: then whatever is due since the person came in moves to a week after opening.
  * payments.open_days: a payment that would have got a due date while payments were closed is due this many days after they open, and gets its date then (platform.ts `opened`). Nobody is late for what they couldn't pay.
  * payments.card_fee_cents: what Stripe kept of a card payment, as its balance transaction says. Empty for older payments and when Stripe didn't say; then the Money page works it out (costs.ts).
  * checkouts.later: the lenders its page offered besides the card, such as 'affirm,klarna' (src/shared/pay.ts `laterFor`), so a page made before Alex switched them on or off is never shown again.

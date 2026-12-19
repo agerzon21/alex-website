@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "trailingSlash": false,
-  "crons": [{ "path": "/api/watch", "schedule": "0 11 * * *" }, { "path": "/api/tick", "schedule": "0 23 * * 0" }, { "path": "/api/morning", "schedule": "0 13 * * *" }],
+  "crons": [{ "path": "/api/watch", "schedule": "0 11 * * *" }, { "path": "/api/tick", "schedule": "0 23 * * 0" }, { "path": "/api/morning", "schedule": "0 13 * * *" }, { "path": "/api/morning", "schedule": "0 16 * * *" }],
   "redirects": [
     { "source": "/ig", "destination": "https://www.gerz.dev/?utm_source=instagram&utm_medium=social&utm_campaign=grezno-bio", "permanent": false }
   ],
