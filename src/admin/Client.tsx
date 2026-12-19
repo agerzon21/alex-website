@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ClientLogins } from './LoginBox';
 import { shownPhone } from '../shared/typed';
 import { how, QUOTE, type Fact, type Kind, type Payment, type Person, type PersonPage, type Project, type Proposal, type Stage } from '../shared/platform';
@@ -82,6 +82,10 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
   // The invite emails them at once, so it asks first, as Send on a proposal does (Alex, December 19, 2026).
   const invite = () => run('invite', async () => { await api(`admin/people/${p.id}/invite`, {}); setInviting(false); note(`The invitation went to ${p.email}`); refresh(); });
   const keep = () => { setInviting(false); requestAnimationFrame(() => back.current?.focus()); };
+  // Send has the focus, so an Enter held down or pressed twice on "Invite" would land on it at once: a key held down, and a key in the first 400 ms after the question shows, send nothing.
+  // A click is never stopped (detail 0 is a key): the second click of a double click on Invite lands on the question's words, not on Send.
+  const shown = useRef(0); useLayoutEffect(() => { if (inviting) shown.current = performance.now(); }, [inviting]);
+  const sure = (e: { detail: number }) => { if (!busy && (e.detail > 0 || performance.now() - shown.current >= 400)) invite(); };
   const thread = d.threads[0], blank = async () => { const x = await create<Proposal>('proposals', { person_id: p.id, title: `A proposal for ${p.company || p.name || p.email || called(p)}`.slice(0, 160), intro: '', items: [], one_time: 0, monthly: 0, deposit: 0, credit_line: true, card_pricing: 'dual', weeks: null, valid_until: addDays(today(), 21) }); if (x?.id) go(`client/${p.id}/proposal/${x.id}`); };
 
   // The next step leads somewhere else, unless it is about this page: then it does what is missing here.
@@ -130,7 +134,7 @@ function Page({ d, call, agent }: { d: PersonPage; call: string[]; agent: boolea
         </div>
         <div className="col last">
           {/* "What the assistant remembers" is no box here any more (Alex, December 19, 2026): the assistant reads everything about them by itself. What it kept stays in the database and is still used. */}
-          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && (inviting ? <div className="second invitesure" role="group" aria-label="Before the invite goes" onKeyDown={(e) => { if (e.key === 'Escape' && busy !== 'invite') keep(); }}><div><h2>Send the invite to {p.email}?</h2><p>They get an email with a sign-in link.</p></div><div className="actions"><button className="btn" disabled={busy === 'invite'} onClick={keep}>Cancel</button><button className="go" autoFocus disabled={!!busy} onClick={invite}>{busy === 'invite' ? 'Sending…' : 'Send'}</button></div></div>
+          <Block title="Portal"><p>{d.portal.ended_at ? <>Access ended {since(d.portal.ended_at)}.</> : d.portal.last_seen ? <>Last there <b>{since(d.portal.last_seen)}</b>.</> : d.portal.invited_at ? <>Invited {since(d.portal.invited_at)}, not there yet.</> : `A private page where ${first(p)} sees progress, files and payments, and asks for changes.`}</p>{!p.email ? <p className="soft">They sign in with their email address, so add it first.</p> : (d.portal.ended_at || !d.portal.last_seen) && (inviting ? <div className="second invitesure" role="group" aria-label="Before the invite goes" onKeyDown={(e) => { if (e.key === 'Escape' && busy !== 'invite') keep(); }}><div><h2>Send the invite to {p.email}?</h2><p>They get an email with a sign-in link.</p></div><div className="actions"><button className="btn" disabled={busy === 'invite'} onClick={keep}>Cancel</button><button className="go" autoFocus disabled={!!busy} onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={sure}>{busy === 'invite' ? 'Sending…' : 'Send'}</button></div></div>
             : <button ref={back} className="btn" disabled={!!busy} onClick={() => setInviting(true)}>{d.portal.ended_at ? `Invite ${first(p)} again` : d.portal.invited_at ? 'Send the invitation again' : `Invite ${first(p)}`}</button>)}<p className="asopen"><button className="btn" onClick={() => setLooking(true)}><Icon n="shown" s={18} />See their portal</button></p>{d.portal.open && <button className="txt away" onClick={() => setShut(true)}>End access…</button>}</Block>
           <ClientTax d={d} />
           <CareConsents list={d.care_consents} />
