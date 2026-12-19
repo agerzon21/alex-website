@@ -28,8 +28,8 @@
 }
 /* On the yellow end of a reading page */
 .end .reach{--on-tile:#191204;--quiet:#513a06;--edge-c:rgba(25,18,4,.3);--row:rgba(255,255,255,.55);--row-on:rgba(255,255,255,.75);--row-edge:rgba(25,18,4,.12);--copy:#fff;--copy-bg:#191204;--copy-on:#33270d;margin-top:calc(34*var(--b))}.end .reach-say{font-size:calc(24*var(--b));font-stretch:88%;letter-spacing:-.015em;line-height:1.15}
-/* Copy beside the number there is a finger's 44 px tall at least, as on /call (call.css .bk-any): the rows' own 38 px is too small to tap. */
-.end .ways.rows .copy{min-height:max(44px,calc(38*var(--b)))}
+/* Copy beside the number, at the end of a reading page and in the box under the form on the home page, is a finger's 44 px tall at least, as on /call (call.css .bk-any): the rows' own 38 px is too small to tap. */
+:is(.end,.idea) .ways.rows .copy{min-height:max(44px,calc(38*var(--b)))}
 /* On /support, a plain page with a narrow column */
 main>.reach{--tile:#1a2033}
 
