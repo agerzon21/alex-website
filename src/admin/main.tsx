@@ -12,7 +12,7 @@ import { api, ApiError } from './api';
 import { Adding, openAdd } from './Add';
 import { Account, LeaveHere } from './SignOut';
 import { dropJots, sendJots } from './jot';
-import { lost, reopen, unsent, wipe } from './wipe';
+import { ended, lost, reopen, signedIn, unsent, wipe } from './wipe';
 import { useDesk, useMode } from './desk';
 import Helper, { HelperButton, MateButton, MateFab } from './Helper';
 import Palette from './Palette';
@@ -52,11 +52,14 @@ const WHO = 'gerz.who', signedAs = (to?: string) => { try { if (to === undefined
 const askedFor = (to: string, long = false) => { try { if (to) localStorage.setItem(ASKED, `${to}|${Date.now()}${long ? '|long' : ''}`); else localStorage.removeItem(ASKED); } catch { /* private mode */ } };
 function SignIn({ done }: { done: () => void }) {
   const [was] = useState(waitsFor), [email, setEmail] = useState(was?.to ?? ''), [code, setCode] = useState(''), [asked, setAsked] = useState(!!was), [long, setLong] = useState(!!was?.long), [fail, setFail] = useState(''), [busy, setBusy] = useState(false);
-  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); signedAs(email.trim()); done(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
+  // Signed out by itself before: the same address gets its unsent words back (wipe.ts), and what waited to be saved goes now.
+  const [gone] = useState(() => (ended() ? (unsent().drafts || unsent().changes ? 'You were signed out; your text is kept.' : 'You were signed out. Sign in again to go on.') : ''));
+  const enter = async (c: string) => { setBusy(true); setFail(''); try { await api('sign-in', { code: c }); askedFor(''); if (signedIn(email)) dropJots(); signedAs(email.trim()); done(); sendJots(); } catch (x) { setFail((x as Error).message); setCode(''); } setBusy(false); };
   const send = async (e: FormEvent) => { e.preventDefault(); if (asked) return enter(code); setBusy(true); setFail(''); try { const r = await api('sign-in/code', { email }); if (r.code) setCode(r.code); setLong(!!r.long); setAsked(true); askedFor(email, !!r.long); } catch (x) { setFail((x as Error).message); } setBusy(false); };
   const swap = (on: boolean) => { setLong(on); setCode(''); setFail(''); };
   return (
     <main className="signin"><Ribbon /><form onSubmit={send}><h1><Logo /></h1>
+      {gone && <p className="ended" role="status">{gone}</p>}
       {asked && long ? <><label htmlFor="code">If {email} may sign in here, its last email from gerz.dev has a longer code, with letters. It works once, for two hours.</label><input id="code" key="long" className="long" autoFocus autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={20} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.toUpperCase(); setCode(c); if (c.replace(/[^A-Z0-9]/g, '').length === 12 && !busy) enter(c); }} required /></>
         : asked ? <><label htmlFor="code">If {email} may sign in here, six digits are on their way.</label><input id="code" key="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} aria-invalid={!!fail} aria-describedby="fail" value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !busy) enter(c); }} required /></>
         : <><label htmlFor="email">Your email</label><input id="email" type="email" autoComplete="email" autoFocus aria-invalid={!!fail} aria-describedby="fail" value={email} onChange={(e) => setEmail(e.target.value)} required /></>}
@@ -131,14 +134,15 @@ const READY = 'gerz.ready', remembered = () => { try { return JSON.parse(localSt
 function App() {
   const [me, setMe] = useState<any>(remembered), [fail, setFail] = useState('');
   // Signed out, here, in another tab or everywhere: nothing about clients stays in this browser, in its storage (wipe.ts) or in memory.
-  const gone = useCallback(() => { forget(); dropJots(); wipe(); setMe(null); }, []);
+  // Unless the sign-in ended by itself (a 401, or another tab heard of one): then Alex's unsent replies and words stay on this device until the next sign-in (wipe.ts), and the sign-in screen says so.
+  const gone = useCallback((ended = true) => { forget(); wipe(ended); if (!unsent().changes) dropJots(); setMe(null); }, []);
   // Signed out on purpose: the page loads again from nothing, in place of this one, so nothing it held is left in memory, and Back finds no admin behind it.
-  const out = useCallback(() => { gone(); location.replace(location.pathname); }, [gone]);
+  const out = useCallback(() => { gone(false); location.replace(location.pathname); }, [gone]);
   // First everything that can still reach the server: Undo notes, notes from a call. Then this device stops getting notifications.
   const leave = useCallback((all: boolean) => settled().then(() => sendJots()).then(quiet).then(() => api(all ? 'admin/sign-out-everywhere' : 'admin/sign-out', {})).then(out, oops), [out]);
   const [asking, setAsking] = useState(''), signOut = useCallback(() => { settled().then(() => sendJots()).then(() => { const l = lost(unsent()); if (l) setAsking(l); else leave(false); }, oops); }, [leave]);
   const check = useCallback(() => api('admin/me').then((m) => { reopen(); setMe((o: any) => (o?.agent === m.agent && o?.sending === m.sending && o?.whatsapp === m.whatsapp && o?.instagram === m.instagram && String(o?.emails) === String(m.emails) ? o : m)); setFail(''); try { localStorage.setItem('gerz.me', '1'); localStorage.setItem(READY, JSON.stringify(m)); const v = localStorage.getItem('gerz.v'); if (v && localStorage.getItem('gerz.mine') !== v) api('admin/mine', { visitor: v }).then(() => localStorage.setItem('gerz.mine', v), () => {}); } catch { /* private mode */ } }, (e) => { if (e instanceof ApiError && e.status === 401) gone(); else setFail(e.message); }), [gone]);
-  useEffect(() => { check(); addEventListener('signed-out', gone); return () => removeEventListener('signed-out', gone); }, [check, gone]);
+  useEffect(() => { const hear = () => gone(); check(); addEventListener('signed-out', hear); return () => removeEventListener('signed-out', hear); }, [check, gone]);
   // Signed out in another tab, or this page comes back from the browser's memory (Back, Forward) after a sign-out somewhere: the admin goes at once, before the server is asked, and before the page is painted again.
   useEffect(() => {
     const away = () => { try { if (localStorage.getItem(READY) === null) flushSync(gone); } catch { /* private mode: the server decides */ } };
