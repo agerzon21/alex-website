@@ -29,6 +29,8 @@ const SignedHere = lazy(() => import('./Signed'));
 
 /** '#changes/12' is the page 'changes' with 12. '#changes/12/change' opens it with "I'd like a change" written out. */
 /** '#checkin/12/go': straight to its first question, from "Next" after another check-in's Send. */
+/** A project with something open for them: a payment, or a step that is theirs. With nothing chosen yet, the portal opens on the first such project, not on the newest. */
+const waits = (x: PortalHome['projects'][number]) => x.payments.some((y) => !y.paid_on && !y.confirming && !!y.due_on) || (x.phase !== 'paused' && x.phase !== 'ended' && x.steps.some((s) => s.who === 'client' && !s.done_at));
 const where = () => { const [page, id, more] = location.hash.slice(1).split('/'); return { page: page || 'home', id: Number(id) || 0, ask: more === 'change', go: more === 'go' }; };
 /** How long Undo stays. With a finger, the mouse or the focus on it, it stays longer, but not forever: somebody may have walked away from the screen. */
 const WAIT = 20_000, HELD = 120_000;
@@ -97,7 +99,7 @@ export default function App() {
     addEventListener('pagehide', flush); document.addEventListener('visibilitychange', hide); return () => { removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hide); };
   }, [save]);
 
-  const seen = home && waiting.current.reduce((h, w) => w.show(h), home), project = seen?.projects.find((p) => p.id === chosen) ?? seen?.projects[0] ?? null;
+  const seen = home && waiting.current.reduce((h, w) => w.show(h), home), project = seen?.projects.find((p) => p.id === chosen) ?? seen?.projects.find(waits) ?? seen?.projects[0] ?? null;
   const pick = useCallback((id: number) => { setChosen(id); remember('project', String(id)); }, []);
   const sure = useRef(0);
   const signOut = useCallback(async () => {
