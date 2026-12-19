@@ -109,3 +109,15 @@ export async function readOnly<T>(work: () => Promise<T>): Promise<T> {
     finally { open = false; }
   });
 }
+/**
+ * Agents' pages one after the other in this instance: one runs and at most four wait; `full` is what the next one hears (agentkeys.ts tooMany).
+ * Each holds one of the pool's three connections for as long as it runs (readOnly), so a key that asks for many pages at once, or a stolen one, still leaves two for Alex's admin and for clients.
+ */
+let line: Promise<unknown> = Promise.resolve(), waiting = 0; // waiting: the one that runs too.
+export async function inTurn<T>(work: () => Promise<T>, full: () => Error): Promise<T> {
+  if (waiting >= 5) throw full();
+  waiting++;
+  const mine = line.then(work);
+  line = mine.catch(() => {});
+  try { return await mine; } finally { waiting--; }
+}

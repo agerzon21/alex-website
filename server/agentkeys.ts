@@ -78,18 +78,8 @@ export async function letAgentIn(req: Request, path: string, url: URL): Promise<
   return id;
 }
 
-/**
- * Agents' pages one after the other in this instance, at most four waiting. Each holds one of the pool's three connections for as long as it runs (db.ts readOnly),
- * so a key that asks for many pages at once, or a stolen one, still leaves two for Alex's admin and for clients.
- */
-let line: Promise<unknown> = Promise.resolve(), waiting = 0; // waiting: the one that runs too.
-export async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (waiting >= 5) throw new Fail(429, 'An agent key reads one page at a time. Wait a moment and try again.');
-  waiting++;
-  const mine = line.then(work);
-  line = mine.catch(() => {});
-  try { return await mine; } finally { waiting--; }
-}
+/** Agents' pages one after the other in this instance (db.ts inTurn): the sixth at once hears this. */
+export const tooMany = () => new Fail(429, 'An agent key reads one page at a time. Wait a moment and try again.');
 
 /* ---------- The admin: admin/agent-keys ---------- */
 async function list() {

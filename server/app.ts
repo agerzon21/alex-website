@@ -10,8 +10,8 @@ import { handoff, prompt, saveUpdate } from './loop.js';
 import { careRoute } from './care.js';
 import { reword } from './clash.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
-import { one, q, readingOnly, readOnly, tx } from './db.js';
-import { agentKeysAdmin, agentShaped, bearer, inTurn, letAgentIn } from './agentkeys.js';
+import { inTurn, one, q, readingOnly, readOnly, tx } from './db.js';
+import { agentKeysAdmin, agentShaped, bearer, letAgentIn, tooMany } from './agentkeys.js';
 import { aside } from './aside.js';
 import { helper } from './helper.js';
 import { hear } from './hear.js';
@@ -304,7 +304,7 @@ async function answer(req: Request): Promise<Response> {
     if (path.startsWith('portal/')) return await portal(req, path.slice(7));
     if (!path.startsWith('admin/')) throw new Fail(404, 'Not found.');
     // A Bearer header is an agent's key, also beside Alex's cookie, which it never borrows: only GETs on the pages in READS, read only, with no cookie and no origin asked for (agentkeys.ts).
-    if (bearer(req) !== null) { await letAgentIn(req, path.slice(6), url); return await inTurn(() => readOnly(() => admin(req, path.slice(6), url))); }
+    if (bearer(req) !== null) { await letAgentIn(req, path.slice(6), url); return await inTurn(() => readOnly(() => admin(req, path.slice(6), url)), tooMany); }
     await requireOwner(req);
     // Sound, not JSON: read before admin() reads every POST as JSON (hear.ts).
     if (path === 'admin/hear') return await hear(req);
