@@ -162,7 +162,7 @@ main:has(.chat){display:flex;flex-direction:column;padding-bottom:var(--tabs)}.p
 .review .pick label:has(input:focus-visible){outline:2px solid #2b4fd8;outline-offset:1px}.review .pick>.soft{margin-left:.5rem;font-weight:600}
 @media (hover:hover){.review .pick:hover label{color:var(--amber)}.review .pick label:hover~label{color:#cfd5df}}
 .review .yes{display:flex;align-items:flex-start;gap:.625rem;margin-top:.875rem;color:var(--body);line-height:1.4;cursor:pointer}
-.review .yes input:not(#code){flex:none;width:1.375rem;height:1.375rem;margin:.0625rem 0 0;padding:0;accent-color:#2b4fd8}
+.review .yes input:not(#code){flex:none;width:1.5rem;height:1.5rem;margin:0;padding:0;accent-color:#2b4fd8}
 .review .acts{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin-top:1rem}.review .fine{margin-top:.875rem;font-size:.9375rem}
 .review .stars{display:flex;gap:.125rem;color:#cfd5df;font-size:1.75rem;line-height:1}.review .stars .on{color:var(--amber)}
 .review .said{margin-top:.625rem;white-space:pre-line;overflow-wrap:anywhere;font-size:1.125rem}.review.done .soft{margin-top:.75rem}
