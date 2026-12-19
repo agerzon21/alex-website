@@ -44,10 +44,12 @@ async function seed() {
     if (!fresh.length) return;
     for (const p of SEED_PLANS) await q(`INSERT INTO ad_plans (net, campaign, daily, starts, ends, state, sure, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, p);
     // Microsoft's amount and last day, if already typed on "Where clients come from" (bing.ts), win over the guess.
+    // It was read off Billing, so it is in the account: it counts from Microsoft's first day of spending, as the Microsoft Ads block has counted it, so its numbers stay as they were.
     const typed = (await one(`SELECT value FROM settings WHERE key = 'bing_credit'`))?.value as { cents?: number; ends?: string } | undefined;
+    const since = typed?.cents ? (await one(`SELECT to_char(COALESCE(min(day), (now() AT TIME ZONE ${TZ})::date), 'YYYY-MM-DD') AS d FROM ads_other_days WHERE net = 'Bing'`))?.d ?? null : null;
     for (const [net, name, spend, from, by, credit, lasts, sure, note] of SEED_OFFERS) {
       const t = net === 'Bing' && typed?.cents ? typed : null;
-      await q(`INSERT INTO ad_offers (net, name, spend, spend_from, spend_by, credit, expires, lasts, sure, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [net, name, spend, from, by, t?.cents ?? credit, t?.ends ?? null, lasts, sure, note]);
+      await q(`INSERT INTO ad_offers (net, name, spend, spend_from, spend_by, credit, arrived, expires, lasts, sure, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [net, name, spend, from, by, t?.cents ?? credit, t ? since : null, t?.ends ?? null, lasts, sure, note]);
     }
   });
 }

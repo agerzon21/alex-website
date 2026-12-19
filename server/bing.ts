@@ -60,10 +60,12 @@ export async function bing(b: Record<string, any> | null) {
     if (!Number.isFinite(cents) || cents < 0 || cents > 10_000_000) throw new Fail(400, 'Write the credit in dollars, such as 1500.');
     if (cents && !day(b.ends)) throw new Fail(400, 'Add the day the credit ends.');
     // The Microsoft offer of the ad budget on Costs (adbudget.ts) keeps the same amount and last day, and says from which day the credit pays.
-    const offer = await one(`SELECT id, to_char(arrived, 'YYYY-MM-DD') AS arrived FROM ad_offers WHERE net = '${NET}' ORDER BY id LIMIT 1`).catch(() => undefined);
+    // Typed here, it is read off Billing, so it is in the account: an offer that hadn't arrived arrives today, and spending counts against it from then on,
+    // as this block promises. Before, it said "hasn't arrived yet" and counted nothing until the day was also typed on Costs.
+    const offer = await one(`SELECT id, to_char(COALESCE(arrived, (now() AT TIME ZONE ${TZ})::date), 'YYYY-MM-DD') AS arrived FROM ad_offers WHERE net = '${NET}' ORDER BY id LIMIT 1`).catch(() => undefined);
     if (cents) await q(`INSERT INTO settings VALUES ('bing_credit', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ cents, ends: b.ends, ...(offer ? { from: offer.arrived } : {}) })]);
     else await q(`DELETE FROM settings WHERE key = 'bing_credit'`);
-    if (offer && cents) await q(`UPDATE ad_offers SET credit = $2, expires = $3, at = now() WHERE id = $1`, [offer.id, cents, b.ends]);
+    if (offer && cents) await q(`UPDATE ad_offers SET credit = $2, expires = $3, arrived = $4::date, at = now() WHERE id = $1`, [offer.id, cents, b.ends, offer.arrived]);
   }
   const [s, credit, camps, all] = await Promise.all([
     one(`SELECT value #>> '{}' AS at FROM settings WHERE key = 'bing_seen'`), one(`SELECT value FROM settings WHERE key = 'bing_credit'`),
