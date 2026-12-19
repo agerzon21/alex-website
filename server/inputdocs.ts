@@ -78,14 +78,19 @@ async function together(person: number) {
   const row = (d: Row) => ({ id: d.id, project_id: d.project_id, project: d.name as string, on: where(d), title: d.title as string, minutes: minutesOf(d.body), total: (d.body as InputDoc).questions.length, missing: d.status === 'draft' ? imagesOf(d.body).filter((n) => !have.some((h) => h.doc_id === d.id && h.name === n)) : [] });
   return { person: { id: who.id, name: who.name, email: who.email }, drafts: docs.filter((d) => d.status === 'draft').map(row), open: docs.filter((d) => d.status === 'open').map(row) };
 }
+/** The drafts Send together would send: two or more, each a draft of this person. */
+async function chosen(person: number, ids: unknown) {
+  const t = await together(person), want = Array.isArray(ids) ? [...new Set(ids.map((x) => idOf(String(x))))] : t.drafts.map((d) => d.id);
+  if (want.length < 2) throw new Fail(409, 'Send together needs two check-ins or more. One goes with its own Send.');
+  const pick = want.map((id) => t.drafts.find((d) => d.id === id) ?? (() => { throw new Fail(409, "One of these isn't a draft of theirs any more. Reload the page."); })());
+  return { t, want, pick };
+}
 /**
  * Send together (Alex #254): two or more drafts of one client, on their projects, in one email. Each check-in stays with its own project. `ids`: the drafts Alex saw;
  * each must be a draft of this person with its pictures, or nothing goes. They turn open first, so a second press finds nothing to send, and back to drafts if the email fails.
  */
 async function sendTogether(person: number, ids: unknown) {
-  const t = await together(person), want = Array.isArray(ids) ? [...new Set(ids.map((x) => idOf(String(x))))] : t.drafts.map((d) => d.id);
-  if (want.length < 2) throw new Fail(409, 'Send together needs two check-ins or more. One goes with its own Send.');
-  const pick = want.map((id) => t.drafts.find((d) => d.id === id) ?? (() => { throw new Fail(409, "One of these isn't a draft of theirs any more. Reload the page."); })());
+  const { t, want, pick } = await chosen(person, ids);
   const lack = pick.find((d) => d.missing.length);
   if (lack) throw new Fail(409, `Upload the pictures of "${lack.title}" first: ${lack.missing.join(', ')}`);
   if (!t.person.email) throw new Fail(409, 'Add their email address first: the check-ins go out by email.');
@@ -96,9 +101,16 @@ async function sendTogether(person: number, ids: unknown) {
   try { await mailMany({ email: t.person.email, person: t.person.name }, await pending(person, 'open').then((r) => r.filter((d) => want.includes(d.id))), false); } catch (e) { await back(); throw e; }
 }
 
-/** admin/inputdocs/...: `person/<id>` (GET: their drafts and open check-ins on all projects), `person/<id>/send` (POST `{ ids }`: send together); `project/<id>` (GET: the list; POST: a new draft from JSON); `<id>` (GET; POST: changed JSON); `<id>/send|remind|version|seen|remove|images`; `<id>/images/<name>` (GET). */
+/** admin/inputdocs/...: `person/<id>` (GET: their drafts and open check-ins on all projects), `person/<id>/send` (POST `{ ids }`: send together), `person/<id>/email/<ids>` (GET: its email, nothing sent); `project/<id>` (GET: the list; POST: a new draft from JSON); `<id>` (GET; POST: changed JSON); `<id>/send|remind|version|seen|remove|images`; `<id>/images/<name>` (GET). */
 export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promise<unknown> {
   const [x, y, z, more] = path.split('/');
+  // The one email Send together would send, before it goes (Alex looks first): `person/<id>/email/<id>,<id>` (the drafts its Send names; left out: all their drafts).
+  // Built by the same letter from the same rows, in the same order. Nothing is sent and nothing changes.
+  if (x === 'person' && idOf(y) && z === 'email' && !post && path.split('/').length <= 4) {
+    const { t, want } = await chosen(idOf(y), more === undefined ? undefined : more.split(','));
+    const l = manyLetter(t.person.name, (await pending(idOf(y), 'draft')).filter((d) => want.includes(d.id)), false);
+    return { to: t.person.email ?? null, subject: l.subject, html: l.html, text: l.text };
+  }
   if (x === 'person' && idOf(y) && more === undefined && (z === undefined || z === 'send')) {
     if (post !== (z === 'send')) throw new Fail(404, 'Not found.');
     if (post) await sendTogether(idOf(y), b.ids);

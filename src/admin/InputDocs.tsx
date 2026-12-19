@@ -23,14 +23,14 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const copy = (s: string, said = 'Copied') => navigator.clipboard.writeText(s).then(() => note(said), () => note('Copying is blocked in this browser.', { bad: true }));
 
 export function InputDocs({ id, name }: { id: number; name: string }) {
-  const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0), [mail, setMail] = useState<AdminDoc | null>(null);
+  const path = `admin/inputdocs/project/${id}`, { data: d } = useData<AdminDocs>(path, 60_000), [edit, setEdit] = useState<AdminDoc | 'new' | null>(null), [read, setRead] = useState<AdminDoc | null>(null), [look, setLook] = useState<AdminDoc | null>(null), [busy, setBusy] = useState(0), [mail, setMail] = useState<AdminDoc | null>(null), [both, setBoth] = useState(false);
   if (!d) return null;
   const act = async (doc: AdminDoc, what: string, said: string) => { setBusy(doc.id); try { await api(`admin/inputdocs/${doc.id}/${what}`, {}); refresh(); note(said); } catch (e) { oops(e); } finally { setBusy(0); } };
   const together = async () => { setBusy(-1); try { await api(`admin/inputdocs/person/${d.person.id}/send`, { ids: d.person.draft_ids ?? [] }); refresh(); note(`${name} got one email with ${d.person.drafts} check-ins`); } catch (e) { oops(e); } finally { setBusy(0); } };
   const open = (doc: AdminDoc) => { setRead(doc); if (doc.status === 'done' && !doc.seen_at) api(`admin/inputdocs/${doc.id}/seen`, {}).then(refresh, () => {}); };
   return <Block title="Check-ins" count={d.docs.length} className="indocs" act={<button className="txt" onClick={() => setEdit('new')}>New</button>}>
     {!d.docs.length ? <p className="quiet-line">When you need answers or things from {name}, make a check-in: one question per screen, they press Send, you get everything here. Paste a JSON check-in, or start from an example.</p>
-      : <>{(d.person.drafts ?? 0) >= 2 && d.docs.some((x) => x.status === 'draft') && <p className="id-together">{name} has {d.person.drafts} check-in drafts on their projects. <button className="go small" disabled={busy === -1} onClick={together}>Send {d.person.drafts} check-ins in one email</button></p>}
+      : <>{(d.person.drafts ?? 0) >= 2 && d.docs.some((x) => x.status === 'draft') && <p className="id-together">{name} has {d.person.drafts} check-in drafts on their projects. <button className="go small" disabled={busy === -1} onClick={together}>Send {d.person.drafts} check-ins in one email</button><button className="btn small" onClick={() => setBoth(true)}>Preview email</button></p>}
       <ul className="id-list">{d.docs.map((x) => <li key={x.id} className={`id-${x.status}${x.status === 'done' && !x.seen_at ? ' fresh' : ''}`}>
         <div className="id-top"><button className="id-title" onClick={() => (x.status === 'draft' ? setEdit(x) : open(x))}><b>{x.title}{x.version > 1 && <small> v{x.version}</small>}</b>
           <small>{x.status === 'done' ? `Sent ${when(x.sent_at!)}${x.sends.at(-1)?.name ? ` by ${x.sends.at(-1)!.name}` : ''}` : x.status === 'open' ? `Emailed ${when(x.emailed_at!)}${x.reminded_at ? `, reminded ${when(x.reminded_at)}` : ''}${x.opened_at ? `, opened ${when(x.opened_at)}` : ', not opened yet'}` : `${count(x.total, 'question')}, about ${minutesOf(x.doc)} min`}</small></button>
@@ -47,7 +47,8 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
       </li>)}</ul></>}
     {edit && <Editor key={edit === 'new' ? 0 : edit.id} doc={edit === 'new' ? null : edit} project={id} close={() => setEdit(null)} />}
     {read && <Answers doc={d.docs.find((x) => x.id === read.id) ?? read} name={name} close={() => setRead(null)} />}
-    {mail && <MailLook doc={mail} close={() => setMail(null)} />}
+    {mail && <MailLook path={`admin/inputdocs/${mail.id}/email`} close={() => setMail(null)} />}
+    {both && <MailLook path={`admin/inputdocs/person/${d.person.id}/email/${(d.person.draft_ids ?? []).join(',')}`} close={() => setBoth(false)} />}
     {look && <AsClient id={d.person.id} name={name} at={`checkin/${look.id}`} close={() => setLook(null)} />}
   </Block>;
 }
@@ -57,15 +58,16 @@ export function InputDocs({ id, name }: { id: number; name: string }) {
  * Each stays with its own project, where its own Send still works. Only the drafts with their pictures go; the server checks each one again.
  */
 export function CheckInsTogether({ person, name }: { person: number; name: string }) {
-  const { data: d } = useData<PersonDocs>(`admin/inputdocs/person/${person}`, 60_000), [busy, setBusy] = useState(false);
+  const { data: d } = useData<PersonDocs>(`admin/inputdocs/person/${person}`, 60_000), [busy, setBusy] = useState(false), [mail, setMail] = useState(false);
   if (!d || d.drafts.length < 2) return null;
   const ready = d.drafts.filter((x) => !x.missing.length), n = ready.length;
   const send = async () => { setBusy(true); try { await api(`admin/inputdocs/person/${person}/send`, { ids: ready.map((x) => x.id) }); refresh(); note(`${name} got one email with ${n} check-ins`); } catch (e) { oops(e); } finally { setBusy(false); } };
   return <Block title="Check-ins" count={d.drafts.length} className="indocs together">
     <ul className="id-list">{d.drafts.map((x) => <li key={x.id} className="id-draft"><div className="id-top"><a className="id-title" href={`#project/${x.project_id}`}><b>{withProject(x.on, x.title, x.project)}</b><small>{x.total} {x.total === 1 ? 'question' : 'questions'}, about {x.minutes} min</small></a><span className="id-state draft">Draft</span></div>
       {x.missing.length > 0 && <p className="id-warn"><Icon n="alert" s={16} />Pictures to upload: {x.missing.join(', ')}</p>}</li>)}</ul>
-    <div className="id-acts">{n >= 2 ? <button className="go small" disabled={busy} onClick={send}>Send {n} check-ins in one email</button> : <p className="quiet-line">Upload their pictures first, then they can go together.</p>}</div>
+    <div className="id-acts">{n >= 2 ? <><button className="go small" disabled={busy} onClick={send}>Send {n} check-ins in one email</button><button className="btn small" onClick={() => setMail(true)}>Preview email</button></> : <p className="quiet-line">Upload their pictures first, then they can go together.</p>}</div>
     {d.open.length > 0 && <p className="quiet-line">Open already: {d.open.map((x) => withProject(x.on, x.title, x.project)).join(' · ')}. Remind sends one email for all of them.</p>}
+    {mail && <MailLook path={`admin/inputdocs/person/${person}/email/${ready.map((x) => x.id).join(',')}`} close={() => setMail(false)} />}
   </Block>;
 }
 
@@ -114,9 +116,12 @@ function Answers({ doc, name, close }: { doc: AdminDoc; name: string; close: () 
   </div></Sheet>;
 }
 
-/** The email Send will send, exactly: who gets it, the subject and the email itself (server/inputdocs.ts builds it with the same letter; nothing is sent here). */
-function MailLook({ doc, close }: { doc: AdminDoc; close: () => void }) {
-  const { data: m, fail } = useData<{ to: string | null; subject: string; html: string; text: string }>(`admin/inputdocs/${doc.id}/email`);
+/**
+ * The email Send will send, exactly: who gets it, the subject and the email itself (server/inputdocs.ts builds it with the same letter; nothing is sent here).
+ * `path`: one check-in's (`<id>/email`), or the one email of Send together (`person/<id>/email/<ids>`, the very drafts its Send names).
+ */
+function MailLook({ path, close }: { path: string; close: () => void }) {
+  const { data: m, fail } = useData<{ to: string | null; subject: string; html: string; text: string }>(path);
   return <Sheet title="The email they get" close={close} wide><div className="id-mail">
     {fail ? <p className="id-err" role="alert">{fail}</p> : !m ? <p className="said">One moment…</p> : <>
       <dl><dt>To</dt><dd>{m.to ?? 'No email address yet. Add it on their page before Send.'}</dd><dt>Subject</dt><dd><b>{m.subject}</b></dd></dl>
