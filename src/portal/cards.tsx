@@ -7,6 +7,7 @@ import { arrived, call, daysTo, fileUrl, keyFor, money, near, setDraft, tooLong,
 import { ApiError } from './api';
 import { isLive, late, wantsFile, type Deliv, type Proj, type StepT, type Turn } from './logic';
 import { OverTime, PayButton } from './Pay';
+import { useAccessToDo } from './Access';
 import { Fits, Go, Grow, Icon, Pick, toTop, Uploads, Words, usePortal, useUploads } from './ui';
 
 const now = () => new Date().toISOString();
@@ -47,6 +48,8 @@ export function TryIt({ d, p, big, quiet }: { d: Deliv; p: Proj; big?: boolean; 
 
 /** Something only the client can do, such as sending pictures. */
 function DoIt({ s, p }: { s: StepT; p: Proj }) {
+  // A step that asks for invites leads to the access list, where each one has its steps; one that names a login says how it travels instead (the walk after G-101, December 18, 2026).
+  const access = useAccessToDo(), gate = /\binvit/i.test(`${s.title} ${s.detail}`) && !!access?.ask, login = /\b(log ?ins?|passwords?|credentials|test accounts?)\b/i.test(`${s.title} ${s.detail}`);
   const { later, reload, say } = usePortal(), up = useUploads(p.id, reload, s.id), files = wantsFile(s), [text, setText] = useDraft(`s${s.id}`), [typing, setTyping] = useState(!!text.trim()), [told, setTold] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), sent = up.sent || told;
   // What they type arrives as a message. The list of what to send stays above it, so nobody has to remember it.
   const tell = async () => {
@@ -61,6 +64,7 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
     <div className="try">
       <h2>{s.title}</h2>
       {s.detail && <Words text={s.detail} />}
+      {login && <p className="soft">Never type a password here or put one in a file. A login travels as a Bitwarden link that deletes itself.{access?.any && <> <a href="#access">How it works</a></>}</p>}
       <Uploads up={up} />
       {sent && !up.busy && !typing && <p className="ok">{!up.sent ? 'What you wrote is with me.' : up.sent === 1 ? 'One file is with me.' : `${up.sent} files are with me.`} Send more, or tell me that's everything.</p>}
       {typing ? <form className="ask" onSubmit={(e) => { e.preventDefault(); tell(); }}>
@@ -69,7 +73,8 @@ function DoIt({ s, p }: { s: StepT; p: Proj }) {
         <p className="err" id={`se${s.id}`} role="alert">{err}</p>
         <div className="acts"><Go type="submit" busy={busy}>Send</Go><button type="button" className="calm" onClick={() => setTyping(false)}>Never mind</button></div>
       </form> : <div className="acts">
-        {files && !sent ? <Pick amber onFiles={up.add}>Choose files</Pick> : <Go icon="check" onClick={done}>{sent ? "That's everything" : "I've done this"}</Go>}
+        {gate && <Go href="#access" icon="door">Give access</Go>}
+        {files && !sent ? <Pick amber={!gate} onFiles={up.add}>Choose files</Pick> : gate ? <button type="button" className="calm" onClick={done}><Icon n="check" />{sent ? "That's everything" : "I've done this"}</button> : <Go icon="check" onClick={done}>{sent ? "That's everything" : "I've done this"}</Go>}
         {files && !sent ? <button type="button" className="calm" onClick={done}><Icon n="check" />I've done this</button> : <Pick onFiles={up.add}>{sent ? 'Send more' : 'Send a file'}</Pick>}
         <button type="button" className="calm" onClick={() => setTyping(true)}><Icon n="chat" />{sent ? 'Type something' : 'Type it instead'}</button>
       </div>}

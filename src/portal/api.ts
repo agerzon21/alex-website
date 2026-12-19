@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { LARGEST, PIECE } from '../shared/files';
 import { READ_ONLY } from '../shared/platform';
+import { secretIn } from '../shared/access';
 
 /**
  * Alex looking at a client's portal from the admin (src/admin/AsClient.tsx): /as-client?p=<person>. Everything is read from admin/as/<person>/ with Alex's own sign-in,
@@ -125,7 +126,11 @@ export const keyFor = (what: string, words: string) => { const at = `try:${what}
 /** Words somebody typed and never sent. Their name under a proposal isn't one, and neither is a beginning we wrote for them ("About the payment: "). */
 export const typed = () => { if (AS) return false; try { return Object.keys(localStorage).some((k) => /^portal:draft:(?!name)/.test(k) && /[^:\s]\s*$/.test(localStorage.getItem(k) ?? '')); } catch { return false; } };
 /** Nothing is cut off in silence: some paste the texts for their whole website. */
-export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'); return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : ''; };
+/**
+ * What stands against sending a text the client typed, or ''. Too long; or a password or a key in it (`secretIn`, as on the access list): nothing like that is typed into gerz.dev.
+ * A test login for the stores travels as a Bitwarden link instead (the walk after G-101, December 18, 2026). What they wrote stays in the box.
+ */
+export const tooLong = (s: string, max: number) => { const n = s.trim().length, f = (x: number) => x.toLocaleString('en-US'), found = n <= 20_000 ? secretIn(s) : null, what = found === 'a password' && !/pass(word|wd|code|phrase)|\bpwd?\b/i.test(s) ? null : found; /* "Day pass: free" is a price list, not a password. */ return n > max ? `That has ${f(n)} characters, and ${f(max)} fit here. Send it in two parts, or as a file.` : what ? `That looks like ${what}, so it wasn't sent. Please never type one here: put it into a Bitwarden Send that deletes itself, and send us only its link.` : ''; };
 export const remember = (k: string, v: string) => store.set(`portal:${k}`, v);
 export const recall = (k: string) => store.get(`portal:${k}`);
 /** Read here, so it isn't new on their other devices either. Without a connection this device still knows, and the server hears it next time. */
