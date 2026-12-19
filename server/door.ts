@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { one, q, tx } from './db.js';
 import { part, room } from './mail.js';
 import { Fail, limit, same, sha, tally, token, who } from './util.js';
+import { hosted } from './host.js';
 
 /**
  * Sign-in codes, for the owner and for clients alike.
@@ -24,7 +25,8 @@ const HOUR = 8, FREE = 8, TRIES = 5, MINUTES = 10, OPEN = 2, OPEN_FOR = 2, LASTI
 /** No I, O, 0 or 1, which look alike. */
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', LONG = 12;
 
-export const live = () => !!process.env.VERCEL;
+/** A real host (host.ts): Vercel, Cloady or our Node server. The cookie names must be the same on all of them, or a move signs everybody out. */
+export const live = () => hosted();
 /** A function and not a const: auth.ts and portal.ts use it while they load, and they and this file import each other (by way of mail.ts). */
 export function jar(name: string) {
   const full = () => (live() ? `__Host-${name}` : name);

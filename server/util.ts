@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { q } from './db.js';
+import { clientIp } from './host.js';
 
 export class Fail extends Error { constructor(public status: number, message: string, /** Sent along with the message. */ public more: object = {}) { super(message); } }
 /** Somebody who only wrote on WhatsApp or Instagram has no address. What can only go out by email says so. */
@@ -23,7 +24,7 @@ export async function readJson(req: Request, max = 100_000): Promise<Record<stri
   try { const v = parsed(text || '{}'); return v && typeof v === 'object' ? v : {}; } catch { throw new Fail(400, 'That request could not be read.'); }
 }
 /** The caller's address, hashed so it is never stored as such. */
-export const who = (req: Request) => sha(`${process.env.SECRET ?? 'dev'}:${(req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim()}`).slice(0, 24);
+export const who = (req: Request) => sha(`${process.env.SECRET ?? 'dev'}:${clientIp(req)}`).slice(0, 24); // Which header counts on which host: host.ts.
 
 /** Marks the test idea that the site sends to itself (watch-checks.ts). It changes every ten minutes, and without SECRET nobody can make one. */
 const mark = (ago: number) => sha(`${process.env.SECRET ?? token()}:check:${Math.floor(Date.now() / 600_000) - ago}`);
@@ -37,6 +38,8 @@ export async function tally(key: string, seconds: number): Promise<number> {
     RETURNING count`, [key, seconds]);
   return r.count;
 }
+/** True for exactly one caller per slot, in every instance and after restarts, for `seconds`: the timer's jobs (timer.ts) run once per slot however many servers run. */
+export const claim = async (slot: string, seconds = 8 * 86_400) => (await tally(`clock:${slot}`, seconds)) === 1;
 /** Allows `max` calls per window; throws after that. */
 export async function limit(key: string, max: number, seconds: number) {
   if ((await tally(key, seconds)) > max) throw new Fail(429, 'Too many tries. Wait a little and try again.');

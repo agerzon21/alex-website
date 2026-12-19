@@ -16,6 +16,7 @@ import { syncMoney } from './platform.js';
 import { idOf, TODAY } from './shapes.js';
 import { CARD_TAX, CARD_TOTAL, GOT, setting, taxOn, TOTAL } from './tax.js';
 import { esc, Fail, json, limit, str, tally, who } from './util.js';
+import { hosted, onVercel, production } from './host.js';
 import { lenders, ways } from './ways.js';
 
 /**
@@ -39,7 +40,8 @@ export { STRIPE_SCHEMA } from './pay-tables.js';
 /* ---------- Talking to Stripe ---------- */
 const key = () => (process.env.STRIPE_SECRET_KEY ?? '').trim(), secret = () => (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
 const isLive = () => /^[sr]k_live_/.test(key()), isTest = () => /^[sr]k_test_/.test(key());
-const onSite = () => !!process.env.VERCEL && !['preview', 'development'].includes(process.env.VERCEL_ENV ?? '');
+/** Where real money may move: Vercel's production as before, or a host's production (host.ts: SITE_ENV=production). A preview, a rehearsal and this Mac take only test keys. */
+const onSite = () => (onVercel() ? !['preview', 'development'].includes(process.env.VERCEL_ENV ?? '') : production());
 /** Whether clients can pay by card here. Without it, everything works as it did before cards existed. */
 export const cards = () => !!secret() && (onSite() ? isLive() : isTest());
 /** For Alex: what is missing, in words. */
@@ -47,7 +49,7 @@ export const cardState = () => cards() ? (isLive() ? 'on' : 'sandbox') : !key() 
 
 class StripeFail extends Error { constructor(message: string, public status: number, public code = '') { super(message); } }
 /** Tests may put a stand-in here. A live key only ever goes to Stripe. */
-const base = () => (isTest() && !process.env.VERCEL && process.env.STRIPE_URL) || 'https://api.stripe.com';
+const base = () => (isTest() && !hosted() && process.env.STRIPE_URL) || 'https://api.stripe.com';
 /** {a: {b: [1]}} becomes a[b][0]=1, which is how Stripe wants it. */
 function form(o: Row, at = '', out = new URLSearchParams()) {
   for (const [k, v] of Object.entries(o)) { if (v == null) continue; const name = at ? `${at}[${k}]` : k; if (typeof v === 'object') form(v, name, out); else out.append(name, String(v)); }
@@ -68,7 +70,7 @@ const ref = (v: any): string | null => (typeof v === 'string' ? v : typeof v?.id
 const time = (s: unknown) => (typeof s === 'number' ? new Date(s * 1000).toISOString() : null);
 const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 ? 2 : 0 });
 const SITE = 'https://www.gerz.dev', WAIT = 'This one was just paid by card. It shows here as paid in a moment.', CHECK = "Your payment went through, but something about it doesn't match. We know about it and will write to you. Please don't pay again.", RUNNING = `('active','trialing','past_due','unpaid','paused')`;
-const home = (req: Request) => (process.env.VERCEL ? SITE : new URL(req.url).origin);
+const home = (req: Request) => (hosted() ? SITE : new URL(req.url).origin);
 
 /* ---------- What people see ---------- */
 /** Months written down before a card plan ended say nothing about today: whoever paid by hand, then by card, and then stopped, has stopped. */

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { SCHEMA } from './schema.js';
+import { hosted } from './host.js';
 
 export type Row = Record<string, any>;
 type Ask = (text: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
@@ -14,11 +15,28 @@ const inside = new AsyncLocalStorage<Ask>();
 export const statements = (sql: string) => { const out: string[] = []; let part = ''; for (const x of sql.split(/(?<=;)\s*\n/)) { part += (part ? '\n' : '') + x; if ((part.match(/\$\$/g)?.length ?? 0) % 2 === 0) { if (part.trim()) out.push(part.trim()); part = ''; } } return part.trim() ? [...out, part.trim()] : out; };
 const VERSION = createHash('sha256').update(SCHEMA).digest('hex').slice(0, 24), LOCK = 7_103_202_612;
 
+/**
+ * How the connection is encrypted. Without DATABASE_CA, as always: any sslmode that encrypts becomes verify-full, which a real certificate (Neon's) passes.
+ * With DATABASE_CA (the PEM of a database's own certificate or its authority, such as the self-signed one of Cloady's Postgres): encrypted and checked against that one only.
+ * Its name is checked too, except for a host inside the app's own network (a name without dots, like compose's `postgres`), whose certificate names something else.
+ * Exported for the backup outside the host (offsite.ts), which hands pg_dump the same choice.
+ */
+export function tls(url: string): { connectionString: string; ssl?: { ca: string; rejectUnauthorized: true; checkServerIdentity?: () => undefined } } {
+  const ca = (process.env.DATABASE_CA ?? '').replace(/\\n/g, '\n').trim();
+  if (!ca) return { connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full') };
+  if (!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(ca)) throw new Error('DATABASE_CA is not a PEM certificate');
+  const u = new URL(url); u.searchParams.delete('sslmode'); u.searchParams.delete('sslrootcert'); // pg would read them over the setting below.
+  return { connectionString: u.toString(), ssl: { ca, rejectUnauthorized: true, ...(internal(u.hostname) && { checkServerIdentity: () => undefined }) } };
+}
+/** A host in the app's own network: compose's service names have no dots. Never an address on the internet. */
+export const internal = (host: string) => /^[a-z][a-z0-9-]{0,62}$/i.test(host) && host !== 'localhost';
+
 /** Postgres in production (DATABASE_URL). On this Mac, a small Postgres that lives in .data and needs no account. */
 async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (!url) {
-    if (process.env.VERCEL) throw new Error('DATABASE_URL is not set');
+    // On a real host a database of its own would quietly keep everything on a disk that goes away with the next release. So it stops, loudly.
+    if (hosted()) throw new Error('DATABASE_URL is not set');
     const { PGlite } = await import('@electric-sql/pglite');
     const { mkdirSync } = await import('node:fs');
     const dir = process.env.DATA_DIR ?? '.data/pg';
@@ -28,7 +46,7 @@ async function connect(): Promise<Db> {
     return { query: (t, p) => lite.query(t, p as any[]) as any, together: (work) => lite.transaction((t) => work((x, p) => t.query(x, p as any[]) as any)) as any };
   }
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString: url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full'), max: 3, connectionTimeoutMillis: 10_000 }); // Without a limit, questions that hang would make everybody after them wait forever.
+  const pool = new pg.Pool({ ...tls(url), max: 3, connectionTimeoutMillis: 10_000 }); // Without a limit, questions that hang would make everybody after them wait forever.
   // The database closes connections that rest, and Neon goes to sleep. The pool opens a new one; without a listener, Node would end the whole process.
   pool.on('error', (e) => console.error('a resting database connection was closed:', e.message));
   await prepare(() => pool.connect());

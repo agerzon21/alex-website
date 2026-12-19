@@ -2,6 +2,7 @@ import { connect as tls } from 'node:tls';
 import { ask, agentReady } from './agent.js';
 import { lookAfter } from './care.js';
 import { full, NO_ROOM, one, q } from './db.js';
+import { hosted } from './host.js';
 import { Silent } from './chat.js';
 import { keepAlive } from './instagram.js';
 import { check as waCheck } from './whatsapp.js';
@@ -23,7 +24,7 @@ type Check = () => Promise<Seen>;
 const fine = (said: string): Seen => ({ said, found: [] }), many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 export const SITE = () => (process.env.WATCH_SITE ?? 'https://www.gerz.dev').replace(/\/$/, '');
-const online = () => !!process.env.VERCEL || !!process.env.WATCH_SITE;
+const online = () => hosted() || !!process.env.WATCH_SITE;
 
 /** Every table and column the code expects is there, and there is room for more. */
 export const database: Check = async () => {

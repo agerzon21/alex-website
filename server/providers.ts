@@ -1,4 +1,5 @@
 import { q, type Row } from './db.js';
+import { hosted } from './host.js';
 
 /**
  * What each provider's own API says a month cost (Alex, December 19, 2026; docs/redesign/PROVIDER-BILLING.md), so a typed price is only the fallback.
@@ -41,7 +42,7 @@ export const isOn = (p: Provider) => !!keyOf(p);
 class Said extends Error {}
 const MAX_BODY = 2_000_000, MAX_MONTH = 10_000_000, MIN_MONTH = -1_000_000;
 /** The provider's address. A test stands in for them all on this computer only: never on Vercel. */
-const at = (p: ProviderKey, real: string) => { const t = process.env.BILLING_TEST_BASE?.trim() ?? ''; return !process.env.VERCEL && /^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?\/?$/.test(t) ? `${t.replace(/\/+$/, '')}/${p}` : real; };
+const at = (p: ProviderKey, real: string) => { const t = process.env.BILLING_TEST_BASE?.trim() ?? ''; return !hosted() && /^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?\/?$/.test(t) ? `${t.replace(/\/+$/, '')}/${p}` : real; };
 /** All of one sync stops asking after 35 seconds, so the daily check (60 seconds in all) still writes what went wrong. */
 let deadline = Infinity;
 async function ask(p: Provider, url: string, headers: Record<string, string>): Promise<any> {

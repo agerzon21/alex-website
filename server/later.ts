@@ -1,4 +1,5 @@
 import { Fail } from './util.js';
+import { hosted } from './host.js';
 
 /**
  * Work that nobody should wait for. Vercel stops a function once it has answered, unless it is told about such work: that is waitUntil,
@@ -16,4 +17,4 @@ export async function codeOut(known: boolean, send: () => Promise<unknown>) {
   await send().catch((e) => { console.error('code not sent:', e?.message); throw new Fail(502, "We couldn't send the code. Email isn't working right now. Try again in a few minutes."); });
 }
 /** For answers that must not give away, by their words or their speed, whether anything happened. */
-export const quietly = (work: () => Promise<unknown>) => Promise.all([later(Promise.resolve().then(work), 1200), new Promise((ok) => setTimeout(ok, process.env.VERCEL ? 1200 : 150))]);
+export const quietly = (work: () => Promise<unknown>) => Promise.all([later(Promise.resolve().then(work), 1200), new Promise((ok) => setTimeout(ok, hosted() ? 1200 : 150))]); // On every real host (host.ts), or the time of the answer tells whether an address has an account.

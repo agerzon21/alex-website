@@ -1,5 +1,6 @@
 import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
+import { geo } from './host.js';
 import { campaignKeySql, channelOf, PAID_MEDIUM } from '../src/shared/channels.js';
 import { CHECKS, markChecks, ownerHere, PERSON, robotOf, shownIn } from './checks.js';
 /** For the tests, which can only reach files that every older folder has as well. */
@@ -63,7 +64,7 @@ export async function track(req: Request) {
   if ((await full()).percent >= NO_ROOM) return done; // The last room is for ideas and messages.
   await limit(`t:${who(req)}`, 240, 86_400); // Without this, one computer could fill the database in an afternoon, and then no idea could be saved.
   // Google's own checks of an ad, and Alex's own browser, are kept but never counted (checks.ts).
-  const system = systemOf(ua, !!b.touch), country = str(req.headers.get('x-vercel-ip-country'), 2) || null, robot = (await ownerHere(req)) ? 'owner' : robotOf({ click, system, country, places: ['gclid', 'msclkid'].includes(click) && country ? await shownIn(click === 'msclkid' ? 'Bing' : 'Google') : null });
+  const system = systemOf(ua, !!b.touch), country = str(geo(req).country, 2) || null, robot = (await ownerHere(req)) ? 'owner' : robotOf({ click, system, country, places: ['gclid', 'msclkid'].includes(click) && country ? await shownIn(click === 'msclkid' ? 'Bing' : 'Google') : null });
   await q(`WITH old AS (SELECT 1 FROM visitors WHERE id = $2 AND first_seen < now() - interval '30 minutes'), who AS (INSERT INTO visitors (id, source, campaign) SELECT $2::text, $4::text, $6::text WHERE $2::text IS NOT NULL ON CONFLICT (id) DO NOTHING),
     click AS (SELECT COALESCE(ad_from, campaign, '') AS camp, COALESCE(ad_source, source) AS source FROM visits WHERE visitor_id = $2 AND COALESCE(clicked, ad) AND started_at > now() - interval '${BACK} days' ORDER BY campaign IS NULL, started_at DESC LIMIT 1),
     v AS (INSERT INTO visits (id, visitor_id, came_back, landing, source, medium, campaign, term, ad, clicked, ad_from, ad_source, device, system, country, seconds, seen, projects, last_section, form_started, pages, last_page, gone, channel, detail, content, ref_host, robot)

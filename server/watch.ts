@@ -17,6 +17,7 @@ import { careReminders } from './careflow.js';
 import { Fail, json, limit as allow, sha, tally, who } from './util.js';
 import { readSearch } from './search-console.js';
 import * as checks from './watch-checks.js';
+import { onVercel, production, release } from './host.js';
 import type { Found, Seen } from './watch-checks.js';
 
 /**
@@ -34,9 +35,9 @@ const QUICK: Name[] = ['database', 'form', 'email', 'notice', 'limit', 'site', '
 const names = () => NAMES.filter((n) => (n !== 'instagram' || connected()) && (n !== 'whatsapp' || whatsappOn()));
 /** These cost a little, so they rest for so many hours, unless Alex asks or they fail. */
 const DEAR: Partial<Record<Name, number>> = { email: 5.5, assistant: 20 };
-const AGAIN: Record<string, string> = { database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', notice: 'Emails reach you again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', whatsapp: 'WhatsApp messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.version': 'Every ad leads to its own page again.', 'site.certificate': 'The certificate is good again.', 'errors.page': "The page didn't stop in anybody's browser for a day.", 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
+const AGAIN: Record<string, string> = { offsite: 'The backup outside our host works again.', database: 'The database answers again.', 'database.tables': 'The database has everything it needs again.', form: 'Ideas from the form are saved again.', email: 'Emails go out again.', notice: 'Emails reach you again.', assistant: 'The assistant works again.', instagram: 'Instagram messages arrive again.', whatsapp: 'WhatsApp messages arrive again.', requests: 'No change for a client is stuck any more.', payments: "Stripe's messages arrive again.", 'payments.keys': 'Clients can pay by card again.', site: 'All pages open again.', 'site.version': 'Every ad leads to its own page again.', 'site.certificate': 'The certificate is good again.', 'errors.page': "The page didn't stop in anybody's browser for a day.", 'errors.form': 'The idea form had no more errors for a day.', errors: 'The server had no more of these errors for a day.' };
 /** Only the real site writes to Alex. A preview or this Mac shows problems in the admin and stays quiet. */
-const real = () => (!!process.env.VERCEL && process.env.VERCEL_ENV !== 'preview') || !!process.env.WATCH_SITE;
+const real = () => (onVercel() ? process.env.VERCEL_ENV !== 'preview' : production()) || !!process.env.WATCH_SITE;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), soon = <T>(work: Promise<T>, ms: number): Promise<T> => Promise.race([work, wait(ms).then(() => { throw new Error('no answer'); })]);
 const clock = (t: string | number) => new Date(t).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
@@ -62,6 +63,15 @@ export async function light() {
   if (r === null || dark !== d) return;
   dark = null;
   if (r) await conclude({ database: { said: '', found: [] } });
+}
+
+/**
+ * The copy outside the host (offsite.ts): a problem like any other, so Alex hears it by email at most once a day and on their devices, and once more when copies work again.
+ * `error` holds no secret (offsite.ts takes them out); null means the last copy worked.
+ */
+export function offsiteProblem(error: string | null) {
+  const found: Found[] = error ? [{ key: 'offsite', bad: true, sig: 'offsite', title: 'The backup outside our host stopped', means: `No copy of the database reached the storage outside our host for 40 minutes or more. The site itself still works. What it said: ${error}`, todo: 'Look at the storage account (Cloudflare R2 or Backblaze B2): is the key still valid and the bucket there? Check the OFFSITE_ settings in the host\'s env. Copies start again by themselves every 15 minutes.' }] : [];
+  return conclude({ offsite: { said: error ? 'failed' : 'fine', found } } as Partial<Record<Name, Seen>>);
 }
 
 /* ---------- What was found ---------- */
@@ -171,7 +181,7 @@ export async function trouble(req: Request) {
 /* ---------- Asking for it ---------- */
 let last = 0, lastQuick = 0;
 /** One look an hour, whoever asks, and one right after each release, which is when things break. */
-const turn = (what: string) => soon(tally(`${what}${process.env.VERCEL_DEPLOYMENT_ID ? `:${process.env.VERCEL_DEPLOYMENT_ID.slice(-16)}` : ''}`, 3300), 8000).catch(() => 0);
+const turn = (what: string) => soon(tally(`${what}${release() ? `:${release().slice(-16)}` : ''}`, 3300), 8000).catch(() => 0);
 /** Called by Google's script every hour, by visitors (`quiet`: only now and then, so that it costs them nothing), and when a browser had trouble. Costs no email but one to Resend's test address every six hours. */
 export async function hourly(quiet = false) {
   if (!real() || (quiet && Date.now() - lastQuick < 600_000)) return;

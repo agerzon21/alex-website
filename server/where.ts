@@ -1,4 +1,5 @@
 import { stateOf } from '../src/shared/states.js';
+import { geo } from './host.js';
 
 /**
  * GET /api/where: the visitor's US state, as Vercel guesses it from the address, for a few words on the pages (src/site/where.ts). `{ "state": "Ohio" }`, or `{}`.
@@ -7,6 +8,6 @@ import { stateOf } from '../src/shared/states.js';
  * their own page, since the answer is never stored or shared; the test servers send them to choose a state.
  */
 export function where(req: Request): Response {
-  const state = stateOf(req.headers.get('x-vercel-ip-country'), req.headers.get('x-vercel-ip-country-region'));
+  const { country, region } = geo(req), state = stateOf(country, region); // Without such headers (a host other than Vercel, host.ts): {}, and the pages leave the words out.
   return new Response(JSON.stringify(state ? { state } : {}), { headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' } });
 }

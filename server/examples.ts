@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { one } from './db.js';
+import { hosted } from './host.js';
 import { inDays } from './next.js';
 import { insert } from './shapes.js';
 
@@ -7,7 +8,7 @@ import { insert } from './shapes.js';
  * Fills an empty local database with made-up people in every stage, so the admin and the portal have something to show. Never runs in production.
  *   npx esbuild server/examples.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/examples.mjs && DATA_DIR=<folder> node node_modules/.cache/examples.mjs
  */
-if (process.env.VERCEL || process.env.DATABASE_URL) throw new Error('Examples are only for a local database.');
+if (hosted() || process.env.DATABASE_URL) throw new Error('Examples are only for a local database.');
 mkdirSync(process.env.DATA_DIR ?? '.data/pg', { recursive: true });
 
 const DAY = 86_400_000, ago = (days: number, hours = 0) => new Date(Date.now() - days * DAY - hours * 3_600_000).toISOString(), day = (days: number) => inDays(days);
