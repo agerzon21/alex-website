@@ -64,6 +64,7 @@ type Save = 'idle' | 'saving' | 'saved' | 'failed';
 export default function CheckIn({ id }: { id: number }) {
   const { say, home } = usePortal(), [d, setD] = useState<ClientDoc | null>(null), [fail, setFail] = useState(''), [a, setA] = useState<Answers>({}), [at, setAt] = useState(-2), [dir, setDir] = useState<'on' | 'back'>('on');
   const [state, setState] = useState<Save>('idle'), [errs, setErrs] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [zoom, setZoom] = useState<string | null>(null), [missing, setMissing] = useState<string[]>([]);
+  const stateRef = useRef<Save>('idle'), mark = (x: Save) => { stateRef.current = x; setState(x); };
   const timers = useRef<Record<string, number>>({}), pending = useRef<Record<string, Promise<void>>>({}), aRef = useRef(a); aRef.current = a;
   useEffect(() => {
     let on = true;
@@ -84,8 +85,8 @@ export default function CheckIn({ id }: { id: number }) {
     const text = [(v as ChoiceA).note, (v as ChoiceA).else, (v as NeedA).value, (v as NeedA).why].filter(Boolean).join('\n');
     if (typedSecret(text)) { setErrs((x) => ({ ...x, [q.id]: SECRET_ANSWER })); return; }
     clearTimeout(timers.current[q.id]);
-    const go = () => { delete timers.current[q.id]; setState('saving'); const p = call<ClientDoc>(`checkins/${d.id}/answer`, { question: q.id, value: v }).then(() => { if (pending.current[q.id] === p) { delete pending.current[q.id]; setState(Object.keys(pending.current).length ? 'saving' : 'saved'); } }, (e) => { delete pending.current[q.id]; setState('failed'); if ((e as ApiError).status === 409) { setFail((e as ApiError).message); return; } setErrs((x) => ({ ...x, [q.id]: (e as ApiError).message })); }); pending.current[q.id] = p; };
-    if (wait) { setState('saving'); timers.current[q.id] = window.setTimeout(go, wait); } else go();
+    const go = () => { delete timers.current[q.id]; mark('saving'); const p = call<ClientDoc>(`checkins/${d.id}/answer`, { question: q.id, value: v }).then(() => { if (pending.current[q.id] === p) { delete pending.current[q.id]; mark(Object.keys(pending.current).length ? 'saving' : 'saved'); } }, (e) => { delete pending.current[q.id]; mark('failed'); if ((e as ApiError).status === 409) { setFail((e as ApiError).message); return; } setErrs((x) => ({ ...x, [q.id]: (e as ApiError).message })); }); pending.current[q.id] = p; };
+    if (wait) { mark('saving'); timers.current[q.id] = window.setTimeout(go, wait); } else go();
   }, [d]);
   /** What waits to be saved goes now, before the next screen or Send. */
   const flush = async () => { for (const k of Object.keys(timers.current)) { clearTimeout(timers.current[k]); const q = d!.doc.questions.find((x) => x.id === k); delete timers.current[k]; if (q) put(q, aRef.current[k]); } await Promise.all(Object.values(pending.current)); };
@@ -105,6 +106,10 @@ export default function CheckIn({ id }: { id: number }) {
   const send = async () => {
     if (!d) return;
     if (AS) return say(READ_ONLY, true);
+    // What the review shows must be what is stored: an answer that wasn't saved stops Send until it is.
+    const unsaved = d.doc.questions.filter((q) => errs[q.id]);
+    if (!unsaved.length && stateRef.current === 'failed') { for (const q of d.doc.questions) if (aRef.current[q.id]) put(q, aRef.current[q.id]); await Promise.all(Object.values(pending.current)); if (stateRef.current === 'failed') return say("An answer wasn't saved. Check your connection, then press Send again.", true); }
+    if (unsaved.length) { setMissing(unsaved.map((q) => q.id)); return say(`${unsaved.length === 1 ? 'One answer was' : `${unsaved.length} answers were`} not saved. Open ${unsaved.length === 1 ? 'it' : 'them'} and change what it says.`, true); }
     const left = d.doc.questions.filter((q) => !isAnswered(q, a[q.id]));
     if (left.length) { setMissing(left.map((q) => q.id)); return say(left.length === 1 ? 'One answer is still missing.' : `${left.length} answers are still missing.`, true); }
     setBusy('send');

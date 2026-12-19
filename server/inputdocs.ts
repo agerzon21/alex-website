@@ -1,5 +1,5 @@
-import { answerOf, AnswerError, answerText, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc } from '../src/shared/inputdocs.js';
-import { one, q, tx, type Row } from './db.js';
+import { answerOf, AnswerError, answerText, DocError, imagesOf, IMAGE_NAME, isAnswered, MAX_IMAGE, minutesOf, parseDoc, progressOf, type AdminDoc, type Answer, type Answers, type ClientDoc, type InputDoc, type Question } from '../src/shared/inputdocs.js';
+import { full, NO_ROOM, one, q, tx, type Row } from './db.js';
 import { later } from './later.js';
 import { alert, checkInLetter } from './letters.js';
 import { tellAlex, tellClient } from './mail.js';
@@ -28,7 +28,7 @@ const kind = (d: Buffer) => { const s = d.subarray(0, 12).toString('latin1'); re
 function picture(r: Row | undefined): Response {
   if (!r) return gone();
   const type = /^image\/(png|jpeg|gif|webp)$/.test(r.type) ? r.type : 'application/octet-stream';
-  return new Response(Buffer.from(r.b64, 'base64'), { headers: { 'content-type': type, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'cache-control': 'private, max-age=600' } });
+  return new Response(Buffer.from(r.b64, 'base64'), { headers: { 'content-type': type, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline', 'cache-control': 'private, no-cache' } });
 }
 const docOf = (v: unknown): InputDoc => { try { return parseDoc(v); } catch (e) { if (e instanceof DocError) throw new Fail(400, e.message); throw e; } };
 /** One document's work at a time: answers, Send, edits and a new version wait for each other, so Send never misses an answer that arrives in the same moment. */
@@ -76,14 +76,16 @@ export async function inputDocsAdmin(path: string, post: boolean, b: Row): Promi
     const doc = docOf(b.doc ?? b);
     await locked(id, () => q(`UPDATE input_docs SET title = $2, body = $3, updated_at = now() WHERE id = $1 AND status <> 'done'`, [id, doc.title, JSON.stringify(doc)]));
   } else if (y === 'images') {
-    if (d.status === 'done') throw new Fail(409, 'They sent their answers already. Make a new version to change a picture.');
     const name = str(b.name, 80), data = Buffer.from(typeof b.data === 'string' ? b.data.replace(/^data:[^,]*,/, '') : '', 'base64');
     if (!IMAGE_NAME.test(name)) no('A picture needs a plain name that ends in .png, .jpg, .webp or .gif, as the document names it.');
     if (!data.length) no('That picture is empty.');
     if (data.length > MAX_IMAGE) throw new Fail(413, 'That picture is larger than 3 MB. Make it smaller first.');
     const type = kind(data) ?? no('That is not a PNG, JPG, WebP or GIF picture.');
-    await q(`INSERT INTO input_doc_images (doc_id, name, type, data) VALUES ($1, $2, $3, $4) ON CONFLICT (doc_id, name) DO UPDATE SET type = EXCLUDED.type, data = EXCLUDED.data, created_at = now()`, [id, name, type, data]);
-    if ((await one(`SELECT count(*)::int AS n FROM input_doc_images WHERE doc_id = $1`, [id]))!.n > 60) { await q(`DELETE FROM input_doc_images WHERE doc_id = $1 AND name = $2`, [id, name]); no('A check-in holds 60 pictures at most.'); }
+    await locked(id, async () => {
+      if ((await one(`SELECT status FROM input_docs WHERE id = $1`, [id]))?.status !== d.status || d.status === 'done') throw new Fail(409, 'They sent their answers already. Make a new version to change a picture.');
+      if ((await one(`SELECT count(*)::int AS n FROM input_doc_images WHERE doc_id = $1 AND name <> $2`, [id, name]))!.n >= 60) no('A check-in holds 60 pictures at most.');
+      await q(`INSERT INTO input_doc_images (doc_id, name, type, data) VALUES ($1, $2, $3, $4) ON CONFLICT (doc_id, name) DO UPDATE SET type = EXCLUDED.type, data = EXCLUDED.data, created_at = now()`, [id, name, type, data]);
+    });
   } else if (y === 'send') {
     if (d.status !== 'draft') throw new Fail(409, d.status === 'open' ? 'It was sent already. Use Remind to email them again.' : 'They sent their answers already.');
     const have = new Set((await q(`SELECT name FROM input_doc_images WHERE doc_id = $1`, [id])).map((r) => r.name)), lack = imagesOf(d.body).filter((n) => !have.has(n));
@@ -144,16 +146,18 @@ const openOne = async (me: Me, id: number) => {
 };
 async function answer(me: Me, id: number, b: Row) {
   await pace(me);
+  if ((await full()).percent >= NO_ROOM) throw new Fail(507, "We can't save answers right now, and we know about it. Please try again later, or write to us at alex@gerz.dev.");
   await locked(id, async () => {
     const d = await openOne(me, id), doc = d.body as InputDoc, question = doc.questions.find((x) => x.id === b.question) ?? no('That question is not in this check-in any more. Reload the page.');
     let v: Answer;
     try { v = answerOf(question, b.value); } catch (e) { if (e instanceof AnswerError) throw new Fail(400, e.message, e.secret ? { secret: true } : undefined); throw e; }
     // Files only of their own, sent to this project.
     if ('files' in v && v.files?.length) {
-      const ok = new Set((await q(`SELECT f.id::int FROM project_files f WHERE f.project_id = $1 AND f."by" = 'client' AND f.id = ANY($2::bigint[])`, [d.project_id, v.files.map((f) => f.id)])).map((r) => r.id));
-      v = { files: v.files.filter((f) => ok.has(f.id)) };
+      // Their names as they were kept, not as the page says.
+      const kept = new Map((await q(`SELECT f.id::int, f.name FROM project_files f WHERE f.project_id = $1 AND f."by" = 'client' AND f.id = ANY($2::bigint[])`, [d.project_id, v.files.map((f) => f.id)])).map((r) => [r.id, String(r.name).slice(0, 200)]));
+      v = { files: v.files.filter((f) => kept.has(f.id)).map((f) => ({ id: f.id, name: kept.get(f.id)! })) };
     }
-    if ((await one(`SELECT count(*)::int AS n FROM input_answers WHERE doc_id = $1`, [id]))!.n >= 5000) throw new Fail(429, 'This check-in has had a great many changes. Press Send, or write to us.');
+    if ((await one(`SELECT count(*)::int AS n FROM input_answers WHERE doc_id = $1`, [id]))!.n >= 600) throw new Fail(429, 'This check-in has had a great many changes. Press Send, or write to us.');
     const was = (await latest([id])).find((r) => r.question === question.id)?.value;
     if (JSON.stringify(was ?? null) !== JSON.stringify(v)) await q(`INSERT INTO input_answers (doc_id, question, value, person_id) VALUES ($1, $2, $3, $4)`, [id, question.id, JSON.stringify(v), me.id]);
   });
@@ -172,7 +176,9 @@ async function recommended(me: Me, id: number) {
 async function send(me: Me, id: number) {
   await pace(me);
   const out = await locked(id, async () => {
-    const d = await openOne(me, id), doc = d.body as InputDoc, answers = answersOf(await latest([id]), id), open = doc.questions.filter((x) => !isAnswered(x, answers[x.id]));
+    const d = await openOne(me, id), doc = d.body as InputDoc, answers = answersOf(await latest([id]), id);
+    // Each answer is checked again against the questions as they are now: Alex may have changed an open check-in since it was given.
+    const valid = (x: Question) => { try { return isAnswered(x, answerOf(x, answers[x.id])); } catch { return false; } }, open = doc.questions.filter((x) => !isAnswered(x, answers[x.id]) || !valid(x));
     if (open.length) throw new Fail(409, open.length === 1 ? `One answer is still missing: ${open[0].title}` : `${open.length} answers are still missing.`, { missing: open.map((x) => x.id) });
     const kept = Object.fromEntries(doc.questions.map((x) => [x.id, answers[x.id]]));
     await q(`INSERT INTO input_sends (doc_id, person_id, name, email, answers, body) VALUES ($1, $2, $3, $4, $5, $6)`, [id, me.id, me.name, me.email, JSON.stringify(kept), JSON.stringify(doc)]);

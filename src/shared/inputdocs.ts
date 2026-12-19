@@ -48,7 +48,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const IMAGE_NAME = /^[A-Za-z0-9][\w.-]{0,78}\.(png|jpe?g|webp|gif)$/i;
 /** Or a path on our own site (the portal only loads pictures from here). */
 const OWN = /^(https:\/\/www\.gerz\.dev)?\/(?!\/)[\w./-]{1,200}\.(png|jpe?g|webp|gif|avif|svg)$/i;
-export const isOwnPath = (s: string) => OWN.test(s) && !s.includes('..');
+export const isOwnPath = (s: string) => OWN.test(s) && !s.includes('..') && !/^(https:\/\/www\.gerz\.dev)?\/api\//i.test(s); // Never an address of the API, which a browser would ask with the client's cookies.
 const HTTPS = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{2,5})?(\/[^\s<>"'`\\]*)?$/i;
 export const isHttps = (s: string) => s.length <= 500 && HTTPS.test(s);
 
@@ -171,7 +171,8 @@ export function answerOf(q: Question, raw: unknown): Answer {
 /** Whether a question counts as answered. */
 export function isAnswered(q: Question, a: Answer | undefined): boolean {
   if (!a) return false;
-  if (q.kind === 'choice') { const c = a as ChoiceA; return !!c.pick && (c.pick !== 'else' || !!c.else?.trim()); }
+  // A pick counts only while its option is still there: Alex may edit an open check-in.
+  if (q.kind === 'choice') { const c = a as ChoiceA; return c.pick === 'else' ? !!c.else?.trim() : q.options.some((o) => o.id === c.pick); }
   const n = a as NeedA;
   return !!n.cant || (q.field.type === 'login' ? n.box === 'later' : q.field.type === 'file' ? !!n.files?.length : !!n.value?.trim());
 }

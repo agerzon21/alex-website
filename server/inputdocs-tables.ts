@@ -23,6 +23,10 @@ DO $$ BEGIN
     CREATE OR REPLACE FUNCTION input_answers_open() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF (SELECT status FROM input_docs WHERE id = NEW.doc_id) = ''done'' THEN RAISE EXCEPTION ''These answers were sent. Make a new version.''; END IF; RETURN NEW; END';
     CREATE TRIGGER input_answers_open BEFORE INSERT ON input_answers FOR EACH ROW EXECUTE FUNCTION input_answers_open();
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'input_doc_images_kept') THEN
+    CREATE OR REPLACE FUNCTION input_doc_images_kept() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF (SELECT status FROM input_docs WHERE id = NEW.doc_id) = ''done'' THEN RAISE EXCEPTION ''The pictures of a sent document can never be changed. Make a new version.''; END IF; RETURN NEW; END';
+    CREATE TRIGGER input_doc_images_kept BEFORE INSERT OR UPDATE ON input_doc_images FOR EACH ROW EXECUTE FUNCTION input_doc_images_kept();
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'input_docs_kept') THEN
     CREATE OR REPLACE FUNCTION input_docs_kept() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF OLD.status = ''done'' AND (NEW.status <> ''done'' OR NEW.body IS DISTINCT FROM OLD.body OR NEW.title IS DISTINCT FROM OLD.title OR NEW.project_id <> OLD.project_id OR NEW.sent_at IS DISTINCT FROM OLD.sent_at) THEN RAISE EXCEPTION ''A sent document can never be changed. Make a new version.''; END IF; RETURN NEW; END';
     CREATE TRIGGER input_docs_kept BEFORE UPDATE ON input_docs FOR EACH ROW EXECUTE FUNCTION input_docs_kept();
