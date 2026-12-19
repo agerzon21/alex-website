@@ -33,3 +33,4 @@
 .careplan .careoff{margin-top:10px;font-size:15px}
 .paper .carenote{font-weight:600}
 .opts .careplan{grid-column:1/-1}.opts .careplan .careplanseg{margin-top:2px}
+.editor .onlycard,.second .onlycard{margin-top:6px}
