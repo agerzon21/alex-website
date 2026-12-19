@@ -24,7 +24,7 @@ import { daysIn, unbacked, unnamed } from './promises.js';
 import { freeTimes } from './talk.js';
 import { ways, waysFor } from './ways.js';
 import { named as dayName } from './next.js';
-import { ON_PAGE } from './shapes.js';
+import { ON_PAGE, TODAY } from './shapes.js';
 import { Fail, str } from './util.js';
 
 /** The same model and settings Alex's other projects use for writing. Change it with AI_MODEL; prices are dollars per million tokens. */
@@ -342,7 +342,7 @@ async function agreed(personId: number): Promise<{ text: string; mine: string; t
   const [projects, offers, payments, facts] = await Promise.all([
     q(`SELECT name, phase, due_on::text, live_on::text, care FROM projects WHERE person_id = $1 AND phase <> 'ended' ORDER BY id DESC LIMIT 4`, [personId]),
     q(`SELECT title, status, one_time, monthly, credit_line, line_free, deposit, tax, card_pricing, weeks, valid_until::text, items, without, after FROM proposals WHERE person_id = $1 AND status IN ('sent','accepted') ORDER BY id DESC LIMIT 3`, [personId]),
-    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.due_on::text, y.paid_on::text, y.dual, y.card_cents / 100.0::float8 AS charged, h.pay_soon FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
+    q(`SELECT y.label, y.amount, y.tax_cents / 100.0::float8 AS tax, y.tax_rate::float8, y.due_on::text, y.paid_on::text, y.dual, y.card_cents / 100.0::float8 AS charged, h.pay_soon, (${TODAY} - y.due_on)::int AS late FROM payments y JOIN projects p ON p.id = y.project_id JOIN people h ON h.id = p.person_id WHERE p.person_id = $1 AND NOT y.monthly ORDER BY y.id DESC LIMIT 6`, [personId]), factsOf(personId),
   ]);
   const list = (title: string, l: string[]) => (l.length ? [`${title}\n${l.map((x) => `- ${x}`).join('\n')}`] : []);
   // What this proposal names counts for them, also where the price list says something else.
@@ -350,7 +350,7 @@ async function agreed(personId: number): Promise<{ text: string; mine: string; t
   const told = (known: Fact[]) => [
     ...list('Proposals they have seen:', offers.map((o) => `"${quoted(o.title, 160)}", ${o.status === 'accepted' ? 'accepted' : `sent, not answered yet${o.valid_until ? `, valid until ${o.valid_until}` : ''}`}. ${dollars(o.one_time)} once${o.tax?.rate ? ` plus ${o.tax.rate}% sales tax${o.tax.part != null ? ` on ${dollars(o.tax.part)} of it` : ''}` : ''}${o.deposit ? `, ${dollars(sums(o as Proposal).first)} of it to start` : ''}${cardsOf(o as Proposal) ? `; that is the price, paid by ${clientWays(others)}, and by card it is ${dollars(cardsOf(o as Proposal)!.total)}${o.deposit && o.one_time > o.deposit ? ` (${dollars(cardsOf(o as Proposal)!.first)} to start by card)` : ''}` : ''}${o.weeks ? `, ${o.weeks} weeks` : ''}. Included: ${(o.items ?? []).map((i: Row) => quoted(i.text, 120)).join('; ')}.${o.without?.length ? ` Not included: ${o.without.map((x: string) => quoted(x, 300)).join(' ')}` : ''}${after(o)}`)),
     ...list('Projects:', projects.map((p) => `${quoted(p.name, 120)}: ${p.phase}${p.due_on && p.phase !== 'live' ? `, planned for ${p.due_on}` : ''}${p.live_on ? `, live since ${p.live_on}` : ''}${p.phase === 'live' ? (p.care ? ', Alex looks after it' : ', no care plan') : ''}`)),
-    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${y.dual ? `${dollars(y.amount)}${plusTax(y.tax)} by ${clientWays(others)}, or ${dollars(byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }))} by card${y.tax ? ', sales tax included' : ''}` : `${dollars(y.amount)}${plusTax(y.tax)}`}: ${y.paid_on ? `paid ${y.paid_on}${y.charged && y.charged !== whole(y as { amount: number; tax: number }) ? `, ${dollars(y.charged)} by card` : ''}` : y.pay_soon ? 'payment opens soon, nothing can be paid yet' : y.due_on ? `due ${y.due_on}` : 'not due yet'}`)),
+    ...list('Payments:', payments.map((y) => `${quoted(y.label, 120)}, ${y.dual ? `${dollars(y.amount)}${plusTax(y.tax)} by ${clientWays(others)}, or ${dollars(byCard(y as { amount: number; tax: number; tax_rate: number; dual: boolean }))} by card${y.tax ? ', sales tax included' : ''}` : `${dollars(y.amount)}${plusTax(y.tax)}`}: ${y.paid_on ? `paid ${y.paid_on}${y.charged && y.charged !== whole(y as { amount: number; tax: number }) ? `, ${dollars(y.charged)} by card` : ''}` : y.pay_soon ? 'payment opens soon, nothing can be paid yet' : y.due_on ? `due ${y.due_on}${y.late > 0 ? `, late by ${y.late} day${y.late === 1 ? '' : 's'}` : y.late === 0 ? ', due today' : ''}` : 'not due yet'}`)), // Late as Today says it (owed.ts).
     ...list('Already known, so never ask for it again:', known.map((f) => `${QUOTE.find((x) => x.key === f.key)?.name ?? f.key}: ${quoted(f.value, 400)}`)),
   ].join('\n') || 'Nothing is agreed yet.';
   return { text: told(facts), mine: told(facts.filter((f) => f.by === 'me')), theirs: facts.filter((f) => f.by !== 'me').map((f) => f.value).join('\n') };
@@ -364,7 +364,7 @@ async function context(threadId: number) {
   const known = await q(`SELECT * FROM knowledge WHERE status = 'active' ORDER BY kind, id`), list = (k: string) => known.filter((r) => r.kind === k).map((r) => `- ${r.text}`).join('\n') || '- (none yet)';
   const where = await standing(Number(t.person_id), String(t.stage ?? ''), threadId);
   // A client is never offered call times: they already said yes (December 19, 2026).
-  const times = signed(where.is) ? [] : await freeTimes(), deal = await agreed(t.person_id), memory = await remembered(t.person_id), pay = await waysFor(!!(await one(`SELECT 1 FROM proposals WHERE person_id = $1 AND status = 'accepted'`, [t.person_id])));
+  const times = signed(where.is) ? [] : await freeTimes(), deal = await agreed(t.person_id), memory = await remembered(t.person_id), yes = !!(await one(`SELECT 1 FROM proposals WHERE person_id = $1 AND status = 'accepted'`, [t.person_id])), pay = await waysFor(yes);
   // A day counts as named by Alex only from what Alex wrote or confirmed. One learned from their own words after a reply (mind.ts notice) is still theirs.
   const ownDays = (await q(`SELECT text FROM client_memory WHERE person_id = $1 AND status = 'active' AND source IS DISTINCT FROM 'reply'`, [t.person_id])).map((r) => String(r.text)).join('\n');
   return {
@@ -374,8 +374,8 @@ async function context(threadId: number) {
     facts: `# Facts from the site\n${siteFacts().map((f) => `- ${f}`).join('\n')}\n\n# Facts Alex added\n${list('fact')}\n\n# Alex's rules\n${list('rule')}\n\n# How Alex likes to write, learned from edits\n${list('style')}\n\n${pay}\n\n${await terms()}`,
     about: `# About this person
 ${nameLine(t)} Stage: ${t.stage}.${t.phone ? ` Phone: ${sure(t.phone, 40)}.` : ''}
-Private, for you: act on it, but never write about it.${t.one_time || t.monthly ? `\n- Amounts Alex noted, not a price they were given: ${dollars(t.one_time)} once, ${dollars(t.monthly)} a month.` : ''}${t.note ? `\n- Alex's note: ${t.note}` : ''}
-${memory}
+${yes && (t.one_time || t.monthly) ? `Their price, agreed with their accepted proposal: ${[t.one_time ? `${dollars(t.one_time)} once` : '', t.monthly ? `${dollars(t.monthly)} a month` : ''].filter(Boolean).join(', ')}.\n` : ''}Private, for you: act on it, but never write about it.${!yes && (t.one_time || t.monthly) ? `\n- Amounts Alex noted, not a price they were given: ${dollars(t.one_time)} once, ${dollars(t.monthly)} a month.` : ''}${t.note ? `\n- Alex's note: ${t.note}` : ''}
+${memory === '- (nothing yet)' ? '' : memory}
 
 ${where.text}
 
