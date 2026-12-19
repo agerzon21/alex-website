@@ -143,7 +143,9 @@ function Panel({ where, ready, close, mode }: { where: Where; ready: any; close:
 const KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘J' : 'Ctrl J';
 const focusBox = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-helper]')?.focus({ preventScroll: true }));
 /** Opens the assistant and puts the cursor in its box. It never closes it: the panel has its own button for that. */
-const openHelper = () => { setDesk({ open: true }); focusBox(); };
+export const openHelper = () => { setDesk({ open: true }); focusBox(); };
+/** "Ask the assistant" on a page about one client (Alex, December 19, 2026): the client's assistant, opened or focused, about them. It never closes it. */
+export const AskButton = ({ className, label = 'Ask the assistant' }: { className: string; label?: string }) => <button type="button" className={className} aria-label="Ask the assistant" title={`Ask the assistant (${KEYS})`} onClick={openHelper}><Icon n="assistant" s={18} /><span>{label}</span></button>;
 export const HelperButton = ({ className }: { className: string }) => { const { open } = useDesk(); return <button className={className} aria-expanded={open} aria-label="Ask the assistant" title={`Ask the assistant (${KEYS})`} onClick={openHelper}><Icon n="assistant" s={22} /><span>Ask</span><kbd>{KEYS}</kbd></button>; };
 /** In the header of a conversation: the client's assistant, one tap away, also after it was closed. */
 export const HelperToggle = () => { const { open } = useDesk(), mode = useMode(); return <button className="ib-helper" aria-expanded={open} title={`The assistant (${KEYS})`} onClick={() => (open && mode !== 'sheet' ? setDesk({ open: false }) : openHelper())}><Icon n="assistant" s={20} /><span>Assistant</span></button>; };

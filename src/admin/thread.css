@@ -14,14 +14,8 @@
 .ib-out .ib-expand:hover{background:#cfdaf3}
 .ib-file{align-items:center}.ib-file>.i{flex:none;color:var(--soft)}
 
-/* "Use this as an example?": a quiet line at the end of the answer it is about. */
-.ib-suggest{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:2px 0 8px;padding:6px 6px 6px 12px;border-radius:10px;background:#f4f6ff;box-shadow:inset 0 0 0 1px #d9e0f7;font-size:14px;line-height:1.4}
-.ib-out .ib-suggest{background:#fff;box-shadow:none}
-.ib-suggest>p{flex:1 1 230px;display:flex;align-items:flex-start;gap:8px;min-width:0;color:#3a4250}.ib-suggest>p b{color:var(--ink);font-weight:700}.ib-suggest .i{flex:none;margin-top:1px;color:#3a55c8}
-.ib-suggest .ib-two{display:flex;align-items:center;gap:2px;margin-left:auto}
-.ib .ib-suggest .ib-link{min-height:36px;padding:0 10px;font-weight:600;color:var(--soft)}
-.ib .ib-chip{min-height:36px;padding:0 14px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-size:14px;font-weight:700;white-space:nowrap}.ib .ib-chip:hover{background:var(--bg)}
-.ib-out .ib-suggest .ib-chip{background:var(--ink);color:#fff;box-shadow:none}.ib-out .ib-suggest .ib-chip:hover{background:#262c3d}
+/* A quiet button of the same shape as the others, for one step (the next step, Yes in a card). */
+.ib .ib-chip{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-size:14px;font-weight:650;white-space:nowrap;text-decoration:none;color:var(--ink)}.ib .ib-chip:hover{background:var(--bg)}
 
 /* The header: a call, and More. On a phone the assistant's button moves into More. */
 .ib .ib-tools .ib-call,.ib .ib-tools .ib-more-menu{display:grid;place-items:center;flex:none;width:40px;min-height:40px;padding:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
@@ -141,3 +135,56 @@
 }
 /* The strip with the stage stays while the reply is folded: aside.css hides it on short phones only to make room for an open reply with its chat. */
 .ib-talk:has(>.ib-reply.ib-folded)>.ib-person:has(>.ib-more[aria-expanded]){display:block}
+
+/* ---------- December 19, 2026 (Alex): the conversation on the left, the answer on the right ----------
+   From 900 pixels of conversation (Thread.tsx SPLIT), both are full columns that scroll on their own. On the right: a short card about them (what they want, the next step,
+   what is still to find out, the moves with "Ask the assistant" first), and the answer under it, which takes the rest of the height with Send at the bottom.
+   Their details open over the right column and take no room. Narrower, everything stays as before: the answer folded under the messages. */
+.ib-work.ib-split{display:grid;grid-template-columns:minmax(0,1fr) clamp(440px,50%,720px)}
+.ib-split>.ib-talk{border-right:1px solid var(--line)}
+.ib-desk{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff}
+.ib-card{flex:none;display:grid;gap:12px;max-height:50%;overflow:auto;overscroll-behavior:contain;padding:16px 24px;border-bottom:1px solid var(--line)}
+.ib-card-top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px;line-height:20px}.ib-card-top>b{font-weight:650;white-space:nowrap}.ib-card-gap{flex:1}
+.ib .ib-card-top .ib-link{min-height:28px;font-size:14px;font-weight:600;color:var(--soft)}.ib .ib-card-top .ib-link:hover{color:var(--ink)}
+.ib-card .ib-brief>p:first-child:not(.ib-soft),.ib-top .ib-brief>p:first-child:not(.ib-soft){font-size:16px;font-weight:600;line-height:1.45;letter-spacing:0}
+/* The next step: one line, with its button where there is one. */
+.ib-next-step{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 8px 8px 14px;border-radius:12px;background:#f3f5fa}
+.ib-next-step>p{flex:1 1 200px;display:flex;align-items:baseline;gap:10px;min-width:0;overflow-wrap:anywhere}
+.ib-next-step>p>span,.ib-missing>span{flex:none;font-size:14px;font-weight:600;color:var(--soft)}.ib-next-step b{font-weight:650}
+.ib-next-step:not(:has(.ib-chip)){padding:10px 14px}
+.ib-missing{display:flex;flex-wrap:wrap;gap:0 10px;padding:0 2px;font-size:15px;overflow-wrap:anywhere}
+/* The moves: "Ask the assistant" in the main colour, the rest quiet, all of one shape. */
+.ib .ib-moves .ib-main{gap:7px}.ib-moves .ib-main>.i{flex:none}
+.ib-card .ib-moves,.ib-top .ib-moves{gap:8px}.ib .ib-card .ib-moves :is(a,button){min-height:40px;padding:0 14px}
+.ib .ib-card>*+*,.ib .ib-top>*+*{margin-top:0}
+.ib-mails>.ib-top{display:grid;gap:12px}
+/* The answer beside the conversation: no fold, no top edge to drag; the box grows with the column. */
+.ib-split .ib-reply,.ib-split .ib-reply:has(>.as-open){position:relative;flex:1 1 0;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;padding:14px 24px 0;border-top:0}
+.ib-split .ib-reply>*{flex:none}
+.ib-split .ib-reply>.ib-letter{flex:1 0 auto;display:flex;flex-direction:column;min-height:240px}
+.ib-split .ib-reply>.ib-letter>*{flex:none}
+.ib-split .ib-reply>.ib-letter>.rb{flex:1 0 auto;display:flex;flex-direction:column}.ib-split .ib-reply>.ib-letter>.rb>*{flex:none}
+.ib .ib-split .ib-reply .ib-letter .rb-edit,.ib .ib-split .ib-reply .ib-letter>textarea,.ib .ib-split .ib-reply:has(>.as-open) .ib-letter :is(textarea,.rb-edit){flex:1 0 0;min-height:140px;max-height:none}
+.ib-split .ib-reply>.as-open{flex:0 1 auto}
+.ib-split .ib-reply>.ib-bar,.ib-split .ib-reply:has(>.as-open)>.ib-bar{position:sticky;bottom:0;z-index:2;margin:auto 0 0;padding:12px 0 16px;background:#fff}
+.ib-split .ib-reply>.ib-check{position:sticky;bottom:12px;z-index:2;margin-top:auto;margin-bottom:12px}
+.ib-split .ib-reply>.ib-letter~.ib-bar{margin-top:12px}
+/* Their details, over the right column. */
+.ib-details{position:absolute;inset:0 0 0 auto;z-index:8;width:min(400px,100%);overflow:auto;overscroll-behavior:contain;padding:20px 24px 32px;background:#fff;border-left:1px solid var(--line);box-shadow:-16px 0 32px rgba(16,19,28,.12)}
+.ib .ib-details-x{position:absolute;top:12px;right:12px}.ib-details .ib-person h3{padding-right:44px}
+/* The name in the header opens their client page. */
+.ib .ib-head h2 a{color:inherit;text-decoration:none}.ib .ib-head h2 a:hover{text-decoration:underline;text-decoration-color:#9aa3b2;text-underline-offset:4px}
+/* What Alex just asked it to remember: a small card over the answer, never in its way, with a cross. */
+.ib-reply{position:relative}
+.ib-reply>.ib-learned{position:absolute;z-index:7;top:10px;right:16px;width:min(440px,calc(100% - 32px));margin:0;padding:14px 48px 14px 16px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(16,19,28,.08),0 12px 32px rgba(16,19,28,.18)}
+.ib-reply.ib-folded>.ib-learned{top:auto;bottom:calc(100% + 8px);max-height:50vh;overflow:auto}
+.ib .ib-learned-x{position:absolute;top:6px;right:6px;width:40px;height:40px}
+@media(max-width:800px),(max-height:500px){.ib-reply>.ib-learned{right:10px;width:calc(100% - 20px)}.ib .ib-next-step .ib-chip{min-height:44px}.ib .ib-card-top .ib-link{min-height:44px}}
+/* "Ask the assistant" keeps its words on a phone too, where the header's button showed only its sign. */
+.ib .ib-moves .ib-helper{width:auto;padding:0 14px!important}.ib .ib-moves .ib-helper span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+/* Beside the conversation the column is narrower: the address stays on one line, and the quick changes are a little smaller. */
+.ib-split .ib-to p{white-space:nowrap}.ib-split .ib-to p *{white-space:nowrap}
+.ib .ib-split .ib-changes{gap:6px;padding:8px 12px 12px}.ib .ib-split .ib-changes button{min-height:34px;padding:0 10px;font-size:14px}
+/* WhatsApp by its mark beside the conversation, so the moves stay on one line. The assistant under the box gives the letter most of the height. */
+.ib .ib-card .ib-moves .ib-wa{width:40px;padding:0}.ib-split .ib-reply>.as-open{max-height:45%}
+.ib-card .ib-brief>p:first-child:not(.ib-soft){font-size:15px}

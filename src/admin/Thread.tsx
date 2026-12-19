@@ -10,9 +10,10 @@ import { foreign, tongue, type Tongue } from '../shared/tongue';
 import { callAt, called, first, openAdd } from './Add';
 import { api, money, STAGES, subjectOf, when } from './api';
 import { askHelper, boxKey, composing, getDesk, isTalk, offer, offered, putReply, setDesk, undoKey, useBeside, useDesk } from './desk';
-import { addTalk, HelperToggle, Remember, writeProposal } from './Helper';
+import { addTalk, AskButton, Remember, writeProposal } from './Helper';
 import { Chan, CHAN } from './chan';
 import { pickedKind } from './Proposal';
+import { CHANGES } from '../shared/taught';
 import { jot, sendJots, useJots } from './jot';
 import { photoOf, type Photo } from './photo';
 import RichBox, { type BoxEl } from './RichBox';
@@ -25,7 +26,7 @@ import { Shut } from './Unreached';
 import { campaign } from './journey';
 import { fromGoogleForm, GOOGLE_FORM } from '../shared/leadform';
 import { SampleSheet } from './Samples';
-import { go } from './where';
+import { go, step } from './where';
 import { useFormat } from './Format';
 import { Marked } from '../shared/Marked';
 import { flat } from '../shared/markup';
@@ -146,7 +147,7 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
           <div><dt>Came from</dt><dd>{visit?.landing === GOOGLE_FORM ? fromGoogleForm(visit.campaign && campaign(visit.campaign)) : visit ? <>{visit.source}{visit.campaign ? `, campaign "${campaign(visit.campaign)}"` : ''}. {Math.max(1, Math.round(visit.seconds / 60))} min on the site{visit.device ? `, on a ${visit.device.toLowerCase()}` : ''}{visit.projects.length ? `. Opened ${visit.projects.map((x: string) => PROJECTS[x] ?? x).join(', ')}` : ''}.</> : t.channel === 'site' ? 'The form on your site' : chatName(t.channel) ?? 'An email to you'}</dd></div>
         </dl>
         <label className="ib-note"><span>Notes, which the assistant reads too</span><textarea data-saves="" rows={2} defaultValue={kept ?? p.note} onChange={(e) => jot(Number(p.id), 'note', e.target.value)} onBlur={(e) => { if (e.target.value !== p.note) sendJots().then((ok) => { if (ok) changed(); }); }} /></label>
-        <p className="ib-all"><a href={`#client/${p.id}`}>Everything about them</a></p>
+        <p className="ib-all"><a href={`#client/${p.id}`}>Open the client page</a></p>
       </div>}
     </div>
   );
@@ -156,31 +157,83 @@ function Person({ t, wide, changed }: { t: Any; wide: boolean; changed: () => vo
 const canAsk = (t: Any, m: Any) => m?.direction === 'in' && t.projects?.length > 0 && t.folder !== 'junk' && !m.request;
 
 /** One sentence on what they want, and what is still open. Written once per email they send. */
-function Brief({ t, on, asks }: { t: Any; on: boolean; /** Which message clearly asks for a change. */ asks: (id: string) => void }) {
+function useBrief(t: Any, on: boolean, asks: (id: string) => void) {
   const last = [...t.messages].reverse().find((m: Any) => m.direction === 'in'), id = last ? String(last.id) : '';
   const [b, setB] = useState<Any>(t.brief), [fail, setFail] = useState(false), asked = useRef('');
   const get = useCallback(() => { setFail(false); api(`admin/threads/${t.id}/brief`, {}).then(setB, () => setFail(true)); }, [t.id]);
   useEffect(() => { if (!on || !id || t.folder === 'junk' || b?.for === id || asked.current === id) return; asked.current = id; get(); }, [on, id, b, t.folder, get]);
   useEffect(() => asks(b?.change === true ? String(b.for) : ''), [b, asks]);
-  if (!b?.summary && (!on || !id || t.folder === 'junk')) return null;
+  const ready = !!b?.summary && b?.for === id;
+  return { b, id, fail, get, ready, shown: !(!b?.summary && (!on || !id || t.folder === 'junk')), missing: ready ? (b.missing as string[]) : [] };
+}
+function Brief({ brief }: { brief: ReturnType<typeof useBrief> }) {
+  const { b, id, fail, get, shown } = brief;
+  if (!shown) return null;
   return (
     <div className={`ib-brief${!fail && b?.for !== id ? ' ib-wait' : ''}`} aria-live="polite">
-      {fail ? <p className="ib-soft">No summary this time. <button className="ib-link" onClick={get}>Try again</button></p> : b?.for !== id ? <p className="ib-soft">Reading what they wrote…</p>
-        : <><p>{b.summary}</p>{b.missing.length > 0 && <p className="ib-soft"><b>Still to find out:</b> {b.missing.join(', ')}</p>}</>}
+      {fail ? <p className="ib-soft">No summary this time. <button className="ib-link" onClick={get}>Try again</button></p> : b?.for !== id ? <p className="ib-soft">Reading what they wrote…</p> : <p>{b.summary}</p>}
     </div>
   );
 }
 
-/** What usually comes next with somebody who isn't a client yet, right beside what they wrote. */
-function Moves({ t, agent, write }: { t: Any; agent: boolean; /** On a phone the letter is far below, so it can start from here. */ write?: () => void }) {
-  const id = Number(t.person.id), { data } = useData<PersonPage>(`admin/people/${id}`), [busy, setBusy] = useState(false), words = useDesk().reply?.text.trim(), mine = t.messages.filter((m: Any) => !m.robot).at(-1)?.direction === 'out';
+/** A call with them that is still to come, or that began less than an hour ago. */
+const callOf = (data: PersonPage | undefined) => data?.events.find((e) => e.kind === 'call' && !e.from && !e.outcome && +new Date(e.starts_at) > Date.now() - 36e5);
+const days = (iso: string | null | undefined) => (iso ? Math.floor((Date.now() - +new Date(iso)) / 864e5) : 0);
+interface Step { text: string; act?: { label: string; run?: () => void; to?: string } }
+/**
+ * "Next step" (Alex, December 19, 2026): the one thing to work on now with this person, from where the conversation stands, their proposals and calls, and what is still to find out.
+ * Worked out here, by rules, from what the page already has. `reply` opens the answer (folded on a phone) or writes a draft into it.
+ */
+function nextStep(t: Any, data: PersonPage | undefined, missing: string[], o: { words: boolean; agent: boolean; reply: (draft: boolean) => void }): Step | null {
+  if (t.folder === 'junk' || !data) return null;
+  const p = t.person, who = nameless(p) ? 'them' : first(p), id = Number(p.id), real = t.messages.filter((m: Any) => !m.robot), last = real.at(-1), theirs = last?.direction === 'in';
+  const draft = data.proposals.find((x) => x.status === 'draft'), sent = data.proposals.find((x) => x.status === 'sent'), call = callOf(data), lead = ['new', 'talking', 'quoted'].includes(p.stage);
+  const soon = call && +new Date(call.starts_at) - Date.now() < 3 * 36e5;
+  if (soon) return { text: `Call with ${who} at ${clock(local(call.starts_at).min)}${dayOf(call.starts_at) === dayOf(new Date().toISOString()) ? '' : `, ${nameDay(dayOf(call.starts_at))}`}`, act: { label: 'Open the call', to: `#client/${id}/call/${call.id}` } };
+  if (theirs) {
+    const question = /\?/.test(String(last.body ?? ''));
+    // The answer is in view or one tap away at the bottom, so there is no second button for it.
+    if (o.words) return { text: 'Check the draft and send it' };
+    return { text: question ? 'Answer their question' : `Answer ${who}`, ...(o.agent ? { act: { label: 'Write a draft', run: () => o.reply(true) } } : {}) };
+  }
+  if (draft) return { text: `Send the proposal ${draft.number}`, act: { label: 'Open the proposal', to: `#client/${id}/proposal/${draft.id}` } };
+  if (sent) { const n = days(sent.sent_at); return n >= 5 ? { text: `Ask about the proposal ${sent.number}. No answer for ${n} days`, ...(o.agent ? { act: { label: 'Write a follow-up', run: () => o.reply(true) } } : {}) } : { text: `Wait for ${who} to answer the proposal ${sent.number}`, act: { label: 'Open it', to: `#client/${id}/proposal/${sent.id}` } }; }
+  if (call) return { text: `Call with ${who}, ${nameDay(dayOf(call.starts_at))} at ${clock(local(call.starts_at).min)}`, act: { label: 'Open the call', to: `#client/${id}/call/${call.id}` } };
+  if (lead && missing.length) return { text: `Plan the call to find out ${missing.slice(0, 2).join(' and ')}`, act: { label: 'Plan a call', run: () => openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data.times, offeredIn(t.messages)) }) } };
+  if (lead && p.stage !== 'quoted' && o.agent) return { text: 'You know enough. Write the proposal', act: { label: 'Write the proposal', run: () => { writeProposal(id).catch(oops); } } };
+  const n = data.person.next; if (n && n.where !== 'thread') { const s = step(n); return { text: n.what, act: { label: s.text, to: s.to } }; }
+  if (last?.direction === 'out') { const n = days(last.created_at); return n >= 4 && o.agent ? { text: `${who === 'them' ? 'They have' : `${who} has`}n't answered for ${n} days. Follow up`, act: { label: 'Write a follow-up', run: () => o.reply(true) } } : { text: `Wait for ${who} to answer` }; }
+  return null;
+}
+function Next({ s }: { s: Step | null }) {
+  if (!s) return null;
+  return <div className="ib-next-step"><p><span>Next</span><b>{s.text}</b></p>{s.act && (s.act.to ? <a className="ib-chip" href={s.act.to}>{s.act.label}</a> : <button type="button" className="ib-chip" onClick={s.act.run}>{s.act.label}</button>)}</div>;
+}
+
+/** What usually comes next, beside what they wrote: first the client's assistant, which is asked what to do next (Alex, December 19, 2026), then a proposal, a call, a phone call, WhatsApp. */
+function Moves({ t, agent, data, split, write }: { t: Any; agent: boolean; data: PersonPage | undefined; /** Beside the conversation, where the header has the phone already. */ split: boolean; /** On a phone the letter is far below, so it can start from here. */ write?: () => void }) {
+  const id = Number(t.person.id), [busy, setBusy] = useState(false), words = useDesk().reply?.text.trim(), mine = t.messages.filter((m: Any) => !m.robot).at(-1)?.direction === 'out';
   const lead = ['new', 'talking', 'quoted'].includes(t.person.stage), offer = data?.proposals.find((x) => x.status === 'draft') ?? data?.proposals.find((x) => x.status === 'sent');
-  const call = data?.events.find((e) => e.kind === 'call' && !e.from && !e.outcome && +new Date(e.starts_at) > Date.now() - 36e5);
-  if (t.folder === 'junk' || (!lead && !write)) return null;
+  const call = callOf(data);
+  if (t.folder === 'junk') return null;
   const dial = String(t.person.phone ?? '').replace(/(?!^)\+|[^\d+]/g, ''), wa = dial.startsWith('+') ? dial.slice(1) : dial.length === 10 ? `1${dial}` : dial; // WhatsApp wants the country, and most numbers here are American.
   const offered = () => { if (offer) return go(`client/${id}/proposal/${offer.id}`); setBusy(true); writeProposal(id).catch(oops).finally(() => setBusy(false)); };
-  return <div className="ib-moves">{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
-    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times, offeredIn(t.messages)) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <><a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`}>WhatsApp</a></>}</div>;
+  return <div className="ib-moves"><AskButton className="ib-main ib-helper" />{write && <button onClick={write}>{words ? 'Your answer' : mine ? 'Follow up' : 'Write a draft'}</button>}
+    {lead && (offer || agent) && <button disabled={!data || busy} onClick={offered}>{busy ? 'Writing…' : 'Proposal'}</button>}{lead && <button onClick={() => (call ? go(`client/${id}/call/${call.id}`) : openAdd({ what: 'event', person_id: id, kind: 'call', ...callAt(data?.times, offeredIn(t.messages)) }))}>{call ? 'Open the call' : 'Plan a call'}</button>}{dial.length > 6 && <>{!split && <a href={`tel:${dial}`} aria-label={`Call ${t.person.phone}`}>Call</a>}<a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${t.person.phone}`} title={`WhatsApp ${t.person.phone}`} className={split ? 'ib-wa' : undefined}>{split ? <Chan of="whatsapp" size="s" label={false} /> : 'WhatsApp'}</a></>}</div>;
+}
+
+/** Above the answer on a computer, above the newest message elsewhere: what they want, the next step, what is still to find out, and the moves. */
+function Card({ t, agent, asks, split, write }: { t: Any; agent: boolean; /** Which message clearly asks for a change. */ asks: (id: string) => void; split: boolean; write: (on: boolean) => void }) {
+  const brief = useBrief(t, agent, asks), { data } = useData<PersonPage>(`admin/people/${Number(t.person.id)}`), words = !!useDesk().reply?.text.trim();
+  const reply = (draft: boolean) => { write(true); if (draft) requestAnimationFrame(() => getDesk().reply?.write('').catch(oops)); };
+  const s = nextStep(t, data, brief.missing, { words, agent, reply });
+  return <>
+    <Brief brief={brief} />
+    <Next s={s} />
+    {brief.missing.length > 0 && <p className="ib-missing"><span>Still to find out</span>{brief.missing.join(', ')}</p>}
+    <Times t={t} />
+    <Moves t={t} agent={agent} data={data} split={split} />
+  </>;
 }
 
 /** They answered "Suggest a call": one tap puts the time they chose into the calendar. After that "Confirm the call" is the first ready text. */
@@ -193,13 +246,6 @@ function Times({ t }: { t: Any }) {
   return <div className="ib-times" role="group" aria-label="Plan the call"><p>{best ? <b>They seem to choose {say(best)}.</b> : <b>You offered {found.times.length === 1 ? 'this time' : 'these times'}. Which one did they choose?</b>}</p><div className="ib-moves">{list.map((x) => { const e = full(x); return <button key={x} className={x === best && !e ? 'ib-main' : undefined} disabled={busy || !!e} onClick={() => plan(x)}>{x === best && !e ? 'Plan ' : ''}{say(x)}{e && `, taken: ${e.title}`}</button>; })}<button onClick={() => openAdd({ what: 'event', person_id: id, kind: 'call', ...(best ? { day: dayOf(best), min: local(best).min } : {}) })}>Another time</button></div></div>;
 }
 
-const CHANGES: [string, string][] = [
-  ['Shorter', 'Make it shorter, about half as long. Keep every answer, price and question that matters.'],
-  ['Warmer', 'Make it warmer and friendlier, without hype or flattery.'],
-  ['Simpler', 'Use simpler words and shorter sentences, so that someone who knows nothing about websites understands it.'],
-  ['More formal', 'Make it more formal and polished, but still from one person, not a company.'],
-  ['Fix my writing', 'Only fix spelling, grammar, punctuation and unclear sentences. Keep my words, tone, order and length.'],
-];
 interface Version { text: string; used: Any }
 /** Short texts for the moments that come back with every client. At most two that fit right now, the others on request, and only while nothing is written yet. */
 function Starters({ t, use, lang, write }: { t: Any; use: (text: string) => void; /** What they write in, if it isn't English. */ lang: Tongue | null; write?: () => void }) {
@@ -285,7 +331,7 @@ function Reader({ t, id, go, close, reply, make, example }: { t: Any; id: number
 }
 /** What a line of the assistant would like to remember. */
 const offers = (l: Line) => l.offers.flatMap((o, n) => (o.type === 'memory' && o.memory ? [{ ...o.memory, line: l.id, n }] : []));
-function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpen }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void>; /** Folded to one slim bar, or open: a sheet over the conversation on a phone, the lower part of it on a computer. Folding keeps every word. */ open: boolean; setOpen: (on: boolean) => void }) {
+function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpen, split }: { t: Any; ready: Any; news: boolean; clearNews: () => void; readNews: () => void; sent: () => Promise<void>; reload: () => Promise<void>; /** Folded to one slim bar, or open: a sheet over the conversation on a phone, the lower part of it on a computer. Folding keeps every word. */ open: boolean; setOpen: (on: boolean) => void; /** Beside the conversation, always open, the whole height. */ split: boolean }) {
   const key = boxKey(t.id), desk = undoKey(t.id), person = Number(t.person.id);
   // What Alex typed stays on this device until it is sent. Earlier versions stay until the tab closes.
   const [kept] = useState(() => { try { return JSON.parse(sessionStorage.getItem(desk) ?? '{}'); } catch { return {}; } });
@@ -331,21 +377,18 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   live.current = { write, put: (x) => { setOpen(true); put({ text: x, used: null }, text.trim() ? [...back, now].slice(-12) : back, []); } };
   useEffect(() => { setDesk({ reply: { thread: Number(t.id), text, busy: !!busy, write: (how) => live.current.write(how, !!how), put: (x) => live.current.put(x) } }); }, [t.id, text, busy]);
   useEffect(() => () => { if (getDesk().reply?.thread === Number(t.id)) setDesk({ reply: null }); }, [t.id]);
-  // On a phone the question what to remember stands below the email that was just sent. It comes into view, unless Alex is typing or looking at something else by then.
-  const asked = useRef<HTMLDivElement>(null), phone = useMedia(PHONE), format = useFormat(box, { channel: t.channel, who: nameless(p) ? 'they' : name.split(' ')[0], off: busy === 'write' || busy === 'send' });
-  useEffect(() => { const e = asked.current; if (!e || !phone || document.activeElement === box.current || document.querySelector('dialog[open]')) return; e.scrollIntoView({ block: 'center' }); }, [learned.length > 0, phone]); // eslint-disable-line
+  const phone = useMedia(PHONE), format = useFormat(box, { channel: t.channel, who: nameless(p) ? 'they' : name.split(' ')[0], off: busy === 'write' || busy === 'send' });
   const question = () => { const q = ask.trim(); setAsk(''); if (q) askHelper(q); else setDesk({ open: true }); };
   const review = () => { if (!full || busy || !sending || closed) return; shown.current = Date.now(); setFail(''); setCheck(true); };
   const send = async () => {
     if (busy || Date.now() - shown.current < 500) return; // A double tap on Send must not skip the check.
     setBusy('send'); setFail('');
     try {
-      const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
+      await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
       offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); setOpen(false); refresh();
       clearNews(); stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
-      // It takes the assistant a moment to see what Alex changed. Nobody waits for that. Asked once the sent email stands there, because the page moves to that one first.
-      if (typeof r.learn === 'number') api(`admin/threads/${t.id}/learn`, { text, draft: r.learn }).then((x) => { if (x.learned.length) { setLearned(x.learned); refresh(); } }, () => {});
+      // What Alex changed in the draft is kept by the server as it went out (server/taught.ts). Nothing is asked afterwards (Alex, December 19, 2026).
     } catch (e) { setFail((e as Error).message); await reload(); }
     setCheck(false); setBusy('');
   };
@@ -374,7 +417,8 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   return (
     <div className={`ib-reply${open ? ' ib-open' : ' ib-folded'}`}>
       {top}
-      {learned.length > 0 && !beside && <div className="ib-learned" ref={asked} style={{ scrollMargin: 90 }}>{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button className="ib-link" onClick={() => setLearned([])}>Close</button></div>}
+      {/* What Alex just told it to remember: a small card over the answer that takes no room, with a cross. */}
+      {learned.length > 0 && !beside && <div className="ib-learned" role="status">{learned.map((l) => <Remember key={`${l.line}-${l.n}`} line={l.line} n={l.n} memory={l} person={person} changed={(x: Line) => { const o = x.offers[l.n]; setLearned((all) => all.flatMap((y) => (y !== l ? [y] : o.type === 'memory' && o.memory && o.memory.status !== 'off' ? [{ ...o.memory, line: l.line, n: l.n }] : []))); }} />)}<button type="button" className="ib-icon ib-learned-x" onClick={() => setLearned([])} aria-label="Close" title="Close"><Icon n="x" s={18} /></button></div>}
       {bar}
       {lost && chat && <p>Your last message didn't reach them.{!text && lost.body && <> <button className="ib-link" onClick={() => put({ text: lost.body, used: null })}>Use its text again</button></>}</p>}
       {closed && <div className="ib-shut"><Shut p={p} link="ib-next" done={reload} /></div>}
@@ -410,7 +454,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
           <button className="ib-quiet" disabled={!!busy} onClick={() => { setCheck(false); box.current?.focus(); }}>Keep editing</button><button className={voice ? 'ib-quiet' : 'ib-go'} autoFocus={!voice} disabled={!!busy} onClick={send}>{busy === 'send' ? 'Sending…' : voice ? 'Send the email anyway' : 'Send now'}</button>
         </div>
       ) : <>
-        <div className="ib-bar"><button type="button" className="ib-hide" onClick={fold} aria-label="Hide the reply" title="Hide the reply, keep the words"><Icon n="down" s={20} /></button>{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
+        <div className="ib-bar">{!split && <button type="button" className="ib-hide" onClick={fold} aria-label="Hide the reply" title="Hide the reply, keep the words"><Icon n="down" s={20} /></button>}{chat && !photo && !busy && <button type="button" className="ib-pick" aria-label="Add a photo" title="Add a photo" onClick={() => file.current?.click()}><Icon n="photo" s={22} /></button>}{beside || aside ? <span className="ib-alone" /> : <form onSubmit={submit}><input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={text.trim() ? 'Ask, or say what to change' : 'Ask, or say what to write'} aria-label="Ask the assistant a question, or say what to write or change" disabled={!ready.agent} /><Mic key={t.id} disabled={!ready.agent} />
           {text.trim() && <button type="button" disabled={off || !ask.trim()} onClick={() => write(ask.trim(), true)}>Change</button>}<button type="button" disabled={off} onClick={question}>Ask</button></form>}
           {/* One main button: first the assistant writes, then Alex sends. */}
           {full || !ready.agent ? <button className="ib-go" onClick={review} disabled={!full || !!busy || !sending || closed}>Send</button>
@@ -436,6 +480,8 @@ function useBack(on: boolean, close: () => void) {
 /** The app from the Home Screen has no Back of its own: a finger from the left edge pulls the conversation aside, and past a third of the way it goes back to the list. Safari and Android do this themselves. */
 const APP = (navigator as Any).standalone === true;
 const SIZE = 'gerz.reply.size';
+/** From this width of the conversation, the answer stands beside the messages (Alex, December 19, 2026). */
+const SPLIT = 900;
 function useSwipe(el: React.RefObject<HTMLElement>, back: () => void, on: boolean) {
   const leave = useRef(back); leave.current = back;
   useEffect(() => {
@@ -457,11 +503,11 @@ function useSwipe(el: React.RefObject<HTMLElement>, back: () => void, on: boolea
   }, [el, on]);
 }
 
-export default function Thread({ id, back, changed, sent, ready, stamp, wide }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Room for the client's details beside the conversation. */ wide: boolean }) {
-  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState(''), [example, setExample] = useState(0);
+export default function Thread({ id, back, changed, sent, ready, stamp }: { id: number; back: () => void; changed: () => void; sent: (who: string) => void; ready: Any; stamp?: string; /** Before December 19, 2026: room for the client's details beside the conversation. The conversation now measures its own room (`split`). */ wide?: boolean }) {
+  const [t, setT] = useState<Any>(null), [fail, setFail] = useState(''), [news, setNews] = useState(false), [asks, setAsks] = useState(''), [example, setExample] = useState(0), [details, setDetails] = useState(false);
   // The reply starts folded, so the messages have the screen. It opens by itself only for a text that was chosen elsewhere for it, and stays open until the tab closes.
   const [writing, setWriting] = useState(() => !!offered(id) || composing(id)), write = useCallback((on: boolean) => { setWriting(on); composing(id, on); }, [id]);
-  const [reading, setReading] = useState(0), [nope, setNope] = useState(0), [far, setFar] = useState(false), [tuck, setTuck] = useState(false);
+  const [reading, setReading] = useState(0), [far, setFar] = useState(false), [tuck, setTuck] = useState(false);
   // On a computer the open reply can be pulled higher or lower at its top edge; the height is kept on this device. A double click gives back the usual one.
   const [size, setSize] = useState(() => { try { return Number(localStorage.getItem(SIZE)) || 0; } catch { return 0; } }), talk = useRef<HTMLDivElement>(null);
   const keep = (n: number) => { setSize(n); try { if (n) localStorage.setItem(SIZE, String(n)); else localStorage.removeItem(SIZE); } catch { /* private mode */ } };
@@ -475,6 +521,12 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   const nudge = (e: React.KeyboardEvent) => { const r = talk.current?.querySelector<HTMLElement>('.ib-reply'), most = (talk.current?.clientHeight ?? 0) * 0.88; if (!r || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); keep(Math.round(Math.min(most, Math.max(150, r.offsetHeight + (e.key === 'ArrowUp' ? 40 : -40))))); };
   const phone = useMedia(PHONE), narrow = useMedia('(max-width:429px)'), top = useRef<HTMLDivElement>(null), last = useRef<HTMLElement>(null), pinned = useRef(true), newest = useRef<string | null>(null);
   const room = useRef<HTMLElement>(null), mails = useRef<HTMLDivElement>(null), unseen = useRef<number | null>(null);
+  // With room for both (Alex, December 19, 2026): the conversation is a full column on the left, and the answer being worked on a full column on the right, each scrolling on its own.
+  // Measured on the conversation itself, so the client's assistant beside or over the page, and the list, are already taken off. Below that, the answer waits folded under the messages as before.
+  const [split, setSplit] = useState(false);
+  useLayoutEffect(() => { const e = room.current; if (!e) return; const fit = () => setSplit(e.clientWidth >= SPLIT && innerHeight > 500 && !matchMedia(PHONE).matches); fit(); const w = new ResizeObserver(fit); w.observe(e); return () => w.disconnect(); }, [!!t]); // eslint-disable-line
+  // Beside the conversation the answer is always open. When the room gets smaller (the assistant's panel opens over the page), it stays open under the messages.
+  useEffect(() => { if (split && !writing) write(true); }, [split]); // eslint-disable-line
   // Opens at the end, as a chat does. A newest email that is taller than the window is read from its start, with the summary above it.
   const show = useCallback(() => { const l = last.current, box = l?.closest<HTMLElement>('.ib-mails'); if (!pinned.current || !l || !box) return; const tall = !box.closest('.ib-is-chat') && l.offsetHeight + (top.current?.offsetHeight ?? 0) > box.clientHeight * 0.8; if (!tall) box.scrollTop = box.scrollHeight; else if (l.matches('.ib-mail ~ .ib-mail')) (top.current ?? l).scrollIntoView({ block: 'start' }); }, []);
   const load = useCallback(() => api(`admin/threads/${id}`).then((x) => {
@@ -524,7 +576,10 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
   const make = (m: Any) => openAdd({ what: 'request', wish: { id: Number(m.id), text: m.body, who: first(t.person), projects: t.projects, pictures: t.pictures.filter((x: Any) => x.message_id === m.id), done: load,
     doubt: m.warning ? "This sender couldn't be verified. Make sure it is really from them." : m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() ? `This came from ${m.from_email}, not from ${t.person.email}.` : '' } });
-  const real = t.messages.filter((m: Any) => !m.robot).at(-1), brief = <><Brief t={t} on={ready.agent} asks={setAsks} /><Times t={t} /><Moves t={t} agent={ready.agent} /></>, person = <Person key={t.person.id} t={t} wide={wide} changed={load} />, subject = subjectOf(t.subject);
+  // Only under Alex's newest email, so the conversation isn't lined with it; any email can still become one from the reader.
+  const mineLast = t.messages.filter((m: Any) => !m.robot && m.direction === 'out').at(-1);
+  const real = t.messages.filter((m: Any) => !m.robot).at(-1), card = <Card t={t} agent={ready.agent} asks={setAsks} split={split} write={write} />, person = <Person key={t.person.id} t={t} wide={split} changed={load} />, subject = subjectOf(t.subject);
+  const reply = <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { if (phone) write(false); jump(); }} reload={async () => { pinned.current = true; await load(); }} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} open={writing || split} setOpen={write} split={split} />;
   const chat = !!t.chat, others = ((t.channels ?? []) as { channel: string; thread: number }[]).filter((c, i, all) => c.channel !== t.channel && all.findIndex((x) => x.channel === c.channel) === i); // The newest conversation of each other channel.
   const p = t.person, number = p.phone || (t.chat?.phone ? `+${String(t.chat.phone).replace(/^\++/, '')}` : ''), dial = String(number).replace(/(?!^)\+|[^\d+]/g, ''), them = nameless(p) ? 'them' : first(p);
   const more: Item[] = [
@@ -541,19 +596,19 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
     else if (v === 'unread') api(`admin/threads/${id}`, { unread: true }).then(() => { changed(); back(); note('Marked as unread'); }, oops); else if (v === 'client') go(`client/${p.id}`); else if (v.startsWith('#')) location.hash = v;
   };
   return (
-    <section ref={room} className={`ib-thread${chat ? ' ib-is-chat' : ''}${tuck ? ' ib-tucked' : ''}${writing ? ' ib-writes' : ''}`}>
+    <section ref={room} className={`ib-thread${chat ? ' ib-is-chat' : ''}${tuck ? ' ib-tucked' : ''}${writing || split ? ' ib-writes' : ''}${split ? ' ib-is-split' : ''}`}>
       <header><button className="ib-back" onClick={back} aria-label="Back"><Icon n="left" s={22} /></button>
         <div className="ib-head"><h2><a className="ib-name" href={`#client/${p.id}`} title={`Everything about ${them}`}>{called(t.person)}</a></h2>
           <p><Chan of={t.channel} size="s" /><span>{chat ? `${chatName(t.channel)}${t.chat.username ? ` · @${t.chat.username}` : t.person.phone || t.chat.phone ? ` · ${t.person.phone || `+${String(t.chat.phone).replace(/^\++/, '')}`}` : ''}` : t.channel === 'site' ? 'The form on your site' : subject}</span>{others.map((c) => <a key={c.thread} href={`#${c.thread}`} className="ib-also" aria-label={`Their ${CHAN[c.channel] ?? 'email'} conversation`} title={`Open their ${CHAN[c.channel] ?? 'email'} conversation`}><Chan of={c.channel} size="s" label={false} /></a>)}</p></div>
-        <div className="ib-tools"><HelperToggle /><a className="ib-profile" href={`#client/${p.id}`} title={`Everything about ${them}`}><Icon n="clients" s={20} /><span>Open profile</span></a>{dial.length > 6 && <a className="ib-call" href={`tel:${dial}`} aria-label={`Call ${shownPhone(number)}`} title={`Call ${shownPhone(number)}`}><Icon n="phone" s={20} /></a>}{t.folder === 'inbox' ? <button onClick={() => move('done')} title="Move to Done: nothing more to answer here">Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
+        <div className="ib-tools"><a className="ib-profile" href={`#client/${p.id}`} title={`Everything about ${them}`}><Icon n="clients" s={20} /><span>Open profile</span></a>{dial.length > 6 && <a className="ib-call" href={`tel:${dial}`} aria-label={`Call ${shownPhone(number)}`} title={`Call ${shownPhone(number)}`}><Icon n="phone" s={20} /></a>}{t.folder === 'inbox' ? <button onClick={() => move('done')} title="Move to Done: nothing more to answer here">Done</button> : <button onClick={() => move('inbox')}>{t.folder === 'junk' ? <><span className="ib-wide">Not unrelated</span><span className="ib-narrow">To inbox</span></> : 'To inbox'}</button>}
           <Menu className="ib-junk" label={t.folder === 'junk' ? `Unrelated: ${KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]}. Move to another kind` : 'Move to Unrelated'} items={KINDS.filter((k) => t.folder !== 'junk' || k !== (t.kind && t.kind !== 'inbox' ? t.kind : 'spam')).map((k) => ({ v: k, label: KIND_NAMES[k], hint: KIND_HINTS[k] }))} choose={(k) => move('junk', k as Kind)}><Icon n="trash" s={20} /><span>{t.folder === 'junk' ? KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind] : 'Unrelated'}</span><Icon n="down" s={16} /></Menu>
           <Menu className="ib-more-menu" label="More" items={more} choose={pick}><Icon n="more" s={20} /></Menu></div></header>
       {fail && <p className="ib-warn ib-slip" role="alert">{fail}</p>}
       {t.folder === 'junk' && t.moved_by === 'assistant' && <p className="ib-soft ib-slip ib-moved">Moved to {KIND_NAMES[(t.kind && t.kind !== 'inbox' ? t.kind : 'spam') as Kind]} by the assistant. <button className="ib-link" onClick={() => move('inbox')}>Move back</button></p>}
       {t.joined && <p className="ib-soft ib-slip ib-moved ib-joined-to">Joined to {t.joined.name || 'them'}: {t.joined.why}. <button className="ib-link" onClick={() => api(`admin/people/${t.joined.into}/unmerge`, { merge: t.joined.merge }).then(() => { note('They are apart again'); refresh(); load(); }, oops)}>Undo</button></p>}
-      <div className="ib-work">
-        <div ref={talk} className={`ib-talk${size && !phone ? ' ib-sized' : ''}`} style={size && !phone ? { ['--ib-reply-h' as string]: `${size}px` } : undefined}>
-          {!wide && person}
+      <div className={`ib-work${split ? ' ib-split' : ''}`}>
+        <div ref={talk} className={`ib-talk${size && !phone && !split ? ' ib-sized' : ''}`} style={size && !phone && !split ? { ['--ib-reply-h' as string]: `${size}px` } : undefined}>
+          {!split && person}
           <div className="ib-read">
           <div ref={mails} className="ib-mails" tabIndex={phone ? undefined : 0} role="region" aria-label={`Messages with ${called(t.person)}`}>
             {t.channel !== 'site' && !chat && <p className="ib-title">{subject}</p>}
@@ -562,10 +617,10 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
               const day = dayOf(m.created_at), before = t.messages[i - 1], fresh = !before || dayOf(before.created_at) !== day, files = t.files.filter((f: Any) => f.message_id === m.id), pics = files.filter((f: Any) => isPicture(f, m)), rest = files.filter((f: Any) => !isPicture(f, m));
               const joined = !fresh && !before.robot && before.direction === m.direction && +new Date(m.created_at) - +new Date(before.created_at) < 5 * 60_000, letter = !chat && (m.direction === 'in' || m.body.length > 600);
               const at = <time dateTime={m.created_at} title={when(m.created_at)}>{clock(local(m.created_at).min)}</time>, foot = <p className="ib-foot"><Chan of={t.channel} size="s" />{at}{m.direction === 'out' && <State m={m} channel={t.channel} chat={chat} />}</p>;
-              const who = m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person), asked = Number(t.suggest) === Number(m.id) && nope !== Number(m.id);
+              const who = m.direction === 'out' ? 'You' : m.from_name || m.from_email || called(t.person);
               return <Fragment key={m.id}>{fresh && <p className="ib-day"><span>{nameDay(day)}</span></p>}{Number(m.id) === unseen.current && <p className="ib-unseen" role="separator" aria-label="New since you last looked"><span>New</span></p>}{m.robot
               ? <details className="ib-robot" open={/^Your free website review/.test(m.subject ?? '') || undefined}><summary><span>{/^Your free website review/.test(m.subject ?? '') ? 'The free review, sent automatically' : m.ack ? 'Automatic reply, sent by the site' : 'Confirmation, sent automatically'}</span><State m={m} channel={t.channel} chat={false} /></summary><p className="ib-plain">{m.body}</p></details>
-              : <>{!wide && m === real && <div ref={top} className="ib-top">{brief}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}${letter ? ' ib-card' : ''}${joined ? ' ib-joined' : ''}${pics.length && !m.body.trim() ? ' ib-only' : ''}`}>
+              : <>{!split && m === real && <div ref={top} className="ib-top">{card}</div>}<article ref={m === real ? last : undefined} className={`ib-mail ib-${m.direction}${letter ? ' ib-card' : ''}${joined ? ' ib-joined' : ''}${pics.length && !m.body.trim() ? ' ib-only' : ''}`}>
                 {letter && <div className="ib-who"><p><b>{who}</b>{m.direction === 'in' && m.from_name && m.from_email && m.from_email.toLowerCase() !== t.person.email?.toLowerCase() && <span className="ib-soft" style={{ overflowWrap: 'anywhere' }}>{m.from_email}</span>}</p>
                   <button className="ib-expand" onClick={() => setReading(Number(m.id))} aria-label={`Open ${m.direction === 'out' ? 'your email' : `the ${t.channel === 'site' ? 'message' : 'email'} from ${who}`} on the whole screen`} title="Read it on the whole screen"><Icon n="expand" s={16} /><span>Open</span></button></div>}
                 {m.warning && <p className="ib-warn">{m.warning}</p>}{m.error && m.status !== 'complained' && <p className={m.status === 'late' ? 'ib-soft' : 'ib-warn'}>{m.error}</p>}
@@ -575,17 +630,24 @@ export default function Thread({ id, back, changed, sent, ready, stamp, wide }: 
                 {(m.reaction || m.edited) && <p className="ib-soft">{[m.reaction && `${first(t.person)} answered with ${m.reaction}`, m.edited && 'Changed later'].filter(Boolean).join('. ')}</p>}
                 {foot}
                 {m.request ? <p className="ib-asked"><a href={`#requests/${m.request.id}`}>Request: {m.request.title}</a></p> : canAsk(t, m) && <p className="ib-asked">{asks === String(m.id) && <span className="ib-soft">They ask for a change.</span>}<button className={asks === String(m.id) ? 'ib-next' : 'ib-link'} onClick={() => make(m)}>Make it a request</button></p>}
-                {/* The assistant would like to learn from this answer: a quiet line under it, never over the messages. */}
-                {asked ? <div className="ib-suggest" role="group" aria-label="Use this as an example?"><p><Icon n="assistant" s={18} /><span><b>Use this as an example?</b> They liked your answer. The assistant can learn from it how you answer; you see it first, without names.</span></p><span className="ib-two"><button className="ib-link" onClick={() => { setNope(Number(m.id)); api('admin/samples/no', { message: Number(m.id) }).catch(() => {}); }}>No</button><button className="ib-chip" onClick={() => setExample(Number(m.id))}>Yes, show me</button></span></div>
-                  : m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
+                {/* No question under an answer any more (Alex, December 19, 2026): the assistant learns by itself from how Alex changes its drafts (server/taught.ts). An email can still become an example, quietly. */}
+                {m.sample ? <p className="ib-asked"><a href="#assistant">An example for the assistant</a></p> : m === mineLast && canShow(t, m) && <p className="ib-asked"><button className="ib-link" onClick={() => setExample(Number(m.id))}>Use as an example</button></p>}
               </article></>}</Fragment>; })}
           </div>
           {(far || news) && <button type="button" className={`ib-jump${news ? ' ib-jump-new' : ''}`} onClick={jump} aria-label={news ? 'They wrote again. Go to the newest message' : 'Go to the newest message'} title="Newest message"><Icon n="down" s={20} />{news && <span>New message</span>}</button>}
           </div>
-          {writing && !phone && <div className="ib-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the reply. Arrow keys change it, a double click gives back the usual one" title="Drag to give the reply more or less room" tabIndex={0} onPointerDown={grip} onKeyDown={nudge} onDoubleClick={() => { keep(0); talk.current?.classList.remove('ib-sized'); talk.current?.style.removeProperty('--ib-reply-h'); }} />}
-          <Reply t={t} ready={ready} news={news} clearNews={() => setNews(false)} readNews={() => { if (phone) write(false); jump(); }} reload={async () => { pinned.current = true; await load(); }} sent={async () => { pinned.current = true; sent(first(t.person)); await load(); }} open={writing} setOpen={write} />
+          {!split && writing && !phone && <div className="ib-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the reply. Arrow keys change it, a double click gives back the usual one" title="Drag to give the reply more or less room" tabIndex={0} onPointerDown={grip} onKeyDown={nudge} onDoubleClick={() => { keep(0); talk.current?.classList.remove('ib-sized'); talk.current?.style.removeProperty('--ib-reply-h'); }} />}
+          {!split && reply}
         </div>
-        {wide && <aside className="ib-side" aria-label="About this client"><div className="ib-top">{brief}</div>{person}</aside>}
+        {/* Beside the conversation: what to do (who they are, the next step, the moves) over the answer, which takes the rest of the height. Their details open over it. */}
+        {split && <div className="ib-desk">
+          <div className="ib-card" aria-label={`About ${called(t.person)}`} role="group">
+            <div className="ib-card-top"><span className={`ib-stage ib-${p.stage}`}>{STAGES.find(([x]) => x === p.stage)?.[1] ?? p.stage}</span>{p.one_time > 0 && <b>{money(p.one_time)}</b>}{p.monthly > 0 && <b>{money(p.monthly)} a month</b>}<span className="ib-card-gap" /><a className="ib-link" href={`#client/${p.id}`}>Open client</a><button type="button" className="ib-link" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button></div>
+            {card}
+          </div>
+          {reply}
+          {details && <aside className="ib-details" aria-label={`Details about ${called(t.person)}`} onKeyDown={(e) => { if (e.key === 'Escape') setDetails(false); }}><button type="button" className="ib-icon ib-details-x" onClick={() => setDetails(false)} aria-label="Close the details" title="Close (Esc)"><Icon n="x" s={20} /></button>{person}</aside>}
+        </div>}
       </div>
       {reading > 0 && <Reader t={t} id={reading} go={setReading} close={() => setReading(0)} reply={t.folder !== 'junk' ? () => { setReading(0); write(true); } : undefined} make={make} example={setExample} />}
       {example > 0 && <SampleSheet message={example} close={() => setExample(0)} done={load} />}
