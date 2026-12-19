@@ -43,3 +43,5 @@
 .careplan .promorow .dollars{width:100%}
 .careplan .carenote.bad{background:#fff1ef;color:#8a1c0f}
 .paper .carepromo{font-weight:600}
+/* One line of what care means (src/shared/CareExplain.tsx), quieter than the notes about the price. */
+.careplan .careglance{font-weight:400;color:var(--soft);font-size:14px;line-height:1.4}
