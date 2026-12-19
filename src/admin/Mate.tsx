@@ -29,7 +29,7 @@ const Done = ({ children, undo }: { children: ReactNode; undo?: () => void }) =>
 export function Changes({ was, set }: { was: ProposalFields; set: ProposalFields }) {
   const all = changesOf(was, set);
   return <ul className="mt-changes">{all.map((c, i) => <li key={i}><b>{c.label}</b>
-    {c.kind === 'value' ? <span className="mt-ba"><s>{c.before}</s><span aria-label="becomes"> → </span><ins>{c.after}</ins></span>
+    {c.kind === 'value' ? <span className={`mt-ba${String(c.before).length + String(c.after).length <= 40 ? ' mt-short' : ''}`}><s>{c.before}</s><span aria-label="becomes"> → </span><ins>{c.after}</ins></span>
       : c.kind === 'lines' ? <span className="mt-ba">{c.removed.map((x) => <s key={`-${x}`}>{x}</s>)}{c.added.map((x) => <ins key={`+${x}`}>{x}</ins>)}</span>
         : <span className="mt-ba">{c.parts.map((x, k) => <span key={k} className="mt-part">{x.op === 'add' ? <ins>+ {x.name}, {money(x.price)}</ins> : x.op === 'remove' ? <s>{x.name}, {money(x.price)}</s> : <>{x.name}: <s>{x.before}</s> → <ins>{x.after}</ins></>}</span>)}</span>}</li>)}</ul>;
 }
