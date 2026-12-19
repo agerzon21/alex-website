@@ -179,7 +179,8 @@
  .before p{font-size:calc(16*var(--big))}
  .list h2{font-size:calc(58*var(--big))}
  .row h3 button{font-size:calc(36*var(--big));min-height:calc(68*var(--big))}
- .see button{font-size:calc(16*var(--big))}
+ .see button{font-size:calc(17*var(--big));min-height:calc(62*var(--big))}.see img{width:calc(46*var(--big));height:calc(46*var(--big))}
+ .more .brief-is{font-size:calc(17.5*var(--big))}.brief h4{font-size:calc(12.5*var(--big))}.brief li{font-size:calc(15*var(--big))}.more .brief-you{font-size:calc(16.5*var(--big))}.more .brief-note{font-size:calc(14*var(--big))}
  .pricing header p{font-size:calc(19*var(--big))}
  .pack h3{font-size:calc(33*var(--big))}
  .cost{font-size:calc(84*var(--big))}
