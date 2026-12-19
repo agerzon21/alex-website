@@ -100,5 +100,12 @@ export const readingOnly = () => reading.getStore() === true;
  */
 export async function readOnly<T>(work: () => Promise<T>): Promise<T> {
   if (inside.getStore()) throw new Error('readOnly inside a transaction');
-  return tx(() => reading.run(true, async () => { await q('SET TRANSACTION READ ONLY'); return work(); }));
+  return (await db()).together(async (ask) => {
+    // Work that something started in passing and that goes on after the answer would still hold this connection, which is then back in the pool and perhaps in Alex's own transaction, no longer read only. So it is refused once the read is over.
+    let open = true;
+    const mine: Ask = (t, p) => (open ? ask(t, p) : Promise.reject(new Error('An agent read is over; its connection is no longer this work\'s.')));
+    // The page holds one of the pool's three connections from start to end: a slow question gives it back after 15 seconds at most.
+    try { return await inside.run(mine, () => reading.run(true, async () => { await mine('SET TRANSACTION READ ONLY'); await mine(`SET LOCAL statement_timeout = '15s'`); return work(); })); }
+    finally { open = false; }
+  });
 }
