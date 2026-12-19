@@ -1,0 +1,7 @@
+/* Agent access (Agents.tsx), on the Assistant page */
+.agent-new{display:grid;gap:10px;margin:4px 0 14px;padding:14px 16px;border-radius:12px;background:#fff2d6}
+.agent-new p{max-width:60ch;text-wrap:pretty}
+.agent-new input{width:100%;min-width:0;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0}
+.agent-acts{display:flex;flex-wrap:wrap;gap:10px}
+.agent-keys{margin-bottom:12px}.agent-keys .off b{color:var(--soft);font-weight:500}
+@media(max-width:560px){.agent-acts>*{flex:1 1 100%}.agent-keys li>div{flex-wrap:wrap}.agent-keys li>div>span{flex:1 1 100%!important}.agent-keys .btn{flex:1}}

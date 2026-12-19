@@ -11,6 +11,7 @@ import { ChatState } from './ChatState';
 import { CHATS, type Chat } from '../shared/chats';
 import { NotifyLink } from './NotifyBits';
 import { Mic } from './Mic';
+import { AgentAccess } from './Agents';
 
 type Any = any;
 const KIND: Record<string, string> = { fact: 'Facts', rule: 'Rules', style: 'How you write' };
@@ -33,6 +34,7 @@ export function Assistant({ signOut, signOutAll, ready }: { signOut: () => void;
       <Everything />
       <NotifyLink />
       <Block title="Our names"><p className="quiet-line">The email, GitHub, Apple and Google names clients invite us with. <a href="#names">See and change them</a></p></Block>
+      <AgentAccess />
       <SignOut here={signOut} everywhere={signOutAll} />
     </main>
   );
