@@ -1,7 +1,7 @@
 import { one, q, tx, type Row } from './db.js';
 import { ranOn } from './stats.js';
 import { spent } from './spend.js';
-import { CHANNELS, type Channel } from '../src/shared/channels.js';
+import { campaignKeySql, CHANNELS, type Channel } from '../src/shared/channels.js';
 import { BY_CARD, CARD_FEE, FEE } from './costs.js';
 import { cards, MONTHLY } from './stripe.js';
 import { GOT, KEPT_TAX } from './tax.js';
@@ -65,14 +65,18 @@ export async function takeAds(req: Request, url: URL) {
 /** What was spent on Google and what came of it there. Ideas are counted by this site, so a page reload can never pass for a client. */
 export async function ads(days: number) {
   const n = [1, 7, 30, 90].includes(days) ? days : 7, from = `(now() AT TIME ZONE '${TZ}')::date - ${n}`;
-  const [rows, words, seen] = await Promise.all([
+  const [rows, words, seen, other, plans] = await Promise.all([
     // Somebody who writes twice is one idea. A campaign also shows when its idea came on a day without spending: people write days after their click.
-    q(`SELECT COALESCE(a.campaign, v.name) AS campaign, COALESCE(a.clicks, 0) AS clicks, COALESCE(a.views, 0) AS views, COALESCE(a.cents, 0) AS cents, COALESCE(v.ideas, 0)::int AS ideas FROM (SELECT campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_days WHERE day > ${from} GROUP BY campaign) a
-       FULL JOIN (SELECT lower(campaign) AS c, max(campaign) AS name, count(DISTINCT COALESCE(visitor_id, id)) AS ideas FROM visits WHERE lead AND ad AND robot IS NULL AND campaign IS NOT NULL AND ${ranOn('visits')} = 'Google' AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = lower(a.campaign) ORDER BY 4 DESC`),
+    q(`SELECT COALESCE(a.campaign, v.name) AS campaign, COALESCE(a.clicks, 0) AS clicks, COALESCE(a.views, 0) AS views, COALESCE(a.cents, 0) AS cents, COALESCE(v.ideas, 0)::int AS ideas FROM (SELECT min(campaign) AS campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_days WHERE day > ${from} GROUP BY ${campaignKeySql('campaign')}) a
+       FULL JOIN (SELECT ${campaignKeySql('campaign')} AS c, max(campaign) AS name, count(DISTINCT COALESCE(visitor_id, id)) AS ideas FROM visits WHERE lead AND ad AND robot IS NULL AND campaign IS NOT NULL AND ${ranOn('visits')} = 'Google' AND (started_at AT TIME ZONE '${TZ}')::date > ${from} GROUP BY 1) v ON v.c = ${campaignKeySql('a.campaign')} ORDER BY 4 DESC`),
     q(`SELECT words, sum(clicks)::int AS clicks, sum(cents)::int AS cents FROM ads_words WHERE day > ${from} GROUP BY words ORDER BY cents DESC LIMIT 12`),
     one(`SELECT value FROM settings WHERE key = 'ads_seen'`),
+    // What Microsoft's script sent for each campaign (bing.ts), so its campaigns have their own costs beside Google's.
+    q(`SELECT net, campaign, sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents FROM ads_other_days WHERE day > ${from} GROUP BY net, campaign`).catch(() => []),
+    // Each campaign's plan from the ad budget on Costs (adbudget.ts): its budget for a day, so it stands beside what it spent. Not those on hold or for later.
+    q(`SELECT net, campaign, daily, state FROM ad_plans WHERE state IN ('on', 'wait') ORDER BY id`).catch(() => []),
   ]);
-  return { rows: seen ? rows : [], words, seen: seen?.value ?? null };
+  return { rows: seen ? rows : [], words, seen: seen?.value ?? null, other, plans };
 }
 
 /** The months of one year in which something came in or went out, and the sums for the whole year. */

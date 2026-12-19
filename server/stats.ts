@@ -1,6 +1,6 @@
 import { full, NO_ROOM, one, q } from './db.js';
 import { json, limit, readJson, str, who } from './util.js';
-import { channelOf, PAID_MEDIUM } from '../src/shared/channels.js';
+import { campaignKeySql, channelOf, PAID_MEDIUM } from '../src/shared/channels.js';
 import { CHECKS, markChecks, ownerHere, PERSON, robotOf, shownIn } from './checks.js';
 /** For the tests, which can only reach files that every older folder has as well. */
 export { markChecks };
@@ -90,7 +90,7 @@ const today = `(now() AT TIME ZONE ${TZ})::date`, span = (days: number) => ([1, 
 /** The first moment of the day `back` days ago, in New York. */
 const start = (back: number) => `((${today} - ${back})::timestamp AT TIME ZONE ${TZ})`;
 /** Visits of a period. who: the person, or the visit itself where the browser keeps no number. camp: the campaign that brought them, and ad_by where it ran. stayed: ten seconds, or anything beyond the first screen. */
-const during = (from: string, to = 'now()') => `SELECT *, COALESCE(visitor_id, id) AS who, lower(COALESCE(ad_from, CASE WHEN ad THEN COALESCE(campaign, '') END)) AS camp, ${ranOn('visits')} AS ad_by, (seconds >= 10 OR form_started OR lead OR pages > 1 OR cardinality(seen) > 1 OR cardinality(projects) > 0) AS stayed,
+const during = (from: string, to = 'now()') => `SELECT *, COALESCE(visitor_id, id) AS who, ${campaignKeySql(`COALESCE(ad_from, CASE WHEN ad THEN COALESCE(campaign, '') END)`)} AS camp, ${ranOn('visits')} AS ad_by, (seconds >= 10 OR form_started OR lead OR pages > 1 OR cardinality(seen) > 1 OR cardinality(projects) > 0) AS stayed,
   COALESCE(CASE WHEN COALESCE(last_page, landing) IN ${LIVING} THEN last_section ELSE COALESCE(last_page, landing) END, 'stage') AS left_at FROM visits WHERE started_at >= ${from} AND started_at <= ${to} AND ${PERSON()}`;
 /** The same visits once for everybody, once for ads or the rest, once for Google's ads, because only those say what they cost, and once for their campaign. Two campaigns with one name in two places are two. */
 const SCOPES = `s AS (SELECT 'all' AS scope, * FROM v UNION ALL SELECT CASE WHEN camp IS NULL THEN 'rest' ELSE 'ads' END, * FROM v UNION ALL SELECT 'google', * FROM v WHERE ad_by = 'Google' UNION ALL SELECT 'c:' || camp || CASE WHEN ad_by = 'Google' THEN '' ELSE '|' || ad_by END, * FROM v WHERE camp IS NOT NULL)`;
@@ -119,7 +119,7 @@ export async function report(days: number) {
       SELECT scope, way, count(DISTINCT who)::int AS people FROM r GROUP BY GROUPING SETS ((scope), (scope, way)) ORDER BY scope, way IS NOT NULL, people DESC, way`),
     q(`WITH v AS (${now}) SELECT country, count(DISTINCT who)::int AS people, count(DISTINCT who) FILTER (WHERE lead)::int AS ideas FROM v WHERE country IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12`),
     // Google's own checks of the ads that were left out, for each campaign, so the page can say why its numbers differ from Google's.
-    q(`SELECT lower(COALESCE(ad_from, campaign, '')) AS camp, ${ranOn('visits')} AS "by", count(*)::int AS n FROM visits WHERE started_at >= ${start(n - 1)} AND robot IN ${CHECKS} GROUP BY 1, 2 ORDER BY 3 DESC`),
+    q(`SELECT ${campaignKeySql(`COALESCE(ad_from, campaign, '')`)} AS camp, ${ranOn('visits')} AS "by", count(*)::int AS n FROM visits WHERE started_at >= ${start(n - 1)} AND robot IN ${CHECKS} GROUP BY 1, 2 ORDER BY 3 DESC`),
   ]);
   return { days: n, step, now: sum, was, scopes, saw, left, sources, daily, pages, projects, devices, ticked, reached, countries, checks };
 }

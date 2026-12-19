@@ -3,7 +3,7 @@ import { markChecks, PERSON } from './checks.js';
 import { one, q, type Row } from './db.js';
 import { spent } from './spend.js';
 import { GOT, KEPT_TAX } from './tax.js';
-import { CHANNELS, channelOf, onYouTube, PAID, TESTS, verdict, type Channel, type Test } from '../src/shared/channels.js';
+import { campaignKey, CHANNELS, channelOf, onYouTube, PAID, TESTS, verdict, type Channel, type Test } from '../src/shared/channels.js';
 
 /**
  * "Where clients come from": for each channel, and inside it for each campaign or site, the people it brought and what became of them.
@@ -155,7 +155,7 @@ async function count(days: Period, touch: Touch) {
   const cost = (s: Sum, c: number) => { s.cost = (s.cost ?? 0) + c; };
   for (const g of google) {
     if (!g.cents) continue;
-    const channel: Channel = onYouTube(g.campaign, g.kind) ? 'youtube-ads' : 'google-ads', r = rows.get(channel), k = [...(r?.parts.keys() ?? [])].find((x) => x.toLowerCase() === String(g.campaign).toLowerCase()) ?? g.campaign;
+    const channel: Channel = onYouTube(g.campaign, g.kind) ? 'youtube-ads' : 'google-ads', r = rows.get(channel), k = [...(r?.parts.keys() ?? [])].find((x) => campaignKey(x) === campaignKey(g.campaign)) ?? g.campaign;
     for (const s of [...at({ channel, detail: k }), total]) cost(s, g.cents);
   }
   for (const [c, cents] of weeks) { if (!(c in CHANNELS) || !cents) continue; const r = rows.get(c as Channel) ?? (at({ channel: c as Channel, detail: null }), rows.get(c as Channel)!); cost(r, cents); cost(total, cents); }

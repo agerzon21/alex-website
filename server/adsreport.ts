@@ -2,6 +2,7 @@ import { one, q, type Row } from './db.js';
 import { channels, type Period, type Touch } from './channels.js';
 import { CHECKS } from './checks.js';
 import { ranOn } from './stats.js';
+import { campaignKey } from '../src/shared/channels.js';
 
 /**
  * Google Ads, one campaign at a time, for decisions: what Google says it cost and brought (money.ts keeps what the script sends),
@@ -12,7 +13,8 @@ const TZ = `'America/New_York'`, TODAY = `(now() AT TIME ZONE ${TZ})::date`;
 /** Google's names of networks, in plain words. */
 export const NETS: Record<string, string> = { SEARCH: 'Google search', SEARCH_PARTNERS: 'Search partners', YOUTUBE: 'YouTube', CONTENT: 'Display (sites and apps)', GMAIL: 'Gmail', DISCOVER: 'Discover', MAPS: 'Maps', GOOGLE_TV: 'Google TV', GOOGLE_OWNED_CHANNELS: 'YouTube, Gmail and Discover', MIXED: 'Not split by Google' };
 const sum = `sum(clicks)::int AS clicks, sum(views)::int AS views, sum(cents)::int AS cents, sum(conv)::real AS conv`;
-const low = (s: unknown) => String(s ?? '').toLowerCase();
+/** Campaigns match without capitals, and through their other names (YouTube-ads is Video-ads). */
+const low = campaignKey;
 const nums = (r: Row | undefined) => ({ clicks: r?.clicks ?? 0, views: r?.views ?? 0, cents: r?.cents ?? 0, conv: r?.conv ?? null });
 
 export async function adsReport(days: Period, touch: Touch) {
@@ -35,7 +37,9 @@ export async function adsReport(days: Period, touch: Touch) {
   // One line for each campaign Google knows or an idea named, matched without regard to capitals, as channels.ts does.
   const names = new Map<string, string>(); for (const name of [...camps.map((c) => c.campaign), ...sums.map((s) => s.campaign), ...parts.map((p) => p.name), ...checks.map((c) => c.campaign)]) if (!names.has(low(name))) names.set(low(name), name);
   const list = [...names].map(([k, name]) => {
-    const c = camps.find((x) => low(x.campaign) === k), g = sums.find((x) => low(x.campaign) === k), p = parts.find((x) => low(x.name) === k), robots = checks.find((x) => low(x.campaign) === k)?.n ?? 0;
+    // A campaign's cost under each of its names together (YouTube-ads and Video-ads).
+    const gs = sums.filter((x) => low(x.campaign) === k), g = gs.length ? { clicks: gs.reduce((n, x) => n + x.clicks, 0), views: gs.reduce((n, x) => n + x.views, 0), cents: gs.reduce((n, x) => n + x.cents, 0), conv: gs.some((x) => x.conv != null) ? gs.reduce((n, x) => n + (x.conv ?? 0), 0) : null } : undefined;
+    const c = camps.find((x) => low(x.campaign) === k), p = parts.find((x) => low(x.name) === k), robots = checks.find((x) => low(x.campaign) === k)?.n ?? 0;
     return { name: name || '', kind: c?.kind ?? null, status: c?.status ?? null, state: c?.state ?? null, reasons: c?.reasons ?? [], budget: c?.budget ?? null, share: c?.share ?? null, lostBudget: c?.lost_budget ?? null, lostRank: c?.lost_rank ?? null,
       ...nums(g), /** People seen here from it, and Google's own checks that were left out. */ visitors: p?.visitors ?? 0, checks: robots, ideas: p?.ideas ?? 0, calls: p?.calls ?? 0, won: p?.won ?? 0,
       nets: nets.filter((x) => low(x.campaign) === k).map((x) => ({ net: x.net, name: NETS[x.net] ?? 'Other', ...nums(x) })).sort((a, b) => b.cents - a.cents || b.views - a.views) };
