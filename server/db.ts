@@ -91,3 +91,14 @@ export async function tx<T>(work: () => Promise<T>): Promise<T> {
   if (inside.getStore()) return work();
   return (await db()).together((ask) => inside.run(ask, work));
 }
+/** Set while an agent key reads (agentkeys.ts). Whatever would change something in passing, such as marking a conversation read, looks here and leaves it. */
+const reading = new AsyncLocalStorage<true>();
+export const readingOnly = () => reading.getStore() === true;
+/**
+ * The work in one transaction that Postgres itself holds to reading: a write that anything inside tries fails, and the whole answer with it, instead of changing anything.
+ * So a page that starts writing one day can't do so for an agent unnoticed. What isn't the database, such as an email or a question to OpenAI, the callers leave out themselves (readingOnly).
+ */
+export async function readOnly<T>(work: () => Promise<T>): Promise<T> {
+  if (inside.getStore()) throw new Error('readOnly inside a transaction');
+  return tx(() => reading.run(true, async () => { await q('SET TRANSACTION READ ONLY'); return work(); }));
+}

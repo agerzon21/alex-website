@@ -1,3 +1,4 @@
+import { switchAllOff } from './agentkeys.js';
 import { one, q } from './db.js';
 import { forget, jar, live, newCode, remember, useCode } from './door.js';
 import { codeOut } from './later.js';
@@ -67,6 +68,8 @@ export async function signOutEverywhere() {
   await q(`DELETE FROM sessions`);
   // A lost phone stops getting notifications too (push.ts). Each device shows them as off until Alex turns them on there again.
   await q(`DELETE FROM push_devices`);
+  // And the read-only keys for agents (agentkeys.ts): a key on a lost or shared computer stops too.
+  await switchAllOff();
   await forget('gerz', OWNER);
   return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
 }

@@ -10,7 +10,8 @@ import { handoff, prompt, saveUpdate } from './loop.js';
 import { careRoute } from './care.js';
 import { reword } from './clash.js';
 import { clickOf, google, inquiries, LIST } from './clicks.js';
-import { one, q, tx } from './db.js';
+import { one, q, readingOnly, readOnly, tx } from './db.js';
+import { agentKeysAdmin, agentShaped, bearer, letAgentIn } from './agentkeys.js';
 import { aside } from './aside.js';
 import { helper } from './helper.js';
 import { hear } from './hear.js';
@@ -120,7 +121,8 @@ function photoOf(v: any) {
 }
 
 async function admin(req: Request, path: string, url: URL): Promise<Response> {
-  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
+  // An agent key reads only (agentkeys.ts): what would change something in passing is left out below, and Postgres refuses any write.
+  const [a, id, b] = path.split('/'), n = Number(id), post = req.method === 'POST', ro = readingOnly(), body = post ? await readJson(req, (a === 'projects' && b === 'files') || (a === 'threads' && b === 'send') ? MAX_BODY : 100_000) : {};
   // Asked whenever the admin opens: the moment to keep a session that is used (auth.ts). One cookie per answer: a lasting token that is missing comes with the next one.
   if (a === 'me') { const kept = await keepOwner(req); return json({ ok: true, emails: owners(), agent: agentReady(), sending: !!process.env.RESEND_API_KEY, whatsapp: whatsapp.stage(), instagram: instagram.stage() }, 200, kept ? { 'set-cookie': kept } : await rememberOwner(req)); }
   if (a === 'sign-out' && post) return signOut(req);
@@ -131,6 +133,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'care' && n) return json(await careRoute(n, b, post, body));
   if (a === 'line' && n) return json(await lineAdmin(n, b, post, body));
   if (a === 'access') return json(await accessAdmin(path.slice(7), post, body));
+  if (a === 'agent-keys') return json(await agentKeysAdmin(idOf(id ?? ''), b, post, body)); // Read-only keys for agents (agentkeys.ts). Never open to a key itself.
   if (a === 'reviews' && !b && (post ? !!id : !id)) return json(await reviewsAdmin(idOf(id ?? ''), post, body));
   if (a === 'backup' && !post) return backup(url);
   if (a === 'whatsapp' && !post && whatsapp.stage()) return json(await whatsapp.status());
@@ -164,7 +167,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'ways' && !id) return json(await payWays(post ? body : null));
   if (a === 'payments' && post) await beforePayment(n, body, b === 'remove');
   if (a === 'worker') return json(await worker(n, b, post, body));
-  if (!post && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
+  if (!post && !ro && (a === 'requests' || a === 'today')) await sweep().catch((e) => console.error('worker:', e.message));
   if (a === 'projects' && idOf(id) && b === 'files' && !post) return projectZip(idOf(id), url.searchParams.get('name'));
   if (a === 'projects' && idOf(id) && (post ? b === 'news' : b === 'brief')) return json(await (post ? news(n, body) : brief(n)));
   // The loop with Claude Code on one request (loop.ts): the prompt to take there, the handoff that comes back, and the update made from it.
@@ -181,13 +184,15 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (answer) return answer;
 
   if (a === 'threads' && !id) {
-    await checkDeliveries().catch(() => {});
-    await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
-    await sortOld().catch((e) => console.error('inbox sort:', e.message)); // Once after a deploy: what already waits is sorted too (sort.ts).
+    if (!ro) {
+      await checkDeliveries().catch(() => {});
+      await later(Promise.all([whatsapp.files(), instagram.catchUp()]));
+      await sortOld().catch((e) => console.error('inbox sort:', e.message)); // Once after a deploy: what already waits is sorted too (sort.ts).
+    }
     const folder = ['inbox', 'done', 'junk'].includes(url.searchParams.get('folder') ?? '') ? url.searchParams.get('folder') : 'inbox', find = str(url.searchParams.get('find'), 100), most = Math.min(10_000, Math.max(100, idOf(url.searchParams.get('most') ?? '')));
     // Where it came from (the dropdown above the list), and in Unrelated which kind. An old junk thread without a kind is spam.
     const from = ORIGINS.includes(url.searchParams.get('from') ?? '') ? url.searchParams.get('from') : '', kind = folder === 'junk' && !find && (KINDS as string[]).includes(url.searchParams.get('kind') ?? '') ? url.searchParams.get('kind') : '';
-    if (folder === 'junk' && !find && (!kind || kind === 'spam')) await sawSpam(); // Alex looked at Spam: Today's line "The assistant moved N to Spam" starts again (sort.ts).
+    if (folder === 'junk' && !find && (!kind || kind === 'spam') && !ro) await sawSpam(); // Alex looked at Spam: Today's line "The assistant moved N to Spam" starts again (sort.ts).
     const rows = await q(`SELECT t.id, t.subject, t.folder, t.kind, t.unread, t.channel, ${CHANNEL_OF('t')} AS origin, t.last_at, p.name, p.email, p.stage, p.visit_id, m.body AS last, m.direction, m.status, EXISTS (SELECT 1 FROM drafts d WHERE d.thread_id = t.id AND d.status = 'open') AS drafted FROM threads t JOIN people p ON p.id = t.person_id
       LEFT JOIN LATERAL (SELECT left(COALESCE(NULLIF(${UNREF('body')}, ''), headers->>'note', ''), 160) AS body, direction, status FROM messages WHERE thread_id = t.id AND NOT headers ? 'robot' ORDER BY created_at DESC LIMIT 1) m ON true
       WHERE ${find ? `(p.name ILIKE $1 OR p.email ILIKE $1 OR array_to_string(p.old_emails, ' ') ILIKE $1 OR p.phone ILIKE $1 OR t.subject ILIKE $1 OR EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = t.id AND x.body ILIKE $1))` : 't.folder = $1'}
@@ -218,7 +223,7 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
       if (typeof body.unread === 'boolean') await q(`UPDATE threads SET unread = $2 WHERE id = $1`, [n, body.unread]);
       return json({ ok: true });
     }
-    await checkDeliveries().catch(() => {});
+    if (!ro) await checkDeliveries().catch(() => {});
     const t = await one(`SELECT t.*, row_to_json(p) AS person FROM threads t JOIN people p ON p.id = t.person_id WHERE t.id = $1`, [n]);
     if (!t) throw new Fail(404, 'That conversation is gone.');
     const messages = await q(`SELECT m.id, m.direction, m.from_name, m.from_email, m.subject, m.body, m.html IS NOT NULL AS rich, CASE WHEN m.html IS NULL AND m.direction = 'in' AND btrim(replace(m.headers->>'text', E'\\r', ''), E' \\n') <> btrim(replace(m.body, E'\\r', ''), E' \\n') THEN m.headers->>'text' END AS whole, m.status, m.error, m.warning, m.headers ? 'robot' AS robot, m.headers ? 'ack' AS ack, NULLIF(concat_ws(' ', m.headers->>'note', CASE WHEN m.headers->>'light' = 'true' THEN $2 END), '') AS note, m.headers->>'reply' AS reply, m.headers->>'reaction' AS reaction, m.headers ? 'edited' AS edited, m.created_at, (SELECT s.id::int FROM samples s WHERE s.message_id = m.id) AS sample,
@@ -228,9 +233,10 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const projects = await q(`SELECT id::int, name, phase FROM projects WHERE person_id = $1 ORDER BY (phase = 'ended'), id DESC`, [t.person_id]);
     const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
-    await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
-    const by = CHANNEL[t.channel], chat = by ? { chat: await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
-    const suggest = await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
+    if (!ro) await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
+    // For an agent no chat window: Instagram's may ask Meta whose account it is and keep the answer. Nor a sample offered, which is noted (samples.ts).
+    const by = CHANNEL[t.channel], chat = by ? { chat: ro ? null : await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
+    const suggest = ro ? null : await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
     // The draft Alex works with: one Alex asked for comes before one written on arrival. A newer arrival draft beside it is `fresh`, offered and never put in its place.
     const opens = await q(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 6`, [n]), asked = opens.find((d) => !d.used?.auto), arrived = opens.find((d) => d.used?.auto);
     const draft = asked ?? arrived ?? null, fresh = asked && arrived && Number(arrived.id) > Number(asked.id) ? arrived : null;
@@ -287,11 +293,15 @@ async function answer(req: Request): Promise<Response> {
   const url = new URL(req.url), path = (url.searchParams.get('path') ?? url.pathname.replace(/^\/api\/?/, '')).replace(/^\/|\/$/g, '');
   if (wasDark()) await later(light());
   try {
+    // An agent's key opens the admin and nothing else: never the portal, a client's payment page or anything public (agentkeys.ts).
+    if (!path.startsWith('admin/') && agentShaped(req)) throw new Fail(403, 'An agent key only opens the admin.');
     const r = await open(req, path, url);
     if (r) return r;
     if (path === 'stripe' || path.startsWith('pay/')) return await openCards(req, path, url);
     if (path.startsWith('portal/')) return await portal(req, path.slice(7));
     if (!path.startsWith('admin/')) throw new Fail(404, 'Not found.');
+    // A Bearer header is an agent's key, also beside Alex's cookie, which it never borrows: only GETs on the pages in READS, read only, with no cookie and no origin asked for (agentkeys.ts).
+    if (bearer(req) !== null) { await letAgentIn(req, path.slice(6), url); return await readOnly(() => admin(req, path.slice(6), url)); }
     await requireOwner(req);
     // Sound, not JSON: read before admin() reads every POST as JSON (hear.ts).
     if (path === 'admin/hear') return await hear(req);

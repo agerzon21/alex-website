@@ -1,4 +1,4 @@
-import { one, q } from './db.js';
+import { one, q, readingOnly } from './db.js';
 import { sha } from './util.js';
 
 /**
@@ -47,8 +47,10 @@ let at = 0, busy: Promise<void> | null = null;
 /**
  * Marks the checks among the visits of the last three days, or of all of them the first time (the rows from before this rule).
  * Asked for before each count, at most every 20 seconds in one instance; `now` makes it look at once.
+ * An agent key only reads (agentkeys.ts): it counts what the last marking left.
  */
 export function markChecks(now = false): Promise<void> {
+  if (readingOnly()) return Promise.resolve();
   if (busy) return busy;
   if (!now && Date.now() - at < 20_000) return Promise.resolve();
   at = Date.now();
