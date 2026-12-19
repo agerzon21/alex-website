@@ -138,7 +138,7 @@ export const priceFacts = () => [
 ];
 /** What Alex decided and no public page says. */
 export const decided = () => [
-  'After launch a client can run everything without Alex. If they would rather not, Alex looks after it every month. That is optional, and they can stop any month. The services a site runs on, hosting too, stay in the client\'s name and on their card from the start, also while Alex looks after it, so care never includes paying for hosting; when they stop, Alex hands over the code and removes his access.',
+  'After launch a client can run everything without Alex. If they would rather not, Alex looks after it every month. That is optional, and they can stop any month. The services a site runs on, hosting too, stay in the client\'s name and on their card from the start, also while Alex looks after it, so care never includes paying for hosting; when they stop, Alex hands over the code and removes their own access.',
   `What clients pay other companies, directly: the web address, about ${dollars(ADDRESS)} a year. Hosting, about ${dollars(HOSTING)} a month as a guide, depending on the site. If people pay on the site, ${CARD_FEE} per payment at Stripe. Only for apps: Apple ${dollars(APPLE)} a year, Google ${dollars(GOOGLE)} once. Every proposal lists them for that project.`,
   `Help with Google costs ${dollars(SEO_ONCE)}, once. The site names no price for it, so name it only to somebody who asks what exactly this costs.`,
   'After "Get found" Alex can go on with the help with Google: $150 a month for about two hours of work, optional, and they can stop any month.',
