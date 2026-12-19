@@ -63,7 +63,8 @@ function OpenLogin({ item, close }: { item: Item; close: () => void }) {
     navigator.clipboard?.writeText('').catch(() => {}); // What was copied leaves the clipboard too.
     setLogin(null); refresh(); note("Done. It's gone from gerz.dev."); close();
   };
-  if (login) return <Sheet title={item.label} close={close}><div className="form sb-open">
+  const shut = () => { navigator.clipboard?.writeText('').catch(() => {}); setLogin(null); close(); }; // Closed without Saved: what was copied leaves the clipboard all the same.
+  if (login) return <Sheet title={item.label} close={shut}><div className="form sb-open">
     <p className="sb-warn wide"><Icon n="alert" s={18} />This shows only now. Copy it into Bitwarden, then press Saved it in Bitwarden. Closing this window loses it.</p>
     <dl className="sb-login wide">
       {login.user && <div><dt>Username</dt><dd><code>{login.user}</code><button type="button" className="btn small" onClick={() => copy(login.user, 'Username')}><Icon n="copy" s={16} />Copy</button></dd></div>}
@@ -113,6 +114,7 @@ function SetUp({ mode, box, close }: { mode: 'new' | 'change' | 'fresh'; box: Pa
   const title = mode === 'new' ? 'Set up login box' : mode === 'change' ? 'Change passphrase' : 'Start over';
   return <Sheet title={title} close={close}><form className="form sb-open" onSubmit={go}>
     {mode === 'fresh' && <p className="sb-warn wide"><Icon n="alert" s={18} />A new passphrase makes a new key. {box?.waiting ? `The ${box.waiting === 1 ? 'login that waits' : `${box.waiting} logins that wait`} can't be opened with it, so ${box.waiting === 1 ? "it's" : "they're"} deleted, and the client sees "Please send it again".` : 'Nothing waits right now, so nothing is lost.'}</p>}
+    {mode === 'change' && <p className="sb-warn wide"><Icon n="alert" s={18} />The key stays the same, so a copy of it from before still opens with the old passphrase. If somebody may know the old one, close this and use Start over instead.</p>}
     <p className="wide">Choose a passphrase only you know: four or five words work well. We never store it, and nobody can recover it. If you lose it, logins that wait can't be opened, and clients simply send them again. Keep it in Bitwarden.</p>
     <input type="text" name="username" value="gerz.dev login box" autoComplete="username" readOnly hidden />
     {mode === 'change' && <Field label="Current passphrase" wide><input type="password" data-first value={old} autoComplete="current-password" onChange={(e) => { setOld(e.target.value); setErr(''); }} /></Field>}

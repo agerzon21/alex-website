@@ -66,6 +66,8 @@ async function send(me: Me, b: Row): Promise<ClientBox> {
   const project = (await one(`SELECT p.id::int, p.name FROM projects p WHERE p.id = $1 AND p.person_id = $2`, [idOf(String(b.project_id ?? '')), me.id])) ?? (() => { throw new Fail(404, LOST); })();
   const fresh = await tx(async () => {
     await q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`secretbox:${me.id}`]);
+    // Never beside a Start over (`setUp`), which holds this lock alone: a login sealed for the old key would stay "waiting" and never open.
+    await q(`SELECT pg_advisory_xact_lock_shared(hashtext('secretbox:key'))`);
     if (await one(`SELECT 1 FROM secret_box WHERE project_id = $1 AND send_key = $2`, [project.id, key])) return false;
     // Sealed for a key that is no longer ours: the page reads the new one and seals again (SendLogin.tsx).
     const k = await one(`SELECT id::int FROM secret_box_keys WHERE replaced_at IS NULL ORDER BY id DESC LIMIT 1`);
@@ -118,7 +120,13 @@ async function setUp(b: Row) {
     } else no('Reload the page and try again.');
     await q(`INSERT INTO secret_box_keys (public_key, wrapped_secret, salt, iv, rounds) VALUES ($1,$2,$3,$4,$5)`, [l.public_key, l.wrapped, l.salt, l.iv, l.rounds]);
   });
+  await told(b.mode);
   return overview(null);
+}
+/** Alex hears of every change to the key, also on a day the emails are used up: one Alex didn't make means somebody else has the admin. */
+async function told(mode: string) {
+  const what = mode === 'new' ? 'The login box was set up' : mode === 'change' ? 'The passphrase of the login box was changed' : 'The login box was started over with a new key';
+  await later(tellAlex(alert({ subject: what, title: `${what}.`, name: 'Your admin', email: '', text: `${what} just now, in your admin.\n\nIf that wasn't you, somebody else is signed in to your admin: press Sign out everywhere on the Assistant page, then start the login box over with a new passphrase.`, url: 'https://www.gerz.dev/admin#assistant' }), undefined, 'always'), 4000);
 }
 /** What waits, for Today; or everything of one client, for their page. Names and labels only, never the sealed text. */
 async function overview(person: number | null) {
