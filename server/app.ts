@@ -17,7 +17,8 @@ import { helper } from './helper.js';
 import { hear } from './hear.js';
 import { landing } from './landing.js';
 import { googleLead } from './leadform.js';
-import { allSamples, samples, suggested } from './samples.js';
+import { allSamples, samples } from './samples.js';
+import { allTaught, taught } from './taught.js';
 import { later } from './later.js';
 import { checkDeliveries, confirmationStatus, fromImprovmx, fromResend, leadAnyway, LOST, newer, receive, sendReply, tryLead, view } from './mail.js';
 import { ads, month, saveMoney, takeAds, year } from './money.js';
@@ -238,16 +239,16 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
     const pictures = projects.length ? await q(`SELECT a.id::int, a.message_id, a.name, a.size, a.cid IS NOT NULL AS inside FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = $1 AND m.direction = 'in' AND ${PICTURE} ORDER BY a.id`, [n]) : [];
     const visit = t.person.visit_id ? await one(`SELECT source, campaign, landing, device, country, seconds, projects, started_at FROM visits WHERE id = $1`, [t.person.visit_id]) : null;
     if (!ro) await q(`UPDATE threads SET unread = false WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE thread_id = $1 AND direction = 'in' AND id > $2)`, [n, Math.max(0, ...messages.map((m) => Number(m.id)))]); // Only what is in this answer is read.
-    // For an agent no chat window: Instagram's may ask Meta whose account it is and keep the answer. Nor a sample offered, which is noted (samples.ts).
+    // For an agent no chat window: Instagram's may ask Meta whose account it is and keep the answer.
     const by = CHANNEL[t.channel], chat = by ? { chat: ro ? null : await chatOf(by, n, t.person_id), same: await likely(t.person_id), loose: await loose(t.person_id) } : {};
-    const suggest = ro ? null : await suggested(t, messages).catch((e) => { console.error('examples:', e.message); return null; });
+    // "Use this as an example?" is asked no more (Alex, December 19, 2026): the assistant learns from how Alex changes its drafts (taught.ts).
     // The draft Alex works with: one Alex asked for comes before one written on arrival. A newer arrival draft beside it is `fresh`, offered and never put in its place.
     const opens = await q(`SELECT id, text, used FROM drafts WHERE thread_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 6`, [n]), asked = opens.find((d) => !d.used?.auto), arrived = opens.find((d) => d.used?.auto);
     const draft = asked ?? arrived ?? null, fresh = asked && arrived && Number(arrived.id) > Number(asked.id) ? arrived : null;
     // After WhatsApp's or Instagram's 24 hours only the prepared message can go. The draft says so, also when it was written in time.
     if ('chat' in chat && chat.chat && (!chat.chat.until || +new Date(chat.chat.until) < Date.now())) for (const d of [draft, fresh]) if (d) d.used = { ...d.used, closed: true, ask: [`The 24 hours are over, so this can't go out as it is.${chat.chat.ask ? ' Send the prepared message first to ask them to write back, then send this.' : ' Wait until they write again.'}`, ...(d.used?.ask ?? [])] };
     const channels = await q(`SELECT ${CHANNEL_OF('t')} AS channel, t.id::int AS thread FROM threads t WHERE t.person_id = $1 AND t.folder <> 'junk' ORDER BY t.last_at DESC, t.id DESC`, [t.person_id]); // The person's other conversations, for the header.
-    return json({ ...t, ...chat, suggest, messages, files, projects, pictures, visit, draft, fresh, channels, joined: (await joinedBy(n)) ?? null });
+    return json({ ...t, ...chat, messages, files, projects, pictures, visit, draft, fresh, channels, joined: (await joinedBy(n)) ?? null });
   }
   if (a === 'threads' && n && ['brief', 'draft'].includes(b) && post) return json(await assist(n, b, body));
   if (a === 'threads' && idOf(id) && b === 'aside') return json(await aside(idOf(id), path.split('/')[3] ?? '', post, body)); // The assistant under the reply box (aside.ts).
@@ -276,13 +277,14 @@ async function admin(req: Request, path: string, url: URL): Promise<Response> {
   if (a === 'knowledge') {
     if (!id && !post) {
       const s = (await one(`SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, avg(kept) FILTER (WHERE status = 'sent')::real AS kept, (SELECT avg(kept) FROM (SELECT kept FROM drafts WHERE status = 'sent' ORDER BY id DESC LIMIT 10) x)::real AS lately FROM drafts`))!;
-      return json({ samples: await allSamples(), site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
+      return json({ samples: await allSamples(), taught: await allTaught(), site: siteFacts(), items: await q(`SELECT * FROM knowledge WHERE status <> 'off' ORDER BY status DESC, id DESC`), score: s,
         theirs: await q(`SELECT m.id::int, m.text, h.id::int AS person, COALESCE(NULLIF(h.name, ''), h.email) AS name FROM client_memory m JOIN people h ON h.id = m.person_id WHERE m.status = 'proposed' ORDER BY m.id DESC LIMIT 50`) });
     }
     if (!id && post) { const text = str(body.text, 500), kind = ['fact', 'rule', 'style'].includes(body.kind) ? body.kind : 'fact'; if (!text) throw new Fail(400, 'Write something first.'); return json(await one(`INSERT INTO knowledge (kind, text) VALUES ($1,$2) RETURNING *`, [kind, text])); }
     if (post) { if (['active', 'off'].includes(body.status)) await q(`UPDATE knowledge SET status = $2 WHERE id = $1`, [n, body.status]); if (str(body.text, 500)) await reword(n, null, str(body.text, 500), body.was); return json({ ok: true }); }
   }
   if (a === 'samples' && post) return json(await samples(id ?? '', b, body));
+  if (a === 'taught' && post) return json(await taught(n, b)); // What it learned from Alex's changes: remove one (taught.ts).
   if (a === 'helper') return json(await helper(id ?? '', post, body, url));
   throw new Fail(404, 'Not found.');
 }

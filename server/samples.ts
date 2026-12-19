@@ -123,9 +123,19 @@ export async function samples(what: string, then: string | undefined, b: Row) {
 }
 export const allSamples = () => q(`SELECT id::int, kind, asked, reply, status, created_at FROM samples ORDER BY status, id DESC`) as Promise<Sample[]>;
 
-/** Before somebody is deleted: the examples from their emails go with them, and in the others nothing may name them either. */
+/** For what Alex teaches by changing drafts (taught.ts): the same rules as for an example, so nothing says who it was about. */
+export async function anon(texts: string[], person: number | null): Promise<string[]> {
+  const known = both(await about(person ? [person] : []), await others(texts.join('\n'))), who = { ...known, names: [...known.names, ...texts.flatMap((x) => wash(x, known, true).names)] };
+  return texts.map((x) => (x.trim() ? wash(x, who, true).text : ''));
+}
+
+/** Before somebody is deleted: the examples from their emails go with them, and in the others nothing may name them either. The same for what Alex taught by changing drafts (taught.ts). */
 export async function unname(person: number) {
   const who = await about([person]);
+  for (const x of await q(`SELECT id, ask, gone, came FROM taught WHERE person_id IS DISTINCT FROM $1`, [person])) {
+    const ask = wash(x.ask, who).text, gone = (x.gone as string[]).map((g) => wash(g, who).text), came = (x.came as string[]).map((c) => wash(c, who).text);
+    if (ask !== x.ask || JSON.stringify(gone) !== JSON.stringify(x.gone) || JSON.stringify(came) !== JSON.stringify(x.came)) await q(`UPDATE taught SET ask = $2, gone = $3, came = $4 WHERE id = $1`, [x.id, ask, JSON.stringify(gone), JSON.stringify(came)]);
+  }
   for (const x of await q(`SELECT s.id, s.asked, s.reply FROM samples s JOIN messages m ON m.id = s.message_id JOIN threads t ON t.id = m.thread_id WHERE t.person_id <> $1`, [person])) {
     const a = wash(x.asked, who).text, r = wash(x.reply, who).text;
     if (a !== x.asked || r !== x.reply) await q(`UPDATE samples SET asked = $2, reply = $3 WHERE id = $1`, [x.id, a, r || '[left out]']);

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { type Draft, MOST_SAMPLES, type Sample, SAMPLE_KINDS, type SampleKind } from '../shared/samples';
-import { api } from './api';
-import { note, refresh, remove } from './store';
+import type { Taught } from '../shared/taught';
+import { ago, api } from './api';
+import { note, oops, refresh, remove } from './store';
 import { Area, Block, Field, Icon, Select, Sheet, Switch } from './ui';
 
 const KINDS = Object.entries(SAMPLE_KINDS).map(([v, label]) => ({ v, label }));
@@ -41,5 +42,25 @@ export function SampleList({ items }: { items: Sample[] }) {
       <ul className="rowlist samples">{items.map((x) => <li key={x.id}><div><button className="rowtext" onClick={() => setOpen(x)}><span><b>{SAMPLE_KINDS[x.kind]}{x.status === 'off' && <i>Off</i>}</b><small className="clip">{x.asked || x.reply}</small></span></button></div></li>)}</ul></>
       : <p className="quiet-line">Nothing yet. Open an email you sent and press “Use as an example”. The assistant then answers others in the same way.</p>}
     {open && <SampleSheet sample={open} close={() => setOpen(null)} />}
+  </Block>;
+}
+
+/** One thing it learned, in a line. Words in square brackets were details, which are never kept. */
+const said = (x: Taught): [string, string] => {
+  const q = (s: string) => `“${s}”`, when = ago(x.created_at), at = when === 'now' ? 'just now' : when, chat = x.chat ? 'In a chat. ' : '';
+  if (x.kind === 'change') return [`You asked: ${x.preset ? x.ask : q(x.ask)}`, `${chat}${x.words_before && x.words_after ? `${x.words_before} words became ${x.words_after}. ` : ''}${at}`];
+  if (x.kind === 'edit') return [x.gone[0] && x.came[0] ? `You changed ${q(x.gone[0])} to ${q(x.came[0])}` : x.gone[0] ? `You took out ${q(x.gone[0])}` : `You wrote ${q(x.came[0])}`, `${chat}Your edit before sending${x.gone.length + x.came.length > 2 ? `, ${x.gone.length + x.came.length} sentences` : ''}. ${at}`];
+  return [`You wrote one alone: ${q(x.came[0] ?? '')}`, `${x.words_after} words. Counts less, because it may come from somewhere else. ${at}`];
+};
+/**
+ * "What it learned from you" on the Assistant page (Alex, December 19, 2026): what it keeps from how Alex changes its drafts (server/taught.ts), newest first. Each can go for good.
+ */
+export function TaughtList({ items }: { items: Taught[] }) {
+  const [all, setAll] = useState(false), shown = all ? items : items.slice(0, 8);
+  const drop = (x: Taught) => api(`admin/taught/${x.id}/remove`, {}).then(() => { note('Removed. It no longer learns from that'); refresh(); }, oops);
+  return <Block title="What it learned from you" count={items.length}>
+    <p className="quiet-line">{items.length ? 'It learns by itself from how you change its drafts: the quick buttons, what you ask for, and what you edit before sending. A reply you write alone counts less. Only the manner is kept, never names, numbers or prices.' : 'Nothing yet. When you press Shorter or Warmer, say what to change, or edit a draft before sending, it learns from that by itself.'}</p>
+    {items.length > 0 && <ul className="rowlist taught">{shown.map((x) => { const [b, small] = said(x); return <li key={x.id}><div><span><b>{b}</b><small>{small}</small></span><button className="btn small" aria-label={`Remove: ${b}`} onClick={() => drop(x)}>Remove</button></div></li>; })}</ul>}
+    {items.length > 8 && <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button>}
   </Block>;
 }

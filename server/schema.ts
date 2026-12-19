@@ -1,5 +1,6 @@
 import { MEMORY } from './memory-tables.js';
 import { SAMPLES } from './samples-tables.js';
+import { TAUGHT } from './taught-tables.js';
 import { WORKER } from './worker-tables.js';
 import { AGREEMENT_SCHEMA, STRIPE_SCHEMA } from './pay-tables.js';
 import { CARE } from './care-tables.js';
@@ -166,4 +167,4 @@ ALTER TABLE threads ADD COLUMN IF NOT EXISTS kind text CHECK (kind IN ('inbox','
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_by text DEFAULT 'before' CHECK (moved_by IN ('alex','assistant','before')) /* server/sort.ts: who last moved it between the folders. Every thread that was there before is 'before', because Alex may have moved it by hand; new ones start empty */;
 ALTER TABLE threads ALTER COLUMN moved_by DROP DEFAULT;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS moved_at timestamptz /* server/sort.ts: when the assistant moved it, for Today's line "The assistant moved N to Spam" */;
-${MEMORY}${SAMPLES}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${CLIENT_PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}${CLIENT_REVIEWS}${DEADLINE_TABLES}${SIGNED}${SEARCH}${BUDGET}${MATE}${CLOCK}${AGENT_KEYS}`;
+${MEMORY}${SAMPLES}${TAUGHT}${STRIPE_SCHEMA}${AGREEMENT_SCHEMA}${WORKER}${CARE}${STATS}${WATCH}${WHATSAPP}${REACH}${LINE}${LEADFORM}${ADS}${MIND}${PUSH}${CLIENT_PUSH}${ACCESS}${ASIDE}${REVIEWS}${ESTIMATES}${CLIENT_REVIEWS}${DEADLINE_TABLES}${SIGNED}${SEARCH}${BUDGET}${MATE}${CLOCK}${AGENT_KEYS}`;
