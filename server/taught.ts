@@ -11,8 +11,8 @@ import { Fail, str } from './util.js';
  * - 'edit': what Alex changed in the draft before sending it, as the sentences that went and those that came instead.
  * - 'alone': a reply Alex wrote without a draft. It may have been pasted from somewhere else, so it counts less.
  * Privacy: only sentences with the details taken out are kept (samples.ts anon, scrub.ts), at most a few short ones, never a whole conversation.
- * In another client's draft only what says something about the manner goes in: the quick buttons, short typed wishes without details, sentences Alex took out,
- * short ones Alex wrote instead, and how a reply written alone begins. Everything else only helps with the same person. In the prompt every amount and day is masked once more.
+ * In another client's draft only what says something about the manner goes in, and only in words that say nothing about anybody (manner): the quick buttons, short typed wishes,
+ * sentences Alex took out, short ones Alex wrote instead, and how a reply written alone begins. Everything else only helps with the same person. In the prompt every amount and day is masked once more.
  * Alex sees the list on the Assistant page and can remove any of it.
  */
 export const MOST_TAUGHT = 80;
@@ -37,10 +37,26 @@ export function differ(a: string, b: string): { gone: string[]; came: string[] }
 const presetOf = (how: string) => CHANGES.find(([, h]) => h === how.trim());
 /** Words that say how to write, not what to say. */
 const STYLE = /\b(?:short|shorter|long|longer|brief|warm|warmer|friendly|friendlier|formal|casual|simple|simpler|plain|tone|polite|direct|greet\w*|hello|hi|dear|thanks?|sign\w*|sentences?|paragraphs?|words?|exclamation|emoji\w*|jargon|bullet\w*|list|questions?|start|begin|open\w*|end|close|closing|order|first|lead|less|fewer|more|don'?t|never|always|avoid|without|no)\b/i;
-/** A wish that says how to write, not what: short, about the manner, and nothing in it had to be taken out. Such a one may help with other people too. */
-const general = (ask: string) => !ask.includes('[') && !/\d/.test(ask) && count(ask) <= 20 && STYLE.test(ask);
-/** Two sentences that say the same in other words: a change of manner, not of content. */
-const alike = (a: string, b: string) => { const x = new Set(flat(a).split(' ')), y = new Set(flat(b).split(' ')), both = [...x].filter((w) => y.has(w)).length; return both / Math.max(1, Math.min(x.size, y.size)) >= 0.4; };
+/**
+ * Words that say nothing about anybody (review of December 19, 2026). What goes into a draft for another client is made only of these: no name, business, place, link, number,
+ * illness, family matter or order such as "mention", "tell", "include", "link" or "price". Everything else, and every sentence in another language, only helps with the same person.
+ */
+const MANNER = new Set(`a an the and or but so if then than that this these those it its it's i i'm i've i'll i'd me my we we're we'll we've our us you you're you'll you've you'd your yours
+ they they're them their there there's here here's what what's which who when where why how all any some each every both one just only also too very really quite still already again now soon later
+ be is are was were been being am do does did done doing have has had having can could will would should may might must not no yes don't doesn't didn't can't won't isn't aren't wasn't haven't let's that's
+ of to in on at by for with from about as into over up out off back after before through instead rather like
+ hope hoping finds find well doing great good nice glad happy pleased love lovely excited sure absolutely course certainly definitely perfect awesome wonderful amazing fantastic
+ please let know feel reach reaching touch hear hearing forward look looking talk chat call quick quickly follow following check checking want wanted need think thought help helps helping
+ ask asking answer answers reply replies write writing wrote email emails message messages note idea ideas project site website page pages step steps next best regards cheers warmly sincerely kind kindly
+ thanks thank take care time day week weekend morning afternoon evening sorry apologies delay make makes made sense get got see seen going go come right away anything else something everything nothing
+ most much many little bit lot lots way sound sounds work works okay ok thing things honestly simply basically actually truly hey hello hi dear greeting greetings greet sign signs signed signoff
+ short shorter shortest long longer brief briefly warm warmer friendly friendlier formal casual simple simpler plain tone polite direct sentence sentences paragraph paragraphs word words
+ exclamation mark marks emoji emojis jargon bullet bullets list question questions start starts begin begins open opens opening end ends close closing order first lead less fewer more never always avoid avoids without
+ alex opens uses use keeps keep prefers writes cuts cut drops leaves leave puts put asks answers gets point line lines name instead`.split(/\s+/));
+/** Only such words, and no digit, link or address: a sentence that may stand in a draft for somebody else. A gap in square brackets says nothing either. */
+export const manner = (s: string) => !/[\d$€£%@]|https?:|www\./i.test(s) && (s.replace(/\[[a-z ]+\]/g, ' ').toLowerCase().replace(/[’‘]/g, "'").match(/\p{L}+(?:'\p{L}+)?/gu) ?? []).every((w) => MANNER.has(w));
+/** A wish that says how to write, not what: short, about the manner, and nothing in it had to be taken out. Such a one may help with other people too. "Never mention their GitHub access" may not. */
+const general = (ask: string) => !ask.includes('[') && count(ask) <= 20 && STYLE.test(ask) && manner(ask);
 async function room() { await q(`DELETE FROM taught WHERE id NOT IN (SELECT id FROM taught ORDER BY created_at DESC, id DESC LIMIT ${MOST_TAUGHT})`); }
 async function keep(threadId: number, row: { kind: Taught['kind']; ask?: string; preset?: boolean; gone?: string[]; came?: string[]; before: string; after: string; weight: number }) {
   const t = await one(`SELECT person_id::int AS person, channel FROM threads WHERE id = $1`, [threadId]); if (!t) return;
@@ -88,13 +104,15 @@ function line(r: Row, mine: boolean): string | null {
     return `Asked for a change: ${quote(r.ask)}${r.words_before && r.words_after ? ` (${r.words_before} words became ${r.words_after})` : ''}.`;
   }
   if (r.kind === 'edit') {
-    // For somebody else only what is about the manner: what Alex took out (the assistant wrote it), the same said in other words, and short lines such as a greeting or a goodbye. What Alex added may be a fact about this client.
-    if (gone.length === 1 && came.length === 1 && gone[0].length <= 200 && came[0].length <= 200 && (mine || alike(gone[0], came[0]) || came[0].length <= 60)) return `Changed ${quote(gone[0])} to ${quote(came[0])}.`;
-    const g = gone.filter((x) => x.length <= 200).slice(0, 2), c = came.filter((x) => mine || (x.length <= 60 && !/\d/.test(x))).slice(0, mine ? 3 : 2);
+    // For somebody else only what is about the manner, in words that say nothing about anybody (manner): "I hope this email finds you well" taken out, a greeting or a goodbye.
+    // A sentence the assistant wrote about this client ("since the surgery went well") or one Alex added ("I've added your husband as an admin") stays with this client.
+    if (gone.length === 1 && came.length === 1 && gone[0].length <= 200 && came[0].length <= 200 && (mine || (manner(gone[0]) && manner(came[0])))) return `Changed ${quote(gone[0])} to ${quote(came[0])}.`;
+    const g = gone.filter((x) => x.length <= 200 && (mine || manner(x))).slice(0, 2), c = came.filter((x) => mine || (x.length <= 60 && manner(x))).slice(0, mine ? 3 : 2);
     const parts = [g.length && `took out ${g.map(quote).join(' and ')}`, c.length && `wrote ${c.map(quote).join(' and ')}`].filter(Boolean);
     return parts.length ? `In a draft, ${parts.join(', and ')}.` : null;
   }
-  const opening = came[0] && came[0].length <= 90 ? came[0] : '';
+  // How it begins, only when that says nothing about them: "Hi [name], so sorry to hear about your chemo" stays with them.
+  const opening = came[0] && came[0].length <= 90 && manner(came[0]) ? came[0] : '';
   if (mine) return `Wrote one alone, ${r.words_after} words (it may have been pasted, so it counts less): ${came.map(quote).join(' … ')}`;
   return opening ? `Wrote one alone, ${r.words_after} words, opening with ${quote(opening)} (it may have been pasted, so it counts less).` : null;
 }
