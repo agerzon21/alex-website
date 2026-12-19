@@ -268,14 +268,14 @@ async function saveProject(id: number, b: Row) {
   if (old && 'monthly' in set && set.monthly !== old.monthly) await beforePrice(id);
   if (old && set.care === true && !old.care) { set.self_at = null; set.line_at = null; } // Alex says so, whatever the client chose before.
   if (old) await update('projects', id, set);
-  // A later launch day moves the first charge of care agreed with a proposal later at Stripe too (stripe.ts `followLaunch`).
-  if (old && 'live_on' in set && set.live_on && set.live_on !== old.live_on) await followLaunch(id).catch((e) => console.error('care trial:', e.message));
   else {
     const p = await person(idOf(String(b.person_id ?? '')));
     // The first project takes over the amounts noted on the person, so nothing gets lost.
     if (!p.projects) { set.one_time ??= p.one_time; if (!('monthly' in set) && p.monthly) { set.monthly = p.monthly; if (p.stage === 'won') set.care ??= true; } } // Somebody who pays every month already goes on doing so.
     id = await insert('projects', { person_id: p.id, ...set });
   }
+  // A later launch day moves the first charge of care agreed with a proposal later at Stripe too (stripe.ts `followLaunch`).
+  if (old && 'live_on' in set && set.live_on && set.live_on !== old.live_on) await followLaunch(id).catch((e) => console.error('care trial:', e.message));
   const now = await project(id);
   await syncMoney(now.person_id);
   // Something new can go live on a site that already is; then the form says so with `tell`.
