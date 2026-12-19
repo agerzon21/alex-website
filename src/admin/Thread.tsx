@@ -581,6 +581,15 @@ export default function Thread({ id, back, changed, sent, ready, stamp }: { id: 
   useEffect(() => { if (!coming) return; const w = setTimeout(load, 4000); return () => clearTimeout(w); }, [coming, t, load]);
   useBack(reading > 0, () => setReading(0));
   useSwipe(room, back, phone && !reading && !writing);
+  // On a phone the open reply is a sheet over everything. What lies under it can't take the focus or be read out (inert): Shift+Tab from the sheet reached hidden buttons behind it (QA sweep 2).
+  // Notes (their Undo) and dialogs (the assistant's sheet, a question) stay as they are.
+  useEffect(() => {
+    if (!phone || split || !writing) return;
+    const sheet = room.current?.querySelector('.ib-reply.ib-open'), off: Element[] = [];
+    for (let el = sheet ?? null; el && el !== document.body; el = el.parentElement)
+      for (const s of Array.from(el.parentElement?.children ?? [])) if (s !== el && !s.hasAttribute('inert') && !s.matches('.notes, dialog, script, style')) { s.setAttribute('inert', ''); off.push(s); }
+    return () => off.forEach((s) => s.removeAttribute('inert'));
+  }, [phone, split, writing]);
   // Unrelated is the folder 'junk', with a kind (server/sort.ts). Undo puts it back as it was, kind and all.
   const move = (folder: string, kind?: Kind) => { const was = t!.folder, wasKind = t!.kind && t!.kind !== 'inbox' ? t!.kind : 'spam'; return api(`admin/threads/${id}`, { folder, ...(kind ? { kind } : {}), seen: seen(t) }).then(() => { changed(); back(); note(folder === 'inbox' ? 'Back in the inbox' : folder === 'junk' ? `Moved to Unrelated: ${KIND_NAMES[kind ?? 'spam']}` : 'Moved to Done', { undo: () => void api(`admin/threads/${id}`, { folder: was, ...(was === 'junk' ? { kind: wasKind } : {}) }).then(changed, oops) }); }, async (e) => { if (e.status === 409) await load(); setFail(e.message); }); };
   if (!t) return <section className="ib-thread"><header><button className="ib-link ib-back" onClick={back}>Back</button><h2 className="hush">Conversation</h2><p className={fail ? 'ib-warn' : 'ib-soft'} role="status">{fail || 'Opening…'}</p></header></section>;
