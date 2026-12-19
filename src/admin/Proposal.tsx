@@ -102,7 +102,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const free = (on: boolean) => put({ line_free: on, monthly: on ? Math.max(0, f.monthly - NO_CREDIT) : f.monthly + NO_CREDIT });
   // With a size the hosting stays in the client's name (src/shared/careplan.ts), so the usual "Not included" line that says care includes it changes with the size, and back.
   const size = (s: Form['care_size']) => {
-    const was = points(parts.without), w = was.map((x) => (s ? x.replace(HOSTING_IN, HOSTING_OWN) : x.replace(HOSTING_OWN, HOSTING_IN))), b: Partial<Form> = s ? { care_size: s, monthly: chartMonthly(s, !f.credit_line && !f.line_free) } : { care_size: null, care_words: '' };
+    const was = points(parts.without), w = was.map((x) => (s ? x.replace(HOSTING_IN_ANY, HOSTING_OWN) : x.replace(HOSTING_OWN, HOSTING_IN))), b: Partial<Form> = s ? { care_size: s, monthly: chartMonthly(s, !f.credit_line && !f.line_free) } : { care_size: null, care_words: '' };
     if (w.join('\n') !== was.join('\n')) { setParts({ ...parts, without: w.join('\n') }); Object.assign(b, { intro: f.intro, needs: points(parts.needs), steps: points(parts.steps), without: w, after: parts.after }); }
     put(b);
   };
@@ -158,10 +158,12 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   }, [p.id, p.person_id, p.status]);
   const start = (s: Start) => {
     const was = f, old = parts, lines = doubts, b = begin(s, page), say = (l: string[]) => { setDoubts(l); if (l.length) unsure.set(p.id, l); else unsure.delete(p.id); };
-    put({ ...b.form, valid_until: f.valid_until ?? addDays(today(), 21) }); setParts(texts(b.form)); say(b.check); setChoosing(false); setMore(false); setOpened([]); scrollTo(0, 0);
+    // A size stays when the proposal is begun again, so its chart price and its line under "Not included" come along.
+    const form = f.care_size ? { ...b.form, without: b.form.without.map((x) => x.replace(HOSTING_IN_ANY, HOSTING_OWN)), ...(b.form.monthly ? { monthly: chartMonthly(f.care_size, !b.form.credit_line && !f.line_free) } : {}) } : b.form;
+    put({ ...form, valid_until: f.valid_until ?? addDays(today(), 21) }); setParts(texts(form)); say(b.check); setChoosing(false); setMore(false); setOpened([]); scrollTo(0, 0);
     if (!bare) note('The proposal was replaced', { undo: () => { put(was); setParts(old); say(lines); } });
   };
-  const addExtras = () => { if (!extras) { const b = texts(begin(starts(page, pickedKind(who.id)).best, page).form); part({ without: b.without, needs: b.needs, steps: b.steps }); } setMore(true); };
+  const addExtras = () => { if (!extras) { const b = texts(begin(starts(page, pickedKind(who.id)).best, page).form); part({ without: f.care_size ? b.without.replace(HOSTING_IN_ANY, HOSTING_OWN) : b.without, needs: b.needs, steps: b.steps }); } setMore(true); };
   const halves = /\bhalf\b/i.test(parts.steps) && f.deposit !== Math.round(f.one_time / 2);
   const addPart = (x: Extra, price: number) => items([...f.items.filter((i) => i.text.trim() || i.detail.trim() || i.price), { text: x.key === 'pages' ? '1 more page' : x.name, detail: x.detail, price }]);
   // The parts' prices and the total must agree before anything is sent (the server refuses it too). Parts without prices, or one part with all of it, are fine.
@@ -174,7 +176,8 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const liveOn = page.projects.find((x) => x.id === p.project_id)?.live_on, slips = [!runs(f, liveOn) && !isSeo(f) && !liveOn && !f.after.trim() && 'It names no costs after launch. If there are any, write them down first.', !p.project_id && f.one_time < least && `${money(f.one_time)} is less than ${money(least)}, where ${pack ? `"${pack.name}"` : 'your prices'} ${pack ? 'starts' : 'start'}.`, !!f.one_time && f.deposit !== Math.round(f.one_time / 2) && `They start with ${money(f.deposit)}, not with half.`, f.items.some((i) => !i.text.trim() && (i.detail.trim() || i.price)) && 'One part has no name.', ...(is ? f.items.filter((i) => i.price > 0 && keysIn([i]).some((k) => hasIn(is).includes(k))).map((i) => `"${i.text}" is in the price of this package now, but costs ${money(i.price)} here.`) : []), ...gs.filter((g) => /^Project \d+$/.test(g.name)).map((g) => `One project is still called "${g.name}". Give it its real name: it becomes the project's name on ${name}'s page.`), f.items.some(isSuggested) && `Only suggested, not decided by you: ${f.items.filter(isSuggested).map((i) => `${i.text} (${money(i.price)})`).join(', ')}.`, careSlip,
     !f.credit_line && !f.line_free && f.monthly > 0 && f.monthly <= NO_CREDIT && `Care is ${money(f.monthly)} a month here, which only paid for leaving out the gerz.dev line. Without care that costs nothing now: turn care off, or give care its price plus ${money(NO_CREDIT)}.`,
     !split && f.title.trim().length > 60 && `The title becomes the project's name on ${name}'s page and in the emails about paying ("due when … goes live"). A shorter one reads better there, or rename the project after the yes.`,
-    careOn && f.monthly > 0 && f.without.some((x) => /\b(monthly care|care plan|looking after it)\b/i.test(x)) && '"Not included" still names monthly care, but care is on.'].filter(Boolean) as string[];
+    careOn && f.monthly > 0 && f.without.some((x) => /\b(monthly care|care plan|looking after it)\b/i.test(x)) && '"Not included" still names monthly care, but care is on.',
+    !!f.care_size && careOn && [...f.without, f.after].some((x) => HOSTED_BY_US.test(x)) && 'With a care size the hosting stays in their name, but "Not included" or "After launch" still says it is included or in your account.'].filter(Boolean) as string[];
   const send = async () => { setBusy(true); if (await save()) { try { await api(`admin/proposals/${p.id}/send`, { was: only(base.current, [...FORM, 'status']) }); note(`The proposal went to ${who.email}`); refresh(); setCheck(false); go(`client/${who.id}`); } catch (e) { const c = (e as ApiError).clash; if (c) { took({ ...base.current, ...c.now } as Proposal); setCheck(false); refresh(); note(c.now.status === 'sent' ? 'It is already marked as sent. Read it here before you send it again.' : `Not sent. In another tab or on another device you changed ${changedTo(c)}. It shows here now, so read it once more.`, { bad: true }); } else oops(e); } } setBusy(false); };
   const reopen = async () => { try { await api(`admin/proposals/${p.id}`, { status: 'draft' }); refresh(); note(`Open again. ${name} can accept it once you send it again.`); } catch (e) { oops(e); } };
   const again = async (form: Form = pick(p), said = 'A new draft with the same text') => { const x = await create<Proposal>('proposals', { person_id: p.person_id, project_id: p.project_id, ...form, card_pricing: 'dual', valid_until: addDays(today(), 21) }, said); if (x?.id) go(`client/${who.id}/proposal/${x.id}`); return x; };
@@ -268,6 +271,8 @@ function GroupName({ value, placeholder, label, first, set }: { value: string; p
 }
 /** The usual line under "Not included" (src/shared/kit.ts), and what it says once care has a size. */
 const HOSTING_IN = 'Those companies bill you directly. If we look after the site, hosting is included.', HOSTING_OWN = 'Those companies bill you directly, also while we look after the site.';
+/** The same line in "I" or in "we", and any words that say care includes the hosting: with a size, the editor warns about them before sending. */
+const HOSTING_IN_ANY = /Those companies bill you directly\. If (I|we) look after the site, hosting is included\./, HOSTED_BY_US = /\bhosting is (included|part of it)\b|\b(in|into) (my|our) account\b|\bone bill\b/i;
 /** The care size of a proposal: picking one fills the chart price (the price stays Alex's to change) and writes the care words under "After launch". Alex's own words can stand in their place. */
 function CareSizeField({ f, line, put, size }: { f: Form; line: number; put: (b: Partial<Form>) => void; size: (s: Form['care_size']) => void }) {
   const words = careWords({ ...f, care_words: '' }, line), own = !!f.care_words?.trim();
