@@ -358,9 +358,11 @@ export const checkInLetter = (name: string, o: { id: number; title: string; on: 
  */
 export const checkInsLetter = (name: string, docs: { id: number; title: string; on: string; /** Its name, when `on` is its address: a title that starts with either isn't prefixed again. */ project?: string; minutes: number }[], again = false): Letter => {
   const who = first(name), n = docs.length, count = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n), all = docs.reduce((m, d) => m + d.minutes, 0);
-  const mins = (m: number) => `about ${m} ${m === 1 ? 'minute' : 'minutes'}`, on = line([...new Set(docs.map((d) => line(d.on, 40)))].join(' · '), 90);
+  const mins = (m: number) => `about ${m} ${m === 1 ? 'minute' : 'minutes'}`, places = [...new Set(docs.map((d) => line(d.on, 40)))], on = line(places.join(' · '), 90);
+  // Any number of check-ins on any number of projects: "three check-ins for you, on QiQ Social and neptolab.com", never "one for each project". The list below names each with its project.
+  const onAll = line(places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}` : places[0], 120);
   return toClient({ subject: `${again ? 'Reminder: ' : ''}${who ? `${who}, ${count}` : count[0].toUpperCase() + count.slice(1)} quick check-ins (${mins(all)}): ${on}`, label: 'Check-in', name, title: `${count[0].toUpperCase() + count.slice(1)} quick check-ins`,
-    say: [again ? `Your ${count} check-ins are still open. They save as you go, so you can pick up where you left off:` : `We need your input on ${count} things before the next step, one for each project:`, `One question per screen, mostly a tap each. Together they take ${mins(all)}. When you send the first, the next one opens right away.`],
+    say: [again ? `Your ${count} check-ins are still open. They save as you go, so you can pick up where you left off:` : `Before the next step, we have ${count} check-ins for you, on ${onAll}:`, `One question per screen, mostly a tap each. Together they take ${mins(all)}. When you send the first, the next one opens right away.`],
     quote: docs.map((d) => `${withProject(line(d.on, 60), line(d.title), d.project)} (${mins(d.minutes)})`).join('\n'), button: again ? 'Continue the check-ins' : 'Start the check-ins', at: `checkin/${docs[0].id}` });
 };
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
