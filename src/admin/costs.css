@@ -23,3 +23,13 @@
 .cs-form.cs-other.form.line{grid-template-columns:minmax(140px,1.2fr) minmax(110px,.7fr) minmax(170px,1fr) auto}
 .cs-form.cs-end.form.line{grid-template-columns:minmax(170px,300px) auto auto;justify-content:start}
 @media (max-width:700px){.cs-form.cs-other.form.line,.cs-form.cs-end.form.line{grid-template-columns:1fr}}
+/* One form to add or change a cost (Costs, and "+ Add a cost" on Money): three across on a computer, two on a phone, one when very narrow. */
+.cf{margin:4px 0 14px;padding:14px;border-radius:12px;background:var(--bg)}
+.cf-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cf-fields .wide{grid-column:1/-1}.cf-fields .select{width:100%}.cf-fields .seg.full{width:100%}
+.cf-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}
+.cf-share{display:inline-flex;align-items:center;gap:8px;font-weight:600}.cf-share .pct{position:relative;display:inline-flex;align-items:center}.cf-share input{width:4.6em;padding-right:26px;text-align:right;font-variant-numeric:tabular-nums}.cf-share .pct i{position:absolute;right:10px;font-style:normal;color:var(--soft);pointer-events:none}
+.cf-hint{margin-top:6px;font-size:14px;text-wrap:pretty}
+.cf-go{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}.cf-drop{margin-left:auto}.cf-sure{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.cs-note{font-style:italic}
+@container view (max-width:640px){.cf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container view (max-width:360px){.cf-fields{grid-template-columns:minmax(0,1fr)}}

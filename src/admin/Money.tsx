@@ -4,6 +4,7 @@ import Deadlines from './Deadlines';
 import { api } from './api';
 import { later, note, oops, refresh, useData } from './store';
 import { OwedBlock } from './Owed';
+import SpendMake from './SpendMake';
 import { addMonths, monthName, shortDay, today } from './time';
 import { Block, Bones, Field, Icon, Loading, Seg, Trouble } from './ui';
 
@@ -24,11 +25,13 @@ export default function Money() {
   const sum = (l: Any[]) => l.reduce((t, r) => t + Number(r.cents), 0), income = v.income.filter((r: Any) => !gone.includes(r.id)), costs = v.costs.filter((r: Any) => !gone.includes(r.id)), over = (r: Any) => (r.ends && !(r.until > today())) || ended.includes(r.id), came = sum(income), spent = sum(costs), made = came - spent, fees = costs.find((r: Any) => r.auto && r.label === CARD_FEES);
   // They count themselves. Shown without any cost too, so it is clear that nothing is forgotten. Card fees only once cards are set up.
   const counted = ['Google Ads', ...(v.cards ? [CARD_FEES] : []), 'The assistant'].filter((l) => !costs.some((r: Any) => r.auto && r.label === l)).map((label) => ({ label, cents: 0, note: 'Nothing yet, counted automatically' })), usual = USUAL.filter(([l]) => !v.tools.includes(l));
-  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : r.ends ? `${OFTEN[r.repeats]}, until ${shortDay(r.until)}` : OFTEN[r.repeats])}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
+  const list = (rows: Any[], none: string) => rows.length ? <ul className="rowlist">{rows.map((r, i) => <li key={r.id ?? `a${i}`}><div><span><b>{r.label}</b>{(r.note || OFTEN[r.repeats] || r.auto) && <small>{r.note ?? (r.auto ? 'Counted automatically' : over(r) ? 'Stopped' : r.ends ? `${OFTEN[r.repeats]}, until ${shortDay(r.until)}` : OFTEN[r.repeats])}</small>}{r.shared && <small title={`${usd(r.full)} in all`}>{r.shared}</small>}</span>{r.id && <button className="btn small" onClick={() => end(r)}>{r.repeats === 'once' || over(r) ? 'Remove' : 'Stop'}</button>}<em>{usd(r.cents)}</em></div></li>)}</ul> : <p className="quiet-line">{none}</p>;
   return (
     <main className="pg">
       <header className="head"><div><h1>Money</h1><p className="lead">{came || spent ? <><b>{usd(came)}</b> came in and <b>{usd(spent)}</b> went out{fees ? ', card fees included' : ''}. {made >= 0 ? <>You made <b>{usd(made)}</b>.</> : <>You are <b className="late">{usd(-made)} short</b> so far.</>}{(v.every > 0 || v.fixed > 0) && <> Every month {v.every > 0 && <><b>{usd(v.every)}</b> comes in</>}{v.every > 0 && v.fixed > 0 && ', and '}{v.fixed > 0 && <><b>{usd(v.fixed)}</b> goes out for your tools</>}.</>}{v.tax > 0 && <> On top, you collected <b>{usd(v.tax)}</b> sales tax, which goes to the state.</>}</> : v.tools.length ? 'Nothing for this month.' : `Nothing written down for this month yet. Clients, Google Ads${v.cards ? ', card fees' : ''} and the assistant count themselves. Add your tools once, below.`}</p></div>
         <div className="stepper"><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, -1).slice(0, 7))} aria-label="Month before"><Icon n="left" /></button><b aria-live="polite">{monthName(`${v.month}-01`)}</b><button className="ico" onClick={() => setM(addMonths(`${v.month}-01`, 1).slice(0, 7))} aria-label="Month after"><Icon n="right" /></button></div></header>
+      {/* What we spend against what we make, always first (Alex, December 19, 2026). */}
+      <SpendMake />
       <OwedBlock o={v.owed} />
       <div className="two"><Block title="In" act={<em className="sum">{usd(came)}</em>}>{list(income, 'Move somebody to Client, with a price, and it shows up here.')}</Block><Block title="Out" act={<em className="sum">{usd(spent)}</em>}>{list([...costs, ...counted], '')}</Block></div>
       <Block title="Add something"><form className="form line" onSubmit={add}>

@@ -1,0 +1,36 @@
+/* Spend vs make (SpendMake.tsx on Money, MoneyCard.tsx on Today). Every amount in tabular figures, on the right, so the columns line up. */
+.sm-sums{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sm-sums :is(th,td){padding:9px 0 9px 12px;text-align:right;white-space:nowrap}.sm-sums :is(th,td):first-child{padding-left:0;text-align:left}
+.sm-sums thead th{vertical-align:bottom;font-size:14px;font-weight:650;color:var(--text);white-space:normal}.sm-sums thead small{display:block;font-weight:500;color:var(--soft)}
+.sm-sums tbody th{font-weight:600}.sm-sums tbody td{font-size:18px;font-weight:650}.sm-sums tbody tr+tr>*{border-top:1px solid var(--hair)}
+.sm-sums .sm-net>*{border-top:1px solid var(--line)!important;font-weight:750}
+.sm-whole{display:none}
+.sm-pos{color:var(--good)}.sm-neg{color:var(--bad)}
+.sm-coming{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bg);font-size:15px;text-wrap:pretty}.sm-coming b{font-weight:700;font-variant-numeric:tabular-nums}.sm-coming .soft{margin-top:4px;font-size:14px}
+.sm-more{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;font-weight:600;color:var(--text)}.sm-more:hover{text-decoration:underline;text-underline-offset:4px}.sm-gap{color:var(--bad);font-weight:650}
+.sm-lines{margin-top:2px}.sm-pick{margin:4px 0 6px}
+.sm-group h3,.sm-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sm-group h3{margin-top:14px;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:16px;font-weight:700}
+.sm-group h3 em,.sm-total em,.sm-list em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.sm-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:10px 0}.sm-list>li+li{border-top:1px solid var(--hair)}
+.sm-list em{font-weight:650}.sm-list em small{display:block;font-size:13px;font-weight:500;color:var(--soft)}
+.sm-name{min-width:0}.sm-name b{display:block;font-weight:600;overflow-wrap:anywhere}.sm-name small{display:block;margin-top:2px;font-size:14px;color:var(--soft);text-wrap:pretty;overflow-wrap:anywhere}.sm-note{font-style:italic}
+.sm-tag{display:inline-block;margin-right:7px;padding:1px 7px;border-radius:6px;background:#eef1f5;color:#434b59;font-size:12.5px;font-style:normal;font-weight:650;white-space:nowrap}
+.sm-tag.auto{background:#e6f4ec;color:var(--good)}.sm-tag.estimated{background:#fdf0d3;color:#6a4300}.sm-tag.missing{background:#fbe9e7;color:var(--bad)}.sm-tag.off{color:var(--soft)}
+.sm-src .sm-list>li{align-items:center}.sm-src .sm-tag{margin:0}
+.sm-sync::after{content:' · '}
+.sm-total{margin-top:6px;padding-top:10px;border-top:2px solid var(--line);font-weight:750}
+.sm-sub,.sm-gaps{margin-top:4px;font-size:14px;color:var(--soft);text-wrap:pretty}
+/* Today: this month in one line. */
+.sm-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;padding:12px 18px;border-radius:14px;background:#fff;color:inherit;text-decoration:none}.sm-card:hover{box-shadow:inset 0 0 0 1px var(--edge)}
+.sm-card>span{display:grid}.sm-card small{font-size:13px;color:var(--soft)}.sm-card b{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sm-card-t{font-weight:700}.sm-card .sm-card-gap{margin-left:auto;font-size:14px;color:var(--bad)}.sm-card>.i{margin-left:auto;flex:none;color:var(--soft)}.sm-card .sm-card-gap+.i{margin-left:0}
+@container view (max-width:640px){
+  .sm-sums tbody td{font-size:16px}.sm-sums :is(th,td){padding-left:8px}
+  .sm-card{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:4px 10px;padding:12px 14px}.sm-card-t{grid-column:1/-2;display:flex!important;gap:6px;align-items:baseline}
+  .sm-card>.i{grid-column:4;grid-row:1/3;margin:0}.sm-card .sm-card-gap{grid-column:1/-1;margin:0}.sm-card b{font-size:17px}
+}
+/* Very narrow: whole dollars in the sums (the exact one is in the title of each), so three columns still fit. */
+@container view (max-width:380px){.sm-sums .sm-full{display:none}.sm-sums .sm-whole{display:inline}.sm-sums thead th{font-size:13px}.sm-pick{display:grid;grid-template-columns:repeat(3,1fr);width:100%}}
+@container view (max-width:340px){.sm-card b{font-size:15px}.sm-sums tbody td{font-size:15px}}
+@media (forced-colors:active){.sm-tag{border:1px solid CanvasText}}
