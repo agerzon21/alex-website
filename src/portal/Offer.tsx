@@ -14,7 +14,7 @@ import { CareBox, useOfferCare } from './CareTerms';
 import { ApiError, call, day, money, setDraft, up, useDraft } from './api';
 import { first, isLive, late } from './logic';
 import { PayButton } from './Pay';
-import { Face, Go, Icon, Top, Words, usePortal } from './ui';
+import { Face, Go, Icon, Top, toTop, Words, usePortal } from './ui';
 
 /** "a, b and c". */
 const andList = (l: string[]) => (l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
@@ -44,7 +44,7 @@ export default function Offer({ o }: { o: Proposal }) {
   useEffect(() => { setCareOk(false); }, [terms?.key]); // Other words, another yes.
   const answer = async (a: 'accepted' | 'declined') => {
     if (a === 'accepted' && name.trim().length < 2) { setErr('Type your full name to accept.'); return document.getElementById('sign')?.focus(); }
-    if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); scrollTo({ top: 0, behavior: 'smooth' }); return setErr('We changed this proposal while you had it open. Please read it once more, then accept.'); }
+    if (a === 'accepted' && o.sent_at !== read) { setRead(o.sent_at); toTop(); return setErr('We changed this proposal while you had it open. Please read it once more, then accept.'); }
     if (a === 'accepted' && deal?.id !== known) { setKnown(deal?.id); return setErr('We changed the agreement while you had this open. Please read it once more, then accept.'); }
     if (a === 'accepted' && charged(pl) && !terms) return setCareErr(termsLost || 'The Care terms are still loading. One moment, please.');
     if (a === 'accepted' && charged(pl) && !careOk) { setCareErr('Tick the box to agree to the Care terms first.'); return document.getElementById('offer-care')?.focus(); }
