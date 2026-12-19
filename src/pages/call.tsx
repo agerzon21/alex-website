@@ -18,9 +18,10 @@ const Booker = () => (
     <noscript><style>{'.bk-live{display:none}'}</style><p className="bk-say">Picking a time needs JavaScript. Call or WhatsApp Alex at <b>{TEL_SHOWN}</b>, or write to <a href={`mailto:${EMAIL}?subject=${encodeURIComponent('A free call')}`}>{EMAIL}</a>, and we find a time together.</p></noscript>
     <div className="bk-live">
       <p className="bk-zone" id="bk-zone">Times are shown in New York time (Eastern).</p>
-      <div className="bk-days" role="group" aria-label="Pick a day" />
+      {/* Empty tiles hold the room the days and times take once they load, so nothing under them jumps (Lighthouse saw a layout shift of 0.31 on phones). */}
+      <div className="bk-days" role="group" aria-label="Pick a day">{Array.from({ length: 7 }, (_, i) => <span key={i} className="bk-ghost bk-gday" aria-hidden="true" />)}</div>
       <h2 className="bk-head" id="bk-head" tabIndex={-1}>Loading the free times</h2>
-      <ul className="bk-times" aria-labelledby="bk-head" />
+      <ul className="bk-times" aria-labelledby="bk-head">{Array.from({ length: 12 }, (_, i) => <li key={i} className="bk-ghost" aria-hidden="true"><span className="bk-gtime" /></li>)}</ul>
       <form className="bk-form" aria-labelledby="bk-chosen" hidden noValidate>
         <p className="bk-chosen" id="bk-chosen" tabIndex={-1} />
         <button type="button" className="bk-other">Pick another time</button>

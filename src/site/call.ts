@@ -97,9 +97,9 @@ export function booker(root: HTMLElement) {
     say(`${list.length} free ${list.length === 1 ? 'time' : 'times'} on ${long}.`);
   }
   async function pick(how: 'book' | 'move', force = false) {
-    mode = how; show('pick'); head.textContent = 'Loading the free times'; times.replaceChildren();
+    mode = how; show('pick'); head.textContent = 'Loading the free times'; if (!times.querySelector('.bk-ghost')) times.replaceChildren(); // The first time, the empty tiles of the page keep their room until the times come.
     const s = await load(force);
-    if (!s) { head.textContent = "The free times didn't load."; times.replaceChildren(kids('li', [kids('button', ['Try again'], { type: 'button', className: 'bk-again', onclick: () => void pick(how, true) })]), make('li', '').appendChild(contact()).parentElement!); return; }
+    if (!s) { head.textContent = "The free times didn't load."; days.replaceChildren(); times.replaceChildren(kids('li', [kids('button', ['Try again'], { type: 'button', className: 'bk-again', onclick: () => void pick(how, true) })]), make('li', '').appendChild(contact()).parentElement!); return; }
     if (!s.on || !s.slots.length) { days.replaceChildren(); head.textContent = s.on ? `No free times in the next ${s.ahead} days.` : 'Booking online is paused right now.'; times.replaceChildren(make('li', '').appendChild(contact()).parentElement!); say(head.textContent); return; }
     const map = byDay(s.slots), first = [...map].find(([, l]) => l.length)![0];
     drawDays(map); pickDay(map.get(day)?.length ? day : first, map);
