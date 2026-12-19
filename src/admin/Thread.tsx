@@ -355,7 +355,9 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
     stored.current = v.text; if (signedOut()) return; try { localStorage.setItem(key, v.text); sessionStorage.setItem(desk, JSON.stringify({ back: b, fwd: f })); } catch { /* a full or blocked storage only costs the safety copy */ }
   };
   // A draft written for a newer message never replaces what Alex typed or changed. An untouched box, or one that still holds the last arrival draft as it came, takes it (Undo brings the old one back); otherwise it waits beside the box.
-  const newer: Any = t.fresh ?? (t.draft?.used?.auto ? t.draft : null), came = useRef<string | null>(t.draft?.used?.auto && !stored.current ? t.draft.text : null);
+  // A new draft asked for while the box holds Alex's own words ("Write a follow-up" on the card, or the assistant's Draft with nothing typed there) waits beside the box the same way (`asked`).
+  const [asked, setAsked] = useState<Any>(null);
+  const newer: Any = asked ?? t.fresh ?? (t.draft?.used?.auto ? t.draft : null), came = useRef<string | null>(t.draft?.used?.auto && !stored.current ? t.draft.text : null);
   // Beside words Alex typed, the new draft is never put in their place at one press (Alex, December 19, 2026): it goes below them, or in their place after a second "Replace".
   const [swap, setSwap] = useState<unknown>(null), [added, setAdded] = useState<unknown>(null);
   const untouched = !text.trim() || text === came.current, offerNew = !!newer && !busy && text.trim() !== newer.text.trim() && !untouched && !(added === newer.id && text.includes(newer.text.trim())); // After Add below it rests while the box holds it; Undo brings the offer back.
@@ -371,7 +373,9 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
   // `typed` is what Alex told the assistant in their own words; the quick buttons are not worth keeping.
   const write = async (how: string, typed = false) => {
     setBusy('write'); setFail(''); setCheck(false);
-    try { const d = await api(`admin/threads/${t.id}/draft`, { ask: how, text, typed }); put({ text: d.text, used: d.used }, text.trim() ? [...back, now].slice(-12) : back, []); setAsk(''); if (d.talk) { addTalk(person, d.talk); setLearned(offers(d.talk[1])); refresh(); } } catch (e) { setFail((e as Error).message); }
+    // A draft from scratch, with no words of what to change, never takes the place of what Alex typed: it is offered beside the box, with "Add below" and "Use it instead" (Alex, December 19, 2026).
+    const keepMine = !how && !untouched;
+    try { const d = await api(`admin/threads/${t.id}/draft`, { ask: how, text, typed }); if (keepMine) setAsked({ id: `asked-${d.id}`, text: d.text, used: d.used }); else put({ text: d.text, used: d.used }, text.trim() ? [...back, now].slice(-12) : back, []); setAsk(''); if (d.talk) { addTalk(person, d.talk); setLearned(offers(d.talk[1])); refresh(); } } catch (e) { setFail((e as Error).message); }
     setBusy('');
   };
   // This client's assistant sees and changes the reply from its panel. While that is open beside the page, it is the only place to talk to it.
@@ -387,7 +391,7 @@ function Reply({ t, ready, news, clearNews, readNews, sent, reload, open, setOpe
     setBusy('send'); setFail('');
     try {
       const r = await api(`admin/threads/${t.id}/send`, { text, later: true, seen: seen(t), ...(photo ? { photo: { data: photo.data } } : {}) }); setPhoto(null);
-      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); setOpen(false); refresh();
+      offer(Number(t.id), ''); setNow({ text: '', used: null }); setBack([]); setFwd([]); setLearned([]); setAsked(null); setOpen(false); refresh();
       clearNews(); stored.current = null; localStorage.removeItem(key); sessionStorage.removeItem(desk);
       await sent();
       // What Alex changed is kept as it went out (server/taught.ts), and the assistant's own lessons from it are saved by themselves, without a question (agent.ts learn). Nobody waits for that.
