@@ -154,7 +154,7 @@ export default function CheckIn({ id, go: straight = false }: { id: number; go?:
       </div>
       {at >= 0 && at <= n && <nav className="ci-nav" aria-label="Questions"><div className="wide">
         <button type="button" className="calm" onClick={() => go(at - 1)} disabled={at === 0 && !open}><Ico n="left" /><span>Back</span></button>
-        {at === 0 && openChoices > 0 && open && <button type="button" className="link ci-allnav" onClick={all} disabled={!!busy}>Use all recommended</button>}
+        {openChoices > 0 && open && <button type="button" className="link ci-allnav" onClick={all} disabled={!!busy}><Ico n="spark" /><span>Use all recommended</span><small> ({openChoices === 1 ? '1 choice' : `${openChoices} choices`} open)</small></button>}
         {at < n && <Go onClick={() => go(at + 1)}>{at === n - 1 ? 'Review' : q && isAnswered(q, a[q.id]) || !open ? 'Next' : 'Later'}</Go>}
         {at === n && open && <Go icon="out" busy={busy === 'send'} onClick={send}>Send</Go>}
       </div></nav>}

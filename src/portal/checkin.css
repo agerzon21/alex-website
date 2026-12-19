@@ -116,7 +116,9 @@
 .ci-nav{position:sticky;bottom:var(--tabs);z-index:7;margin-top:1rem;padding:.75rem 0;background:linear-gradient(rgba(241,243,246,0),var(--page) 30%)}
 .ci-nav .wide{display:flex;align-items:center;gap:.75rem;max-width:72rem}
 .ci-nav .go{margin-left:auto;min-width:9rem}.ci-nav .calm{padding-right:1rem}.ci-nav .calm:disabled{opacity:.4}
-.ci-allnav{font-size:.9375rem;color:var(--mut)}
+.ci-allnav{gap:.375rem;font-size:.9375rem;color:var(--mut)}.ci-allnav .i{width:1.125rem;height:1.125rem}.ci-allnav small{font-size:inherit;font-weight:500}
+/* On a phone, "Use all recommended" takes a row of its own above Back and Next, so neither is pushed off the edge. */
+@media (max-width:699px){.ci-nav{background:linear-gradient(rgba(241,243,246,0),var(--page) 1rem)}.ci-nav .wide{flex-wrap:wrap;row-gap:.25rem}.ci-allnav{order:-1;flex:1 0 100%;justify-content:center;min-height:2.75rem}}
 main:has(.ci-nav){padding-bottom:calc(var(--tabs) + .5rem)}
 
 /* A picture, larger */
@@ -130,7 +132,7 @@ main:has(.ci-nav){padding-bottom:calc(var(--tabs) + .5rem)}
 .ci-turn .try h2{margin-bottom:.625rem}
 .ci-mini{display:block;height:.375rem;margin-bottom:.625rem;border-radius:99px;background:var(--tint);overflow:hidden;max-width:20rem}.ci-mini i{display:block;height:100%;background:var(--ribbon);transform-origin:left;transition:transform .4s var(--ease)}
 
-@media (max-width:359px){.ci-what span{display:none}.ci-nav .go{min-width:0}.ci-nav .calm span{display:none}.ci-nav .calm{padding:.5rem .875rem}.ci-allnav{display:none}.ci-stats li{min-width:5.5rem}}
+@media (max-width:359px){.ci-what span{display:none}.ci-nav .go{min-width:0}.ci-nav .calm span{display:none}.ci-nav .calm{padding:.5rem .875rem}.ci-allnav small{display:none}.ci-stats li{min-width:5.5rem}}
 @media (min-width:960px){.ci-band{top:4.5rem}.ci-screen{padding-top:2.5rem}.ci-nav{bottom:0}.ci-h{max-width:24em}}
 @media(forced-colors:active){.ci-opt.on{outline:3px solid Highlight}.ci-prog li.ok{background:Highlight}}
 /* Several open check-ins (Alex #254): the next one after a Send, and the others on Home under Your turn. */
