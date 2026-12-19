@@ -8,7 +8,7 @@ const EVERY = 2500, GIVE_UP = 60_000;
  * After an idea is saved: follows its confirmation email and only says "check your email" once the visitor's mail server has really taken it.
  * `mail` is the email to follow, or null when none went out; the idea is safe either way, and the words never say otherwise.
  */
-export default function Sent({ id, name, email, mail, refused = false, blank = false, book = false, back = '', again }: { id?: string; name: string; email: string; mail: string | null; /** The mail service said this address can't be right. */ refused?: boolean; /** They only asked for a price and wrote nothing about the idea. */ blank?: boolean; /** The form's button said "Book your free consultation": they asked for a talk, not for a price. */ book?: boolean; /** The day Alex is back, while they are away. The confirmation email says the same. */ back?: string; again: () => void }) {
+export default function Sent({ id, name, email, mail, refused = false, blank = false, book = false, back = '', idea = '', again }: { id?: string; name: string; email: string; mail: string | null; /** The mail service said this address can't be right. */ refused?: boolean; /** They only asked for a price and wrote nothing about the idea. */ blank?: boolean; /** The form's button said "Book your free consultation": they asked for a talk, not for a price. */ book?: boolean; /** The day Alex is back, while they are away. The confirmation email says the same. */ back?: string; /** What they wrote, for the one line about the idea on /call. */ idea?: string; again: () => void }) {
   const [state, setState] = useState<State>(mail ? 'sending' : refused ? 'failed' : 'none'), who = name.trim().split(/\s+/)[0];
   useEffect(() => {
     if (!mail) return setState(refused ? 'failed' : 'none');
@@ -43,8 +43,8 @@ export default function Sent({ id, name, email, mail, refused = false, blank = f
       <svg viewBox="0 0 96 72" aria-hidden><rect x="10" y="14" width="76" height="52" rx="7" /><path className="flap" d="m12 18 36 28 36-28" /><g className="seal"><circle cx="80" cy="18" r="14" /><path d={state === 'failed' ? 'M80 10.500v9M80 24.500v.2' : 'm73.500 18.500 4.500 4.500 8.500-9'} /></g></svg>
       <h2 id={id} ref={head} tabIndex={-1} style={{ outline: 'none' }}>{title}</h2><p key={state}>{text}</p>
       {state === 'failed' && <button type="button" className="cta" onClick={again}>Correct the address<Arrow /></button>}
-      {/* After any idea: a time for the consultation is one tap away, with their email already in it (site/call.ts). */}
-      {state !== 'failed' && <a className="cta to-call" href="/call" onClick={() => { try { if (!sessionStorage.getItem('gerz.call')) sessionStorage.setItem('gerz.call', JSON.stringify({ email, name })); } catch { /* storage is off */ } }}>Pick a time for your consultation<Arrow /></a>}
+      {/* After any idea: a time for the consultation is one tap away, with their email and idea already in it (site/call.ts). */}
+      {state !== 'failed' && <a className="cta to-call" href="/call" onClick={() => { try { if (!sessionStorage.getItem('gerz.call')) sessionStorage.setItem('gerz.call', JSON.stringify({ email, name, idea: idea.replace(/\s+/g, ' ').trim().slice(0, 300) })); } catch { /* storage is off */ } }}>Pick a time for your consultation<Arrow /></a>}
     </div>
   );
 }
