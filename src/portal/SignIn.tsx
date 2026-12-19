@@ -5,7 +5,7 @@ import { Go, Icon } from './ui';
 
 const AGAIN = 30, TEN = 600_000;
 /** What an email's button was about, so the page they land on says the same. */
-const FOR: Record<string, string> = { proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read my answer', payments: 'See your payments' };
+const FOR: Record<string, string> = { checkin: 'Your check-in', proposal: 'Read your proposal', yours: 'See what is ready', changes: 'See your change', messages: 'Read my answer', payments: 'See your payments' };
 /** From the Help page of a client's own admin ('#changes/new'): they come to write, not to read. */
 const NEW: Record<string, string> = { changes: 'Ask for a change', messages: 'Write to me' };
 const heading = () => { const [page = '', id] = location.hash.slice(1).split('/'); return (id === 'new' ? NEW[page] : FOR[page]) ?? 'Sign in'; };

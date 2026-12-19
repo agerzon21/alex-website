@@ -83,7 +83,7 @@ const post = (path: string, body: string, progress: (part: number) => void) => n
 /** What is already on its way, so that "Try again" goes on where it stopped. */
 const going = new WeakMap<File, { name: string; blob: Blob; key: string; n: number }>();
 /** Sends one file, in pieces if it is large. A lost connection is waited for, and the same piece sent again; the server knows it by its key. Resolves with the name it was saved under. */
-export async function sendFile(project: number, file: File, progress: (part: number, /** Waits for a connection. */ lost?: boolean) => void, from: { with?: 'request'; step?: number } = {}): Promise<string> {
+export async function sendFile(project: number, file: File, progress: (part: number, /** Waits for a connection. */ lost?: boolean) => void, from: { with?: 'request' | 'checkin'; step?: number } = {}, /** The file as it was kept, with its number (a check-in names it in the answer). */ kept?: (f: { id: number; name: string }) => void): Promise<string> {
   if (AS) throw new ApiError(403, READ_ONLY);
   let g = going.get(file);
   if (!g) { g = { ...(await shrink(file)), key: newKey(), n: 0 }; going.set(file, g); }
@@ -91,7 +91,7 @@ export async function sendFile(project: number, file: File, progress: (part: num
   for (; ; g.n++) {
     const n = g.n, body = JSON.stringify({ name, type: blob.type || 'application/octet-stream', data: await asBase64(blob.slice(n * PIECE, (n + 1) * PIECE)), key, ...(of > 1 ? { n, of } : {}), ...from });
     for (let wait = 1000; ; wait *= 3) {
-      try { const d = await post(`projects/${project}/files`, body, (p) => progress((n + p) / of)); if (n + 1 < of && !d.id) break; going.delete(file); return typeof d.name === 'string' ? d.name : name; } catch (e) {
+      try { const d = await post(`projects/${project}/files`, body, (p) => progress((n + p) / of)); if (n + 1 < of && !d.id) break; going.delete(file); if (d.id) kept?.({ id: d.id, name: typeof d.name === 'string' ? d.name : name }); return typeof d.name === 'string' ? d.name : name; } catch (e) {
         const code = (e as ApiError).status;
         if (code === 409) going.delete(file);
         if ((code && code < 500) || code === 507 || wait > 30_000) throw e;
