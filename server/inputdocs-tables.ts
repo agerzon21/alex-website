@@ -7,11 +7,11 @@ CREATE TABLE IF NOT EXISTS input_docs (
   seen_at timestamptz /* Alex read the answers: Today stops asking */);
 CREATE INDEX IF NOT EXISTS input_docs_project ON input_docs (project_id);
 CREATE TABLE IF NOT EXISTS input_doc_images (id bigserial PRIMARY KEY, doc_id bigint NOT NULL REFERENCES input_docs ON DELETE CASCADE, name text NOT NULL, type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (doc_id, name));
--- Every answer is a new row, never changed: the newest per question counts, and who and when stay.
-CREATE TABLE IF NOT EXISTS input_answers (id bigserial PRIMARY KEY, doc_id bigint NOT NULL REFERENCES input_docs ON DELETE CASCADE, question text NOT NULL, value jsonb NOT NULL, person_id bigint, "by" text NOT NULL DEFAULT 'client', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS input_answers ( /* Every answer is a new row, never changed: the newest per question counts, and who and when stay. */
+  id bigserial PRIMARY KEY, doc_id bigint NOT NULL REFERENCES input_docs ON DELETE CASCADE, question text NOT NULL, value jsonb NOT NULL, person_id bigint, "by" text NOT NULL DEFAULT 'client', created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS input_answers_doc ON input_answers (doc_id, question, id);
--- What was sent, as it was at Send, with the questions as they were.
-CREATE TABLE IF NOT EXISTS input_sends (id bigserial PRIMARY KEY, doc_id bigint NOT NULL REFERENCES input_docs ON DELETE CASCADE, person_id bigint, name text, email text, answers jsonb NOT NULL, body jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS input_sends ( /* What was sent, as it was at Send, with the questions as they were. */
+  id bigserial PRIMARY KEY, doc_id bigint NOT NULL REFERENCES input_docs ON DELETE CASCADE, person_id bigint, name text, email text, answers jsonb NOT NULL, body jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS input_sends_doc ON input_sends (doc_id);
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'input_sends_fixed') THEN
