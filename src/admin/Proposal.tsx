@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { careOf, isSeo, makesApp, runs } from '../shared/after';
+import { isSeo, makesApp, runs } from '../shared/after';
 import { begin, starts, type Start } from '../shared/kit';
 import { halves, letterOf, monthly, partsClash, partsSum, points, showPartPrices, type Letter } from '../shared/parts';
 import type { Kind, Person, PersonPage, Proposal } from '../shared/platform';
@@ -11,7 +11,7 @@ import { useOthers } from './Ways';
 import { careTax, offerTax, plusTax, sums } from '../shared/tax';
 import Logo from '../site/Logo';
 import { NO_CREDIT, PACKAGES, RUNS, SEO_ONCE } from '../site/pricing';
-import { baseOf, careOfPack, careWords, chartMonthly, sizeLine } from '../shared/careplan';
+import { baseOf, careOf, careOfPack, careWords, chartMonthly, sizeLine } from '../shared/careplan';
 import { SizePicker } from './CareSize';
 import { api, money, type ApiError, type Clash } from './api';
 import { called, first, openAdd, writeTo } from './Add';
@@ -110,7 +110,7 @@ export default function Editor({ p, page }: { p: Proposal; page: PersonPage }) {
   const items = (given: Proposal['items']) => {
     const l = withDiscount(given), { f, parts } = now.current, add = (x: Proposal['items']) => x.reduce((t, i) => t + i.price, 0), sum = add(l), half = f.deposit === Math.round(f.one_time / 2), b: Partial<Form> = { items: l };
     if (sum !== add(f.items)) Object.assign(b, { one_time: sum }, half ? { deposit: Math.round(sum / 2) } : f.deposit > sum ? { deposit: sum } : {});
-    // Care follows the price list while it is the one suggested: an app added to a website makes it an app's care, as the call said (after.ts `careOf`).
+    // Care follows the price list while it is the one suggested: an app added to a website makes it an app's care, as the call said (careplan.ts `careOf`).
     const line = (care: number) => (care && !f.credit_line && !f.line_free ? NO_CREDIT : 0), careWas = careOf({ ...f, items: f.items }), careNow = careOf({ ...f, items: l });
     if (!f.care_size && careWas !== careNow && careNow > 0 && f.monthly === careWas + line(careWas)) b.monthly = careNow + line(careNow);
     // An extra part that comes or goes also changes the weeks and what isn't included, as long as both are still as they were suggested.

@@ -2,7 +2,6 @@ import { ADDRESS, APPLE, CARD_FEE, dollars, GOOGLE, HOSTING, NO_CREDIT, PACKAGES
 import { groupsOf } from './groups.js';
 import type { Project, Proposal } from './platform.js';
 import { kindOf, kindOfGroup } from './tax.js';
-import { careOfPack } from './careplan.js';
 
 /**
  * What it costs once it is live. The public pages name only the price of a project (Alex, December 17, 2026), so this is where a client learns the rest, always before they pay anything:
@@ -52,10 +51,8 @@ export function makesApp(o: Pick<Proposal, 'title' | 'items'>): boolean {
   const pack = o.items.map((x) => x.text.trim()).find((x) => PACKS.includes(x));
   return pack ? pack === APP_PACK.name || said(o.items.filter((x) => x.text.trim() !== pack)) : said([{ text: o.title }, ...o.items]);
 }
-/** What looking after it costs a month: the highest care of the packages named, and an app's as soon as there is an app. The numbers are in pricing.ts. 0: none of the packages. */
-export const careFor = (packs: (Package | undefined | null)[], app: boolean) => Math.max(0, ...packs.map((p) => careOfPack(p)), app ? careOfPack(APP_PACK) : 0);
-/** The care a proposal should name by the price list, from its parts: the same number the call names. */
-export const careOf = (o: Pick<Proposal, 'title' | 'items'>) => careFor(o.items.map((x) => BY_NAME.get(x.text.trim())), makesApp(o));
+/** A package by its name, for careplan.ts `careOf`. */
+export const packNamed = (name: string) => BY_NAME.get(name.trim());
 const NY = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 /**
  * What other companies charge after launch, for the page of a proposal. `self`: hosting, which care includes. `either`: the rest. `all`: both.

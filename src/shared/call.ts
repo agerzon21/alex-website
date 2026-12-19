@@ -1,5 +1,6 @@
 import { NO_CREDIT, type Package } from '../site/pricing.js';
-import { careFor, charges, makesApp, paysIn, runs, spoken, told, type Thing } from './after.js';
+import { charges, makesApp, paysIn, runs, spoken, told, type Thing } from './after.js';
+import { careFor } from './careplan.js';
 import { monthly } from './parts.js';
 import { starts, suited, unanswered, words, type Known } from './kit.js';
 import { QUOTE, type CalEvent, type Kind, type PersonPage } from './platform.js';

@@ -1,5 +1,6 @@
-import { dollars, NO_CREDIT } from '../site/pricing.js';
-import type { CareItem } from './platform.js';
+import { dollars, NO_CREDIT, PACKAGES, type Package } from '../site/pricing.js';
+import { makesApp, packNamed } from './after.js';
+import type { CareItem, Proposal } from './platform.js';
 import { CARE_SERVICES, MINUTES, type CareService, type CareSize } from './carewords.js';
 
 export { baseOf, CARE_REPLY, careSized, careWords, included, includedShort, itemPrice, minutesOf, perMonth, type CareSize } from './carewords.js';
@@ -24,6 +25,10 @@ export const CARE_SIZES: CareSizeRow[] = [
  */
 export const PACK_CARE: Record<string, number> = { 'A website': 49, 'A website with a brain': 99, 'An app and everything around it': 149, 'A website that runs your business': 99 };
 export const careOfPack = (p: { name: string } | null | undefined) => (p ? PACK_CARE[p.name] ?? 0 : 0);
+/** What looking after it costs a month: the highest care of the packages named, and an app's as soon as there is an app. 0: none of the packages. Here and not in after.ts, which the portal imports. */
+export const careFor = (packs: (Package | undefined | null)[], app: boolean) => Math.max(0, ...packs.map((p) => careOfPack(p)), app ? careOfPack(PACKAGES[2]) : 0);
+/** The care a proposal should name by the price list, from its parts: the same number the call names. */
+export const careOf = (o: Pick<Proposal, 'title' | 'items'>) => careFor(o.items.map((x) => packNamed(x.text)), makesApp(o));
 /** The optional monthly services (carewords.ts `CARE_SERVICES`) with their prices, the suggested ones of CARE-PLAN.md: for Alex, who quotes one when a client asks. `per`: the price is for one of these a month. */
 export interface CareExtra extends CareService { month: number }
 const EXTRA_PRICE: Record<string, number> = { posts: 69, report: 19, hour: 60 };
