@@ -24,11 +24,14 @@ const ITEM: Record<SentState, (i: Item) => string> = {
 /** On Today: each login that waits. Nothing when none does. */
 export function LoginsWaiting() {
   const d = useData<Page>('admin/secretbox', 60_000).data, [open, setOpen] = useState<Item | null>(null), waiting = d?.list.filter((i) => i.state === 'waiting') ?? [];
-  if (!waiting.length) return null;
-  return <Block title="Logins that arrived" count={waiting.length} className="sb">
-    <ul className="todos">{waiting.map((i) => <li key={i.id} className="todo"><div><b>A login arrived: {i.label}</b><p><span>from <a href={`#client/${i.person}`}>{i.who}</a></span><span>{ITEM.waiting(i)}</span></p></div><button className="btn" onClick={() => setOpen(i)}><Icon n="lock" s={18} />Open</button></li>)}</ul>
+  // The open login stands beside the block, not in it: opening the last one that waits empties the list, and the block goes, while the login must stay on the screen
+  // until Alex has saved it (the server deleted it in that moment).
+  return <>
+    {waiting.length > 0 && <Block title="Logins that arrived" count={waiting.length} className="sb">
+      <ul className="todos">{waiting.map((i) => <li key={i.id} className="todo"><div><b>A login arrived: {i.label}</b><p><span>from <a href={`#client/${i.person}`}>{i.who}</a></span><span>{ITEM.waiting(i)}</span></p></div><button className="btn" onClick={() => setOpen(i)}><Icon n="lock" s={18} />Open</button></li>)}</ul>
+    </Block>}
     {open && <OpenLogin item={open} close={() => setOpen(null)} />}
-  </Block>;
+  </>;
 }
 /** On a client's page: what they sent lately, and Open for what waits. Nothing when they never sent one. */
 export function ClientLogins({ person }: { person: number }) {
